@@ -6,6 +6,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { UsersRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 import { QueryService } from '@/core/QueryService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { DI } from '@/di-symbols.js';
@@ -15,7 +16,7 @@ export const meta = {
 
 	requireCredential: false,
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -23,14 +24,13 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'UserDetailed',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		offset: { type: 'integer', default: 0 },
+		...paginationParams,
 		sort: { type: 'string', enum: ['+follower', '-follower', '+createdAt', '-createdAt', '+updatedAt', '-updatedAt'] },
 		state: { type: 'string', enum: ['all', 'alive'], default: 'all' },
 		origin: { type: 'string', enum: ['combined', 'local', 'remote'], default: 'local' },
@@ -84,12 +84,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (me) this.queryService.generateMutedUserQueryForUsers(query, me);
 			if (me) this.queryService.generateBlockQueryForUsers(query, me);
 
-			query.limit(ps.limit);
-			query.offset(ps.offset);
+			if (ps.sort !== '+createdAt' && ps.sort !== '-createdAt' && ps.sort != null) query.addOrderBy('user.id', 'DESC');
+			const total = await query.clone().getCount();
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
+			const users = await query.skip((page - 1) * ps.pageSize).take(ps.pageSize).getMany();
 
-			const users = await query.getMany();
-
-			return await this.userEntityService.packMany(users, me, { schema: 'UserDetailed' });
+			const items = await this.userEntityService.packMany(users, me, { schema: 'UserDetailed' });
+			return { items, total, page, pageSize: ps.pageSize };
 		});
 	}
 }

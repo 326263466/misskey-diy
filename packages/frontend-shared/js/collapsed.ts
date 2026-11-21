@@ -6,10 +6,6 @@
 import * as Misskey from 'misskey-js';
 
 export function shouldCollapsed(note: Misskey.entities.Note, urls: string[]): boolean {
-	if (note.cw != null) {
-		return false;
-	}
-
 	if (note.text != null) {
 		if (
 			note.text.includes('$[x2') ||

@@ -69,16 +69,18 @@ describe('note likes', () => {
 		const partial = await api('notes/show-partial-bulk', { noteIds: [note.id] }, bob);
 		expect(partial.body[0]).toMatchObject({ likeCount: 4, isLiked: true });
 		expect(partial.body[0].likeUsers).toHaveLength(3);
-		const first = await api('notes/likes', { noteId: note.id, limit: 2 }, alice);
-		const second = await api('notes/likes', { noteId: note.id, limit: 2, untilId: first.body.at(-1)!.id }, alice);
-		expect([...first.body, ...second.body].map(like => like.user.id)).toEqual([...others.toReversed().map(user => user.id), bob.id]);
+		const first = await api('notes/likes', { noteId: note.id, page: 1, pageSize: 2 }, alice);
+		const second = await api('notes/likes', { noteId: note.id, page: 2, pageSize: 2 }, alice);
+		expect(first.body.total).toBe(4);
+		expect(second.body.page).toBe(2);
+		expect([...first.body.items, ...second.body.items].map(like => like.user.id)).toEqual([...others.toReversed().map(user => user.id), bob.id]);
 		expect((await api('users/notes', { userId: alice.id }, alice)).body.find(item => item.id === note.id)).toMatchObject({ likeCount: 4, isLiked: false });
 	});
 
 	test('exposes the follow state needed to offer a follow button in the list', async () => {
 		const note = await post(alice, { text: 'follow state' });
 		await api('notes/likes/create', { noteId: note.id }, bob);
-		const listed = (await api('notes/likes', { noteId: note.id }, alice)).body;
+		const listed = (await api('notes/likes', { noteId: note.id }, alice)).body.items;
 		expect(listed).toHaveLength(1);
 		expect(listed[0].user).toMatchObject({ id: bob.id, isFollowing: false, isLocked: false });
 	});

@@ -7,9 +7,10 @@ import { EventEmitter } from 'eventemitter3';
 import * as Misskey from 'misskey-js';
 import { onBeforeUnmount } from 'vue';
 
-export type NoteEditContent = Pick<Misskey.entities.Note, 'text' | 'cw'> & Partial<Pick<Misskey.entities.Note, 'emojis' | 'tags' | 'files' | 'fileIds' | 'reactionAcceptance'>>;
+export type NoteEditContent = Pick<Misskey.entities.Note, 'text'> & Partial<Pick<Misskey.entities.Note, 'emojis' | 'tags' | 'files' | 'fileIds' | 'reactionAcceptance' | 'channelId' | 'channel' | 'localOnly' | 'visibility'>>;
 
 type Events = {
+	siteLoginRequired: () => void;
 	redPacketClaimed: (id: string) => void;
 	userBlockingChanged: (userId: string, blocking: boolean) => void;
 	userRolesUpdated: (userId: string) => void;

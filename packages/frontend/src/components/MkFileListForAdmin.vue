@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div>
-	<MkPagination v-slot="{ items }" :paginator="paginator" :paged="viewMode === 'table' ? true : undefined">
+	<MkPagination v-slot="{ items }" :paginator="paginator" :inPageFooter="inPageFooter">
 		<div v-if="viewMode === 'table'" class="_adminTableContainer">
 			<table class="_adminTable">
 				<thead>
@@ -88,7 +88,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import * as Misskey from 'misskey-js';
-import type { Paginator } from '@/utility/paginator.js';
+import type { PagedPaginator } from '@/utility/paged-paginator.js';
 import MkPagination from '@/components/MkPagination.vue';
 import MkDriveFileThumbnail from '@/components/MkDriveFileThumbnail.vue';
 import bytes from '@/filters/bytes.js';
@@ -97,8 +97,9 @@ import { dateString } from '@/filters/date.js';
 import * as os from '@/os.js';
 
 defineProps<{
-	paginator: Paginator<'admin/drive/files'>;
+	paginator: PagedPaginator<'admin/drive/files'>;
 	viewMode: 'grid' | 'list' | 'table';
+	inPageFooter?: boolean;
 }>();
 
 function openFile(fileId: string) {
@@ -107,11 +108,6 @@ function openFile(fileId: string) {
 </script>
 
 <style lang="scss" module>
-@keyframes sensitive-blink {
-	0% { opacity: 1; }
-	50% { opacity: 0; }
-}
-
 .tableFileName {
 	text-align: start;
 	overflow-wrap: anywhere;
@@ -169,10 +165,9 @@ function openFile(fileId: string) {
 	top: 8px;
 	left: 8px;
 	padding: 2px 4px;
-	background: #ff0000bf;
-	color: #fff;
-	border-radius: 4px;
+	background: var(--MI_THEME-infoWarnBg);
+	color: var(--MI_THEME-infoWarnFg);
+	border-radius: var(--MI-radius);
 	font-size: 85%;
-	animation: sensitive-blink 1s infinite;
 }
 </style>

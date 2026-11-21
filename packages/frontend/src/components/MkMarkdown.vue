@@ -53,23 +53,7 @@ function updateCatalog(headings: HeadList[]) {
 </script>
 
 <style lang="scss" module>
-@use "../styles/markdown.scss";
-
 .root {
-	@include markdown.theme;
 	min-width: 0;
-	background: transparent;
-	color: var(--MI_THEME-fg);
-	overflow-wrap: anywhere;
-
-	:global(.md-editor-preview) { padding: 0; }
-	:global(.md-editor-preview > :first-child) { margin-top: 0; }
-	:global(.md-editor-preview > :last-child) { margin-bottom: 0; }
-	:global(img) { max-width: 100%; height: auto; }
-	:global(pre) { max-width: 100%; overflow: clip; background: var(--MI_THEME-panelHighlight); }
-	:global(.md-editor-preview .md-editor-code pre code) { max-height: none; overflow: clip; }
-	:global(.md-editor-preview .md-editor-code pre code .md-editor-code-line-content) { white-space: pre; }
-	:global(table) { display: block; max-width: 100%; overflow: auto; }
-	:global(blockquote) { background: var(--MI_THEME-panelHighlight); }
 }
 </style>

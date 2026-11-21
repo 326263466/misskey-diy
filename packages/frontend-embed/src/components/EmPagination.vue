@@ -20,13 +20,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="pagination.reversed && more" class="_margin">
 		<EmLoading v-if="moreFetching"/>
 		<EmError v-else-if="moreError" @retry="fetchMore"/>
-		<div v-else ref="moreEl" :class="$style.sentinel" aria-hidden="true"></div>
+		<template v-else>
+			<div ref="moreEl" :class="$style.sentinel" aria-hidden="true"></div>
+			<button type="button" class="_textButton" @click="fetchMore">{{ i18n.ts.loadMore }}</button>
+		</template>
 	</div>
 	<slot :items="Array.from(items.values())" :fetching="fetching || moreFetching"></slot>
 	<div v-if="!pagination.reversed && more" class="_margin">
 		<EmLoading v-if="moreFetching"/>
 		<EmError v-else-if="moreError" @retry="fetchMore"/>
-		<div v-else ref="moreEl" :class="$style.sentinel" aria-hidden="true"></div>
+		<template v-else>
+			<div ref="moreEl" :class="$style.sentinel" aria-hidden="true"></div>
+			<button type="button" class="_textButton" @click="fetchMore">{{ i18n.ts.loadMore }}</button>
+		</template>
 	</div>
 </div>
 </template>
@@ -35,12 +41,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, nextTick, onActivated, onBeforeMount, onBeforeUnmount, onDeactivated, ref, shallowRef, unref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useDocumentVisibility } from '@@/js/use-document-visibility.js';
-import { onScrollTop, getScrollContainer, onScrollBottom, scrollToBottom, isTailVisible, isHeadVisible } from '@@/js/scroll.js';
+import { onScrollTop, getScrollContainer, getBodyScrollHeight, onScrollBottom, scrollToBottom, isTailVisible, isHeadVisible } from '@@/js/scroll.js';
 import type { ComputedRef } from 'vue';
 import { misskeyApi } from '../misskey-api.js';
 import { i18n } from '../i18n.js';
 
-const SECOND_FETCH_LIMIT = 30;
 const TOLERANCE = 16;
 
 export type Paging<E extends keyof Misskey.Endpoints = keyof Misskey.Endpoints> = {
@@ -137,17 +142,28 @@ const scrollableElement = computed(() => rootEl.value ? getScrollContainer(rootE
 
 const visibility = useDocumentVisibility();
 
-watch([moreEl, active, visibility], ([element, isActive, visible], _, onCleanup) => {
+watch([moreEl, active, visibility, () => props.pagination.reversed], ([element, isActive, visible, reversed], _, onCleanup) => {
 	if (!element || !isActive || visible !== 'visible') return;
-	let observing = true;
-	const observer = new IntersectionObserver(entries => {
-		if (observing && entries.at(-1)?.isIntersecting) void fetchMore();
-	});
-	observer.observe(element);
-	onCleanup(() => {
-		observing = false;
-		observer.disconnect();
-	});
+	const container = getScrollContainer(element);
+	const target = container ?? window;
+	const getPosition = () => container?.scrollTop ?? window.scrollY;
+	let previousPosition = getPosition();
+	const onScroll = () => {
+		const position = getPosition();
+		const advanced = reversed ? position < previousPosition : position > previousPosition;
+		previousPosition = position;
+		const height = container?.clientHeight ?? window.innerHeight;
+		const scrollHeight = container?.scrollHeight ?? getBodyScrollHeight();
+		if (!advanced || scrollHeight <= height + 1) return;
+		const rect = element.getBoundingClientRect();
+		const containerTop = container ? container.getBoundingClientRect().top + container.clientTop : 0;
+		const top = Math.max(0, containerTop);
+		const bottom = Math.min(window.innerHeight, containerTop + height);
+		// 下一页只响应向边界的实际滚动，首屏、重挂载和短列表不自行续页。
+		if (element.isConnected && rect.bottom > top && rect.top < bottom) void fetchMore();
+	};
+	target.addEventListener('scroll', onScroll, { passive: true });
+	onCleanup(() => target.removeEventListener('scroll', onScroll));
 });
 
 let isPausingUpdate = false;
@@ -218,7 +234,7 @@ async function init(): Promise<void> {
 	await misskeyApi<MisskeyEntity[]>(props.pagination.endpoint, {
 		...params,
 		limit: props.pagination.limit ?? 10,
-		allowPartial: true,
+		allowPartial: false,
 	}).then(async res => {
 		if (disposed || request !== requestId) return;
 		for (let i = 0; i < res.length; i++) {
@@ -257,7 +273,7 @@ const reload = (): Promise<void> => {
 };
 
 const fetchMore = async (): Promise<void> => {
-	if (disposed || !active.value || !more.value || fetching.value || moreFetching.value || items.value.size === 0) return;
+	if (disposed || !active.value || visibility.value !== 'visible' || !more.value || fetching.value || moreFetching.value || items.value.size === 0) return;
 	const request = requestId;
 	const cursor = Array.from(items.value.keys()).at(-1);
 	moreFetching.value = true;
@@ -266,7 +282,8 @@ const fetchMore = async (): Promise<void> => {
 	try {
 		const res = await misskeyApi<MisskeyEntity[]>(props.pagination.endpoint, {
 			...params,
-			limit: SECOND_FETCH_LIMIT,
+			limit: props.pagination.limit ?? 10,
+			allowPartial: false,
 			...(props.pagination.offsetMode ? { offset: offset.value } : props.pagination.reversed ? { sinceId: cursor } : { untilId: cursor }),
 		});
 		if (disposed || request !== requestId) return;

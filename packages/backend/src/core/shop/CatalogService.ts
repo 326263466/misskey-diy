@@ -8,6 +8,7 @@ import { DataSource, In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { MiUser } from '@/models/User.js';
 import { ProductService } from '@/core/product/ProductService.js';
+import type { ProductListOptions } from '@/core/product/ProductService.js';
 import { OrderService } from '@/core/order/OrderService.js';
 import { PaymentService } from '@/core/payment/PaymentService.js';
 
@@ -21,14 +22,14 @@ export class CatalogService {
 		private paymentService: PaymentService,
 	) {}
 
-	public async list(userId: string, limit = 100, untilId?: string) {
+	public async list(userId: string, options: ProductListOptions) {
 		return this.db.transaction('REPEATABLE READ', async manager => {
 			const points = await this.paymentService.balance(manager, userId);
-			const page = await this.productService.list(manager, limit, untilId);
-			const quantities = await this.orderService.purchasedQuantities(manager, userId, page.products.map(product => product.id));
+			const page = await this.productService.list(manager, options);
+			const quantities = await this.orderService.purchasedQuantities(manager, userId, page.items.map(product => product.id));
 			return {
-				points, nextId: page.nextId,
-				products: page.products.map(product => this.productService.pack(product, userId, quantities.get(product.id) ?? 0)),
+				...page, points,
+				items: page.items.map(product => this.productService.pack(product, userId, quantities.get(product.id) ?? 0)),
 			};
 		});
 	}

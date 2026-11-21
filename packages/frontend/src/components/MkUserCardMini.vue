@@ -4,19 +4,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="rootEl" :class="[$style.root, { [$style.author]: author, _panel: author }]">
+<div ref="rootEl" :class="[$style.root, { [$style.plain]: plain && !author, [$style.author]: author, _panel: author }]">
 	<template v-if="author">
-		<div :class="[$style.authorHeader, { [$style.headerWithActions]: user.id !== $i?.id }]">
+		<div :class="$style.authorHeader">
 			<img v-if="bannerUrl" :class="$style.banner" :src="bannerUrl" alt=""/>
+		</div>
+		<div :class="$style.authorBody">
 			<div :class="$style.authorIdentity">
 				<MkAvatar :class="$style.authorAvatar" :user="user" indicator/>
 				<div :class="$style.authorTitle">
-					<MkA :class="$style.authorName" :to="userPage(user)"><MkUserName :user="user"/></MkA>
+					<div :class="$style.authorNameRow">
+						<MkUserNameGroup :user="user">
+							<MkA :class="$style.authorName" :to="userPage(user)"><span v-if="remarkName" :title="`${i18n.ts.name}: ${user.name ?? user.username}`">{{ remarkName }}</span><MkUserName v-else :user="user" :nowrap="true"/></MkA>
+						</MkUserNameGroup>
+						<MkUserRoles :user="user" compact/>
+					</div>
 					<span :class="$style.authorDescription" :title="authorDescription || i18n.ts.noAccountDescription"><Mfm v-if="authorDescription" :text="authorDescription" :plain="true" :nowrap="true" :author="user"/><template v-else>{{ i18n.ts.noAccountDescription }}</template></span>
 				</div>
 			</div>
-		</div>
-		<div :class="[$style.authorBody, { [$style.bodyWithActions]: user.id !== $i?.id }]">
 			<div :class="$style.statistics">
 				<MkA :class="$style.statistic" :to="userPage(user, 'pages')">
 					<span :class="$style.statisticValue">{{ articleStats ? number(articleStats.articlesCount) : '—' }}</span>
@@ -44,7 +49,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-else>
 		<MkAvatar :class="$style.avatar" :user="user" indicator title=""/>
 		<div :class="$style.body">
-			<span :class="$style.name"><MkUserName :user="user"/></span>
+			<div :class="$style.nameRow">
+				<MkUserNameGroup :user="user">
+					<span :class="$style.name"><span v-if="remarkName" :title="`${i18n.ts.name}: ${user.name ?? user.username}`">{{ remarkName }}</span><MkUserName v-else :user="user" :nowrap="true"/></span>
+				</MkUserNameGroup>
+				<MkUserRoles :user="user" compact/>
+			</div>
 			<span v-tooltip="subTooltip" :class="$style.sub"><slot name="sub"><span class="_monospace">@{{ acct(user) }}</span></slot></span>
 		</div>
 		<MkMiniChart v-if="chartValues" :class="$style.chart" :src="chartValues"/>
@@ -54,9 +64,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import * as Misskey from 'misskey-js';
-import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, onMounted, ref, unref, useTemplateRef, watch } from 'vue';
 import MkMiniChart from '@/components/MkMiniChart.vue';
 import MkFollowButton from '@/components/MkFollowButton.vue';
+import MkUserNameGroup from '@/components/MkUserNameGroup.vue';
+import MkUserRoles from '@/components/MkUserRoles.vue';
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { acct, userPage } from '@@/js/user.js';
 import { $i } from '@/i.js';
@@ -65,10 +77,11 @@ import { prefer } from '@/preferences.js';
 import number from '@/filters/number.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
 import { isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
-import { useUserProfile } from '@/composables/use-user-profile.js';
+import { publishUserProfileUpdate, useUserProfile } from '@/composables/use-user-profile.js';
 import { useUserStatistics } from '@/composables/use-user-statistics.js';
 import { useUserStatisticsVisibility } from '@/composables/use-user-statistics-visibility.js';
 import { readAuthorCard, saveAuthorCard } from '@/utility/author-card-cache.js';
+import { useUserRemark } from '@/composables/use-user-remark.js';
 
 const props = withDefaults(defineProps<{
 	user: Misskey.entities.User;
@@ -77,9 +90,11 @@ const props = withDefaults(defineProps<{
 	cachePath?: string;
 	preview?: boolean;
 	subTooltip?: string;
+	plain?: boolean;
 }>(), {
 	withChart: true,
 	author: false,
+	plain: false,
 });
 
 const chartValues = ref<number[] | null>(null);
@@ -98,6 +113,8 @@ const articleStats = ref<Misskey.Endpoints['articles/stats']['res'] | null>(null
 const rootEl = useTemplateRef('rootEl');
 const statisticsRootEl = computed(() => props.author ? rootEl.value : null);
 useUserStatistics(sourceUser, { active: useUserStatisticsVisibility(statisticsRootEl, computed(() => props.author && !props.preview)) });
+const cardVisible = useUserStatisticsVisibility(rootEl);
+const remarkName = useUserRemark(() => !props.preview && unref(cardVisible) ? user.value.id : null);
 const bannerUrl = computed(() => {
 	const url = detailedUser.value ? detailedUser.value.bannerUrl : cachedCard.value?.bannerUrl;
 	return url && prefer.s.disableShowingAnimatedImages ? getStaticImageUrl(url) : url;
@@ -120,8 +137,12 @@ watch(() => [props.user.id, props.author, props.preview] as const, ([id, author,
 
 	const controller = new AbortController();
 	onCleanup(() => controller.abort());
+	const previousProfile = user.value;
 	misskeyApi('users/show', { userId: value.id }, undefined, controller.signal).then(result => {
-		if (!controller.signal.aborted) sourceUser.value = result;
+		if (controller.signal.aborted) return;
+		// 最新徽章可清除已撤销的佩戴，但不能覆盖请求期间刚保存的选择。
+		if (user.value === previousProfile) publishUserProfileUpdate(result.id, { badgeRoles: result.badgeRoles, selectedBadgeRoleId: result.selectedBadgeRoleId, staffRole: result.staffRole });
+		sourceUser.value = result;
 	}).catch(() => { /* 资料加载失败时保留已有身份信息。 */ });
 	misskeyApi('articles/stats', { userId: value.id }, undefined, controller.signal).then(result => {
 		if (!controller.signal.aborted) articleStats.value = result;
@@ -160,6 +181,12 @@ $bodyInfoHieght: 16px;
 	border-radius: var(--MI-radius);
 }
 
+.root.plain {
+	padding: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
 .avatar {
 	display: block;
 	width: ($bodyTitleHieght + $bodyInfoHieght);
@@ -169,21 +196,31 @@ $bodyInfoHieght: 16px;
 
 .body {
 	flex: 1;
-	overflow: hidden;
+	min-width: 0;
 	font-size: 0.9em;
 	color: var(--MI_THEME-fg);
 	padding-right: 8px;
 }
 
 .name {
-	display: flex;
-	align-items: center;
+	display: block;
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 100%;
 	min-height: $bodyTitleHieght;
-	width: 100%;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	line-height: $bodyTitleHieght;
+}
+
+.nameRow,
+.authorNameRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--MI-userIdentityGap);
+	min-width: 0;
 }
 
 .sub {
@@ -210,13 +247,8 @@ $bodyInfoHieght: 16px;
 
 .authorHeader {
 	position: relative;
-	display: flex;
-	align-items: center;
-	height: 116px;
-	box-sizing: border-box;
-	padding: 20px;
+	height: 84px;
 	background: var(--MI-userBannerBg);
-	color: var(--MI_THEME-fgOnAccent);
 }
 
 .banner {
@@ -225,42 +257,41 @@ $bodyInfoHieght: 16px;
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
-	filter: brightness(0.5);
-}
-
-.headerWithActions {
-	height: 84px;
-	padding: 16px;
 }
 
 .authorIdentity {
 	position: relative;
 	display: flex;
-	align-items: center;
-	gap: 12px;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 10px;
 	min-width: 0;
 	width: 100%;
+	margin-top: -32px;
 }
 
 .authorAvatar {
 	flex-shrink: 0;
-	width: 52px;
-	height: 52px;
+	width: 64px;
+	height: 64px;
+	box-shadow: 0 0 0 3px var(--MI_THEME-panel);
 }
 
 .authorTitle {
 	display: grid;
-	grid-template-rows: 22px 18px;
+	grid-template-rows: minmax(22px, auto) 18px;
 	gap: 4px;
 	min-width: 0;
-	flex: 1;
+	width: 100%;
 }
 
 .authorName {
+	flex: 0 1 auto;
+	min-width: 0;
 	font-size: 1.05em;
 	font-weight: 700;
 	line-height: 22px;
-	color: inherit;
+	color: var(--MI_THEME-fg);
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
@@ -269,7 +300,7 @@ $bodyInfoHieght: 16px;
 .authorDescription {
 	font-size: 0.9em;
 	line-height: 18px;
-	opacity: 0.85;
+	color: var(--MI_THEME-fgTransparentWeak);
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
@@ -278,17 +309,9 @@ $bodyInfoHieght: 16px;
 .authorBody {
 	display: flex;
 	flex-direction: column;
-	justify-content: center;
 	box-sizing: border-box;
-	height: 80px;
 	gap: 14px;
-	padding: 17px 16px;
-}
-
-.bodyWithActions {
-	// 与无按钮卡片及首屏骨架保持同高，按钮加载不改变外部布局。
-	height: 120px;
-	padding: 12px 16px;
+	padding: 0 var(--MI-cardPadding) var(--MI-cardPadding);
 }
 
 .statistics {

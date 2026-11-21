@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@click.stop
 		@keydown.enter.stop
 	>
-		<i class="ti ti-broadcast" aria-hidden="true"></i>
+		<i :class="navigationIcons.channels" aria-hidden="true"></i>
 		<span :class="$style.channelName"><Mfm :text="channel.name" :plain="true" :nowrap="true"/></span>
 	</MkA>
 	<MkA
@@ -35,6 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 
 defineProps<{
 	tags: string[];
@@ -75,7 +76,7 @@ defineProps<{
 .channel {
 	display: inline-flex;
 	align-items: center;
-	gap: 5px;
+	gap: var(--MI-iconTextGap);
 	padding: 0;
 	line-height: 1.4;
 	color: var(--MI_THEME-fgHighlighted);

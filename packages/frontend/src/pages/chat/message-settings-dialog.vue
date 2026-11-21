@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="720" :height="560" :closeOnBackdrop="!saving" @close="close" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :width="720" :height="560" autoHeight :closeOnBackdrop="!saving" @close="close" @closed="emit('closed')">
 	<template #header>{{ i18n.ts._chat.messageSettings }}</template>
 	<div class="_spacer _spacerCard _gaps">
 		<MkInput v-model="query" type="search" :placeholder="i18n.ts.search"><template #prefix><i class="ti ti-search" aria-hidden="true"></i></template></MkInput>
@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span :class="$style.name"><Mfm :text="room.name" :plain="true" :nowrap="true"/></span>
 			<MkSelect :modelValue="getChatNotificationMode(`room:${room.id}`, room)" :items="options" :disabled="saving" :class="$style.select" @update:modelValue="setRoomMode(room.id, $event)"><template #label>{{ i18n.ts._chat.messageSettings }}</template></MkSelect>
 		</div>
-		<MkResult v-if="visibleRooms.length === 0" type="empty" :text="i18n.ts._chat.noRooms"/>
+		<MkResult v-if="visibleRooms.length === 0" type="empty" :text="i18n.ts._chat.noRooms" :class="$style.empty"/>
 	</div>
 </MkModalWindow>
 </template>
@@ -84,6 +84,7 @@ async function applySelected() {
 
 <style lang="scss" module>
 .bulk { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.empty { padding: 0; }
 .check { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--MI_THEME-accent); }
 .room { display: flex; align-items: center; gap: 12px; min-width: 0; }

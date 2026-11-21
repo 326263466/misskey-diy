@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div v-if="silenced || editingMessage || reply || redPacket || file" :class="$style.previews" data-chat-previews @dragover.stop="onDragover" @drop.stop="onDrop">
 	<div v-if="!isEditing && (redPacket || file)" :class="$style.attachments">
 		<section v-if="redPacket" :class="$style.redPacket" :aria-label="i18n.ts._redPacket.created">
-			<i class="mi-red-packet" :class="$style.redPacketIcon" aria-hidden="true"></i>
+			<i :class="[navigationIcons.redPacket, $style.redPacketIcon]" aria-hidden="true"></i>
 			<div :class="$style.redPacketText"><strong>{{ redPacket.message || i18n.ts._redPacket.defaultMessage }}</strong><span>{{ pending ? i18n.ts._redPacket.pendingLocked : i18n.ts._redPacket.created }}</span></div>
 			<button type="button" class="_button" :class="$style.removePacket" :disabled="sending || pending != null" :aria-label="i18n.ts.remove" @click="removeRedPacket"><i class="ti ti-x" aria-hidden="true"></i></button>
 		</section>
@@ -44,11 +44,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
 	<footer :class="$style.footer">
 		<div :class="$style.toolbar" role="group" :aria-label="i18n.ts.more">
-			<button v-tooltip.icon="i18n.ts.attachFile" type="button" class="_button" :class="$style.button" :disabled="editLocked || isEditing" :aria-label="i18n.ts.attachFile" @click="chooseFile"><i class="ti ti-paperclip" aria-hidden="true"></i></button>
-			<button v-tooltip.icon="i18n.ts.emoji" type="button" class="_button" :class="$style.button" :disabled="editLocked" :aria-label="i18n.ts.emoji" @click="insertEmoji"><i class="ti ti-mood-happy" aria-hidden="true"></i></button>
-			<button v-tooltip.icon="i18n.ts._redPacket.create" type="button" class="_button" :class="$style.button" :disabled="!canCreatePacket" :aria-label="i18n.ts._redPacket.create" @click="createRedPacket"><i class="mi-red-packet" aria-hidden="true"></i></button>
+			<button v-tooltip.icon="i18n.ts.attachFile" type="button" class="_button" :class="$style.button" :disabled="editLocked || isEditing" :aria-label="i18n.ts.attachFile" @click="chooseFile"><i class="ti ti-upload" aria-hidden="true"></i></button>
+			<button v-tooltip.icon="i18n.ts._redPacket.create" type="button" class="_button" :class="$style.button" :disabled="!canCreatePacket" :aria-label="i18n.ts._redPacket.create" @click="createRedPacket"><i :class="navigationIcons.redPacket" aria-hidden="true"></i></button>
 		</div>
 		<XEditor ref="editorEl" v-model="text" :class="$style.editor" :readonly="textareaReadOnly || sending" :disabled="editorDisabled" :placeholder="silencePlaceholder" @submit="send" @paste="onPaste"/>
+		<button
+			ref="emojiButtonEl"
+			v-tooltip.icon="i18n.ts.emoji"
+			type="button"
+			class="_button"
+			:class="$style.button"
+			:disabled="editLocked"
+			:aria-label="i18n.ts.emoji"
+			:aria-expanded="emojiPickerOpen"
+			aria-haspopup="dialog"
+			@pointerenter="onEmojiPointerEnter"
+			@pointerleave="cancelEmojiHoverTimer"
+			@click="insertEmoji"
+		><i class="ti ti-mood-happy" aria-hidden="true"></i></button>
 		<button type="button" class="_button" :class="$style.send" :disabled="!canSend || sending" :aria-busy="sending" @mousedown.prevent @click="send">{{ isEditing ? i18n.ts.save : i18n.ts.send }}</button>
 	</footer>
 </div>
@@ -64,6 +77,7 @@ import { formatTimeString } from '@/utility/format-time-string.js';
 import { selectFile } from '@/utility/drive.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { emojiPicker } from '@/utility/emoji-picker.js';
 import { checkDragDataType, getDragData } from '@/drag-and-drop.js';
@@ -96,6 +110,15 @@ const emit = defineEmits<{
 }>();
 
 const editorEl = useTemplateRef('editorEl');
+const emojiButtonEl = useTemplateRef('emojiButtonEl');
+const emojiPickerOpen = ref(false);
+type EmojiPickerSession = {
+	handle: ReturnType<typeof emojiPicker.show> | null;
+	hover: boolean;
+	selection: ReturnType<NonNullable<typeof editorEl.value>['getSelection']> | undefined;
+};
+let emojiPickerSession: EmojiPickerSession | null = null;
+let emojiHoverTimer: number | null = null;
 
 const text = ref<string>('');
 const reply = ref<ChatReply | null>(null);
@@ -200,11 +223,6 @@ function readDraftCandidates() {
 			const drafts = JSON.parse(raw);
 			const entryKey = getDraftKey();
 			collect(drafts?.[entryKey], 'chatMessageDrafts', raw, entryKey);
-			// 原版共享草稿没有账号前缀，仅在没有当前账号草稿时回退。
-			if (candidates.length === 0) {
-				const legacyKey = entryKey.slice($i.id.length + 1);
-				collect(drafts?.[legacyKey], 'chatMessageDrafts', raw, legacyKey);
-			}
 		}
 	} catch { /* 共享缓存损坏时仍可恢复独立记录。 */ }
 	return candidates.sort((a, b) => String(b.draft.updatedAt).localeCompare(String(a.draft.updatedAt)));
@@ -318,7 +336,7 @@ async function onPaste(ev: ClipboardEvent) {
 			const formattedName = formatTimeString(new Date(pastedFile.lastModified), pastedFileName).replace(/{{number}}/g, '1') + ext;
 			const renamedFile = new File([pastedFile], formattedName, { type: pastedFile.type });
 			os.launchUploader([renamedFile], { multiple: false }).then(driveFiles => {
-				if (active && !editLocked.value) file.value = driveFiles[0];
+				if (active && !editLocked.value && driveFiles[0]) file.value = driveFiles[0];
 			});
 		}
 	} else {
@@ -361,7 +379,7 @@ function onDrop(ev: DragEvent): void {
 	if (ev.dataTransfer.files.length === 1) {
 		ev.preventDefault();
 		os.launchUploader([Array.from(ev.dataTransfer.files)[0]], { multiple: false }).then(driveFiles => {
-			if (active && !editLocked.value) file.value = driveFiles[0];
+			if (active && !editLocked.value && driveFiles[0]) file.value = driveFiles[0];
 		});
 		return;
 	} else if (ev.dataTransfer.files.length > 1) {
@@ -388,7 +406,7 @@ function chooseFile(ev: PointerEvent) {
 		multiple: false,
 		label: i18n.ts.selectFile,
 	}).then(selectedFile => {
-		if (active && !editLocked.value) file.value = selectedFile;
+		if (selectedFile && active && !editLocked.value) file.value = selectedFile;
 	});
 }
 
@@ -521,25 +539,76 @@ function deleteDraft() {
 	globalEvents.emit('chatDraftUpdated');
 }
 
-async function insertEmoji(ev: MouseEvent) {
-	if (editLocked.value) return;
-	const target = ev.currentTarget ?? ev.target;
-	if (target == null) return;
-	textareaReadOnly.value = true;
+function cancelEmojiHoverTimer() {
+	if (emojiHoverTimer == null) return;
+	window.clearTimeout(emojiHoverTimer);
+	emojiHoverTimer = null;
+}
 
-	let selection = editorEl.value?.getSelection();
-	emojiPicker.show(
-		target as HTMLElement,
+function disposeEmojiPicker() {
+	cancelEmojiHoverTimer();
+	const session = emojiPickerSession;
+	emojiPickerSession = null;
+	emojiPickerOpen.value = false;
+	textareaReadOnly.value = false;
+	session?.handle?.dispose();
+}
+
+function onEmojiPointerEnter(ev: PointerEvent) {
+	cancelEmojiHoverTimer();
+	if (!active || editLocked.value || emojiPickerSession || ev.pointerType !== 'mouse' || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+	emojiHoverTimer = window.setTimeout(() => {
+		emojiHoverTimer = null;
+		if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) openEmojiPicker(true);
+	}, 120);
+}
+
+function openEmojiPicker(hover: boolean) {
+	const anchor = emojiButtonEl.value;
+	if (!active || editLocked.value || emojiPickerSession || !anchor?.isConnected) return;
+	const session: EmojiPickerSession = { handle: null, hover, selection: editorEl.value?.getSelection() };
+	emojiPickerSession = session;
+	emojiPickerOpen.value = true;
+	textareaReadOnly.value = !hover;
+	session.handle = emojiPicker.show(
+		anchor,
 		emoji => {
-			if (editLocked.value) return;
-			selection = editorEl.value?.insertText(emoji, { selection, focus: false });
+			if (!active || editLocked.value || emojiPickerSession !== session) return;
+			const editor = editorEl.value;
+			if (!editor) return;
+			// 悬停时仍可输入，使用当前选区，避免插到打开面板前的旧位置。
+			if (session.hover) session.selection = editor.getSelection();
+			session.selection = editor.insertText(emoji, { selection: session.selection, focus: false });
+			if (session.hover) void editor.restoreSelection(session.selection);
 		},
 		() => {
+			if (emojiPickerSession !== session) return;
+			emojiPickerSession = null;
+			emojiPickerOpen.value = false;
 			textareaReadOnly.value = false;
-			if (selection) void editorEl.value?.restoreSelection(selection);
+			if (!session.hover && active && !editLocked.value && session.selection) void editorEl.value?.restoreSelection(session.selection);
 		},
+		{ hover, compact: true },
 	);
+	if (emojiPickerSession !== session) session.handle.dispose();
 }
+
+function insertEmoji() {
+	cancelEmojiHoverTimer();
+	if (!active || editLocked.value) return;
+	if (emojiPickerSession) {
+		emojiPickerSession.hover = false;
+		emojiPickerSession.selection = editorEl.value?.getSelection();
+		textareaReadOnly.value = true;
+		emojiPickerSession.handle?.focus();
+		return;
+	}
+	openEmojiPicker(false);
+}
+
+watch([editLocked, getDraftKey, () => editingMessage.value?.id], ([locked, key, messageId], [, previousKey, previousMessageId]) => {
+	if (locked || key !== previousKey || messageId !== previousMessageId) disposeEmojiPicker();
+}, { flush: 'sync' });
 
 onMounted(async () => {
 	let restored = false;
@@ -584,6 +653,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
 	draftSession.dispose();
 	active = false;
+	disposeEmojiPicker();
 });
 
 async function compose(action: ChatComposeAction, message: Misskey.entities.ChatMessageLite) {
@@ -614,6 +684,8 @@ defineExpose({ compose, mentionUser, isLocked: () => editLocked.value || creatin
 </script>
 
 <style lang="scss" module>
+@use '../../styles/toolbar-icon.scss';
+
 .root {
 	grid-area: composer;
 	position: relative;
@@ -693,6 +765,7 @@ defineExpose({ compose, mentionUser, isLocked: () => editLocked.value || creatin
 .editingCancel {
 	flex-shrink: 0;
 	padding: 4px 8px;
+	color: var(--MI_THEME-fgTransparentWeak);
 }
 
 .quoteBar {
@@ -723,7 +796,7 @@ defineExpose({ compose, mentionUser, isLocked: () => editLocked.value || creatin
 	font-size: 13px;
 	overflow: hidden;
 }
-.file > i { flex-shrink: 0; }
+.file > i { flex-shrink: 0; color: var(--MI_THEME-fgTransparentWeak); }
 .fileName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .removeFile { display: grid; place-items: center; flex: none; width: 24px; height: 24px; color: var(--MI_THEME-fgTransparentWeak); }
 .previews {
@@ -755,15 +828,19 @@ defineExpose({ compose, mentionUser, isLocked: () => editLocked.value || creatin
 }
 
 .button {
+	@include toolbar-icon.hover;
+
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	flex: 0 0 28px;
 	width: 28px;
 	height: 32px;
+	border-radius: calc(var(--MI-radius) / 2);
+	color: var(--MI_THEME-fgTransparentWeak);
 	font-size: 1em;
 
-	&:hover:not(:disabled) { color: var(--MI_THEME-accent); }
+	&:disabled { opacity: .45; }
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
 }
 

@@ -3,11 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { FlashLikeEntityService } from '@/core/entities/FlashLikeEntityService.js';
-import { DI } from '@/di-symbols.js';
 import { FlashService } from '@/core/FlashService.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { paginationControlParams } from '@/server/api/pagination-query.js';
 
 export const meta = {
 	tags: ['account', 'flash'],
@@ -16,11 +17,12 @@ export const meta = {
 
 	kind: 'read:flash-likes',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
 			type: 'object',
+			optional: false, nullable: false,
 			properties: {
 				id: {
 					type: 'string',
@@ -34,17 +36,14 @@ export const meta = {
 				},
 			},
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
+		...paginationParams,
+		...paginationControlParams,
 		search: { type: 'string', minLength: 1, maxLength: 100, nullable: true },
 	},
 	required: [],
@@ -57,16 +56,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private flashService: FlashService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const likes = await this.flashService.myLikes(me.id, {
-				sinceId: ps.sinceId,
-				untilId: ps.untilId,
-				sinceDate: ps.sinceDate,
-				untilDate: ps.untilDate,
-				limit: ps.limit,
-				search: ps.search,
-			});
-
-			return this.flashLikeEntityService.packMany(likes, me);
+			const result = await this.flashService.myLikes(me.id, ps);
+			return { ...result, items: await this.flashLikeEntityService.packMany(result.items, me) };
 		});
 	}
 }

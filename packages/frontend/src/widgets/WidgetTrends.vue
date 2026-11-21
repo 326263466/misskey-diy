@@ -7,20 +7,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkContainer :showHeader="widgetProps.showHeader" data-testid="mkw-trends" class="mkw-trends">
 	<template #header>{{ i18n.ts._widgets.trends }}</template>
 
-	<div class="wbrkwala _panelPadding">
-		<div v-if="fetching" aria-busy="true">
-			<div v-for="index in 5" :key="index" class="placeholderRow" aria-hidden="true"><span></span><span></span></div>
-		</div>
-		<TransitionGroup v-else tag="div" :name="prefer.s.animation ? 'chart' : ''" class="tags">
+	<div class="wbrkwala" :class="{ _panelPadding: stats.length > 0 }">
+		<TransitionGroup v-if="stats.length > 0" tag="div" :name="prefer.s.animation ? 'chart' : ''" class="tags">
 			<MkA v-for="(stat, index) in stats" :key="stat.tag" class="row" :class="{ top: index < 3 }" :to="`/tags/${ encodeURIComponent(stat.tag) }`" :title="stat.tag">
 				<span class="rank" aria-hidden="true">{{ index + 1 }}</span>
 				<div class="tag">
 					<span class="tagName">#{{ stat.tag }}</span>
 					<p>{{ i18n.tsx.nUsersMentioned({ n: compactFormat.format(stat.totalUsersCount) }) }}</p>
 				</div>
-				<MkMiniChart class="chart" :src="stat.chart"/>
+				<MkMiniChart v-if="stat.chart.length > 1" class="chart" :src="stat.chart"/>
 			</MkA>
 		</TransitionGroup>
+		<MkLoading v-else-if="fetching"/>
+		<MkError v-else-if="loadFailed" @retry="load"/>
+		<MkResult v-else type="empty"/>
 	</div>
 </MkContainer>
 </template>
@@ -63,16 +63,24 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 
 const snapshot = shallowRef(readTrendsCache());
 const stats = computed(() => getVisibleTrends(snapshot.value));
-const fetching = ref(snapshot.value == null);
+const fetching = ref(stats.value.length === 0);
+const loadFailed = ref(false);
+let requestInProgress = false;
 
 const load = () => {
+	if (requestInProgress) return;
+	requestInProgress = true;
+	fetching.value = stats.value.length === 0;
+	loadFailed.value = false;
 	misskeyApiGet('hashtags/trend').then(res => {
 		snapshot.value = mergeTrendsWithCache(res, snapshot.value);
 		saveTrendsCache(snapshot.value);
-		fetching.value = false;
 	}).catch(() => {
 		// 拉取失败时继续显示缓存内容，下一次轮询再试
+		loadFailed.value = true;
+	}).finally(() => {
 		fetching.value = false;
+		requestInProgress = false;
 	});
 };
 
@@ -89,11 +97,9 @@ defineExpose<WidgetComponentExpose>({
 </script>
 
 <style lang="scss" scoped>
-// 固定为 5 行高度，加载和排名变化时卡片不跳动
 $rowHeight: 46px;
 
 .wbrkwala {
-	height: calc(#{$rowHeight * 5} + var(--MI-cardPadding) * 2);
 	overflow: hidden;
 
 	> .tags {
@@ -161,17 +167,5 @@ $rowHeight: 46px;
 			}
 		}
 	}
-}
-
-.placeholderRow {
-	height: $rowHeight;
-	box-sizing: border-box;
-	display: grid;
-	grid-template-columns: 16px minmax(0, 1fr);
-	align-content: center;
-	gap: 6px 10px;
-
-	> span { grid-column: 2; width: 55%; height: 10px; border-radius: 5px; background: var(--MI_THEME-panelHighlight); }
-	> span + span { width: 35%; height: 8px; }
 }
 </style>

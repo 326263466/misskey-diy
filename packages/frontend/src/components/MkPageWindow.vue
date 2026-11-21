@@ -132,7 +132,7 @@ provide('shouldOmitHeaderTitle', true);
 provide('shouldHeaderThin', true);
 provide('shouldOmitHeaderBackButton', true);
 provide('pagePlainCanvas', plainCanvas);
-provide('adminTableMode', plainCanvas);
+provide('adminTableMode', computed(() => /^\/admin(?:\/|$)/.test(windowRouter.currentRef.value.route.path)));
 provide('pageWindowClose', close);
 
 const contextmenu = computed(() => ([{
@@ -204,7 +204,7 @@ defineExpose({
 <style lang="scss" module>
 .root {
 	height: 100%;
-	padding: var(--MI-cardPadding) var(--MI-cardPadding) 0;
+	padding: var(--MI-cardPadding);
 	box-sizing: border-box;
 	background: var(--MI_THEME-bg);
 

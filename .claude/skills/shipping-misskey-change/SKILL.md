@@ -1,51 +1,53 @@
 ---
 name: shipping-misskey-change
-description: Misskey 变更交付前使用。按风险选择验证，执行变更文件 lint、SPDX、语言文件安全和 API / 数据库专用检查，并记录 PASS、FAIL、BASELINE 或 SKIPPED。
+description: Use at every finish moment of a Misskey change, before committing, opening a PR, merging, or handing work back. Selects proportional validation, runs changed-file lint and repository safety checks, and records PASS/FAIL/BASELINE/SKIPPED without chasing unrelated failures.
 ---
 
 # shipping-misskey-change
 
-在 commit、创建 PR、合并或把未提交工作交还用户前使用。规范以 [AGENTS.md](../../../AGENTS.md) 为准，本文件只说明执行方式。
+这是在 Misskey 变更即将 commit / PR / merge，或将未 commit 工作交还用户前使用的交付入口。
+规范以 [AGENTS.md](../../../AGENTS.md) 为准，本文只说明执行方法。
 
 ## 1. 验证级别
 
 | 级别 | 条件 | 执行 |
 | --- | --- | --- |
-| 1（必要） | 本任务修改了 ESLint 适用文件 | 从 package root 对仍存在的变更文件运行一次 `eslint --quiet` |
-| 2（按风险） | 行为变化 | 按 AGENTS.md 第 19 条复用已有测试或做定向功能验证；普通小功能默认不新增用例或文件，关键行为缺少覆盖时才补最小用例。类型、生成物和数据库变更执行对应专用检查 |
-| 3（按需） | 用户明确要求、影响范围广或正在定位故障 | 执行 package / repo 全量 lint、build 或测试 |
+| 1（必需） | 修改 package 内 ESLint 适用文件 | 最后对仍存在的变更文件运行 1 次 `eslint --quiet` |
+| 2 | 修改实现或行为 | 运行最相关的 unit test；涉及类型、生成物或 DB 时，执行专用检查 |
+| 3（按需） | 用户明确要求、范围广或排查所需 | package / repo 全体 lint、build 及更大范围 test |
 
-文档、文案、纯样式和机械重构默认不触发业务测试或全量构建；删除测试或文档时先检查测试配置、残留引用和覆盖范围。若删除影响关键行为覆盖，再按风险执行定向验证。未执行的验证记录 `SKIPPED` 和理由，不能记为通过；基础分支已有的无关失败记为 `BASELINE`。
+docs-only 等没有适用文件时，第 1 级记为 `SKIPPED`。
+第 3 级的既有失败不能算通过，应记为 `BASELINE`，说明与本次变更的关系。
 
-先选择能覆盖风险的最轻验证层，按文件或用例一次运行相关集合，必要检查通过后停止。同一版本、同一范围的结果在实施、审查和交付阶段复用；只有新改动、失败或未解决风险才重跑或扩大范围。多代理由一个代理汇总验证结果。
+### 自动检查
 
-## 2. 自动检查
-
-工作区所有变更都属于本任务时，在仓库根目录运行一次：
+在 repo root 运行 1 次：
 
 ```bash
 node scripts/check-shipping.mjs
 ```
 
-需要指定集成基线时使用 `--base <ref>` 或 `MISSKEY_BASE_REF`。共享工作区混有其他任务时，不要让脚本为无关文件重复 lint；改为对本任务文件运行等价的定向 lint，并对完整变更集合检查 SPDX 和语言文件安全。
+需要指定集成基线时，使用 `--base <ref>` 或 `MISSKEY_BASE_REF`。
+script 执行以下操作，将独立检查全部执行完毕，再汇总为 exit 0（合格）/ 1（违规）/ 2（无法检查）。
 
-脚本会：
+- 以 NUL-safe 方式列举已 commit、未 commit 和 untracked 的变更集合，从 package root 仅对变更文件执行 `eslint --quiet`
+- SPDX 检查失败时，只用 `check-spdx.mjs --fix` 补齐本地变更中的缺失，再重新检查。
+- 无论 SPDX 结果如何，都检查 `locales/ja-JP.yml` 以外的 locale YAML 是否被修改
 
-- NUL 安全地收集已提交、未提交和未跟踪的变更文件，只对变更文件运行 lint
-- SPDX 发现本地新增文件缺少头部时，只修复本地缺失并重新检查
-- 检查除了 `locales/zh-CN.yml` 之外是否有其他 locale YAML 变更
+返回 `SPDX: OK` 后不再进行额外确认。
+其他常规要求遵循 AGENTS.md。
 
-`SPDX: OK` 后不再重复目视检查。
+## 2. 专用检查
 
-## 3. 变更专用检查
+- backend API 的 `meta` / `paramDef` / `res`：运行 `pnpm build-misskey-js-with-types`。
+  步骤见 [regenerate-misskey-js.md](references/tasks/regenerate-misskey-js.md)。
+- entity / migration: `pnpm --filter backend check-migrations`。
+  新 migration 必须同时实现 `up()` / `down()`，已合并的既有 migration 不得有差异
+- backend API endpoint：运行 [misskey-api-reviewer](../../agents/misskey-api-reviewer.md)。
+- frontend `.vue`：运行 [vue-component-reviewer](../../agents/vue-component-reviewer.md)。
 
-- 修改 backend API 的 `meta` / `paramDef` / `res`：运行 `pnpm build-misskey-js-with-types`，并包含 `packages/misskey-js/src/autogen/` 差异
-- 修改 entity 或 migration：运行 `pnpm --filter backend check-migrations`；新 migration 必须同时有 `up()` 和 `down()`
-- 新增 endpoint，或修改 API 元数据、认证权限、错误定义、endpoint 接线：启动 [misskey-api-reviewer](../../agents/misskey-api-reviewer.md)
-- 新增共享前端组件，或修改路由 / 双列布局 / 复杂 i18n、a11y、SCSS：启动 [vue-component-reviewer](../../agents/vue-component-reviewer.md)
+## 3. 交接
 
-普通服务委托、局部文案、纯样式、简单接线和只改测试不启动专用 reviewer。
-
-## 4. 交接格式
-
-简要列出每项检查的 `PASS / FAIL / BASELINE / SKIPPED`。失败说明与本次变更的关系；未执行说明原因。用户未要求时不要 commit、创建 PR、合并或向外部服务发送内容。
+简要列出检查项及 `PASS / FAIL / BASELINE / SKIPPED`。
+失败时说明与本次变更的关系，未执行时说明原因。
+不执行用户未要求的 commit / PR / 外部发送。

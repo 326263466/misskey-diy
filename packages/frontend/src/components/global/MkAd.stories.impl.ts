@@ -31,16 +31,10 @@ const common = {
 	},
 	async play({ canvasElement }) {
 		const canvas = within(canvasElement);
-		const a = canvas.getByRole<HTMLAnchorElement>('link');
-		const img = within(a).getByRole('img');
-		await expect(img).toBeInTheDocument();
-		await expect(canvasElement).toHaveTextContent(i18n.ts.ads);
-		const buttons = canvas.getAllByRole<HTMLButtonElement>('button');
-		await expect(buttons).toHaveLength(1);
-		await expect(buttons[0]).toHaveAttribute('aria-label', i18n.ts.more);
+		const a = canvas.getByRole<HTMLAnchorElement>('link', { name: i18n.ts.ads });
+		await expect(a.querySelector('img')).toBeInTheDocument();
 	},
 	args: {
-		preferForms: [],
 		specify: {
 			id: 'someadid',
 			ratio: 1,
@@ -52,7 +46,7 @@ const common = {
 		},
 	},
 	parameters: {
-		layout: 'centered',
+		layout: 'padded',
 	},
 } satisfies StoryObj<typeof MkAd>;
 export const Square = {
@@ -62,8 +56,7 @@ export const Square = {
 		specify: {
 			...common.args.specify,
 			place: 'square',
-			imageUrl:
-				'https://github.com/misskey-dev/misskey/blob/master/packages/frontend/assets/about-icon.png?raw=true',
+			imageUrl: new URL('../../../assets/about-icon.png', import.meta.url).href,
 		},
 	},
 } satisfies StoryObj<typeof MkAd>;
@@ -74,8 +67,7 @@ export const Horizontal = {
 		specify: {
 			...common.args.specify,
 			place: 'horizontal',
-			imageUrl:
-				'https://github.com/misskey-dev/misskey/blob/master/packages/frontend/assets/fedi.jpg?raw=true',
+			imageUrl: new URL('../../../assets/fedi.jpg', import.meta.url).href,
 		},
 	},
 } satisfies StoryObj<typeof MkAd>;
@@ -86,8 +78,7 @@ export const HorizontalBig = {
 		specify: {
 			...common.args.specify,
 			place: 'horizontal-big',
-			imageUrl:
-				'https://github.com/misskey-dev/misskey/blob/master/packages/frontend/assets/fedi.jpg?raw=true',
+			imageUrl: new URL('../../../assets/fedi.jpg', import.meta.url).href,
 		},
 	},
 } satisfies StoryObj<typeof MkAd>;

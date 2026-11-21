@@ -8,9 +8,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	v-if="!blocked && !isDeleted && !hardMuted && !hideByPlugin && muted === false"
 	ref="rootEl"
 	v-hotkey="keymap"
-	:class="[$style.root, { [$style.showActionsOnlyHover]: prefer.s.showNoteActionsOnlyHover, [$style.skipRender]: prefer.s.skipNoteRender, [$style.cardAnimated]: prefer.s.animation }]"
+	:class="[$style.root, { [$style.plain]: plain, [$style.showActionsOnlyHover]: prefer.s.showNoteActionsOnlyHover, [$style.skipRender]: prefer.s.skipNoteRender, [$style.cardAnimated]: prefer.s.animation }]"
 	:style="appearNote.channel ? { '--MI-channelColor': appearNote.channel.color } : undefined"
 	tabindex="0"
+	@keydown.enter.self.exact.prevent="openDetails"
 >
 	<div v-if="showReplyTo && appearNote.replyId && !renoteCollapsed" :class="$style.replyThreadItem">
 		<MkNote
@@ -21,40 +22,42 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:threadAuthor="threadAuthor"
 			:mock="mock"
 			:withHardMute="withHardMute"
+			:plain="plain"
 			:class="$style.replyThreadNote"
 		/>
 		<div v-else :class="$style.deletedReply">{{ getDeletedText(null) }}</div>
 	</div>
 	<div v-if="pinned" :class="$style.tip"><i class="ti ti-pin"></i> {{ i18n.ts.pinnedNote }}</div>
 	<div v-if="isRenote" :class="$style.renote">
-		<i class="ti ti-repeat" :class="$style.renoteIcon"></i>{{ ' ' }}
-		<MkA v-user-preview="note.userId" :class="$style.renoteText" :to="userPage(note.user)">
-			<span :class="$style.renoteUserName">
-				<span v-if="isMyRenote">{{ i18n.ts.you }}</span>
-				<MkUserName v-else :user="note.user"/>
-			</span>{{ ' ' }}{{ i18n.ts.renoted }}
-		</MkA>
+		<i class="ti ti-repeat" :class="$style.renoteIcon"></i>
+		<span :class="$style.renoteText">
+			<MkUserNameGroup :user="note.user">
+				<span v-if="isMyRenote" :class="$style.renoteUserName">{{ i18n.ts.you }}</span>
+				<MkUserName v-else :class="$style.renoteUserName" :user="note.user"/>
+			</MkUserNameGroup>
+			<span>{{ i18n.ts.renoted }}</span>
+		</span>
 		<div v-if="note.visibility !== 'public' || note.channel" :class="$style.renoteInfo">
-			<span v-if="note.visibility !== 'public'" style="margin-left: 0.5em;" :title="i18n.ts._visibility[note.visibility]">
+			<span v-if="note.visibility !== 'public'" :title="i18n.ts._visibility[note.visibility]">
 				<i v-if="note.visibility === 'home'" class="ti ti-home"></i>
 				<i v-else-if="note.visibility === 'followers'" class="ti ti-lock"></i>
 				<i v-else-if="note.visibility === 'specified'" ref="specified" class="ti ti-mail"></i>
 			</span>
-			<span v-if="note.channel" style="margin-left: 0.5em;" :title="note.channel.name"><i class="ti ti-broadcast"></i></span>
+			<span v-if="note.channel" :title="note.channel.name"><i :class="navigationIcons.channels"></i></span>
 		</div>
 	</div>
 	<div v-if="isRenoteTargetDeleted" :class="$style.deleted">
-		<span>{{ getDeletedText(renoteTargetDeletedBy) }}</span>
+		<span>{{ getDeletedRenoteText(renoteTargetDeletedBy) }}</span>
 		<button v-if="isMyRenote" type="button" class="_textButton" :class="$style.deletedRenoteAction" @click.stop="deleteRenote()">
-			<i class="ti ti-trash"></i>
-			<span>{{ i18n.ts.delete }}</span>
+			<i class="ti ti-trash" aria-hidden="true"></i>
+			<span>{{ i18n.ts.unrenote }}</span>
 		</button>
 	</div>
 	<div v-else-if="renoteCollapsed" :class="[$style.article, $style.collapsedRenoteTarget]">
 		<MkAvatar :class="[$style.avatar, withThreadLine ? $style.threadLineAvatar : null]" :user="appearNote.user" :link="!mock" :preview="!mock"/>
 		<Mfm :text="getNoteSummary(appearNote)" :plain="true" :nowrap="true" :author="appearNote.user" :nyaize="'respect'" :class="$style.collapsedRenoteTargetText" @click="renoteCollapsed = false"/>
 	</div>
-	<article v-else ref="viewEl" :class="$style.article" @contextmenu.stop="onContextmenu">
+	<article v-else ref="viewEl" :class="[$style.article, { [$style.linked]: !mock }]" @click="onBodyClick" @contextmenu.stop="onContextmenu">
 		<MkAvatar :class="[$style.avatar, prefer.s.useStickyIcons ? $style.useSticky : null, withThreadLine ? $style.threadLineAvatar : null]" :user="appearNote.user" :link="!mock" :preview="!mock"/>
 		<div :class="$style.main">
 			<div :class="$style.headerRow">
@@ -65,70 +68,58 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<MkInstanceTicker v-if="showTicker" :host="appearNote.user.host" :instance="appearNote.user.instance"/>
 			<div style="container-type: inline-size; margin-top: 4px;">
-				<MkCwButton v-if="appearNote.cw != null" v-model="showContent">
-					<Mfm
-						v-if="appearNote.cw != ''"
-						:text="appearNote.cw"
-						:author="appearNote.user"
-						:nyaize="'respect'"
-						:enableEmojiMenu="true"
-						:enableEmojiMenuReaction="true"
-					/>
-				</MkCwButton>
-				<MkCwContent v-model="showContent" :enabled="appearNote.cw != null">
-					<div :class="{ [$style.contentCollapsed]: isLong && collapsed }">
-						<div :class="$style.content">
-							<div :class="$style.text" data-search-highlight>
-								<span v-if="appearNote.isHidden" :class="$style.hiddenContent">
-									<span :class="$style.hiddenContentTitle"><i class="ti ti-lock" aria-hidden="true"></i>{{ i18n.ts.invisibleNote }}</span>
-									<span :class="$style.hiddenContentDivider" aria-hidden="true"></span>
-								</span>
-								<i v-if="appearNote.replyId && !showReplyTo" class="ti ti-corner-up-left" :class="$style.replyIcon" role="img" :aria-label="i18n.ts.reply"></i>
-								<Mfm
-									v-if="appearNote.text"
-									:parsedNodes="displayNodes"
-									:text="appearNote.text"
-									:author="appearNote.user"
-									:nyaize="'respect'"
-									:emojiUrls="appearNote.emojis"
-									:enableEmojiMenu="true"
-									:enableEmojiMenuReaction="true"
-									class="_selectable"
-								/>
-								<div v-if="translating || translation" :class="$style.translation">
-									<MkLoading v-if="translating" mini/>
-									<div v-else-if="translation">
-										<b>{{ i18n.tsx.translatedFrom({ x: translation.sourceLang }) }}: </b>
-										<Mfm :text="translation.text" :author="appearNote.user" :nyaize="'respect'" :emojiUrls="appearNote.emojis" class="_selectable"/>
-									</div>
+				<div :class="{ [$style.contentCollapsed]: isLong && collapsed }">
+					<div :class="$style.content">
+						<div :class="$style.text" data-search-highlight>
+							<span v-if="appearNote.isHidden" :class="$style.hiddenContent">
+								<span :class="$style.hiddenContentTitle"><i class="ti ti-lock" aria-hidden="true"></i>{{ i18n.ts.invisibleNote }}</span>
+								<span :class="$style.hiddenContentDivider" aria-hidden="true"></span>
+							</span>
+							<i v-if="appearNote.replyId && !showReplyTo" class="ti ti-corner-up-left" :class="$style.replyIcon" role="img" :aria-label="i18n.ts.reply"></i>
+							<Mfm
+								v-if="appearNote.text"
+								:parsedNodes="displayNodes"
+								:text="appearNote.text"
+								:author="appearNote.user"
+								:nyaize="'respect'"
+								:emojiUrls="appearNote.emojis"
+								:enableEmojiMenu="true"
+								:enableEmojiMenuReaction="true"
+								class="_selectable"
+							/>
+							<div v-if="translating || translation" :class="$style.translation">
+								<MkLoading v-if="translating" mini/>
+								<div v-else-if="translation">
+									<b>{{ i18n.tsx.translatedFrom({ x: translation.sourceLang }) }}: </b>
+									<Mfm :text="translation.text" :author="appearNote.user" :nyaize="'respect'" :emojiUrls="appearNote.emojis" class="_selectable"/>
 								</div>
 							</div>
-							<div v-if="appearNote.files && appearNote.files.length > 0">
-								<MkMediaList ref="galleryEl" :mediaList="appearNote.files" :user="appearNote.user"/>
-							</div>
-							<MkRedPacket v-if="appearNote.redPacket" :redPacketId="appearNote.redPacket.id" :authorId="appearNote.userId" :redPacket="appearNote.redPacket" :author="appearNote.user"/>
-							<MkPoll
-								v-if="appearNote.poll"
-								:noteId="appearNote.id"
-								:multiple="appearNote.poll.multiple"
-								:expiresAt="appearNote.poll.expiresAt"
-								:choices="$appearNote.pollChoices"
-								:author="appearNote.user"
-								:emojiUrls="appearNote.emojis"
-							/>
-							<div v-if="isEnabledUrlPreview">
-								<MkUrlPreview v-for="url in urls" :key="url" :url="url" :compact="true" :detail="false" :class="$style.urlPreview"/>
-							</div>
-							<div v-if="appearNote.renoteId && !(showReplyTo && appearNote.renoteId === appearNote.replyId)" :class="$style.quote"><MkNoteSimple :note="appearNote?.renote ?? null" :class="$style.quoteNote"/></div>
 						</div>
+						<div v-if="appearNote.files && appearNote.files.length > 0" data-note-interactive>
+							<MkMediaList ref="galleryEl" :mediaList="appearNote.files" :user="appearNote.user"/>
+						</div>
+						<MkRedPacket v-if="appearNote.redPacket" :redPacketId="appearNote.redPacket.id" :authorId="appearNote.userId" :redPacket="appearNote.redPacket" :author="appearNote.user"/>
+						<MkPoll
+							v-if="appearNote.poll"
+							:noteId="appearNote.id"
+							:multiple="appearNote.poll.multiple"
+							:expiresAt="appearNote.poll.expiresAt"
+							:choices="$appearNote.pollChoices"
+							:author="appearNote.user"
+							:emojiUrls="appearNote.emojis"
+						/>
+						<div v-if="isEnabledUrlPreview" data-note-interactive>
+							<MkUrlPreview v-for="url in urls" :key="url" :url="url" :compact="true" :detail="false" :class="$style.urlPreview"/>
+						</div>
+						<div v-if="appearNote.renoteId && !(showReplyTo && appearNote.renoteId === appearNote.replyId)" :class="$style.quote" data-note-interactive><MkNoteSimple :note="appearNote?.renote ?? null" :class="$style.quoteNote"/></div>
 					</div>
-					<button v-if="isLong && collapsed" :class="$style.collapsed" class="_button" @click="collapsed = false">
-						<span class="_textAction" :class="$style.collapsedLabel">{{ i18n.ts.showMore }}</span>
-					</button>
-					<button v-else-if="isLong && !collapsed" :class="$style.showLess" class="_button" @click="collapsed = true">
-						<span class="_textAction" :class="$style.showLessLabel">{{ i18n.ts.showLess }}</span>
-					</button>
-				</MkCwContent>
+				</div>
+				<button v-if="isLong && collapsed" :class="$style.collapsed" class="_button" @click="collapsed = false">
+					<span class="_textAction" :class="$style.collapsedLabel">{{ i18n.ts.showMore }}<i class="ti ti-arrow-right" aria-hidden="true"></i></span>
+				</button>
+				<button v-else-if="isLong && !collapsed" :class="$style.showLess" class="_button" @click="collapsed = true">
+					<span class="_textAction" :class="$style.showLessLabel">{{ i18n.ts.showLess }}<i class="ti ti-arrow-right" aria-hidden="true"></i></span>
+				</button>
 			</div>
 			<MkReactionsViewer
 				v-if="appearNote.reactionAcceptance !== 'likeOnly'"
@@ -142,15 +133,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			>
 			</MkReactionsViewer>
 			<div :class="$style.tagsAndLikeRow">
-				<MkNoteTags v-if="appearNote.cw == null || showContent" :tags="topics.tags"/>
+				<MkNoteTags :tags="topics.tags"/>
 				<MkLikeSummary :noteId="appearNote.id" :count="$appearNote.likeCount" :users="$appearNote.likeUsers"/>
 			</div>
 			<footer :class="[$style.footer, { [$style.footerAnimated]: prefer.s.animation }]">
 				<div :class="$style.footerButtonSlot">
-					<button v-tooltip.icon="i18n.ts.reply" :class="$style.footerButton" class="_button" :aria-label="i18n.ts.reply" aria-haspopup="dialog" @click.stop="openComments($event.currentTarget as HTMLElement)">
+					<button v-tooltip.icon="i18n.ts.reply" :class="$style.footerButton" class="_button" :aria-label="i18n.ts.reply" @click.stop="openComments">
 						<i class="ti ti-message-circle"></i>
-						<MkRollingNumber v-show="$appearNote.repliesCount > 0" :class="$style.footerButtonCount" :value="$appearNote.repliesCount"/>
-						<span v-if="$appearNote.repliesCount === 0" :class="$style.footerButtonLabel" aria-hidden="true">{{ i18n.ts.comment }}</span>
+						<MkRollingNumber :class="$style.footerButtonCount" :value="$appearNote.repliesCount ?? 0"/>
 					</button>
 				</div>
 				<div :class="$style.footerButtonSlot">
@@ -165,26 +155,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 						@keydown.enter.stop
 					>
 						<i class="ti ti-repeat"></i>
-						<MkRollingNumber v-show="displayedRenoteCount > 0" :class="$style.footerButtonCount" :value="displayedRenoteCount"/>
-						<span v-if="displayedRenoteCount === 0" :class="$style.footerButtonLabel" aria-hidden="true">{{ i18n.ts.renote }}</span>
+						<MkRollingNumber :class="$style.footerButtonCount" :value="displayedRenoteCount ?? 0"/>
 					</button>
 					<button v-else v-tooltip="i18n.ts.renote" :class="$style.footerButton" class="_button" :aria-label="i18n.ts.renote" disabled>
 						<i class="ti ti-ban"></i>
-						<span :class="$style.footerButtonLabel" aria-hidden="true">{{ i18n.ts.renote }}</span>
+						<MkRollingNumber :class="$style.footerButtonCount" :value="displayedRenoteCount ?? 0"/>
 					</button>
 				</div>
 				<div :class="$style.footerButtonSlot">
-					<button v-tooltip.icon="$appearNote.isLiked ? i18n.ts.unlike : i18n.ts.like" :class="[$style.footerButton, { [$style.liked]: $appearNote.isLiked }]" class="_button" :aria-label="$appearNote.isLiked ? i18n.ts.unlike : i18n.ts.like" :aria-pressed="$appearNote.isLiked" :disabled="liking" @click.stop="toggleLike()">
+					<button v-tooltip.icon="$appearNote.isLiked ? i18n.ts.unlike : i18n.ts.like" :class="[$style.footerButton, { [$style.liked]: $appearNote.isLiked }]" class="_button" :aria-label="$appearNote.isLiked ? i18n.ts.unlike : i18n.ts.like" :aria-pressed="$appearNote.isLiked" :disabled="liking" @click.stop="toggleLike">
 						<i :class="$appearNote.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'"></i>
-						<MkRollingNumber v-show="$appearNote.likeCount > 0" :class="$style.footerButtonCount" :value="$appearNote.likeCount"/>
-						<span v-if="$appearNote.likeCount === 0" :class="$style.footerButtonLabel" aria-hidden="true">{{ i18n.ts.like }}</span>
+						<MkRollingNumber :class="$style.footerButtonCount" :value="$appearNote.likeCount ?? 0"/>
 					</button>
 				</div>
 				<div :class="$style.footerButtonSlot">
 					<span v-tooltip.icon="i18n.ts.viewsCount" :class="$style.footerButton">
-						<i class="ti ti-chart-bar" role="img" :aria-label="i18n.ts.viewsCount"></i>
-						<MkRollingNumber v-show="$appearNote.viewsCount > 0" :class="$style.footerButtonCount" :value="$appearNote.viewsCount"/>
-						<span v-if="$appearNote.viewsCount === 0" :class="$style.footerButtonLabel" aria-hidden="true">{{ i18n.ts.viewsCount }}</span>
+						<i class="ti ti-eye" role="img" :aria-label="i18n.ts.viewsCount"></i>
+						<MkRollingNumber :class="$style.footerButtonCount" :value="$appearNote.viewsCount ?? 0"/>
 					</span>
 				</div>
 				<div :class="$style.footerIconActions">
@@ -195,7 +182,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<i v-if="appearNote.reactionAcceptance === 'likeOnly' && myEmojiReaction != null" class="ti ti-heart-filled" style="color: var(--MI_THEME-love);"></i>
 						<i v-else-if="appearNote.reactionAcceptance === 'likeOnly'" class="ti ti-heart"></i>
 						<i v-else class="ti ti-mood-happy"></i>
-						<MkRollingNumber v-if="(appearNote.reactionAcceptance === 'likeOnly' || prefer.s.showReactionsCount) && emojiReactionCount > 0" :class="$style.footerButtonCount" :value="emojiReactionCount"/>
+						<MkRollingNumber v-if="appearNote.reactionAcceptance === 'likeOnly' || prefer.s.showReactionsCount" :class="$style.footerButtonCount" :value="emojiReactionCount"/>
 					</button>
 					<button v-tooltip="i18n.ts.share" :class="$style.footerButton" class="_button" :aria-label="i18n.ts.share" @click.stop="share()">
 						<i class="ti ti-share"></i>
@@ -239,12 +226,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { inject, ref, useTemplateRef, provide, computed, watch } from 'vue';
+import { inject, ref, useTemplateRef, provide, computed, watch, onActivated, onDeactivated } from 'vue';
 import type { Ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useNote } from '@/composables/use-note.js';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { getMyReactions, isEmojiReaction } from '@/utility/normalize-reaction.js';
 import { userPage } from '@@/js/user.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
@@ -252,16 +240,14 @@ import { getNoteDisplayNodes, getNoteThreadAuthor } from '@/utility/note-display
 import { isEnabledUrlPreview } from '@/utility/url-preview.js';
 import { focusPrev, focusNext } from '@/utility/focus.js';
 import { DI } from '@/di.js';
-import * as os from '@/os.js';
 import type { Keymap } from '@/utility/hotkey.js';
 
 // コンポーネント外部の依存関係
 import MkNoteHeader from '@/components/MkNoteHeader.vue';
+import MkUserNameGroup from '@/components/MkUserNameGroup.vue';
 import MkNoteSimple from '@/components/MkNoteSimple.vue';
 import MkReactionsViewer from '@/components/MkReactionsViewer.vue';
 import MkMediaList from '@/components/MkMediaList.vue';
-import MkCwButton from '@/components/MkCwButton.vue';
-import MkCwContent from '@/components/MkCwContent.vue';
 import MkPoll from '@/components/MkPoll.vue';
 import MkRedPacket from '@/components/MkRedPacket.vue';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
@@ -271,7 +257,8 @@ import MkLikeSummary from '@/components/MkLikeSummary.vue';
 import MkNoteTags from '@/components/MkNoteTags.vue';
 import { shouldCollapsed } from '@@/js/collapsed.js';
 import { getNoteTopics } from '@/utility/note-topics.js';
-import { getDeletedText } from '@/utility/deleted-note.js';
+import { getDeletedRenoteText, getDeletedText } from '@/utility/deleted-note.js';
+import { useRouter } from '@/router.js';
 
 const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note;
@@ -281,11 +268,13 @@ const props = withDefaults(defineProps<{
 	showReplyTo?: boolean;
 	withThreadLine?: boolean;
 	threadAuthor?: Misskey.entities.UserLite | null;
+	plain?: boolean;
 }>(), {
 	mock: false,
 	showReplyTo: true,
 	withThreadLine: false,
 	threadAuthor: null,
+	plain: false,
 });
 
 const emit = defineEmits<{
@@ -322,7 +311,6 @@ const {
 	isRenote,
 	isDeleted,
 	deletedBy,
-	showContent,
 	translating,
 	translation,
 	muted,
@@ -376,9 +364,9 @@ const topics = computed(() => getNoteTopics(appearNote, getNoteDisplayNodes(appe
 const displayNodes = computed(() => topics.value.nodes);
 const showSoftWordMutedWord = computed(() => prefer.s.showSoftWordMutedWord);
 const isLong = computed(() => shouldCollapsed(appearNote, urls.value ?? []));
-const collapsed = ref(appearNote.cw == null && isLong.value);
-watch([isLong, () => appearNote.cw], ([long, cw]) => {
-	if (!long || cw != null) collapsed.value = false;
+const collapsed = ref(isLong.value);
+watch(isLong, long => {
+	if (!long) collapsed.value = false;
 });
 
 function handleToggleReact(event?: MouseEvent) {
@@ -405,16 +393,33 @@ function emitUpdReaction(emoji: string, delta: number) {
 	}
 }
 
-// 在左侧抽屉中查看和发表评论，不离开当前列表；未登录也能查看评论。
-async function openComments(trigger?: HTMLElement | null) {
-	if (props.mock) return;
-	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkNoteCommentsDrawer.vue').then(x => x.default), {
-		note: appearNote,
-		initialCount: $appearNote.repliesCount,
-		returnFocusTo: trigger ?? rootEl.value,
-	}, {
-		closed: () => dispose(),
-	});
+const pageActive = inject(DI.pageActive, ref(true));
+const activated = ref(true);
+const router = useRouter();
+
+function openDetails(event?: KeyboardEvent): void {
+	if (props.mock || !pageActive.value || !activated.value || isDeleted.value || event?.repeat) return;
+	if (isRenoteTargetDeleted.value) return;
+	router.pushByPath(`/notes/${appearNote.id}`);
+}
+
+function onBodyClick(event: MouseEvent): void {
+	if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+	if (window.getSelection()?.toString()) return;
+	const target = event.target;
+	if (!(target instanceof Element)) return;
+	const interactive = target.closest('a, button, input, textarea, select, label, summary, video, audio, iframe, canvas, img, span[alt], [contenteditable], [role="button"], [role="link"], [role="checkbox"], [role="switch"], [tabindex], [data-note-interactive], ._button');
+	if (interactive && interactive !== rootEl.value) return;
+	event.stopPropagation();
+	openDetails();
+}
+
+onActivated(() => { activated.value = true; });
+onDeactivated(() => { activated.value = false; });
+
+function openComments(): void {
+	if (props.mock || !pageActive.value || !activated.value || isDeleted.value || isRenoteTargetDeleted.value) return;
+	router.pushByPath(`/notes/${appearNote.id}#reply`, 'forcePage');
 }
 
 // キーボードショートカットマップ
@@ -447,8 +452,6 @@ const keymap = {
 	'v': () => {
 		if (renoteCollapsed.value) {
 			renoteCollapsed.value = false;
-		} else if (appearNote.cw != null) {
-			showContent.value = !showContent.value;
 		} else if (isLong.value) {
 			collapsed.value = !collapsed.value;
 		}
@@ -474,6 +477,8 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 
 <style lang="scss" module>
 @use "../styles/community.scss";
+
+.linked { cursor: pointer; }
 
 .root {
 	position: relative;
@@ -530,10 +535,6 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 			flex: 0 0 auto;
 		}
 
-		.footerButtonLabel {
-			display: none;
-		}
-
 		.footerButton {
 			font-size: 90%;
 		}
@@ -546,7 +547,7 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 	}
 }
 
-.cardAnimated {
+:where(.cardAnimated) {
 	transition: background-color 150ms ease, box-shadow 180ms ease;
 
 	@media (prefers-reduced-motion: reduce) {
@@ -555,16 +556,15 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 }
 
 .skipRender {
-	// TODO: これが有効だとTransitionGroupでnoteを追加するときに一瞬がくっとなってしまうのをどうにかしたい
-	// Transitionが完了するのを待ってからskipRenderを付与すれば解決しそうだけどパフォーマンス的な影響が不明
+	// 记住已绘制的高度，避免进入动画结束后退回估算高度。
 	content-visibility: auto;
-	contain-intrinsic-size: 0 150px;
+	contain-intrinsic-size: 0 auto 150px;
 }
 
 .tip {
 	display: flex;
 	align-items: center;
-	padding: var(--MI-note-padding-top, var(--MI-cardPadding)) var(--MI-cardPadding) 8px;
+	padding: var(--MI-note-padding-top, var(--MI-cardPadding)) var(--MI-notePaddingInline, var(--MI-cardPadding)) 8px;
 	line-height: 24px;
 	font-size: 90%;
 	white-space: pre;
@@ -583,7 +583,7 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 		position: absolute;
 		z-index: 1;
 		top: 100%;
-		left: calc(var(--MI-cardPadding) + 20px);
+		left: calc(var(--MI-notePaddingInline, var(--MI-cardPadding)) + 20px);
 		width: 1px;
 		height: 4px;
 		border-radius: 999px;
@@ -612,7 +612,7 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 .deletedReply {
 	position: relative;
 	z-index: 2;
-	padding: var(--MI-cardPadding) var(--MI-cardPadding) 10px;
+	padding: var(--MI-cardPadding) var(--MI-notePaddingInline, var(--MI-cardPadding)) 10px;
 	text-align: center;
 	color: var(--MI_THEME-fgTransparentWeak);
 }
@@ -621,7 +621,8 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 	position: relative;
 	display: flex;
 	align-items: center;
-	padding: var(--MI-note-padding-top, var(--MI-cardPadding)) var(--MI-cardPadding) 0;
+	gap: var(--MI-userIdentityGap);
+	padding: var(--MI-note-padding-top, var(--MI-cardPadding)) var(--MI-notePaddingInline, var(--MI-cardPadding)) 0;
 	line-height: 20px;
 	font-size: 0.9em;
 	white-space: pre;
@@ -633,15 +634,15 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 }
 
 .renoteText {
+	display: flex;
+	align-items: center;
+	gap: var(--MI-userIdentityGap);
+	min-width: 0;
 	overflow: hidden;
 	flex-shrink: 1;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	color: inherit;
-
-	&:hover {
-		text-decoration: underline;
-	}
 }
 
 .renoteIcon {
@@ -649,11 +650,16 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 }
 
 .renoteUserName {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
 	color: inherit;
 }
 
 .renoteInfo {
-	margin-left: auto;
+	display: flex;
+	align-items: center;
+	gap: var(--MI-userIdentityGap);
 	font-size: calc(1em - 1px);
 }
 
@@ -679,7 +685,14 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr);
 	column-gap: 8px;
-	padding: var(--MI-note-padding-top, var(--MI-cardPadding)) var(--MI-cardPadding) var(--MI-note-padding-bottom, var(--MI-cardPadding));
+	padding: var(--MI-note-padding-top, var(--MI-cardPadding)) var(--MI-notePaddingInline, var(--MI-cardPadding)) var(--MI-note-padding-bottom, var(--MI-cardPadding));
+}
+
+.root.plain {
+	--MI-notePaddingInline: 0px;
+	--MI-note-padding-top: 0px;
+	--MI-note-padding-bottom: 0px;
+	border-radius: 0;
 }
 
 .avatar {
@@ -690,7 +703,6 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 	&.useSticky {
 		position: sticky !important;
 		top: calc(var(--MI-note-padding-top, var(--MI-cardPadding)) + var(--MI-stickyTop, 0px));
-		left: 0;
 	}
 }
 
@@ -733,6 +745,16 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 
 	&:hover {
 		color: var(--MI_THEME-fgHighlighted);
+	}
+}
+
+@media (hover: hover) {
+	.headerMenuButton {
+		opacity: 0;
+	}
+
+	.root:is(:hover, :focus-within) > .article > .main > .headerRow > .headerMenuButton {
+		opacity: 1;
 	}
 }
 
@@ -819,6 +841,7 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 }
 
 @include community.noteBody;
+@include community.noteActions;
 
 @container (max-width: 580px) {
 	.root {
@@ -842,23 +865,32 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 
 .deleted {
 	display: flex;
-	flex-direction: column;
 	align-items: center;
-	gap: 12px;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	padding: 10px 16px;
+	margin: 6px var(--MI-notePaddingInline, var(--MI-cardPadding)) 12px;
+	background-image: repeating-linear-gradient(135deg, transparent, transparent 10px, color-mix(in srgb, var(--MI_THEME-fg) 5%, transparent) 10px, color-mix(in srgb, var(--MI_THEME-fg) 5%, transparent) 14px);
+	border-radius: var(--MI-radius);
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: 0.9em;
+	line-height: 1.5;
 	text-align: center;
-	padding: 32px;
-	margin: 6px 32px 28px;
-	--color: light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.15));
-	background-size: auto auto;
-	background-image: repeating-linear-gradient(135deg, transparent, transparent 10px, var(--color) 4px, var(--color) 14px);
-	border-radius: 8px;
 }
 
 .deletedRenoteAction {
-	color: var(--MI_THEME-fg);
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 28px;
+	color: inherit;
+	font-size: inherit;
+	white-space: nowrap;
 
-	&:hover {
-		color: var(--MI_THEME-danger);
+	&:hover,
+	&:focus-visible {
+		color: var(--MI_THEME-error);
 	}
 }
 </style>

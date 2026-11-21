@@ -1,17 +1,17 @@
-# TypeORM / migration パターン
+# TypeORM / migration 模式
 
-Misskey backend は TypeORM 1 + PostgreSQL。エンティティ定義と migration の関係、そして migration で踏みうる難ケースをまとめる。
+Misskey backend 使用 TypeORM 1 + PostgreSQL。本文汇总实体定义与 migration 的关系，以及 migration 中可能遇到的复杂情况。
 
-## モデル / Repository
+## 模型 / Repository
 
-- エンティティ: `packages/backend/src/models/<Name>.ts` (`@Entity` + `@Column`)
-- DI 経由で注入される Repository を経由してアクセス (`@Inject(DI.notesRepository)` 等) → [nestjs-di.md](nestjs-di.md)
+- 实体: `packages/backend/src/models/<Name>.ts` (`@Entity` + `@Column`)
+- 通过经 DI 注入的 Repository 访问 (`@Inject(DI.notesRepository)` 等) → [nestjs-di.md](nestjs-di.md)
 
-エンティティ側の `@Column` / `@Entity` / `@Index` 変更は migration の DDL と整合させる必要がある。`pnpm --filter backend check-migrations` がエンティティと migration の不一致を検出する ([scripts/check_migrations_clean.js](../../../../../packages/backend/scripts/check_migrations_clean.js))。
+实体中的 `@Column` / `@Entity` / `@Index` 变更必须与 migration 的 DDL 一致。`pnpm --filter backend check-migrations` 会检测实体与 migration 的不一致 ([scripts/check_migrations_clean.js](../../../../../packages/backend/scripts/check_migrations_clean.js))。
 
-## migration ファイルの構造
+## migration 文件结构
 
-各ファイル `packages/backend/migration/{unixMs}-{descriptive-name}.js` は ESM JS。最小形:
+每个 `packages/backend/migration/{unixMs}-{descriptive-name}.js` 文件都使用 ESM JS。最小形式:
 
 ```js
 /*
@@ -27,18 +27,18 @@ export class PascalCaseName1234567890123 {
     }
 
     async down(queryRunner) {
-        await queryRunner.query(`...`);  // up の完全な巻き戻し
+        await queryRunner.query(`...`);  // 完整撤销 up
     }
 }
 ```
 
-詳細手順は [tasks/creating-migration.md](../tasks/creating-migration.md) を参照。**マージ済 migration の編集は絶対禁止**。
+详细步骤参阅 [tasks/creating-migration.md](../tasks/creating-migration.md)。**绝对禁止编辑已合并的 migration**。
 
-## CONCURRENTLY (CREATE INDEX CONCURRENTLY) の扱い
+## CONCURRENTLY (CREATE INDEX CONCURRENTLY) 的处理
 
-大規模テーブルへの `CREATE INDEX` は本番で長時間ロックする恐れがある。`CONCURRENTLY` で発行するときは migration class に **「この migration は transaction を張らない」と指示する** 必要がある。PostgreSQL は `CREATE INDEX CONCURRENTLY` を transaction 内で実行できないため。
+对大型表执行 `CREATE INDEX` 可能在生产环境造成长时间锁定。使用 `CONCURRENTLY` 执行时，必须在 migration class 中 **指示“此 migration 不开启 transaction”**。因为 PostgreSQL 不允许在 transaction 中执行 `CREATE INDEX CONCURRENTLY`。
 
-参照実装: [migration/1745378064470-composite-note-index.js](../../../../../packages/backend/migration/1745378064470-composite-note-index.js)
+参考实现: [migration/1745378064470-composite-note-index.js](../../../../../packages/backend/migration/1745378064470-composite-note-index.js)
 
 ```js
 const isConcurrentIndexMigrationEnabled = process.env.MISSKEY_MIGRATION_CREATE_INDEX_CONCURRENTLY === '1';
@@ -57,28 +57,28 @@ export class CompositeNoteIndex1745378064470 {
     }
 
     async down(queryRunner) {
-        // 同様に環境変数で分岐
+        // 同样通过环境变量判断分支
     }
 }
 ```
 
 要点:
 
-- **`transaction = isConcurrentIndexMigrationEnabled ? false : undefined;`** が必須。これがないと `CREATE INDEX CONCURRENTLY` が transaction 内で実行されて `ERROR: CREATE INDEX CONCURRENTLY cannot run inside a transaction block` で失敗
-- 環境変数 `MISSKEY_MIGRATION_CREATE_INDEX_CONCURRENTLY=1` がデフォルト OFF。OFF のときは普通の `CREATE INDEX` (transaction 内) で動く必要がある。`up`/`down` 双方を環境変数で分岐させる
-- `ormconfig.js` の `migrationsTransactionMode` は **環境変数で切り替わる**: `MISSKEY_MIGRATION_CREATE_INDEX_CONCURRENTLY=1` のときだけ `'each'`、未設定時は `'all'` (全 migration を 1 つの transaction でラップ) ([ormconfig.js](../../../../../packages/backend/ormconfig.js) の `migrationsTransactionMode`)。普段は `'all'` 前提
+- **`transaction = isConcurrentIndexMigrationEnabled ? false : undefined;`** 是必需的。未设置时，`CREATE INDEX CONCURRENTLY` 会在 transaction 中执行，并因 `ERROR: CREATE INDEX CONCURRENTLY cannot run inside a transaction block` 失败
+- 环境变量 `MISSKEY_MIGRATION_CREATE_INDEX_CONCURRENTLY=1` 默认 OFF。OFF 时必须采用普通 `CREATE INDEX` (在 transaction 中)。`up`/`down` 都必须通过环境变量判断分支
+- `ormconfig.js` 的 `migrationsTransactionMode` **通过环境变量切换**: 仅在 `MISSKEY_MIGRATION_CREATE_INDEX_CONCURRENTLY=1` 时为 `'each'`，未设置时为 `'all'` (将全部 migration 包裹在 1 个 transaction 中) ([ormconfig.js](../../../../../packages/backend/ormconfig.js) 的 `migrationsTransactionMode`)。通常以 `'all'` 为前提
 
-## migration 難ケース集
+## migration 复杂情况汇总
 
-`migration:generate` / 手書きどちらでも踏み外しやすいパターンを「**なぜ危険か → up の形 → down 戦略 → 参照実装**」でまとめる。
+将 `migration:generate` / 手写时都容易出错的模式按“**为什么危险 → up 形式 → down 策略 → 参考实现**”整理。
 
-共通の鉄則: `down()` は `up()` の **完全な巻き戻し**。下記ケースは「単純な逆 SQL では戻らない」ものが多い。
+共同原则: `down()` 是对 `up()` 的 **完整撤销**。以下许多情况无法通过“简单的反向 SQL”恢复。
 
-### 1. NOT NULL 列の追加
+### 1. 新增 NOT NULL 列
 
-**なぜ危険か**: 既存行があるテーブルに `NOT NULL` 列を `DEFAULT` 無しで足すと、既存行を埋められず `ALTER TABLE` が失敗する。
+**为什么危险**: 对已有记录的表新增 `NOT NULL` 列但不带 `DEFAULT` 时，无法填充既有记录，导致 `ALTER TABLE` 失败。
 
-- **既定値で良い場合** — `DEFAULT` を付ければ 1 文で済む。これが最も多い
+- **可以使用默认值时** — 添加 `DEFAULT` 后只需 1 条语句。这是最常见的方式
 
   ```js
   // up
@@ -87,18 +87,18 @@ export class CompositeNoteIndex1745378064470 {
   await queryRunner.query(`ALTER TABLE "note_draft" DROP COLUMN "isActuallyScheduled"`);
   ```
 
-  参照: [migration/1758677617888-scheduled-post.js](../../../../../packages/backend/migration/1758677617888-scheduled-post.js)
+  参考: [migration/1758677617888-scheduled-post.js](../../../../../packages/backend/migration/1758677617888-scheduled-post.js)
 
-- **行ごとに計算した値で埋めたい / 既定値を後で外したい場合** — 3 段に分ける: ①nullable で追加 → ②`UPDATE` でバックフィル (ケース 3 参照) → ③`ALTER COLUMN ... SET NOT NULL`。`down` は `DROP COLUMN` で良い。巨大テーブルでは ② の `UPDATE` と ③ の `SET NOT NULL` (全行スキャン) が長時間ロックし得る点に注意
+- **需要填入逐行计算的值 / 之后移除默认值时** — 分为 3 步: ①以 nullable 新增 → ②通过 `UPDATE` 回填 (参阅情况 3) → ③`ALTER COLUMN ... SET NOT NULL`。`down` 使用 `DROP COLUMN` 即可。注意大型表的第 ② 步 `UPDATE` 和第 ③ 步 `SET NOT NULL` (扫描全部记录) 都可能造成长时间锁定
 
-**補足:** エンティティ側で `@Column({ default: ... })` を付けると `migration:generate` が `DEFAULT` 付き DDL を出す。アプリ実行時に常に値を入れるので DB 既定値が不要なら、生成後に `DEFAULT` 句だけ手で外す判断もある (既存 migration には両スタイルある)。
+**补充:** 实体中添加 `@Column({ default: ... })` 后，`migration:generate` 会生成带 `DEFAULT` 的 DDL。如果应用运行时总会填入值，不需要 DB 默认值，也可以在生成后手动移除 `DEFAULT` 子句 (既有 migration 中两种风格都有)。
 
-### 2. enum 型の値の追加・変更
+### 2. 新增・修改 enum 类型的值
 
-**なぜ危険か**: PostgreSQL の enum は **値を削除できない** (`ALTER TYPE ... DROP VALUE` は存在しない) ため、`ADD VALUE` した変更を素直に巻き戻せない。さらに Misskey はデフォルトで migration 全体を 1 トランザクションにまとめる (`migrationsTransactionMode: 'all'`) ので、`ADD VALUE` で足した値を同一トランザクション内で使う処理もエラーになる。そこで TypeORM `migration:generate` は **「旧型を rename → 新型を CREATE → 列を新型へ ALTER (USING キャスト) → 旧型を DROP」** という巻き戻し可能な手順を出す。手書きでもこの形に従うこと。
+**为什么危险**: PostgreSQL 的 enum **无法删除值** (`ALTER TYPE ... DROP VALUE` 不存在)，因此无法直接撤销 `ADD VALUE` 变更。此外，Misskey 默认将全部 migration 放入 1 个事务 (`migrationsTransactionMode: 'all'`)，因此在同一事务中使用 `ADD VALUE` 新增的值也会报错。为此，TypeORM `migration:generate` 会生成 **“rename 旧类型 → CREATE 新类型 → ALTER 列为新类型 (USING 转换) → DROP 旧类型”** 的可撤销流程。手写时也要遵循此形式。
 
 ```js
-// up: 値 'app' を追加する例 (新値を含む型へ載せ替える)
+// up: 新增值 'app' 的示例 (切换到包含新值的类型)
 await queryRunner.query(`ALTER TYPE "public"."notification_type_enum" RENAME TO "notification_type_enum_old"`);
 await queryRunner.query(`CREATE TYPE "public"."notification_type_enum" AS ENUM('follow', 'mention', /* ... */ 'app')`);
 await queryRunner.query(`ALTER TABLE "notification" ALTER COLUMN "type" TYPE "public"."notification_type_enum" USING "type"::"text"::"public"."notification_type_enum"`);
@@ -106,55 +106,55 @@ await queryRunner.query(`DROP TYPE "public"."notification_type_enum_old"`);
 ```
 
 ```js
-// down: 新値を含まない旧い値集合へ同じ手順で戻す
+// down: 通过相同步骤恢复为不包含新值的旧值集合
 await queryRunner.query(`ALTER TYPE "public"."notification_type_enum" RENAME TO "notification_type_enum_old"`);
-await queryRunner.query(`CREATE TYPE "public"."notification_type_enum" AS ENUM('follow', 'mention', /* ... 'app' を除く ... */)`);
+await queryRunner.query(`CREATE TYPE "public"."notification_type_enum" AS ENUM('follow', 'mention', /* ... 不包含 'app' ... */)`);
 await queryRunner.query(`ALTER TABLE "notification" ALTER COLUMN "type" TYPE "public"."notification_type_enum" USING "type"::"text"::"public"."notification_type_enum"`);
 await queryRunner.query(`DROP TYPE "public"."notification_type_enum_old"`);
 ```
 
-要点: ①列がデフォルトを持つ場合は ALTER 前に `DROP DEFAULT`、ALTER 後に `SET DEFAULT` を挟む。②配列列 (`mutingNotificationTypes` 等) は `TYPE "..."[] USING "col"::"text"::"..."[]` と配列キャストにする。③**`down` の落とし穴**: 削除する値を既存行が使っていると `USING` キャストが「該当 enum に存在しない」で失敗する。新値を追加しただけの直後の巻き戻しは安全だが、運用後に使われた値を消す巻き戻しは本質的に危うい — その場合は down で先に `UPDATE ... SET "type" = '<代替値>' WHERE "type" = '<消す値>'` で退避してからキャストする。
+要点: ①列有默认值时，在 ALTER 前插入 `DROP DEFAULT`，ALTER 后插入 `SET DEFAULT`。②数组列 (`mutingNotificationTypes` 等) 使用 `TYPE "..."[] USING "col"::"text"::"..."[]` 进行数组转换。③**`down` 的陷阱**: 既有记录使用了待删除值时，`USING` 转换会因“该 enum 中不存在此值”失败。仅新增值后立即撤销是安全的，但运行后再撤销已被使用的值本质上有风险 — 这种情况下，应在 down 中先通过 `UPDATE ... SET "type" = '<代替値>' WHERE "type" = '<消す値>'` 替换这些值后再转换。
 
-参照: [migration/1674118260469-achievement.js](../../../../../packages/backend/migration/1674118260469-achievement.js) (rename/recreate の完全な up/down)。型の新規作成は [migration/1580276619901-v12-10.js](../../../../../packages/backend/migration/1580276619901-v12-10.js)。
+参考: [migration/1674118260469-achievement.js](../../../../../packages/backend/migration/1674118260469-achievement.js) (rename/recreate 的完整 up/down)。新建类型见 [migration/1580276619901-v12-10.js](../../../../../packages/backend/migration/1580276619901-v12-10.js)。
 
-### 3. データ移行 (UPDATE バックフィル)
+### 3. 数据迁移 (UPDATE 回填)
 
-**なぜ危険か**: migration 内の `UPDATE` は本番の全行を触る可能性がある。大量行では長時間ロック・トランザクション肥大を招く。
+**为什么危险**: migration 中的 `UPDATE` 可能影响生产环境的全部记录。大量记录可能造成长时间锁定・事务膨胀。
 
-- 既定値を入れるだけなら `UPDATE ... WHERE col IS NULL` で冪等に書く。複数回流れても安全な形にする
-- 巨大テーブルの全行更新は避けるのが基本。どうしても必要なら CONCURRENTLY 同様にバッチ分割や別運用を検討し、PR で相談する
-- `down` で元値に戻せないデータ移行 (情報が失われる変換) は、`down` に戻せない旨をコメントで明示し、最低限スキーマだけは巻き戻す
+- 只是填入默认值时，使用 `UPDATE ... WHERE col IS NULL` 保持幂等。确保多次执行也安全
+- 基本原则是避免更新大型表的全部记录。确有必要时，如同 CONCURRENTLY 一样考虑分批处理或独立运行，并在 PR 中讨论
+- 无法通过 `down` 恢复原值的数据迁移 (丢失信息的转换)，必须在 `down` 注释中明确无法恢复，至少撤销模式变更
 
 ```js
-// up: nullable 追加 → バックフィル → NOT NULL 化
+// up: 新增 nullable → 回填 → 设为 NOT NULL
 await queryRunner.query(`ALTER TABLE "user_profile" ADD "github" boolean`);
 await queryRunner.query(`UPDATE "user_profile" SET "github" = FALSE WHERE "github" IS NULL`);
 await queryRunner.query(`ALTER TABLE "user_profile" ALTER COLUMN "github" SET NOT NULL`);
 ```
 
-### 4. JSONB / 配列列のデフォルト
+### 4. JSONB / 数组列的默认值
 
-**なぜ危険か**: 既定値リテラルの書式を誤ると `migration:generate` の出力とズレてスタイル不一致になる。実績ある書式に揃える。
+**为什么危险**: 默认值字面量格式错误时，会与 `migration:generate` 输出不一致，造成风格差异。应采用已使用过的格式。
 
 ```js
-await queryRunner.query(`ALTER TABLE "user_profile" ADD "room" jsonb NOT NULL DEFAULT '{}'`);          // オブジェクト
-await queryRunner.query(`ALTER TABLE "bubble_game_record" ADD "logs" jsonb NOT NULL DEFAULT '[]'`);     // 配列(JSON)
-await queryRunner.query(`ALTER TABLE "meta" ADD "pinnedUsers" character varying(256) array NOT NULL DEFAULT '{}'::varchar[]`); // PG 配列型
+await queryRunner.query(`ALTER TABLE "user_profile" ADD "room" jsonb NOT NULL DEFAULT '{}'`);          // 对象
+await queryRunner.query(`ALTER TABLE "bubble_game_record" ADD "logs" jsonb NOT NULL DEFAULT '[]'`);     // 数组(JSON)
+await queryRunner.query(`ALTER TABLE "meta" ADD "pinnedUsers" character varying(256) array NOT NULL DEFAULT '{}'::varchar[]`); // PG 数组类型
 ```
 
-参照: [migration/1565634203341-room.js](../../../../../packages/backend/migration/1565634203341-room.js), [migration/1704959805077-bubble-game-record.js](../../../../../packages/backend/migration/1704959805077-bubble-game-record.js), [migration/1557476068003-PinnedUsers.js](../../../../../packages/backend/migration/1557476068003-PinnedUsers.js)。`down` はいずれも `DROP COLUMN`。
+参考: [migration/1565634203341-room.js](../../../../../packages/backend/migration/1565634203341-room.js)、[migration/1704959805077-bubble-game-record.js](../../../../../packages/backend/migration/1704959805077-bubble-game-record.js)、[migration/1557476068003-PinnedUsers.js](../../../../../packages/backend/migration/1557476068003-PinnedUsers.js)。`down` 都使用 `DROP COLUMN`。
 
-### 5. 安全な DROP と COMMENT
+### 5. 安全的 DROP 与 COMMENT
 
-- **DROP の冪等性**: 状況により対象が無いことがある DROP は `IF EXISTS` を付ける (`DROP INDEX IF EXISTS "..."`)。ただし `migration:generate` は通常 `IF EXISTS` を付けない素の DDL を出すので、手で足すのは「条件付きで存在する」と分かっている時だけにする (無闇に付けると本来検出すべき不整合を隠す)
-- **COMMENT ON COLUMN**: Misskey は denormalize した列に `'[Denormalized]'` コメントを付ける慣習がある。エンティティの `@Column({ comment: '[Denormalized]' })` に対応して `migration:generate` が `COMMENT ON COLUMN` を出す。`up` で付与したら `down` でも対称に書く
+- **DROP 的幂等性**: 目标可能因情况不同而不存在的 DROP 应添加 `IF EXISTS` (`DROP INDEX IF EXISTS "..."`)。不过，`migration:generate` 通常会输出不带 `IF EXISTS` 的原始 DDL，因此只有确定“有条件地存在”时才手动添加 (随意添加会掩盖本应检测到的不一致)
+- **COMMENT ON COLUMN**: Misskey 惯例会对 denormalize 的列添加 `'[Denormalized]'` 注释。根据实体中的 `@Column({ comment: '[Denormalized]' })`，`migration:generate` 会生成 `COMMENT ON COLUMN`。`up` 中添加后，`down` 也必须对称编写
 
   ```js
   await queryRunner.query(`COMMENT ON COLUMN "note"."renoteChannelId" IS '[Denormalized]'`);
   ```
 
-  参照: [migration/1761569941833-add-channel-muting.js](../../../../../packages/backend/migration/1761569941833-add-channel-muting.js)
+  参考: [migration/1761569941833-add-channel-muting.js](../../../../../packages/backend/migration/1761569941833-add-channel-muting.js)
 
-### 6. 列リネーム
+### 6. 列重命名
 
-`migration:generate` はエンティティのプロパティ名変更を **「DROP 旧列 + ADD 新列」** と解釈しがちで、これだと **データが消える**。意図がリネームなら生成 SQL を捨て、手書きで `ALTER TABLE "t" RENAME COLUMN "old" TO "new"` (down は逆) に直す。生成結果を鵜呑みにしないこと。
+`migration:generate` 容易将实体属性名变更理解为 **“DROP 旧列 + ADD 新列”**，这会 **删除数据**。若意图是重命名，应舍弃生成 SQL，手动改为 `ALTER TABLE "t" RENAME COLUMN "old" TO "new"` (down 反向执行)。不要盲目使用生成结果。

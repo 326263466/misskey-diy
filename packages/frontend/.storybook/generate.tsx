@@ -462,6 +462,8 @@ function toStories(component: string): Promise<string> {
 		globSync('src/components/MkNoteRecommendations.vue'),
 		globSync('src/components/MkNoteUnavailable.vue'),
 		globSync('src/components/MkFlashPreview.vue'),
+		globSync('src/components/MkFlashDialog.vue'),
+		globSync('src/components/MkFlashSourceDialog.vue'),
 		globSync('src/components/MkGalleryPostPreview.vue'),
 		globSync('src/components/MkSignupServerRules.vue'),
 		globSync('src/components/MkShareDialog.vue'),
@@ -490,12 +492,15 @@ function toStories(component: string): Promise<string> {
 		globSync('src/components/MkRollingNumber.vue'),
 		globSync('src/components/grid/MkGrid.vue'),
 		globSync('src/pages/admin/custom-emojis-manager2.vue'),
-		globSync('src/pages/admin/overview.ap-requests.vue'),
 		globSync('src/pages/user/home.vue'),
 		globSync('src/pages/search.vue'),
 	// Windows 下 globSync 返回反斜杠路径，统一成正斜杠供 posix path 与 story 标题使用
 	].flat().map((component) => component.replace(/\\/g, '/'));
-	await Promise.all(components.map(async (component) => {
+	// 显式编写的 story 必须在全新检出时也能生成，不依赖本机残留产物。
+	const authoredComponents = globSync('src/**/*.stories.impl.ts')
+		.map(file => file.replace(/\\/g, '/').replace(/\.stories\.impl\.ts$/, '.vue'))
+		.filter(file => existsSync(file));
+	await Promise.all([...new Set([...components, ...authoredComponents])].map(async (component) => {
 		const stories = component.replace(/\.vue$/, '.stories.ts');
 		await writeFile(stories, await toStories(component));
 	}));

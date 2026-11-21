@@ -137,8 +137,8 @@ export default class InstanceChart extends Chart<typeof schema> { // eslint-disa
 			'drive.totalFiles': isAdditional ? 1 : -1,
 			'drive.incFiles': isAdditional ? 1 : 0,
 			'drive.incUsage': isAdditional ? fileSizeKb : 0,
-			'drive.decFiles': isAdditional ? 1 : 0,
-			'drive.decUsage': isAdditional ? fileSizeKb : 0,
+			'drive.decFiles': isAdditional ? 0 : 1,
+			'drive.decUsage': isAdditional ? 0 : fileSizeKb,
 		}, file.userHost);
 	}
 }

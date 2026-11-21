@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, markRaw } from 'vue';
+import { computed, markRaw } from 'vue';
 import XMessage from './chat/XMessage.vue';
 import { i18n } from '@/i18n.js';
 import MkInfo from '@/components/MkInfo.vue';
@@ -27,12 +27,8 @@ const props = defineProps<{
 	fileId: string;
 }>();
 
-const realFileId = computed(() => props.fileId);
-
 const paginator = markRaw(new Paginator('drive/files/attached-chat-messages', {
 	limit: 10,
-	params: {
-		fileId: realFileId.value,
-	},
+	computedParams: computed(() => ({ fileId: props.fileId })),
 }));
 </script>

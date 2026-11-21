@@ -34,7 +34,7 @@ const props = defineProps<{
 const direction = ref<'up' | 'down'>('up');
 const compactFormat = new Intl.NumberFormat(numberFormat.resolvedOptions().locale, { notation: 'compact', maximumFractionDigits: 1 });
 const displayedValue = ref(props.value);
-const label = computed(() => displayedValue.value > 0 ? compactFormat.format(displayedValue.value) : '');
+const label = computed(() => compactFormat.format(displayedValue.value));
 const width = ref(Math.max(1, label.value.length));
 const animated = computed(() => prefer.s.animation);
 let rolling = false;

@@ -5,6 +5,20 @@
 
 @use 'input' as input-state;
 
+// 自动补全和用户选择器的局部状态保持紧凑。
+@mixin previewState {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: 88px;
+	box-sizing: border-box;
+	padding: var(--MI-cardPadding);
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: .9em;
+	line-height: 1.5;
+}
+
 // 输入状态统一由 input.scss 提供。
 @mixin frame {
 	@include input-state.field-within;
@@ -41,6 +55,7 @@
 
 	&:focus { outline: none; }
 	&::-webkit-search-decoration { appearance: none; }
+	&::-webkit-search-cancel-button { display: none; }
 }
 
 @mixin icon {

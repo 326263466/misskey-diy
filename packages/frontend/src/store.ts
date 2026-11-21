@@ -44,14 +44,11 @@ export const store = markRaw(new Pizzax('base', {
 		where: 'deviceAccount',
 		default: false,
 	},
-	showPreview: {
-		where: 'device',
-		default: false,
-	},
 	tl: {
 		where: 'deviceAccount',
 		default: {
 			src: 'local' as 'home' | 'local' | 'social' | 'global' | `list:${string}`,
+			tab: null as 'recommended' | 'latest' | 'following' | null,
 			userList: null as Misskey.entities.UserList | null,
 			filter: {
 				withReplies: true,

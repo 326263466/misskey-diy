@@ -22,12 +22,9 @@ const props = defineProps<{
 }>();
 
 const glyph = computed(() => {
-	// 彩色状态使用自身图形，避免再次套用通用图标的 SVG 蒙版。
-	if (props.plain && ['away', 'busy', 'doNotDisturb', 'invisible'].includes(props.status)) return '';
 	switch (props.status) {
 		case 'online': return 'ti ti-circle-filled';
-		case 'active': return props.plain ? 'ti ti-circle-filled' : 'ti ti-circle-dot';
-		case 'away': return 'ti ti-moon';
+		case 'away': return 'ti ti-clock';
 		case 'busy': return 'ti ti-minus';
 		case 'doNotDisturb': return 'ti ti-ban';
 		case 'invisible': return 'ti ti-eye-off';
@@ -57,23 +54,12 @@ const glyph = computed(() => {
 }
 
 .glyph {
-	display: grid;
-	place-items: center;
-	width: 1em;
-	height: 1em;
+	width: 70cqi;
+	height: 70cqi;
 	font-size: 70cqi;
-	line-height: 1;
-	vertical-align: middle;
-
-	&::before {
-		display: block;
-		font-size: inherit;
-		line-height: 1;
-	}
 }
 
-.online,
-.active {
+.online {
 	--MI-statusColor: var(--MI_THEME-success);
 }
 
@@ -93,8 +79,7 @@ const glyph = computed(() => {
 	background: var(--MI-statusColor);
 	background-image: var(--MI-statusGradient);
 
-	&.online,
-	&.active {
+	&.online {
 		--MI-statusColor: var(--MI-statusOnline, var(--MI_THEME-success));
 		--MI-statusGradient: linear-gradient(var(--MI-statusOnlineStart), var(--MI-statusOnlineEnd));
 	}
@@ -122,57 +107,10 @@ const glyph = computed(() => {
 		--MI-statusGradient: none;
 	}
 
-	> .glyph {
-		font-size: 70cqi;
-	}
-
 	&.online > .glyph,
-	&.active > .glyph,
 	&.offline > .glyph,
 	&.unknown > .glyph {
 		visibility: hidden;
-	}
-
-	&.away,
-	&.busy,
-	&.invisible,
-	&.doNotDisturb {
-		> .glyph {
-			width: 100%;
-			height: 100%;
-
-			&::before {
-				content: '';
-				width: 100%;
-				height: 100%;
-				background: currentColor;
-			}
-		}
-	}
-
-	&.away > .glyph::before {
-		clip-path: polygon(45% 20%, 54% 20%, 54% 47%, 78% 47%, 78% 56%, 45% 56%);
-	}
-
-	&.busy > .glyph::before {
-		clip-path: inset(45% 25% 45% 25% round 1cqi);
-	}
-
-	&.invisible > .glyph::before {
-		clip-path: polygon(25% 34%, 75% 34%, 75% 43%, 25% 43%, 25% 55%, 75% 55%, 75% 64%, 25% 64%);
-	}
-
-	&.doNotDisturb {
-		// Keep the ring's interior opaque when this icon overlaps an avatar.
-		background: var(--MI-statusForeground);
-
-		> .glyph::before {
-			border-radius: 50%;
-			background: var(--MI-statusGradient);
-			mask-image:
-				linear-gradient(45deg, transparent 45%, currentColor 45%, currentColor 55%, transparent 55%),
-				radial-gradient(circle closest-side, transparent 75%, currentColor 77%);
-		}
 	}
 }
 </style>

@@ -19,7 +19,7 @@ type ScrollPosition = {
 };
 
 const histories = new WeakMap<Router, Map<string, ScrollPosition[]>>();
-const scrollSelector = '._pageContainer, ._pageScrollable, ._pageScrollableReversed, ._pageContent, ._pageNavigation';
+const scrollSelector = '._pageContainer, ._pageScrollable, ._pageScrollableReversed, ._pageContent, ._pageNavigation, ._pageNavigationViewport';
 const maxEntries = 100;
 
 function visible(el: HTMLElement): boolean {
@@ -152,7 +152,7 @@ export function useRouteScrollRestoration(rootRef: Ref<HTMLElement | null | unde
 	function reset(root: HTMLElement) {
 		for (const el of containers(root)) {
 			// 左侧菜单是独立导航，不随右侧的新页面回顶；反向聊天由会话组件管理。
-			if (el.matches('._pageNavigation, ._pageScrollableReversed') || el.closest('._pageNavigation')) continue;
+			if (el.matches('._pageNavigation, ._pageNavigationViewport, ._pageScrollableReversed') || el.closest('._pageNavigation, ._pageNavigationViewport')) continue;
 			el.scrollTo({ top: 0, left: 0, behavior: 'instant' });
 		}
 	}
@@ -199,8 +199,8 @@ export function useRouteScrollRestoration(rootRef: Ref<HTMLElement | null | unde
 					reset(currentRoot);
 					complete = true;
 				}
-				// 两次绘制覆盖缓存激活和布局测量；异步高度不足时再等内容变化。
-				const loading = Array.from(currentRoot.querySelectorAll<HTMLElement>('[data-splash-gate]')).some(visible);
+				// 列表加载不阻塞启动遮罩，但恢复滚动仍须等待内容和布局就绪。
+				const loading = Array.from(currentRoot.querySelectorAll<HTMLElement>('[data-splash-gate], [data-content-loading]')).some(visible);
 				if (complete && ++passes >= 2 && !loading) {
 					settledEntry = navigation.entryId;
 					stop();

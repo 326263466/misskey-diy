@@ -25,74 +25,77 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</form>
 				</header>
 				<section :class="$style.board" :aria-labelledby="`${id}-board`">
-					<h2 :id="`${id}-board`" :class="$style.boardHeading">{{ i18n.ts._feedback.board }}</h2>
-					<div :class="$style.statusFilters" data-testid="feedback-status-filters" role="group" :aria-label="i18n.ts._feedback.status">
-						<button type="button" class="_button" :class="[$style.statusFilter, $style.all, { [$style.activeFilter]: status === 'all' }]" :aria-pressed="status === 'all'" :disabled="listLocked" @click="status = 'all'"><span :class="$style.statusCount">{{ counts?.all ?? '–' }}</span><span :class="$style.statusName"><i class="ti ti-stack-2" aria-hidden="true"></i>{{ i18n.ts.all }}</span></button>
-						<button v-for="option in statuses" :key="option.key" type="button" class="_button" :class="[$style.statusFilter, $style[option.key], { [$style.activeFilter]: status === option.key }]" :aria-pressed="status === option.key" :disabled="listLocked" @click="status = option.key"><span :class="$style.statusCount">{{ counts?.[option.key] ?? '–' }}</span><span :class="$style.statusName"><i :class="option.icon" aria-hidden="true"></i>{{ option.label }}</span></button>
-					</div>
-					<div :class="$style.boardHeader">
-						<div :class="$style.scope" role="group" :aria-label="i18n.ts.sort">
-							<button type="button" class="_button" :class="{ [$style.scopeActive]: sort === 'latest' }" :aria-pressed="sort === 'latest'" :disabled="listLocked" @click="sort = 'latest'">{{ i18n.ts._feedback.latest }}</button>
-							<button type="button" class="_button" :class="{ [$style.scopeActive]: sort === 'updated' }" :aria-pressed="sort === 'updated'" :disabled="listLocked" @click="sort = 'updated'">{{ i18n.ts._feedback.updated }}</button>
-						</div>
-						<button v-if="$i" type="button" class="_button" :class="[$style.mineToggle, { [$style.scopeActive]: mine }]" :aria-pressed="mine" :disabled="listLocked" @click="mine = !mine"><i class="ti ti-user" aria-hidden="true"></i>{{ i18n.ts._feedback.mine }}</button>
-						<div :class="$style.toolbar">
-							<label :class="$style.search"><i class="ti ti-search" aria-hidden="true"></i><input v-model="query" type="search" maxlength="100" :placeholder="i18n.ts._feedback.searchPlaceholder" :aria-label="i18n.ts._feedback.searchPlaceholder" :disabled="listLocked" enterkeyhint="search" @keydown="onSearchKeydown"></label>
-							<MkSelect v-model="category" :items="filterCategoryOptions" small :class="$style.select" :disabled="listLocked"><template #label><span :class="$style.selectLabel">{{ i18n.ts._feedback.category }}</span></template></MkSelect>
-							<button type="button" class="_button" :class="$style.iconButton" :title="i18n.ts.reload" :aria-label="i18n.ts.reload" :disabled="listLocked || loading || loadingMore" @click="load()"><i class="ti ti-refresh" aria-hidden="true"></i></button>
-						</div>
-					</div>
-					<div :aria-busy="loading">
-						<div v-if="loading" :class="$style.empty" role="status"><MkLoading/><p>{{ i18n.ts._feedback.loading }}</p></div>
-						<div v-else-if="loadError && !failedMore" :class="$style.empty" role="alert"><i class="ti ti-cloud-off" :class="$style.emptyIcon" aria-hidden="true"></i><p>{{ i18n.ts._feedback.loadFailed }}</p><MkButton :disabled="listLocked" @click="load()">{{ i18n.ts._feedback.retry }}</MkButton></div>
-						<div v-else-if="items.length === 0 && total === 0" :class="$style.empty">
-							<div :class="$style.emptyArtwork"><i :class="filtered ? 'ti ti-search' : 'ti ti-message-plus'" aria-hidden="true"></i></div>
-							<p :class="$style.emptyTitle">{{ filtered ? i18n.ts._feedback.noResults : i18n.ts._feedback.emptyTitle }}</p><p>{{ filtered ? i18n.ts._feedback.noResultsDescription : i18n.ts._feedback.emptyDescription }}</p>
-							<MkButton v-if="filtered" :disabled="listLocked" @click="resetFilters">{{ i18n.ts._feedback.resetFilters }}</MkButton>
-						</div>
-						<template v-else>
-							<article v-for="item in items" :key="item.id" :class="[$style.item, $style[item.status]]" :data-feedback-id="item.id">
-								<div :class="$style.itemSummary">
-									<MkAvatar :user="item.user" :class="$style.feedAvatar"/>
-									<div :class="$style.itemBody">
-											<h3 :class="$style.feedHeading"><div :class="$style.feedAuthor"><MkA :to="userPage(item.user)" :class="$style.author"><MkUserName :user="item.user"/></MkA><MkTime :time="item.createdAt"/></div><span :class="$style.statusBadge"><i :class="statusIcon(item.status)" aria-hidden="true"></i>{{ statusLabel(item.status) }}</span></h3>
-										<Mfm :text="item.description" :author="item.user" class="_selectable" :class="[$style.preview, $style.formattedText]"/>
-										<MkMediaList v-if="item.files.length" :mediaList="item.files"/>
-										<div :class="$style.metadata">
-											<span :class="$style.categoryLabel"><i :class="categoryIcon(item.category)" aria-hidden="true"></i>{{ categoryLabel(item.category) }}</span>
-											<div :class="$style.itemActions">
-												<button v-if="canModerate" type="button" class="_button" :class="$style.responseEdit" :disabled="listLocked" aria-haspopup="dialog" @click="manageFeedback(item)"><i class="ti ti-adjustments" aria-hidden="true"></i>{{ i18n.ts._feedback.manage }}</button>
-												<button v-if="$i && (canModerate || item.userId === $i.id)" type="button" class="_button" :class="$style.deleteButton" :disabled="listLocked" @click="remove(item)"><i class="ti ti-trash" aria-hidden="true"></i>{{ i18n.ts._feedback.delete }}</button>
-											</div>
-										</div>
-										<div v-if="item.response || item.responseFiles.length || canModerate" :class="$style.response">
-											<div :class="$style.responseHeader">
-												<h4 :id="`${id}-response-label-${item.id}`"><i class="ti ti-shield-check" aria-hidden="true"></i>{{ i18n.ts._feedback.officialResponse }}</h4>
-												<button v-if="canModerate && responseId !== item.id" type="button" class="_button" :class="$style.responseEdit" :aria-controls="`${id}-response-${item.id}`" :disabled="listLocked" @click="editReply(item)"><i :class="item.response ? 'ti ti-pencil' : 'ti ti-message-plus'" aria-hidden="true"></i>{{ item.response ? i18n.ts.edit : i18n.ts.reply }}</button>
-											</div>
-											<form v-if="responseId === item.id" :id="`${id}-response-${item.id}`" :class="$style.responseForm" :aria-labelledby="`${id}-response-label-${item.id}`" :aria-busy="saving" @submit.prevent="saveReply(item)">
-												<MkPostFormInput ref="responseInputs" v-model="editResponse" v-model:files="responseFiles" :maxLength="CONTENT_LIMITS.feedbackText" :label="i18n.ts._feedback.officialResponse" :placeholder="i18n.ts._feedback.responsePlaceholder" :rows="4" :disabled="saving || deleting" @submit="saveReply(item)">
-													<template #actions="{ busy }">
-														<div :class="$style.responseActions">
-															<MkButton type="button" small :disabled="saving || deleting || busy" @click="cancelReply">{{ i18n.ts.cancel }}</MkButton>
-															<MkButton type="submit" small primary :wait="saving" :disabled="saving || deleting || busy || responseLength > CONTENT_LIMITS.feedbackText || !replyChanged(item)">{{ saving ? i18n.ts._feedback.saving : i18n.ts.save }}</MkButton>
-														</div>
-													</template>
-												</MkPostFormInput>
-											</form>
-											<div v-else :id="`${id}-response-${item.id}`" class="_selectable" :class="[$style.responseContent, { [$style.muted]: !item.response && !item.responseFiles.length }]"><Mfm v-if="item.response" :text="item.response" :class="$style.formattedText"/><template v-else-if="!item.responseFiles.length">{{ i18n.ts._feedback.noResponse }}</template></div>
-											<MkMediaList v-if="responseId !== item.id && item.responseFiles.length" :mediaList="item.responseFiles"/>
-											<small>{{ i18n.ts._feedback.updatedAt }} <MkTime :key="item.updatedAt" :time="item.updatedAt" mode="absolute"/></small>
-										</div>
-										<p v-if="errorId === item.id" role="alert" :class="$style.detailError">{{ detailError }}</p>
+					<MkStickyContainer>
+						<template #header>
+							<div :class="$style.boardToolbar">
+								<h2 :id="`${id}-board`" :class="$style.boardHeading">{{ i18n.ts._feedback.board }}</h2>
+								<div :class="$style.statusFilters" data-testid="feedback-status-filters" role="group" :aria-label="i18n.ts._feedback.status">
+									<button type="button" class="_button" :class="[$style.statusFilter, $style.all, { [$style.activeFilter]: status === 'all' }]" :aria-pressed="status === 'all'" :disabled="listLocked" @click="status = 'all'"><span :class="$style.statusCount">{{ counts?.all ?? '–' }}</span><span :class="$style.statusName"><i class="ti ti-stack-2" aria-hidden="true"></i>{{ i18n.ts.all }}</span></button>
+									<button v-for="option in statuses" :key="option.key" type="button" class="_button" :class="[$style.statusFilter, $style[option.key], { [$style.activeFilter]: status === option.key }]" :aria-pressed="status === option.key" :disabled="listLocked" @click="status = option.key"><span :class="$style.statusCount">{{ counts?.[option.key] ?? '–' }}</span><span :class="$style.statusName"><i :class="option.icon" aria-hidden="true"></i>{{ option.label }}</span></button>
+								</div>
+								<div :class="$style.boardHeader">
+									<div class="_tabList" :class="$style.scope" role="group" :aria-label="i18n.ts.sort">
+										<button type="button" class="_button _tabUnderline" :class="{ [$style.scopeActive]: sort === 'latest', _tabUnderlineAnimated: prefer.s.animation }" :aria-pressed="sort === 'latest'" :disabled="listLocked" @click="sort = 'latest'">{{ i18n.ts._feedback.latest }}</button>
+										<button type="button" class="_button _tabUnderline" :class="{ [$style.scopeActive]: sort === 'updated', _tabUnderlineAnimated: prefer.s.animation }" :aria-pressed="sort === 'updated'" :disabled="listLocked" @click="sort = 'updated'">{{ i18n.ts._feedback.updated }}</button>
+									</div>
+									<button v-if="$i" type="button" class="_button" :class="[$style.mineToggle, { [$style.scopeActive]: mine }]" :aria-pressed="mine" :disabled="listLocked" @click="mine = !mine"><i class="ti ti-user" aria-hidden="true"></i>{{ i18n.ts._feedback.mine }}</button>
+									<div :class="$style.toolbar">
+										<label :class="$style.search"><i class="ti ti-search" aria-hidden="true"></i><input v-model="query" type="search" maxlength="100" :placeholder="i18n.ts._feedback.searchPlaceholder" :aria-label="i18n.ts._feedback.searchPlaceholder" :disabled="listLocked" enterkeyhint="search" @compositionstart="searchComposing = true" @compositionend="searchComposing = false" @keydown="onSearchKeydown"></label>
+										<MkSelect v-model="category" :items="filterCategoryOptions" small :class="$style.select" :disabled="listLocked"><template #label><span :class="$style.selectLabel">{{ i18n.ts._feedback.category }}</span></template></MkSelect>
+										<button type="button" class="_button" :class="$style.iconButton" :title="i18n.ts.reload" :aria-label="i18n.ts.reload" :disabled="listLocked || refreshing" :aria-busy="refreshing || undefined" @click="load()"><MkLoading v-if="refreshing" em/><i v-else class="ti ti-refresh" aria-hidden="true"></i></button>
 									</div>
 								</div>
-							</article>
-							<div v-if="pageActive && hasMore && !loadingMore && !loadError && !listLocked" v-appear="() => load(true)" :class="$style.sentinel" aria-hidden="true"></div>
-							<MkLoading v-if="loadingMore" :class="$style.listFooter"/>
-							<div v-if="loadError && failedMore" :class="$style.paginationError" role="alert"><p>{{ i18n.ts._feedback.loadFailed }}</p><MkButton small :disabled="listLocked" @click="load(true)">{{ i18n.ts._feedback.retry }}</MkButton></div>
+							</div>
 						</template>
-					</div>
+						<MkPagination :paginator="paginator" :disabled="listLocked" :autoLoad="!listLocked" :pullToRefresh="false">
+							<template #loading><div :class="$style.empty" role="status"><MkLoading/><p>{{ i18n.ts._feedback.loading }}</p></div></template>
+							<template #error="{ retry }"><div :class="$style.empty" role="alert"><i class="ti ti-cloud-off" :class="$style.emptyIcon" aria-hidden="true"></i><p>{{ i18n.ts._feedback.loadFailed }}</p><MkButton :disabled="listLocked" @click="retry">{{ i18n.ts._feedback.retry }}</MkButton></div></template>
+							<template #empty><div :class="$style.empty">
+								<div :class="$style.emptyArtwork"><i :class="filtered ? 'ti ti-search' : 'ti ti-message-plus'" aria-hidden="true"></i></div>
+								<p :class="$style.emptyTitle">{{ filtered ? i18n.ts._feedback.noResults : i18n.ts._feedback.emptyTitle }}</p><p>{{ filtered ? i18n.ts._feedback.noResultsDescription : i18n.ts._feedback.emptyDescription }}</p>
+								<MkButton v-if="filtered" :disabled="listLocked" @click="resetFilters">{{ i18n.ts._feedback.resetFilters }}</MkButton>
+							</div></template>
+							<template #default>
+								<article v-for="item in items" :key="item.id" :class="[$style.item, $style[item.status]]" :data-feedback-id="item.id">
+									<div :class="$style.itemSummary">
+										<MkAvatar :user="item.user" :class="$style.feedAvatar"/>
+										<div :class="$style.itemBody">
+												<h3 :class="$style.feedHeading"><div :class="$style.feedAuthor"><MkA :to="userPage(item.user)" :class="$style.author"><MkUserName :user="item.user"/></MkA><MkTime :time="item.createdAt"/></div><span :class="$style.statusBadge"><i :class="statusIcon(item.status)" aria-hidden="true"></i>{{ statusLabel(item.status) }}</span></h3>
+											<Mfm :text="item.description" :author="item.user" class="_selectable" :class="[$style.preview, $style.formattedText]"/>
+											<MkMediaList v-if="item.files.length" :mediaList="item.files"/>
+											<div :class="$style.metadata">
+												<span :class="$style.categoryLabel"><i :class="categoryIcon(item.category)" aria-hidden="true"></i>{{ categoryLabel(item.category) }}</span>
+												<div :class="$style.itemActions">
+													<button v-if="canModerate" type="button" class="_button" :class="$style.responseEdit" :disabled="listLocked" aria-haspopup="dialog" @click="manageFeedback(item)"><i class="ti ti-adjustments" aria-hidden="true"></i>{{ i18n.ts._feedback.manage }}</button>
+													<button v-if="$i && (canModerate || item.userId === $i.id)" type="button" class="_button" :class="$style.deleteButton" :disabled="listLocked" @click="remove(item)"><i class="ti ti-trash" aria-hidden="true"></i>{{ i18n.ts._feedback.delete }}</button>
+												</div>
+											</div>
+											<div v-if="item.response || item.responseFiles.length || canModerate" :class="$style.response">
+												<div :class="$style.responseHeader">
+													<h4 :id="`${id}-response-label-${item.id}`"><i class="ti ti-shield-check" aria-hidden="true"></i>{{ i18n.ts._feedback.officialResponse }}</h4>
+													<button v-if="canModerate && responseId !== item.id" type="button" class="_button" :class="$style.responseEdit" :aria-controls="`${id}-response-${item.id}`" :disabled="listLocked" @click="editReply(item)"><i :class="item.response ? 'ti ti-pencil' : 'ti ti-message-plus'" aria-hidden="true"></i>{{ item.response ? i18n.ts.edit : i18n.ts.reply }}</button>
+												</div>
+												<form v-if="responseId === item.id" :id="`${id}-response-${item.id}`" :class="$style.responseForm" :aria-labelledby="`${id}-response-label-${item.id}`" :aria-busy="saving" @submit.prevent="saveReply(item)">
+													<MkPostFormInput ref="responseInputs" v-model="editResponse" v-model:files="responseFiles" :maxLength="CONTENT_LIMITS.feedbackText" :label="i18n.ts._feedback.officialResponse" :placeholder="i18n.ts._feedback.responsePlaceholder" :rows="4" :disabled="saving || deleting" @submit="saveReply(item)">
+														<template #actions="{ busy }">
+															<div :class="$style.responseActions">
+																<MkButton type="button" small :disabled="saving || deleting || busy" @click="cancelReply">{{ i18n.ts.cancel }}</MkButton>
+																<MkButton type="submit" small primary :wait="saving" :disabled="saving || deleting || busy || responseLength > CONTENT_LIMITS.feedbackText || !replyChanged(item)">{{ saving ? i18n.ts._feedback.saving : i18n.ts.save }}</MkButton>
+															</div>
+														</template>
+													</MkPostFormInput>
+												</form>
+												<div v-else :id="`${id}-response-${item.id}`" class="_selectable" :class="[$style.responseContent, { [$style.muted]: !item.response && !item.responseFiles.length }]"><Mfm v-if="item.response" :text="item.response" :class="$style.formattedText"/><template v-else-if="!item.responseFiles.length">{{ i18n.ts._feedback.noResponse }}</template></div>
+												<MkMediaList v-if="responseId !== item.id && item.responseFiles.length" :mediaList="item.responseFiles"/>
+												<small>{{ i18n.ts._feedback.updatedAt }} <MkTime :key="item.updatedAt" :time="item.updatedAt" mode="absolute"/></small>
+											</div>
+											<p v-if="errorId === item.id" role="alert" :class="$style.detailError">{{ detailError }}</p>
+										</div>
+									</div>
+								</article>
+							</template>
+						</MkPagination>
+					</MkStickyContainer>
 				</section>
 			</main>
 			<aside :class="$style.aside">
@@ -121,22 +124,26 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
+import { computed, markRaw, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
 import { CONTENT_LIMITS } from 'misskey-js';
 import type { entities } from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkPostFormInput from '@/components/MkPostFormInput.vue';
 import MkMediaList from '@/components/MkMediaList.vue';
+import MkPagination from '@/components/MkPagination.vue';
+import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
 import { onSearchKeydown } from '@/utility/search-keydown.js';
 import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
 import { definePage } from '@/page.js';
-import { DI } from '@/di.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
+import { useLoadingIndicator } from '@/composables/use-loading-indicator.js';
+import { useSearchQuery } from '@/composables/use-search-query.js';
 import { userPage } from '@@/js/user.js';
 import * as os from '@/os.js';
 
@@ -145,7 +152,6 @@ type Status = Feedback['status'];
 type Category = Feedback['category'];
 
 const id = useId();
-const pageActive = inject(DI.pageActive, ref(true));
 const categoryOptions = computed(() => categories.map(option => ({ value: option.key, label: option.label })));
 const filterCategoryOptions = computed(() => [{ value: 'all' as const, label: i18n.ts._feedback.allCategories }, ...categoryOptions.value]);
 const statusOptions = computed(() => statuses.map(option => ({ value: option.key, label: option.label })));
@@ -170,26 +176,29 @@ const statusIcon = (value: Status) => statuses.find(s => s.key === value)?.icon;
 const categoryLabel = (value: Category) => categories.find(c => c.key === value)?.label;
 const categoryIcon = (value: Category) => categories.find(c => c.key === value)?.icon;
 const canModerate = $i?.isAdmin || $i?.isModerator;
-const items = ref<Feedback[]>([]);
 const counts = ref<Record<Status | 'all', number> | null>(null);
-const total = ref(0);
-const nextOffset = ref(0);
-const hasMore = ref(false);
 const query = ref('');
+const searchComposing = ref(false);
+const debouncedQuery = useSearchQuery(query, undefined, searchComposing);
 const category = ref<Category | 'all'>('all');
 const status = ref<Status | 'all'>('all');
 const mine = ref(false);
 const sort = ref<'latest' | 'updated'>('latest');
 const filtered = computed(() => Boolean(query.value.trim()) || category.value !== 'all' || status.value !== 'all' || mine.value);
-const loading = ref(true);
-const loadingMore = ref(false);
-const loadError = ref(false);
-const failedMore = ref(false);
-let requestVersion = 0;
-let controller: AbortController | undefined;
-let searchTimer: number | undefined;
+const paginator = markRaw(new PagedPaginator('feedback/list', {
+	computedParams: computed(() => ({
+		query: debouncedQuery.value || undefined,
+		category: category.value === 'all' ? undefined : category.value,
+		status: status.value === 'all' ? undefined : status.value,
+		mine: mine.value,
+		sort: sort.value,
+	})),
+}));
+const items = paginator.items;
+const loading = paginator.fetching;
+const refreshing = useLoadingIndicator(loading);
+
 let disposed = false;
-let suppressFilterReload = false;
 const draftCategory = ref<Category>('bug');
 const draftDescription = ref('');
 const draftFiles = ref<entities.DriveFile[]>([]);
@@ -209,54 +218,12 @@ const errorId = ref<string | null>(null);
 const listLocked = computed(() => publishing.value || draftEditor.value?.busy || managing.value || saving.value || deleting.value || responseId.value !== null);
 
 function cancelListRequest() {
-	window.clearTimeout(searchTimer);
-	controller?.abort();
-	requestVersion++;
-	loadingMore.value = false;
+	paginator.invalidate();
 }
 
-async function load(append = false) {
+async function load(reset = false) {
 	if (disposed) return;
-	if (append && (!pageActive.value || loading.value || loadingMore.value || listLocked.value || !hasMore.value)) return;
-	window.clearTimeout(searchTimer);
-	controller?.abort();
-	controller = new AbortController();
-	const version = ++requestVersion;
-	loading.value = !append;
-	loadingMore.value = append;
-	loadError.value = false;
-	failedMore.value = false;
-	try {
-		const result = await misskeyApi('feedback/list', {
-			limit: 20, offset: append ? nextOffset.value : 0,
-			query: query.value.trim() || undefined,
-			category: category.value === 'all' ? undefined : category.value,
-			status: status.value === 'all' ? undefined : status.value,
-			mine: mine.value, sort: sort.value,
-		}, undefined, controller.signal);
-		if (version !== requestVersion) return;
-		nextOffset.value = (append ? nextOffset.value : 0) + result.items.length;
-		items.value = append ? [...new Map([...items.value, ...result.items].map(item => [item.id, item])).values()] : result.items;
-		total.value = result.total;
-		hasMore.value = result.items.length > 0 && nextOffset.value < result.total;
-		counts.value = result.counts;
-		// A full refresh invalidates the editor baseline, including changes by another moderator.
-		if (!append || (responseId.value && !items.value.some(item => item.id === responseId.value))) {
-			responseId.value = null;
-			editResponse.value = '';
-		}
-		errorId.value = null;
-		detailError.value = '';
-	} catch {
-		if (version !== requestVersion) return;
-		loadError.value = true;
-		failedMore.value = append;
-	} finally {
-		if (version === requestVersion) {
-			loading.value = false;
-			loadingMore.value = false;
-		}
-	}
+	await (reset ? paginator.reset() : paginator.reload());
 }
 
 function resetFilters() {
@@ -266,27 +233,19 @@ function resetFilters() {
 	mine.value = false;
 }
 
-watch([query, category, status, mine, sort], (current, previous) => {
-	if (suppressFilterReload) return;
-	window.clearTimeout(searchTimer);
-	controller?.abort();
-	requestVersion++;
-	loading.value = true;
-	loadingMore.value = false;
+watch(paginator.response, result => {
+	if (!result) return;
+	counts.value = result.counts;
+	// 刷新后的数据成为新基线，避免沿用其他管理员已修改的回复。
 	responseId.value = null;
 	editResponse.value = '';
 	errorId.value = null;
 	detailError.value = '';
-	if (current[0] !== previous[0]) searchTimer = window.setTimeout(() => { void load(); }, 300);
-	else void load();
 });
 onBeforeUnmount(() => {
 	disposed = true;
-	window.clearTimeout(searchTimer);
-	requestVersion++;
-	controller?.abort();
+	cancelListRequest();
 });
-void load();
 
 async function publish() {
 	if (listLocked.value) return;
@@ -305,12 +264,12 @@ async function publish() {
 		if (disposed) return;
 		draftEditor.value?.submitted();
 		draftCategory.value = 'bug';
-		suppressFilterReload = true;
+		const filtersChanged = debouncedQuery.value !== '' || category.value !== 'all' || status.value !== 'all' || mine.value || sort.value !== 'latest';
 		resetFilters();
 		sort.value = 'latest';
 		await nextTick();
-		suppressFilterReload = false;
-		await load();
+		// 筛选变化由分页组件在发布解锁后重载，避免同一页发起两次请求。
+		if (!filtersChanged) await load(true);
 	} catch (error) {
 		if (!disposed && !isAccountSessionErrorHandled(error)) os.toast(i18n.ts._feedback.publishFailed, 'error');
 	} finally {
@@ -330,8 +289,7 @@ function updateFeedback(updated: Feedback) {
 	}
 	if (status.value !== 'all' && updated.status !== status.value) {
 		items.value = items.value.filter(item => item.id !== updated.id);
-		total.value = Math.max(0, total.value - 1);
-		nextOffset.value = Math.max(0, nextOffset.value - 1);
+		paginator.total.value = Math.max(0, (paginator.total.value ?? 0) - 1);
 	} else {
 		items.value = items.value.map(item => item.id === updated.id ? updated : item);
 		if (sort.value === 'updated') {
@@ -376,6 +334,7 @@ async function saveReply(item: Feedback) {
 		responseId.value = null;
 		editResponse.value = '';
 		os.toast(i18n.ts.saved, 'success');
+		await load();
 	} catch (error) {
 		if (!disposed && !isAccountSessionErrorHandled(error)) os.toast(i18n.ts._feedback.updateFailed, 'error');
 	} finally {
@@ -404,6 +363,7 @@ async function manageFeedback(item: Feedback) {
 		const updated = await misskeyApi('feedback/update', { feedbackId: item.id, status: selection.result });
 		if (disposed) return;
 		updateFeedback(updated);
+		await load();
 	} catch {
 		detailError.value = i18n.ts._feedback.updateFailed;
 		errorId.value = item.id;
@@ -438,6 +398,7 @@ definePage(() => ({ title: i18n.ts._feedback.title, icon: 'ti ti-messages', need
 
 <style lang="scss" module>
 @use '../styles/search.scss' as search;
+@use '../styles/layout.scss' as layout;
 
 // 以 14px 为基准，辅助信息不低于 12px。
 // 状态色：待处理用警示色，处理中用主色，已解决用成功色，已关闭用弱化色。
@@ -447,19 +408,11 @@ definePage(() => ({ title: i18n.ts._feedback.title, icon: 'ti ti-messages', need
 .resolved { --MI-statusColor: var(--MI_THEME-success); }
 .closed { --MI-statusColor: var(--MI_THEME-fgTransparentWeak); }
 
-.sentinel { height: 1px; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--MI-pageGap); align-items: start; }
-.main, .aside { display: flex; flex-direction: column; gap: var(--MI-pageGap); min-width: 0; }
+.main, .aside { display: flex; flex-direction: column; gap: var(--MI-cardGap); min-width: 0; }
 // 与时间线、帖子详情一致：右栏固定在可视区内，只有左侧随页面滚动；右栏超过屏幕高度时才在自身范围内滚动，不显示滚动条。
 .aside {
-	position: sticky;
-	top: var(--MI-stickyTop, 0px);
-	max-height: calc(100dvh - var(--MI-stickyTop, 0px) - 2 * var(--MI-pageGap, 18px));
-	overflow-y: auto;
-	overscroll-behavior: contain;
-	scrollbar-width: none;
-
-	&::-webkit-scrollbar { display: none; }
+	@include layout.pageColumnScroll(var(--MI-stickyTop, 0px));
 	> * { flex-shrink: 0; }
 }
 
@@ -475,7 +428,7 @@ definePage(() => ({ title: i18n.ts._feedback.title, icon: 'ti ti-messages', need
 	display: flex;
 	align-items: center;
 	gap: 14px;
-	padding: 22px var(--MI-cardPadding) 18px;
+	padding: var(--MI-cardPadding);
 }
 
 .heroIcon {
@@ -516,6 +469,8 @@ definePage(() => ({ title: i18n.ts._feedback.title, icon: 'ti ti-messages', need
 // 看板：顶部状态统计兼作筛选，下方排序、搜索和列表。
 .board { overflow: clip; border-radius: var(--MI-cardRadius); background: var(--MI_THEME-panel); }
 // 面向读屏软件的看板标题，视觉上由状态统计卡承担。
+.boardToolbar { background: var(--MI_THEME-panel); }
+
 .boardHeading { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .statusFilters {
@@ -576,18 +531,16 @@ definePage(() => ({ title: i18n.ts._feedback.title, icon: 'ti ti-messages', need
 	border-bottom: var(--MI-divider);
 }
 
-.scope { display: flex; gap: 20px; }
-.scope button { position: relative; padding: 12px 0; color: var(--MI_THEME-fgTransparent); font-weight: 600; }
+.scope { display: flex; }
+.scope button { padding-block: 12px; color: var(--MI_THEME-fgTransparent); font-weight: 600; }
 .scope button:hover:not(:disabled) { color: var(--MI_THEME-fg); }
-.scope button.scopeActive { color: var(--MI_THEME-accent); }
+.scope button.scopeActive { --MI-tabUnderlineOpacity: 1; color: var(--MI_THEME-accent); }
 // 选中指示条贴合底部 1px 分割线。
-.scopeActive::after { content: ''; position: absolute; height: 3px; bottom: -1px; left: 0; right: 0; border-radius: 3px; background: var(--MI_THEME-accent); }
 // “我的反馈”是筛选项，与排序分开摆放。
 .mineToggle { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; color: var(--MI_THEME-fgTransparent); font-weight: 600; }
 .mineToggle:has(i) { font-size: .95em; }
 .mineToggle:hover:not(:disabled) { color: var(--MI_THEME-fg); background: var(--MI_THEME-buttonHoverBg); }
 .mineToggle.scopeActive { color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); }
-.mineToggle.scopeActive::after { display: none; }
 
 .toolbar { display: flex; flex: 1; align-items: flex-end; justify-content: flex-end; gap: 8px; min-width: 0; padding: 6px 0; }
 .search {

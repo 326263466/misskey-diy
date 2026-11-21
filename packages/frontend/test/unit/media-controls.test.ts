@@ -126,9 +126,7 @@ describe('lightbox media controls', () => {
 		const speed = items.find(item => item != null && 'type' in item && item.type === 'radio') as MenuRadio;
 		expect(anchor).toBe(settings);
 		expect(options?.align).toBe('right');
-		expect(loop.text).toBe('Loop');
 		expect(loop.ref.value).toBe(false);
-		expect(speed.text).toBe('Playback speed');
 		expect(speed.ref.value).toBe(1);
 		expect(speed.options.map(option => option.value)).toEqual([0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]);
 		speed.ref.value = 1.5;

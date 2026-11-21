@@ -10,6 +10,8 @@
 import * as fs from 'node:fs';
 import { load as loadYaml } from 'js-yaml';
 import { languages, primaries } from './const.js';
+import { merge } from './merge.js';
+import { zhCNOverrides } from './zh-cn.js';
 import type { Locale } from './autogen/locale.js';
 import type { ILocale, ParameterizedString } from './types.js';
 
@@ -20,11 +22,61 @@ type PrimaryLang = keyof typeof primaries;
 type Locales = Record<Language, ILocale>;
 
 // 为英语、繁中等非源语言补齐 fork 新功能的翻译，避免直改 Crowdin 管理的 YAML。
-// 简中是源语言，fork 文案统一维护在 locales/zh-CN.yml，不再在此内嵌。
+// 简中文案由 zh-CN.yml 和本分支的 zhCNOverrides 共同组成。
 const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 	'en-US': {
+		noteDetails: 'Post details',
+		driveFileDeleteConfirm: 'Delete the file “{name}”?',
+		_dialog: {
+			deleteFileDescription: 'The file will be removed from Drive. Posts and other content using it may no longer display it. This cannot be undone.',
+			deleteFolderDescription: 'Only empty folders can be deleted. Move or delete anything inside this folder first.',
+		},
+		playInWindow: 'Play in window',
+		postComposerDraftRestorable: 'You are composing a draft. Tap to resume.',
+		_userIdentity: {
+			onlyYou: 'Only visible to you',
+			addRemarkName: 'Set private remark',
+			editRemarkName: 'Edit private remark',
+			retryRemarkName: 'Retry loading private remark',
+			invalidRemarkName: 'Use up to 12 characters without line breaks or control characters.',
+			staffBadgeDescription: 'Shows actual permissions on this server. Changing or removing a personal badge keeps the administrator or moderator marker visible.',
+		},
 		joinThisServer: 'Sign up',
 		games: 'Games',
+		_games: {
+			play: 'Play now',
+			bubbleGameDescription: 'Drop and merge matching emoji to beat your high score.',
+			reversiDescription: 'Invite a friend or find an opponent for a game of Reversi.',
+			singlePlayer: 'Single player',
+			multiplayer: 'Online multiplayer',
+		},
+		_gameDetail: {
+			backToGames: 'Back to games',
+			startPlaying: 'Start playing',
+			gameMode: 'Game mode',
+			rules: 'Game rules',
+			replayStart: 'Go to the start',
+			replayPrevious: 'Previous move',
+			replayNext: 'Next move',
+			replayEnd: 'Go to the last move',
+			matches: 'Matches',
+			rankingEmpty: 'No scores for this mode yet.',
+			rankingFailed: 'Could not load the leaderboard.',
+			reversiRule1: 'Bracket your opponent’s stones with your own to flip them to your color.',
+			reversiRule2: 'Take turns placing a stone. If you have no legal moves, play passes to your opponent.',
+			reversiRule3: 'The player with the most stones normally wins. You can also choose a board and variant rules before starting.',
+		},
+		_gameExit: {
+			continuePlaying: 'Keep playing',
+			endRound: 'End round',
+			endRoundTitle: 'Finish this round?',
+			endRoundDescription: 'Your current score will be recorded, and you can start another round.',
+			giveUpTitle: 'Leave this match?',
+			giveUpDescription: 'Surrendering counts as a loss. This cannot be undone.',
+			cancelMatch: 'Cancel match',
+			cancelMatchTitle: 'Cancel this match?',
+			cancelMatchDescription: 'This match has not started yet. You can return to the lobby and invite someone again.',
+		},
 		_brandingImages: {
 			icon: 'Logo URL',
 			iconDescription: 'Square Logo shown in the welcome page and instance information. Leave blank to use the default Logo.',
@@ -203,7 +255,6 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			loadFailed: 'Could not load your records.',
 			consecutiveDays: 'Current streak',
 			totalDays: 'Total check-ins',
-			monthlyDays: 'Selected month',
 			days: '{n} days',
 			rules: 'Check-in rules',
 			rulesDescription: 'Each day begins at midnight in {timeZone}. You can check in once per day.',
@@ -247,19 +298,14 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			makeup: 'Make up',
 			madeUp: 'Made up',
 			makeupDate: 'Make up the check-in for {date}',
-			makeupConfirm: 'Make up the check-in for {date}? This consumes 1 makeup card and restores your streak progress, without awarding points.',
 			makeupSuccess: 'Made up {date}. Your streak has been updated.',
 			alreadyMadeUp: 'This day is already checked in. No card was consumed.',
 			makeupFailed: 'Could not make up the check-in. Please try again.',
-			noMakeupCards: 'You have no makeup cards. Earn them through consecutive check-ins, point exchanges, or redemption codes.',
+			noMakeupCards: 'You have no makeup cards. Earn them through system activities or check-in rewards.',
 			invalidMakeupDate: 'Select a missed date within the past 7 days, on or after your registration date.',
 			makeupRule: 'Use 1 card to fill a missed day within the past 7 calendar days, including across months. This restores continuity, but made-up days add neither reward progress nor points.',
 			cardLimitExceeded: 'The makeup card balance would exceed the limit.',
-			makeupCardsCount: 'Makeup cards: {n}',
-			pendingMakeup: 'Make up',
-			noMakeupCardsTitle: 'Not enough makeup cards',
 			cardRewardRule: 'First complete 7 consecutive normal check-ins, then 30 more per reward round, to earn 1 card. This round requires {target} days. A break resets unfinished progress; made-up days do not add reward progress.',
-			cardRewardProgress: 'Current consecutive round: {current} / {target} days',
 			calendarRewardReceived: 'Makeup card reward received',
 			calendarRewardExpected: 'Earn 1 makeup card by continuing daily check-ins (subject to the card limit)',
 			calendarRewardLegend: 'A gift marks a reward for continuing daily; a ticket means received. Select a date for details. Dates update after a break or makeup. No card is issued at the holding limit.',
@@ -269,32 +315,18 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			makeupNoPoints: 'Streak restored · no points',
 			rewardPreview: 'Reward',
 			cardRewardReceived: 'You earned {n} makeup cards!',
-			exchangeCard: 'Exchange for a makeup card',
-			exchangeCost: 'Exchange {cost} points for 1 makeup card, at most once per calendar month.',
-			exchangeNow: 'Exchange now',
-			exchangeLater: 'Not now',
-			exchangingCard: 'Exchanging…',
-			exchangeConfirm: 'Spend {cost} points for 1 makeup card? This uses your one exchange for this calendar month. Then choose a date to make up in the calendar.',
-			noCardsExchange: 'You have no makeup cards. Exchange {cost} points for 1 card using this month’s exchange allowance, then select a date in the calendar.',
-			noPointsForCard: 'Exchanging requires {cost} points. This reward round requires {target} consecutive normal check-ins. Progress: {current} / {target} days; made-up days do not add progress.',
-			noPointsForCardShort: 'Exchanging requires {cost} points. Complete this round of {target} consecutive normal check-ins to earn 1 card; made-up days do not add progress.',
-			cardExchangeSuccess: 'Exchanged 1 makeup card. Choose a date to make up in the calendar.',
-			cardExchangeFailed: 'Could not confirm the exchange result. Please try again. Retrying will not deduct points twice.',
 			todayLabel: 'Today',
 			_history: {
 				title: 'My makeup card history',
 				earned: 'Acquisition history',
-				exchange: 'Exchange history',
 				use: 'Usage history',
 				source: 'Source',
 				amount: 'Amount',
 				createdAt: 'Date and time',
 				makeupDate: 'Made-up date',
-				pointsSpent: 'Points spent',
 				used: 'Used',
 				remaining: 'Remaining',
 				revoked: 'Reclaimed',
-				sourceExchange: 'Point exchange',
 				sourceReward: 'Check-in reward',
 				sourceRedemption: 'Redemption code',
 				sourceLegacy: 'Opening balance',
@@ -307,10 +339,7 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			successTitle: 'Check-in complete',
 			successReward: 'Today’s check-in reward: {n} points',
 			successStreak: 'You have checked in for {n} consecutive days',
-			cardHoldingRule: 'Ordinary rewards and exchanges are available while holding fewer than {limit} cards. Rewards reached at the limit are skipped and cannot be claimed later. Cards do not expire; existing cards are kept.',
-			cardHoldingLimit: 'You hold at least {limit} cards. Use a card before exchanging for another.',
-			monthlyExchangeLimit: 'You have used this calendar month’s card exchange. The allowance resets next month.',
-			streakStageReached: 'You have checked in for {days} consecutive days. Keep going toward {target} days!',
+			cardHoldingRule: 'System activities and ordinary check-in rewards are available while holding fewer than {limit} cards. Rewards reached at the limit are skipped and cannot be claimed later. Cards do not expire; existing cards are kept.',
 		},
 		_achievements: {
 			_types: {
@@ -371,7 +400,7 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 		},
 		_search: { placeholder: 'Search by keyword' },
 		_chat: { pokedYou: '{name} poked you' },
-		_channel: { mute: 'Mute', unmute: 'Unmute', mutePeriod: 'Mute duration', customColor: 'Custom color', randomColor: 'Pick a random color', invalidColor: 'Invalid color code (e.g. #88cc00)', featuredChannels: 'Popular channels', announcement: 'Announcement', members: 'Members', recentMembers: 'Recently active', membersJoined: '{n} people have participated', latest: 'Latest' },
+		_channel: { mute: 'Mute', unmute: 'Unmute', mutePeriod: 'Mute duration', customColor: 'Custom color', randomColor: 'Pick a random color', invalidColor: 'Invalid color code (e.g. #88cc00)', featuredChannels: 'Popular channels', announcement: 'Announcement', members: 'Members', recentMembers: 'Recently active', membersJoined: '{n} people have participated', latest: 'Latest', recentlyUpdated: 'Recently updated', recentDiscussions: 'Recent discussions', noDiscussions: 'No visible discussions', discussionsLoadFailed: 'Could not load discussions', viewChannel: 'Enter channel' },
 		plaza: 'Plaza',
 		replyOf: 'Reply by {user}',
 		userId: 'User ID',
@@ -554,8 +583,6 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			autoSuspendedNotResponding: 'Delivery stopped automatically (not responding)',
 		},
 		_serverSettings: {
-			openGuestAccess: 'Enable guest browsing',
-			openGuestAccessDescription: 'Off by default. Enable to let guests browse and search all public local and remote content. Private content and permission-protected features remain restricted; posting and reactions require sign-in. Turning this off restores the original pages and access settings. Registration settings stay unchanged.',
 			activeEmailValidation: 'Email address validation',
 			bannedEmailDomains: 'Banned email domains',
 			bannedEmailDomainsList: 'Banned email domain list',
@@ -659,6 +686,7 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			listTimeline: 'List timeline',
 		},
 		_settings: {
+			autoplayEmbededPlayerOfUrlPreview: 'Automatically play embedded players in URL previews',
 			enableNoteRenderSkipping: 'Skip rendering posts outside the visible area',
 			enableStackingRouterView: 'Preserve page state during navigation',
 			enableFolderPageView: 'Open collapsible sections as pages on phones',
@@ -845,6 +873,9 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 		},
 	},
 	'zh-TW': {
+		playInWindow: '小窗播放',
+		noteDetails: '貼文詳情',
+		postComposerDraftRestorable: '正在發佈草稿。點按即可恢復。',
 		joinThisServer: '註冊',
 		_wallet: { _types: { redemptionReward: '兌換碼福利' } },
 		_benefits: {
@@ -900,7 +931,7 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 		},
 		_search: { placeholder: '輸入關鍵字搜尋' },
 		_chat: { pokedYou: '{name} 戳了戳你' },
-		_channel: { mute: '靜音', unmute: '取消靜音', mutePeriod: '靜音時長', customColor: '自訂顏色', randomColor: '隨機選擇', invalidColor: '顏色代碼格式不正確（範例：#88cc00）', featuredChannels: '熱門頻道', announcement: '頻道公告', members: '頻道成員', recentMembers: '最近參與', membersJoined: '等 {n} 人已參與', latest: '最新' },
+		_channel: { mute: '靜音', unmute: '取消靜音', mutePeriod: '靜音時長', customColor: '自訂顏色', randomColor: '隨機選擇', invalidColor: '顏色代碼格式不正確（範例：#88cc00）', featuredChannels: '熱門頻道', announcement: '頻道公告', members: '頻道成員', recentMembers: '最近參與', membersJoined: '等 {n} 人已參與', latest: '最新', recentlyUpdated: '最近更新', recentDiscussions: '最近討論', noDiscussions: '暫無可見討論', discussionsLoadFailed: '討論載入失敗', viewChannel: '進入頻道' },
 		plaza: '廣場',
 		replyOf: '{user}的回覆',
 		userId: '使用者 ID',
@@ -1422,7 +1453,6 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			loadFailed: '記錄載入失敗。',
 			consecutiveDays: '連續簽到',
 			totalDays: '累計簽到',
-			monthlyDays: '所選月份簽到',
 			rules: '簽到規則',
 			rulesDescription: '每天按 {timeZone} 時區的 00:00 更新，每人每天可簽到一次。',
 			streakRule: '補簽計入連續天數。漏簽後可在 7 天內補齊恢復連續記錄；超過期限則重新累計連續天數。累計簽到和已獲得的成就保留。',
@@ -1461,22 +1491,17 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			makeup: '補簽',
 			madeUp: '已補簽',
 			makeupDate: '補簽 {date} 的簽到',
-			makeupConfirm: '要補簽 {date} 嗎？將消耗 1 張補簽卡，恢復連續簽到進度，不補發點數。',
 			makeupSuccess: '已補簽 {date}，連續簽到進度已更新。',
 			alreadyMadeUp: '當天已經簽到過，未消耗補簽卡。',
 			makeupFailed: '補簽失敗，請重試。',
-			noMakeupCards: '沒有補簽卡。可透過連續簽到、點數兌換或兌換碼取得。',
+			noMakeupCards: '沒有補簽卡，可透過系統活動或簽到獎勵取得。',
 			invalidMakeupDate: '請選擇過去 7 天內且不早於註冊日的漏簽日期。',
 			makeupRule: '每張卡可補過去 7 個自然日內的一天，支援跨月。補簽恢復連續紀錄，但補簽日不增加贈卡進度，也不補發點數。',
 			cardLimitExceeded: '補簽卡持有數量將超過上限。',
-			makeupCardsCount: '補簽卡：{n} 張',
-			pendingMakeup: '待補簽',
-			noMakeupCardsTitle: '補簽卡不足',
 			successTitle: '簽到成功',
 			successReward: '今日簽到獲得 {n} 點數',
 			successStreak: '已連續簽到 {n} 天',
 			cardRewardRule: '首次連續正常簽到滿 7 天贈 1 張，之後每輪再連續正常簽到 30 天贈 1 張。本輪目標 {target} 天；斷簽重置未完成進度，補簽日不增加贈卡進度。',
-			cardRewardProgress: '本輪連續簽到 {current} / {target} 天',
 			calendarRewardReceived: '已獲贈補簽卡',
 			calendarRewardExpected: '繼續每日簽到，預計獲得 1 張補簽卡（受持有上限限制）',
 			calendarRewardLegend: '禮物表示連續簽到預計獎勵，卡券表示已獲贈。點擊日期查看詳情；斷簽或補簽後動態更新，達到持有上限時不發卡。',
@@ -1486,29 +1511,23 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			makeupNoPoints: '已恢復連續記錄，不補發積分',
 			rewardPreview: '獎勵',
 			cardRewardReceived: '獲得了 {n} 張補簽卡！',
-			exchangeCard: '兌換補簽卡',
-			exchangeCost: '可用 {cost} 點數兌換 1 張補簽卡，每自然月最多兌換 1 張。',
-			exchangeNow: '立即兌換',
-			exchangeLater: '暫不兌換',
-			exchangingCard: '兌換中…',
-			exchangeConfirm: '消耗 {cost} 點數兌換 1 張補簽卡，將使用本自然月唯一的兌換額度。兌換後可在日曆中選擇要補簽的日期。',
-			noCardsExchange: '補簽卡不足。可用 {cost} 點數兌換 1 張，將使用本自然月唯一的兌換額度。兌換後在日曆中選擇要補簽的日期。',
-			noPointsForCard: '兌換需要 {cost} 點數。本輪連續正常簽到滿 {target} 天贈 1 張，目前進度 {current} / {target} 天，補簽日不增加進度。',
-			noPointsForCardShort: '兌換需要 {cost} 點數。本輪連續正常簽到滿 {target} 天贈 1 張，補簽日不增加進度。',
-			cardExchangeSuccess: '已兌換 1 張補簽卡，可在日曆中選擇要補簽的日期。',
-			cardExchangeFailed: '無法確認兌換結果，請重試。重複操作不會重複扣除點數。',
 			todayLabel: '今天',
-			cardHoldingRule: '持卡不足 {limit} 張時可透過簽到獲贈或點數兌換；達到上限時的簽到贈卡跳過，不再補發。卡片不過期，已有卡片保留。',
-			cardHoldingLimit: '已持有至少 {limit} 張補簽卡，使用後才能繼續兌換。',
-			monthlyExchangeLimit: '本自然月的補簽卡兌換額度已用完，下月恢復。',
-			streakStageReached: '已連續簽到 {days} 天，繼續向 {target} 天前進！',
+			cardHoldingRule: '補簽卡可透過系統活動或簽到獎勵取得。持有未滿 {limit} 張時可繼續獲贈；達到上限後不再獲贈，也不會補發。卡片不過期，已有卡片保留。',
 		},
 	},
 };
 
 // 在 Crowdin 译文加载完成后，再应用本 fork 有意调整的措辞
 const translationOverrides: Partial<Record<Language, ILocale>> = {
+	'zh-CN': zhCNOverrides,
 	'ja-JP': {
+		postComposerDraftRestorable: '下書きを作成中です。タップして再開できます。',
+		numberOfProfileView: 'プロフィール参照回数（ユーザーカードを含む）',
+		_chartSeries: {
+			uniquePvUser: '重複しないアカウント数（ログイン済み）', pvUser: 'プロフィール参照回数（ログイン済み）',
+			uniquePvVisitor: '重複しない IP 数（ゲスト）', pvVisitor: 'プロフィール参照回数（ゲスト）',
+			profileViews: 'プロフィール参照統計（アカウント / IP 単位で重複を除く）',
+		},
 		_benefits: {
 			adminTitle: '交換コード',
 			editCode: '交換コードを編集',
@@ -1525,12 +1544,18 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 			invalidCodeConfiguration: '名前、特典の種類、数量、人数上限、有効期限を確認してください。有効期限は将来の日時にしてください。',
 		},
 		_checkin: {
-			noMakeupCards: '補填カードがありません。連続チェックイン、ポイント交換、交換コードで取得できます。',
+			noMakeupCards: '補填カードがありません。システムイベントまたはチェックイン報酬で取得できます。',
 			cardLimitExceeded: '補填カードの保有数が上限を超えます。',
 		},
 	},
 	'en-US': {
 		// 以下键在 locales/en-US.yml 中存在历史直写值（yml 优先于补充层），需在此覆盖
+		numberOfProfileView: 'Profile lookups (including user cards)',
+		_chartSeries: {
+			uniquePvUser: 'Unique accounts (signed in)', pvUser: 'Profile lookups (signed in)',
+			uniquePvVisitor: 'Unique IPs (guests)', pvVisitor: 'Profile lookups (guests)',
+			profileViews: 'Profile lookup statistics (unique accounts / IPs)',
+		},
 		_offlineScreen: { title: 'Could not connect to the server', header: 'Could not connect to the server right now' },
 		_onlineStatus: {
 			away: 'Away',
@@ -1547,7 +1572,6 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 			customStatusVisibility: 'Applying a custom status switches you to online and shows the selected icon and text. You can still edit it after applying. It is not shown to others while you are invisible.',
 		},
 		_mediaControls: { loadFailed: 'Media could not be loaded. Please retry.', enterFullscreen: 'Enter fullscreen', exitFullscreen: 'Exit fullscreen', play: 'Play', pause: 'Pause', seek: 'Playback position' },
-		_cw: { contentHidden: 'Content hidden', contentShown: 'Content shown', showContent: 'Show content', hideContent: 'Hide content' },
 		_topics: {
 			title: 'Topics', add: 'Add topics', search: 'Search or enter a topic', recent: 'Recent', trending: 'Trending', results: 'Search results',
 			empty: 'No matching topics', create: 'Use “{tag}”', selected: 'Added', remove: 'Remove topic “{tag}”',
@@ -1641,8 +1665,6 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 			closeDraftConfirm: 'Save this unfinished post as a draft?',
 			saveAndClose: 'Save draft and close', discardAndClose: 'Discard and close', continueEditing: 'Keep editing',
 			restoreDraft: 'Restore draft', draftAvailable: 'A draft is saved on this device.',
-			cwTitle: 'Hide content', cwSummary: 'Write a visible summary', cwHint: 'The summary stays visible; the body starts collapsed',
-			cwBody: 'Collapsed body', cwRemove: 'Turn off content hiding',
 			_placeholders: {
 				a: 'What\'s on your mind?',
 				b: 'Anything new to share?',
@@ -1855,7 +1877,6 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 		clear: 'Clear',
 		registeredAt: 'First seen',
 		themeColor: 'Theme color',
-		keepCw: 'Keep the original note\'s CW when replying',
 		hiddenTagsDescription: 'These hashtags will not appear in trending topics. Enter one per line.',
 		driveFileDeleteConfirm: 'Delete “{name}”? It will no longer be available in content that uses it.',
 		pinned: 'Pinned',
@@ -1926,6 +1947,12 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 		},
 	},
 	'zh-TW': {
+		numberOfProfileView: '資料查看次數（含使用者卡片）',
+		_chartSeries: {
+			uniquePvUser: '不重複帳號數（登入使用者）', pvUser: '資料查看次數（登入使用者）',
+			uniquePvVisitor: '不重複 IP 數（訪客）', pvVisitor: '資料查看次數（訪客）',
+			profileViews: '資料查看統計（依帳號或 IP 排除重複）',
+		},
 		introMisskey: '歡迎！這是一個開放原始碼且去中心化的社群網路服務。\n發布「貼文」向身邊的人分享您的想法！📡\n利用「反應」表達您對貼文的感覺！👍\n讓我們一起探索新的世界吧！🚀',
 		initialPasswordForSetupDescription: '如果您自行安裝，請使用您在設定檔中輸入的密碼。\n如果您使用託管服務，請使用服務商提供的密碼。\n如果您尚未設定密碼，請將其留空並繼續。',
 		flagAsBotDescription: '如果本帳戶是由程式控制，請啟用此選項。啟用後，會作為標示幫助其他開發者防止機器人之間產生無限互動的行為，並讓系統將本帳戶識別為機器人。',
@@ -1988,7 +2015,6 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 		// 以下键在 locales/zh-TW.yml 中存在历史直写值（yml 优先于补充层），需在此覆盖
 		_offlineScreen: { title: '無法連接伺服器', header: '暫時無法連接伺服器' },
 		_mediaControls: { loadFailed: '媒體載入失敗，請重試。', enterFullscreen: '進入全螢幕', exitFullscreen: '離開全螢幕', play: '播放', pause: '暫停', seek: '播放進度' },
-		_cw: { contentHidden: '內容已摺疊', contentShown: '內容已展開', showContent: '展開內容', hideContent: '收起內容' },
 		_topics: {
 			title: '話題', add: '新增話題', search: '搜尋或輸入話題', recent: '最近使用', trending: '熱門話題', results: '搜尋結果',
 			empty: '暫無相關話題', create: '使用「{tag}」', selected: '已新增', remove: '移除話題「{tag}」',
@@ -2094,8 +2120,6 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 		_pages: { like: '按讚', unlike: '取消按讚', liked: '按讚過的頁面' },
 		_postForm: {
 			creatorCenter: '創作中心',
-			cwTitle: '隱藏內容', cwSummary: '填寫可見摘要', cwHint: '摘要可見，正文預設摺疊',
-			cwBody: '摺疊正文', cwRemove: '取消隱藏',
 			_placeholders: {
 				a: '此刻在想些什麼？',
 				b: '有什麼新鮮事想分享？',
@@ -2130,22 +2154,6 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 	'vi-VN': { sendPushNotificationReadMessageCaption: 'Điều này có thể làm tăng mức tiêu thụ pin của thiết bị.' },
 	'uk-UA': { withSensitive: 'Показувати дописи з чутливими файлами' },
 };
-
-/**
- * オブジェクトを再帰的にマージする
- */
-function merge<T extends ILocale>(...args: (T | ILocale | undefined)[]): T {
-	return args.reduce<ILocale>((a, c) => ({
-		...a,
-		...c,
-		...Object.entries(a)
-			.filter(([k]) => c && typeof c[k] === 'object')
-			.reduce<Record<string, ILocale[string]>>((acc, [k, v]) => {
-				acc[k] = merge(v as ILocale, (c as ILocale)[k] as ILocale);
-				return acc;
-			}, {}),
-	}), {} as ILocale) as T;
-}
 
 /**
  * 何故か文字列にバックスペース文字が混入することがあり、YAMLが壊れるので取り除く

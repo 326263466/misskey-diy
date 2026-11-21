@@ -81,13 +81,6 @@ function onColorInput(event: Event) {
 .input {
 	position: relative;
 
-	&.focused {
-		> .inputCore {
-			border-color: var(--MI_THEME-accent) !important;
-			//box-shadow: 0 0 0 4px var(--MI_THEME-focus);
-		}
-	}
-
 	&.disabled {
 		opacity: 0.7;
 

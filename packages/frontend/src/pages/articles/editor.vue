@@ -7,23 +7,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader hideHeader contentCard fillHeight :class="[$style.shell, { [$style.mobile]: mobileLayout }]">
 	<div :class="$style.root" :aria-busy="loading || saving || uploading > 0" @focusout="scheduleBlurSave" @compositionstart="startComposition" @compositionend="endComposition">
 		<header :class="$style.header">
-			<button type="button" class="_button _iconButton" :class="$style.backButton" :aria-label="i18n.ts.goBack" :disabled="saving" @click="goBack"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
-			<h1 :class="$style.editorTitle">{{ articleId ? i18n.ts._article.edit : i18n.ts._article.publish }}</h1>
-			<div :class="$style.headerActions">
-				<span :class="[$style.draftStatus, { [$style.failed]: draftStatus === 'failed' }]" :title="i18n.ts._article.draftStrategy">
-					{{ draftStatusText }}
-				</span>
-				<button type="button" class="_button" :class="$style.cloudSaveButton" :disabled="!canOpenSettings || !withinCloudContentLimits || !hasArticleDraftContent(snapshot())" @click="saveCloudDraft()">{{ cloudSaving ? i18n.ts._article.cloudDraftSaving : i18n.ts._article.saveDraft }}</button>
-				<button ref="publishButton" type="button" class="_button _buttonPrimary" :class="$style.publishButton" :disabled="!canOpenSettings" aria-haspopup="dialog" :aria-expanded="settingsVisible" @click="openPublishSettings">
-					{{ articleId ? i18n.ts.save : i18n.ts.publish }}
-				</button>
-				<button ref="avatarButton" type="button" class="_button" :class="$style.avatarButton" :disabled="!canManageDrafts()" :aria-label="i18n.ts._article.menu" aria-haspopup="menu" @click="openArticleMenu"><MkAvatar :user="account" :class="$style.avatar"/></button>
+			<div :class="$style.titleField">
+				<input v-model="title" :class="$style.title" :disabled="!ready || saving || !editorActive" :aria-label="i18n.ts._article.title" :aria-invalid="titleLength > CONTENT_LIMITS.articleTitle" :placeholder="`${i18n.ts._article.title}…`">
+				<span v-if="titleLength > CONTENT_LIMITS.articleTitle" :class="$style.titleLimitExceeded">{{ titleLength }}/{{ CONTENT_LIMITS.articleTitle }}</span>
 			</div>
+			<Teleport defer :to="`#${editorId}-actions`" :disabled="!mobileLayout">
+				<div :class="$style.headerActions">
+					<span :class="[$style.draftStatus, { [$style.failed]: draftStatus === 'failed' }]" :title="i18n.ts._article.draftStrategy">
+						{{ draftStatusText }}
+					</span>
+					<button type="button" class="_button" :class="$style.cloudSaveButton" :disabled="!canOpenSettings || !withinCloudContentLimits || !hasArticleDraftContent(snapshot())" @click="saveCloudDraft()">{{ cloudSaving ? i18n.ts._article.cloudDraftSaving : i18n.ts._article.saveDraft }}</button>
+					<button ref="publishButton" type="button" class="_button _buttonPrimary" :class="$style.publishButton" :disabled="!canOpenSettings" aria-haspopup="dialog" :aria-expanded="settingsVisible" @click="openPublishSettings">
+						{{ articleId ? i18n.ts.save : i18n.ts.publish }}
+					</button>
+					<button ref="avatarButton" type="button" class="_button" :class="$style.avatarButton" :disabled="!canManageDrafts()" :aria-label="i18n.ts._article.menu" aria-haspopup="menu" @click="openArticleMenu"><MkAvatar :user="account" :class="$style.avatar"/></button>
+				</div>
+			</Teleport>
 		</header>
-		<div :class="$style.titleField">
-			<input v-model="title" :class="$style.title" :disabled="!ready || saving" :aria-label="i18n.ts._article.title" :aria-invalid="titleLength > CONTENT_LIMITS.articleTitle" :placeholder="`${i18n.ts._article.title}…`">
-			<span v-if="titleLength > CONTENT_LIMITS.articleTitle" class="_inputCounter _inputCounterOver">{{ titleLength }}/{{ CONTENT_LIMITS.articleTitle }}</span>
-		</div>
 		<p v-if="draftStatus === 'failed'" :class="$style.saveError" role="alert">{{ i18n.ts._article.draftSaveFailed }} <button type="button" class="_textButton" @click="flushDraft">{{ i18n.ts.retry }}</button></p>
 		<p v-if="cloudError" :class="$style.saveError" role="alert">{{ cloudError }} <button type="button" class="_textButton" :disabled="cloudSaving" @click="saveCloudDraft(cloudConflict)">{{ cloudConflict ? i18n.ts._article.saveDraftCopy : i18n.ts.retry }}</button></p>
 		<MkLoading v-if="loading"/>
@@ -35,9 +35,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:class="$style.editor"
 				:theme="store.r.darkMode.value ? 'dark' : 'light'"
 				:language="lang.startsWith('zh') ? 'zh-CN' : 'en-US'"
-				:disabled="saving"
+				:disabled="saving || !editorActive"
 				:sanitize="sanitizeMarkdown"
 				:toolbars="toolbars"
+				:customIcon="articleEditorIcons"
 				:footers="footers"
 				:scrollAuto="true"
 				:preview="wideEditor"
@@ -48,15 +49,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@onUploadImg="uploadImages"
 				@onError="os.toast(i18n.ts.somethingHappened, 'error')"
 			>
-				<template #defFooters><span class="md-editor-footer-item" :class="$style.readingTime">{{ i18n.tsx._article.readingTime({ minutes: readingMinutes }) }}</span></template>
+				<template #defFooters>
+					<span class="md-editor-footer-item">{{ i18n.tsx._article.readingTime({ minutes: readingMinutes }) }}</span>
+					<span class="md-editor-footer-item" :class="{ [$style.bodyLimitExceeded]: markdownLength > CONTENT_LIMITS.articleText }">{{ markdownLength }}/{{ CONTENT_LIMITS.articleText }}</span>
+				</template>
 			</MdEditor>
-			<Teleport defer :to="`#${editorId} .md-editor-input-wrapper`">
-				<span class="_inputCounter" :class="{ _inputCounterOver: markdownLength > CONTENT_LIMITS.articleText }">{{ markdownLength }}/{{ CONTENT_LIMITS.articleText }}</span>
-			</Teleport>
 		</template>
 		<MkButton v-else @click="init()">{{ i18n.ts.retry }}</MkButton>
+		<footer :id="`${editorId}-actions`" :class="$style.mobileActions"></footer>
 	</div>
-	<Teleport to="body">
+	<Teleport to="#misskey-popups" defer>
 		<DraftsDialog v-if="draftsVisible" ref="draftsDialog" :drafts="drafts" :cloudDrafts="cloudDrafts" :cloudLoading="cloudLoading" :cloudFailed="cloudListFailed" :currentKey="workingRaw ? workingKey : sourceDraft?.key" :busy="draftBusy" @closed="closeDrafts" @restore="restoreSelectedDraft" @delete="deleteDraft" @create="newDraft" @restoreCloud="restoreCloudDraft" @deleteCloud="deleteCloudDraft" @reloadCloud="loadCloudDrafts"/>
 		<MkModal v-if="settingsVisible" ref="publishModal" v-slot="{ maxHeight, type }" :anchorElement="publishButton" :returnFocusTo="publishButton" align="right" transparentBg :closeOnBackdrop="!saving" @click="closePublishSettings" @esc="closePublishSettings" @opened="focusPublishSettings" @closed="settingsVisible = false">
 			<section ref="settingsPanel" :class="[$style.settings, { [$style.settingsDrawer]: type === 'drawer' }]" :style="{ maxHeight: `${maxHeight}px` }" role="dialog" aria-modal="true" :aria-label="articleId ? i18n.ts._article.edit : i18n.ts._article.publish" :aria-busy="saving" @focusout="scheduleBlurSave" @compositionstart="startComposition" @compositionend="endComposition">
@@ -67,33 +69,42 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.settingsBody">
 					<div :class="$style.field">
 						<label :for="`${editorId}-category`" :class="$style.fieldLabel">{{ i18n.ts._article.category }}</label>
-						<CategoryPicker :id="`${editorId}-category`" v-model="articleCategoryId" :disabled="saving || !editorActive"/>
+						<CategoryPicker :id="`${editorId}-category`" v-model="articleCategoryId" :disabled="!ready || saving || !editorActive"/>
 					</div>
 					<div :class="$style.field">
 						<label :for="`${editorId}-tags`" :class="$style.fieldLabel">{{ i18n.ts._article.tags }}</label>
-						<TagSelect :id="`${editorId}-tags`" v-model="articleTags" :disabled="saving || !editorActive"/>
+						<TagSelect :id="`${editorId}-tags`" v-model="articleTags" :disabled="!ready || saving || !editorActive"/>
 					</div>
 					<div :class="$style.field">
 						<span :class="$style.fieldLabel">{{ i18n.ts._article.cover }}</span>
 						<div :class="$style.coverRow">
-							<button type="button" class="_button" :class="$style.coverPicker" :disabled="saving || uploading > 0" :aria-label="i18n.ts._article.chooseCover" @click="chooseCover">
-								<img v-if="cover" :src="cover.thumbnailUrl || cover.url" :alt="i18n.ts._article.cover" :class="$style.cover"/>
-								<span :class="[$style.coverPickerAction, { [$style.coverPickerEmpty]: !cover }]" aria-hidden="true"><i class="ti ti-photo-edit"></i>{{ i18n.ts._article.chooseCover }}</span>
-							</button>
-							<div :class="$style.coverActions">
-								<MkButton small :disabled="!canOpenSettings" :wait="generatingCover" @click="generateDefaultCover"><i class="ti ti-wand" aria-hidden="true"></i> {{ i18n.ts._article.generateDefaultCover }}</MkButton>
-								<button v-if="cover" type="button" class="_textButton" :disabled="saving || uploading > 0" @click="removeCover">{{ i18n.ts.remove }}</button>
+							<div :class="$style.coverPreview">
+								<MkImgWithBlurhash v-if="coverPreview" :src="coverPreview.src" :hash="coverPreview.hash" :width="192" :height="128" :alt="i18n.ts._article.cover" :class="$style.cover"/>
+								<span v-else :class="$style.coverPlaceholder" aria-hidden="true"><i class="ti ti-photo"></i></span>
+							</div>
+							<div :class="$style.coverControls">
+								<div :class="$style.coverActions" role="group" :aria-label="i18n.ts._article.cover">
+									<MkButton small :class="$style.coverAction" :disabled="!canOpenSettings" @click="chooseCover"><i class="ti ti-upload" aria-hidden="true"></i>{{ cover ? i18n.ts._article.replaceCover : i18n.ts._article.chooseCover }}</MkButton>
+									<MkButton small :class="$style.coverAction" :disabled="!canOpenSettings" @click="generateDefaultCover"><i class="ti ti-calendar" aria-hidden="true"></i>{{ i18n.ts._article.generateDefaultCover }}</MkButton>
+									<MkButton v-if="cover" small danger :class="$style.coverAction" :disabled="!canOpenSettings" @click="removeCover"><i class="ti ti-x" aria-hidden="true"></i>{{ i18n.ts.remove }}</MkButton>
+								</div>
+								<p :class="$style.coverHint">{{ i18n.ts._article.defaultCoverHint }}</p>
 							</div>
 						</div>
-						<p :class="$style.coverHint">{{ i18n.ts._article.defaultCoverHint }}</p>
 					</div>
 					<label :class="$style.field">
 						<span :class="$style.fieldLabel">{{ i18n.ts._article.summary }}</span>
 						<span :class="$style.summaryField">
-							<textarea v-model="summary" :class="$style.summary" :disabled="saving" :aria-label="i18n.ts._article.summary" :aria-invalid="summaryLength > CONTENT_LIMITS.articleSummary" :placeholder="i18n.ts._article.summary" rows="4"></textarea>
+							<textarea v-model="summary" :class="$style.summary" :disabled="!ready || saving || !editorActive" :aria-label="i18n.ts._article.summary" :aria-invalid="summaryLength > CONTENT_LIMITS.articleSummary" :placeholder="i18n.ts._article.summary" rows="4"></textarea>
 							<span class="_inputCounter" :class="{ _inputCounterOver: summaryLength > CONTENT_LIMITS.articleSummary }">{{ summaryLength }}/{{ CONTENT_LIMITS.articleSummary }}</span>
 						</span>
 					</label>
+					<div v-if="!articleId" :class="$style.tippingField">
+						<MkSwitch v-model="enableTipping" :disabled="!canOpenSettings || tippingSaving" @update:modelValue="saveTipping">
+							<template #label>{{ i18n.ts._myCenter.enableTipping }}</template>
+							<template #caption>{{ i18n.ts._myCenter.enableTippingDescription }}</template>
+						</MkSwitch>
+					</div>
 				</div>
 				<footer :class="$style.settingsFooter">
 					<MkButton :disabled="saving" @click="closePublishSettings">{{ i18n.ts.cancel }}</MkButton>
@@ -106,9 +117,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, markRaw, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
+import { computed, h, inject, markRaw, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import { MdEditor } from 'md-editor-v3';
-import type { ExposeParam, Footers, ToolbarNames, UploadImgCallBack } from 'md-editor-v3';
+import type { CustomIcon, ExposeParam, Footers, ToolbarNames, UploadImgCallBack } from 'md-editor-v3';
 import type { Ref } from 'vue';
 import 'md-editor-v3/lib/style.css';
 import { CONTENT_LIMITS } from 'misskey-js';
@@ -116,6 +127,8 @@ import type { entities } from 'misskey-js';
 import { lang } from '@@/js/config.js';
 import MkModal from '@/components/MkModal.vue';
 import MkButton from '@/components/MkButton.vue';
+import MkImgWithBlurhash from '@/components/MkImgWithBlurhash.vue';
+import MkSwitch from '@/components/MkSwitch.vue';
 import DraftsDialog from '@/pages/articles/drafts-dialog.vue';
 import CategoryPicker from '@/pages/articles/category-picker.vue';
 import TagSelect from '@/pages/articles/tag-select.vue';
@@ -133,7 +146,7 @@ import { genId } from '@/utility/id.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { selectFile, uploadFile } from '@/utility/drive.js';
 import { articleBody, isArticle, rememberPublishedArticle } from '@/utility/article.js';
-import { createArticleCoverFile } from '@/utility/article-cover.js';
+import { createArticleCoverFile, generateArticleCover } from '@/utility/article-cover.js';
 import { sanitizeMarkdown } from '@/utility/markdown.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
 import { createDraftSession } from '@/utility/draft-session.js';
@@ -160,9 +173,13 @@ const originalArticle = ref<ArticleText | null>(null);
 const originalCloudDraft = ref<ArticleText | null>(null);
 const withinContentLimits = computed(() => isWithinContentLimits(originalArticle.value));
 const withinCloudContentLimits = computed(() => isWithinContentLimits(originalCloudDraft.value ?? originalArticle.value));
-const cover = ref<entities.DriveFile | null>(null);
+const cover = ref<ArticleDraft['cover']>(null);
+const coverPreview = computed(() => {
+	const image = cover.value;
+	if (!image) return null;
+	return 'kind' in image ? { src: generateArticleCover(image), hash: null } : { src: image.thumbnailUrl || image.url, hash: image.blurhash };
+});
 const name = ref(`article-${genId()}`);
-const generatingCover = ref(false);
 let abortCoverUpload: (() => void) | undefined;
 let coverRequest = 0;
 const loading = ref(true);
@@ -175,15 +192,46 @@ const publishButton = useTemplateRef('publishButton');
 const publishModal = useTemplateRef('publishModal');
 const settingsPanel = useTemplateRef('settingsPanel');
 const settingsVisible = ref(false);
+const enableTipping = ref(account.enableTipping ?? true);
+const tippingSaving = ref(false);
 const editorMedia = window.matchMedia('(min-width: 700px)');
 const wideEditor = ref(editorMedia.matches);
 // 超限旧稿也需要打开设置，才能修正摘要等隐藏字段。
-const canOpenSettings = computed(() => ready.value && !saving.value && !cloudSaving.value && uploading.value === 0);
-const canPublish = computed(() => canOpenSettings.value && !!title.value.trim() && !!markdown.value.trim() && withinContentLimits.value);
+const canOpenSettings = computed(() => editorActive.value && ready.value && !saving.value && !cloudSaving.value && !cloudDeleting.value && !draftBusy.value && uploading.value === 0);
+const canPublish = computed(() => canOpenSettings.value && !tippingSaving.value && !!title.value.trim() && !!markdown.value.trim() && withinContentLimits.value);
+
+async function saveTipping(value: boolean) {
+	if (tippingSaving.value) return;
+	tippingSaving.value = true;
+	try {
+		const user = await misskeyApi('i/update', { enableTipping: value }, account.token);
+		const confirmed = user.enableTipping ?? value;
+		account.enableTipping = confirmed;
+		enableTipping.value = confirmed;
+	} catch {
+		enableTipping.value = !value;
+		os.toast(i18n.ts.somethingHappened, 'error');
+	} finally {
+		tippingSaving.value = false;
+	}
+}
+
 const toolbars = computed<ToolbarNames[]>(() => ['bold', 'italic', 'strikeThrough', 'title', 'quote', 'unorderedList', 'orderedList', 'task', 'codeRow', 'code', 'link', 'image', 'table', 'revoke', 'next', 'save', ...(!mobileLayout.value ? ['pageFullscreen' as const] : []), 'preview', 'catalog']);
-const footers: Footers[] = [0, 'scrollSwitch', '=', 'markdownTotal'];
+const articleEditorIcons = {
+	image: { component: h('i', { class: 'ti ti-upload', 'aria-hidden': 'true' }) },
+	upload: { component: h('i', { class: 'ti ti-upload', 'aria-hidden': 'true' }) },
+	link: { component: h('i', { class: 'ti ti-link', 'aria-hidden': 'true' }) },
+	save: { component: h('i', { class: 'ti ti-cloud-upload', 'aria-hidden': 'true' }) },
+} satisfies CustomIcon;
+const footers: Footers[] = [0, 'scrollSwitch', '=', 1];
 const readingMinutes = computed(() => Math.ceil(markdown.value.replace(/\s/gu, '').length / 400));
 let disposed = false;
+let editorGeneration = 0;
+let contentVersion = 0;
+let initRequest = 0;
+let draftRequest = 0;
+let cloudListRequest = 0;
+let initializingDraft: StoredArticleDraft | undefined;
 let saved = false;
 let saveTimer: number | undefined;
 let composing = false;
@@ -202,9 +250,10 @@ const avatarButton = useTemplateRef('avatarButton');
 const cloudId = ref<string | null>(null);
 const cloudRevision = ref(0);
 const cloudSaving = ref(false);
+const cloudDeleting = ref(false);
 const cloudError = ref('');
 const cloudConflict = ref(false);
-const cloudDrafts = ref<entities.ArticlesDraftsShowResponse[]>([]);
+const cloudDrafts = ref<entities.ArticlesDraftsShowResponse[] | null>(null);
 const cloudLoading = ref(false);
 const cloudListFailed = ref(false);
 const draftStatus = ref<'idle' | 'pending' | 'saved' | 'failed'>('idle');
@@ -214,7 +263,13 @@ const draftStatusText = computed(() => draftStatus.value === 'failed' ? i18n.ts.
 		: draftStatus.value === 'saved' ? i18n.ts._article.draftSaved
 			: draftStatus.value === 'pending' ? i18n.ts._article.draftPending : '');
 
-function canManageDrafts() { return ready.value && !saving.value && !cloudSaving.value && !draftBusy.value && uploading.value === 0; }
+function canManageDrafts() { return !disposed && canOpenSettings.value; }
+
+function editorContext() { return { generation: editorGeneration, key: workingKey.value }; }
+
+function isCurrentEditor(context: ReturnType<typeof editorContext>) {
+	return !disposed && editorActive.value && context.generation === editorGeneration && context.key === workingKey.value;
+}
 
 function isWithinContentLimits(original: ArticleText | null) {
 	return (titleLength.value <= CONTENT_LIMITS.articleTitle || title.value === original?.title)
@@ -305,13 +360,13 @@ function startComposition() { composing = true; clearSaveTimer(); }
 
 function endComposition() { composing = false; scheduleSave(); }
 
-watch([title, summary, markdown, cover, articleCategoryId, articleTags], () => scheduleSave(), { flush: 'sync' });
+watch([title, summary, markdown, cover, articleCategoryId, () => [...articleTags.value]], () => { contentVersion++; scheduleSave(); }, { flush: 'sync' });
 
 function openArticleMenu(event: MouseEvent) {
 	if (!canManageDrafts()) return;
 	os.popupMenu([
 		{ type: 'link', text: i18n.ts.home, icon: 'ti ti-home', to: '/' },
-		{ text: i18n.ts._article.drafts, icon: 'ti ti-notes', action: () => { if (canManageDrafts()) openDrafts(); } },
+		{ text: i18n.ts._article.drafts, icon: 'ti ti-cloud', action: () => { if (canManageDrafts()) openDrafts(); } },
 		{ text: i18n.ts._article.newArticle, icon: 'ti ti-pencil-plus', action: () => { if (canManageDrafts()) newDraft(); } },
 	], event.currentTarget);
 }
@@ -339,7 +394,7 @@ function preserveDraft() {
 }
 
 async function saveCloudDraft(asCopy = false) {
-	if (!ready.value || saving.value || cloudSaving.value || uploading.value > 0) return;
+	if (!canOpenSettings.value) return;
 	if (!isWithinContentLimits(asCopy ? originalArticle.value : originalCloudDraft.value ?? originalArticle.value)) {
 		os.toast(i18n.ts._article.invalidArticle, 'error');
 		return;
@@ -352,14 +407,17 @@ async function saveCloudDraft(asCopy = false) {
 	cloudConflict.value = false;
 	const requestedDraft = snapshot();
 	const requestedContent = JSON.stringify(requestedDraft);
+	const { cover: requestedCover, ...cloudContent } = requestedDraft;
+	const localCover = requestedCover != null && 'kind' in requestedCover;
 	try {
-		const result = await misskeyApi('articles/drafts/save', { draftId: cloudId.value, expectedRevision: cloudRevision.value, ...requestedDraft, coverId: cover.value?.id ?? null, articleId: props.articleId ?? null });
+		const result = await misskeyApi('articles/drafts/save', { draftId: cloudId.value, expectedRevision: cloudRevision.value, ...cloudContent, coverId: requestedCover && !('kind' in requestedCover) ? requestedCover.id : null, articleId: props.articleId ?? null });
 		cloudRevision.value = result.revision;
 		originalCloudDraft.value = requestedDraft;
-		cloudSavedSnapshot = requestedContent;
+		// 本地生成封面没有上传，云端正文不能作为整份本地草稿的备份。
+		cloudSavedSnapshot = JSON.stringify({ ...requestedDraft, cover: localCover ? null : requestedCover });
 		cloudSavedId = cloudId.value;
 		flushDraft();
-		if (!disposed) os.toast(requestedContent === JSON.stringify(snapshot()) ? i18n.ts._article.cloudDraftSaved : i18n.ts._article.cloudDraftPreviousSaved, 'success');
+		if (!disposed) os.toast(requestedContent === JSON.stringify(snapshot()) ? localCover ? i18n.ts._article.cloudDraftCoverLocal : i18n.ts._article.cloudDraftSaved : i18n.ts._article.cloudDraftPreviousSaved, 'success');
 	} catch (error) {
 		cloudConflict.value = (error as { code?: string }).code === 'DRAFT_CONFLICT';
 		const invalidTags = (error as { code?: string }).code === 'INVALID_ARTICLE_TAGS';
@@ -369,13 +427,24 @@ async function saveCloudDraft(asCopy = false) {
 }
 
 async function loadCloudDrafts() {
-	if (cloudLoading.value) return;
+	if (disposed || !editorActive.value || cloudLoading.value) return;
+	const context = editorContext();
+	const request = ++cloudListRequest;
 	cloudLoading.value = true;
-	cloudListFailed.value = false;
 	try {
 		const first = await misskeyApi('articles/drafts/list', { limit: 50 });
-		cloudDrafts.value = first.length === 50 ? [...first, ...await misskeyApi('articles/drafts/list', { limit: 50, untilId: first[first.length - 1].id })] : first;
-	} catch { cloudListFailed.value = true; } finally { cloudLoading.value = false; }
+		if (!isCurrentEditor(context) || request !== cloudListRequest) return;
+		const listed = first.length === 50 ? [...first, ...await misskeyApi('articles/drafts/list', { limit: 50, untilId: first[first.length - 1].id })] : first;
+		if (isCurrentEditor(context) && request === cloudListRequest) {
+			cloudDrafts.value = listed;
+			cloudListFailed.value = false;
+		}
+	} catch {
+		if (isCurrentEditor(context) && request === cloudListRequest) {
+			cloudListFailed.value = true;
+			if (cloudDrafts.value !== null) os.toast(i18n.ts._article.cloudDraftsFailed, 'error');
+		}
+	} finally { if (request === cloudListRequest) cloudLoading.value = false; }
 }
 
 function cloudEntry(draft: entities.ArticlesDraftsShowResponse): StoredArticleDraft {
@@ -383,40 +452,66 @@ function cloudEntry(draft: entities.ArticlesDraftsShowResponse): StoredArticleDr
 }
 
 async function restoreCloudDraft(draft: entities.ArticlesDraftsShowResponse) {
-	if (draftBusy.value || !preserveDraft()) return;
+	if (!canManageDrafts() || !preserveDraft()) return;
+	const context = editorContext();
+	const version = contentVersion;
 	if ((draft.articleId ?? undefined) !== props.articleId) {
 		draftsDialog.value?.close();
 		router.pushByPath(`${draft.articleId ? `/articles/edit/${encodeURIComponent(draft.articleId)}` : '/articles/new'}?cloudDraft=${encodeURIComponent(draft.id)}`);
 		return;
 	}
+	const request = ++draftRequest;
 	draftBusy.value = true;
 	try {
 		const latest = await misskeyApi('articles/drafts/show', { draftId: draft.id });
+		// 等待期间的输入和离开再返回都使这次恢复失效。
+		if (!isCurrentEditor(context) || request !== draftRequest || version !== contentVersion || !preserveDraft()) return;
+		if ((latest.articleId ?? undefined) !== props.articleId) throw new Error('Article draft does not match this editor');
 		resetDraft();
+		const restoredContext = editorContext();
 		await init(cloudEntry(latest));
-		draftsDialog.value?.close();
-	} catch { os.toast(i18n.ts._article.cloudDraftsFailed, 'error'); } finally { draftBusy.value = false; }
+		if (isCurrentEditor(restoredContext) && request === draftRequest) draftsDialog.value?.close();
+	} catch {
+		if (isCurrentEditor(context) && request === draftRequest) os.toast(i18n.ts._article.cloudDraftsFailed, 'error');
+	} finally { if (request === draftRequest) draftBusy.value = false; }
 }
 
 async function deleteCloudDraft(draft: entities.ArticlesDraftsShowResponse) {
-	if (draftBusy.value) return;
+	if (!canManageDrafts()) return;
+	const context = editorContext();
+	const request = ++draftRequest;
+	const { id, revision } = draft;
+	const session = draftSession;
+	let deletionSent = false;
 	draftBusy.value = true;
 	try {
 		const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._article.cloudDraftDeleteConfirm });
-		if (canceled) return;
-		await misskeyApi('articles/drafts/delete', { draftId: draft.id, expectedRevision: draft.revision });
-		if (cloudId.value === draft.id) { cloudId.value = null; cloudRevision.value = 0; originalCloudDraft.value = null; flushDraft(); }
-		await loadCloudDrafts();
+		if (canceled || !isCurrentEditor(context) || request !== draftRequest) return;
+		const linkedRevision = cloudId.value === id ? cloudRevision.value : null;
+		cloudDeleting.value = true;
+		deletionSent = true;
+		await misskeyApi('articles/drafts/delete', { draftId: id, expectedRevision: revision });
+		cloudDeleting.value = false;
+		deletionSent = false;
+		// 已确认的删除要落到原会话，但不能清除后来恢复或保存的云稿关联。
+		if (!disposed && draftSession === session && linkedRevision !== null && cloudId.value === id && cloudRevision.value === linkedRevision) {
+			cloudId.value = null; cloudRevision.value = 0; originalCloudDraft.value = null; flushDraft();
+		}
+		if (isCurrentEditor(context) && request === draftRequest) await loadCloudDrafts();
 	} catch (error) {
-		os.toast((error as { code?: string }).code === 'DRAFT_CONFLICT' ? i18n.ts._article.cloudDraftConflict : i18n.ts.somethingHappened, 'error');
-	} finally { draftBusy.value = false; }
+		if (isCurrentEditor(context) && request === draftRequest) os.toast((error as { code?: string }).code === 'DRAFT_CONFLICT' ? i18n.ts._article.cloudDraftConflict : i18n.ts.somethingHappened, 'error');
+	} finally {
+		if (deletionSent) cloudDeleting.value = false;
+		if (request === draftRequest) draftBusy.value = false;
+	}
 }
 
-async function applyDraft(entry: StoredArticleDraft) {
+async function applyDraft(entry: StoredArticleDraft, isCurrent: () => boolean) {
+	const session = draftSession;
 	sourceDraft.value = entry.key ? entry : null;
 	if (entry.key) activeComposerDrafts.add(entry.key);
-	await draftSession.restore(entry.draft.sessionId);
-	if (disposed) return;
+	await session.restore(entry.draft.sessionId);
+	if (!isCurrent() || draftSession !== session) return false;
 	title.value = entry.draft.title;
 	summary.value = entry.draft.summary;
 	markdown.value = entry.draft.text;
@@ -431,14 +526,24 @@ async function applyDraft(entry: StoredArticleDraft) {
 	originalCloudDraft.value = entry.key ? null : entry.draft;
 	// 本地副本可能已经改过超限字段，只以服务端原值作为保留旧内容的依据。
 	if (entry.key && cloudId.value && !isWithinContentLimits(null)) {
-		try { originalCloudDraft.value = await misskeyApi('articles/drafts/show', { draftId: cloudId.value }); } catch { /* 离线时仍允许恢复并修正本地草稿。 */ }
-		if (disposed) return;
+		try {
+			const original = await misskeyApi('articles/drafts/show', { draftId: cloudId.value });
+			if (!isCurrent() || draftSession !== session) return false;
+			originalCloudDraft.value = original;
+		} catch { /* 离线时仍允许恢复并修正本地草稿。 */ }
+		if (!isCurrent() || draftSession !== session) return false;
 	}
-	draftSession.markPersisted();
+	session.markPersisted();
 	draftStatus.value = 'saved';
+	return true;
 }
 
 function resetDraft() {
+	editorGeneration++;
+	initRequest++;
+	initializingDraft = undefined;
+	cloudListRequest++;
+	cloudLoading.value = false;
 	clearSaveTimer();
 	imageUpload?.abort();
 	coverRequest++;
@@ -472,7 +577,8 @@ function resetDraft() {
 }
 
 async function restoreSelectedDraft(entry: StoredArticleDraft) {
-	if (draftBusy.value || !preserveDraft()) return;
+	if (!canManageDrafts() || !preserveDraft()) return;
+	const request = ++draftRequest;
 	try {
 		if (localStorage.getItem(entry.key) !== entry.raw) { os.toast(i18n.ts._article.draftChanged, 'error'); refreshDrafts(); return; }
 		if (entry.draft.articleId !== props.articleId) {
@@ -482,13 +588,16 @@ async function restoreSelectedDraft(entry: StoredArticleDraft) {
 		}
 		draftBusy.value = true;
 		resetDraft();
+		const context = editorContext();
 		await init(entry);
-		draftsDialog.value?.close();
-	} catch { os.toast(i18n.ts._article.draftReadFailed, 'error'); } finally { draftBusy.value = false; }
+		if (isCurrentEditor(context) && request === draftRequest) draftsDialog.value?.close();
+	} catch {
+		if (!disposed && editorActive.value && request === draftRequest) os.toast(i18n.ts._article.draftReadFailed, 'error');
+	} finally { if (request === draftRequest) draftBusy.value = false; }
 }
 
 function newDraft() {
-	if (draftBusy.value || !preserveDraft()) return;
+	if (!canManageDrafts() || !preserveDraft()) return;
 	draftsDialog.value?.close();
 	if (props.articleId) { router.pushByPath('/articles/new?draft=new'); return; }
 	resetDraft();
@@ -497,13 +606,23 @@ function newDraft() {
 }
 
 async function deleteDraft(entry: StoredArticleDraft) {
-	if (draftBusy.value || entry.key === workingKey.value || entry.key === sourceDraft.value?.key) return;
+	if (!canManageDrafts() || entry.key === workingKey.value || entry.key === sourceDraft.value?.key) return;
+	const context = editorContext();
+	const request = ++draftRequest;
+	const { key, raw } = entry;
 	draftBusy.value = true;
 	try {
 		const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._article.draftDeleteConfirm });
-		if (canceled || disposed) return;
-		if (!removeArticleDraft(entry.key, entry.raw)) { os.toast(i18n.ts._article.draftChanged, 'error'); return; }
-	} catch { os.toast(i18n.ts._article.draftSaveFailed, 'error'); } finally { draftBusy.value = false; refreshDrafts(); }
+		if (canceled || !isCurrentEditor(context) || request !== draftRequest || key === workingKey.value || key === sourceDraft.value?.key) return;
+		if (!removeArticleDraft(key, raw)) { os.toast(i18n.ts._article.draftChanged, 'error'); return; }
+	} catch {
+		if (isCurrentEditor(context) && request === draftRequest) os.toast(i18n.ts._article.draftSaveFailed, 'error');
+	} finally {
+		if (request === draftRequest) {
+			draftBusy.value = false;
+			if (isCurrentEditor(context)) refreshDrafts();
+		}
+	}
 }
 
 function openPublishSettings() {
@@ -524,16 +643,21 @@ function restoredCategoryId(value: unknown): string | null {
 	return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
-async function init(selected?: StoredArticleDraft) {
+async function init(selected: StoredArticleDraft | undefined = initializingDraft) {
+	if (disposed || !editorActive.value) return;
+	const context = editorContext();
+	const request = ++initRequest;
+	const isCurrent = () => request === initRequest && isCurrentEditor(context);
+	initializingDraft = selected;
 	ready.value = false;
 	saved = false;
 	loading.value = true;
 	try {
 		await fetchInstance(true).catch(() => { /* 元数据不可用时仍使用缓存中的分类。 */ });
-		if (disposed) return;
+		if (!isCurrent()) return;
 		if (props.articleId) {
 			const article = await misskeyApi('pages/show', { pageId: props.articleId });
-			if (disposed) return;
+			if (!isCurrent()) return;
 			if (!isArticle(article) || article.userId !== account.id) {
 				os.toast(i18n.ts._article.cannotEdit, 'error');
 				router.push('/articles/:articleId', { params: { articleId: props.articleId } });
@@ -550,24 +674,27 @@ async function init(selected?: StoredArticleDraft) {
 		}
 		let candidate = selected;
 		if (!candidate && props.cloudDraftId) candidate = cloudEntry(await misskeyApi('articles/drafts/show', { draftId: props.cloudDraftId }));
+		if (!isCurrent()) return;
 		if (candidate && candidate.draft.articleId !== props.articleId) throw new Error('Article draft does not match this editor');
 		if (refreshDrafts(true) && !candidate) {
 			candidate = props.draftKey === 'new' ? undefined : drafts.value.find(entry =>
 				entry.draft.articleId === props.articleId && !activeComposerDrafts.has(entry.key) && (!props.draftKey || entry.key === props.draftKey));
 		}
-		if (candidate) await applyDraft(candidate);
-		if (disposed) return;
+		initializingDraft = candidate;
+		if (candidate && !(await applyDraft(candidate, isCurrent))) return;
+		if (!isCurrent()) return;
 		cleanSnapshot = draftSnapshot();
 		if (candidate && !candidate.key) cleanSnapshot = '';
 		ready.value = true;
+		initializingDraft = undefined;
 		if (candidate && !candidate.key) flushDraft();
 	} catch (error) {
-		if (!disposed && !isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
-	} finally { if (!disposed) loading.value = false; }
+		if (isCurrent() && !isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
+	} finally { if (!disposed && request === initRequest) loading.value = false; }
 }
 
 async function save() {
-	if (!ready.value || saving.value || cloudSaving.value || uploading.value > 0) return;
+	if (!canOpenSettings.value) return;
 	if (!title.value.trim() || !markdown.value.trim() || !withinContentLimits.value) {
 		os.toast(i18n.ts._article.invalidArticle, 'error');
 		return;
@@ -575,6 +702,9 @@ async function save() {
 	saving.value = true;
 	flushDraft();
 	const publishingKey = workingKey.value;
+	const context = editorContext();
+	const requestedCover = cover.value;
+	let preparingCover = requestedCover != null && 'kind' in requestedCover;
 	const articlePageReady = import('@/pages/articles/article.vue').catch(() => null);
 	const options: entities.PagesCreateRequest = {
 		title: titleLength.value > CONTENT_LIMITS.articleTitle ? title.value : title.value.trim(),
@@ -583,9 +713,27 @@ async function save() {
 		articleCategoryId: articleCategoryId.value,
 		articleTags: articleTags.value,
 		content: [{ id: 'body', type: 'markdown', text: markdown.value }],
-		variables: [], script: '', alignCenter: false, hideTitleWhenPinned: false, font: 'sans-serif', eyeCatchingImageId: cover.value?.id ?? null,
+		variables: [], script: '', alignCenter: false, hideTitleWhenPinned: false, font: 'sans-serif', eyeCatchingImageId: requestedCover && !('kind' in requestedCover) ? requestedCover.id : null,
 	};
 	try {
+		if (requestedCover && 'kind' in requestedCover) {
+			const file = await createArticleCoverFile(requestedCover);
+			if (!isCurrentEditor(context)) return;
+			const upload = uploadFile(file);
+			abortCoverUpload = upload.abort;
+			const uploadTimeout = window.setTimeout(upload.abort, 60_000);
+			let uploadedCover: entities.DriveFile;
+			try { uploadedCover = await upload.filePromise; } finally {
+				window.clearTimeout(uploadTimeout);
+				if (abortCoverUpload === upload.abort) abortCoverUpload = undefined;
+			}
+			if (!isCurrentEditor(context)) return;
+			options.eyeCatchingImageId = uploadedCover.id;
+			cover.value = uploadedCover;
+			// 后续发布失败时继续使用这次上传，重试不会重复创建封面资源。
+			flushDraft();
+			preparingCover = false;
+		}
 		let id = props.articleId;
 		if (id) await misskeyApi('pages/update', { pageId: id, ...options });
 		else id = (await misskeyApi('pages/create', options)).id;
@@ -615,8 +763,8 @@ async function save() {
 		rememberPublishedArticle(router, id!, prepared?.[1] ?? null);
 		router.push('/articles/:articleId', { params: { articleId: id! } });
 	} catch (error) {
-		if (!disposed && !isAccountSessionErrorHandled(error)) {
-			os.toast((error as { code?: string }).code === 'INVALID_ARTICLE_TAGS' ? i18n.ts._article.tagsUnavailable : i18n.ts.somethingHappened, 'error');
+		if (isCurrentEditor(context) && !isAccountSessionErrorHandled(error)) {
+			os.toast(preparingCover ? i18n.ts._article.generateCoverFailed : (error as { code?: string }).code === 'INVALID_ARTICLE_TAGS' ? i18n.ts._article.tagsUnavailable : i18n.ts.somethingHappened, 'error');
 		}
 	} finally { if (!disposed && !saved && workingKey.value === publishingKey) saving.value = false; }
 }
@@ -627,7 +775,7 @@ async function chooseCover(event: PointerEvent) {
 	const request = ++coverRequest;
 	try {
 		const file = await selectFile({ anchorElement: event.currentTarget, multiple: false });
-		if (disposed || !editorActive.value || workingKey.value !== draftKey || coverRequest !== request) return;
+		if (!file || disposed || !editorActive.value || workingKey.value !== draftKey || coverRequest !== request) return;
 		if (!file.type.startsWith('image/') || file.isSensitive) { os.toast(i18n.ts._article.imageOnly, 'error'); return; }
 		cover.value = file;
 	} catch (error) { if (error && !disposed) os.toast(i18n.ts.failedToUpload, 'error'); }
@@ -639,32 +787,11 @@ function removeCover() {
 	cover.value = null;
 }
 
-async function generateDefaultCover() {
+function generateDefaultCover() {
 	if (!canOpenSettings.value) return;
-	const draftKey = workingKey.value;
-	const request = ++coverRequest;
-	const isCurrentDraft = () => !disposed && editorActive.value && workingKey.value === draftKey && coverRequest === request;
-	let uploadTimeout: number | undefined;
-	generatingCover.value = true;
-	uploading.value++;
-	try {
-		const file = await createArticleCoverFile({ title: title.value, createdAt: new Date().toISOString(), name: `${name.value}:${genId()}`, userId: account.id });
-		if (!isCurrentDraft()) return;
-		const upload = uploadFile(file);
-		abortCoverUpload = upload.abort;
-		uploadTimeout = window.setTimeout(upload.abort, 60_000);
-		const result = await upload.filePromise;
-		if (!isCurrentDraft()) return;
-		cover.value = result;
-		flushDraft();
-	} catch {
-		if (isCurrentDraft()) os.toast(i18n.ts._article.generateCoverFailed, 'error');
-	} finally {
-		window.clearTimeout(uploadTimeout);
-		abortCoverUpload = undefined;
-		generatingCover.value = false;
-		uploading.value--;
-	}
+	coverRequest++;
+	cover.value = { kind: 'generated', title: title.value, createdAt: new Date().toISOString(), name: `${name.value}:${genId()}`, userId: account.id };
+	flushDraft();
 }
 
 async function uploadImages(files: File[], callback: UploadImgCallBack) {
@@ -713,11 +840,6 @@ function canLeave() {
 	return false;
 }
 
-function goBack() {
-	if (router.canGoBack.value) router.back();
-	else router.pushByPath(props.articleId ? `/articles/${encodeURIComponent(props.articleId)}` : '/');
-}
-
 function installLeaveHook() {
 	if (editorActive.value) router.beforeLeave = canLeave;
 }
@@ -725,7 +847,13 @@ function installLeaveHook() {
 function removeLeaveHook() { if (router.beforeLeave === canLeave) router.beforeLeave = null; }
 
 watch(editorActive, active => {
+	editorGeneration++;
 	if (!active) {
+		initRequest++;
+		draftRequest++;
+		draftBusy.value = false;
+		cloudListRequest++;
+		cloudLoading.value = false;
 		imageUpload?.abort();
 		coverRequest++;
 		abortCoverUpload?.();
@@ -735,10 +863,10 @@ watch(editorActive, active => {
 		else publishModal.value?.close();
 		draftsDialog.value?.close();
 	} else {
-		if (saved) { resetDraft(); void init(); }
+		if (saved) { resetDraft(); void init(); } else if (!ready.value) void init(initializingDraft);
 		installLeaveHook();
 	}
-});
+}, { flush: 'sync' });
 
 onMounted(() => {
 	installLeaveHook();
@@ -775,9 +903,8 @@ definePage(() => ({ title: props.articleId ? i18n.ts._article.edit : i18n.ts._ar
 </script>
 
 <style lang="scss" module>
-@use "../../styles/markdown.scss";
-
 @use '../../styles/input.scss' as input;
+@use '../../styles/layout.scss' as layout;
 
 .shell {
 	--MI-pageContentPadding: 0px;
@@ -789,7 +916,7 @@ definePage(() => ({ title: props.articleId ? i18n.ts._article.edit : i18n.ts._ar
 	display: flex;
 	flex-direction: column;
 	height: 100cqh;
-	min-height: 440px;
+	min-height: layout.to-rem(440px);
 	min-width: 0;
 	background: var(--MI_THEME-panel);
 }
@@ -797,23 +924,20 @@ definePage(() => ({ title: props.articleId ? i18n.ts._article.edit : i18n.ts._ar
 .header {
 	display: flex;
 	align-items: center;
-	gap: 12px;
-	min-height: 56px;
-	padding: 0 24px;
+	gap: layout.to-rem(12px);
+	min-height: layout.to-rem(56px);
+	padding: 0 layout.to-rem(24px);
 	flex-shrink: 0;
-	border-bottom: var(--MI-divider);
 }
 
-.draftStatus { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--MI_THEME-fgTransparentWeak); }
-.backButton { display: grid; place-items: center; flex: 0 0 var(--MI-mobileTouchTarget); width: var(--MI-mobileTouchTarget); height: var(--MI-mobileTouchTarget); border-radius: 8px; }
-.editorTitle { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1em; font-weight: 600; }
+.draftStatus { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: layout.to-rem(12px); color: var(--MI_THEME-fgTransparentWeak); }
 .failed { color: var(--MI_THEME-error); }
 .saveError { margin: 0; padding: 8px 16px; background: var(--MI_THEME-infoWarnBg); color: var(--MI_THEME-infoWarnFg); font-size: 13px; }
 .cloudSaveButton {
-	padding: 7px 14px;
+	padding: layout.to-rem(7px) layout.to-rem(14px);
 	background: var(--MI_THEME-buttonBg);
-	border-radius: 5px;
-	font-size: 13px;
+	border-radius: layout.to-rem(5px);
+	font-size: layout.to-rem(13px);
 	color: var(--MI_THEME-fg);
 	white-space: nowrap;
 
@@ -821,86 +945,64 @@ definePage(() => ({ title: props.articleId ? i18n.ts._article.edit : i18n.ts._ar
 	&:not(:disabled):active { background: var(--MI_THEME-buttonHoverBg); }
 	&:disabled { opacity: .5; }
 }
-.avatarButton { display: grid; place-items: center; flex-shrink: 0; width: var(--MI-mobileTouchTarget); height: var(--MI-mobileTouchTarget); border-radius: 8px; &:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; } }
-.readingTime { white-space: nowrap; }
-
-.avatar { width: 32px; height: 32px; flex-shrink: 0; }
+.avatarButton { display: grid; place-items: center; flex-shrink: 0; width: var(--MI-mobileTouchTarget); height: var(--MI-mobileTouchTarget); border-radius: layout.to-rem(8px); &:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; } }
+.bodyLimitExceeded { color: var(--MI_THEME-error); }
+.avatar { width: layout.to-rem(32px); height: layout.to-rem(32px); flex-shrink: 0; }
 
 .titleField {
-	position: relative;
 	display: flex;
+	flex: 1;
 	align-items: center;
+	gap: layout.to-rem(8px);
 	min-width: 0;
-	padding: 12px 24px;
-	flex-shrink: 0;
-	border-bottom: var(--MI-divider);
 }
+
+.titleLimitExceeded { flex-shrink: 0; color: var(--MI_THEME-error); font-size: layout.to-rem(12px); white-space: nowrap; }
 
 .title {
 	display: block;
 	flex: 1;
 	min-width: 0;
-	padding: 8px 0;
+	padding: layout.to-rem(8px) 0;
 	border: 0;
 	background: transparent;
 	color: var(--MI_THEME-fg);
 	font: inherit;
-	font-size: 22px;
+	font-size: layout.to-rem(22px);
 	outline: none;
-
-	&:focus-visible { box-shadow: 0 2px var(--MI_THEME-accent); }
 }
 
 .headerActions {
 	display: flex;
 	align-items: center;
-	gap: 12px;
+	gap: layout.to-rem(12px);
 	flex-shrink: 0;
 	margin-left: auto;
 }
 
+.mobileActions { display: none; }
+
 .publishButton {
-	min-width: 80px;
-	padding: 8px 20px;
-	border-radius: 4px;
-	font-size: 14px;
+	min-width: layout.to-rem(80px);
+	padding: layout.to-rem(8px) layout.to-rem(20px);
+	border-radius: layout.to-rem(4px);
+	font-size: layout.to-rem(14px);
 	white-space: nowrap;
 
 	&:disabled { opacity: .5; }
 }
 
 .editor {
-	@include markdown.theme;
 	flex: 1;
 	min-width: 0;
 	height: 0;
-	min-height: 320px;
-	border: 0;
-	border-radius: 0;
+	min-height: layout.to-rem(320px);
 
-	:global(.md-editor-toolbar-wrapper) {
-		padding: 8px 20px;
-		background: var(--MI_THEME-panelHighlight);
-	}
-
-	:global(.md-editor-input-wrapper) {
-		position: relative;
-		background: color-mix(in srgb, var(--MI_THEME-bg) 45%, var(--MI_THEME-panel));
-	}
-
-	:global(.cm-editor) { background: transparent; }
-	:global(.cm-scroller) { padding: 16px; }
-	:global(.md-editor-resize-operate) {
-		background: color-mix(in srgb, var(--MI_THEME-fg) 18%, var(--MI_THEME-panel));
-		width: 1px;
-		opacity: 1;
-
-		// 视觉上保持细线，拖动区域仍便于鼠标命中。
-		&::after { content: ''; position: absolute; inset: 0 -4px; }
-	}
-	:global(.md-editor-preview-wrapper) { padding: 16px 32px; }
-	:global(.md-editor-footer) { padding: 6px 20px; }
+	:global(.md-editor-toolbar-item .ti) { margin: 4px; }
 }
+
+// 图片裁剪弹窗由 Markdown 编辑器挂载到页面外层。
+:global(.md-editor-clip-upload .ti) { font-size: 40px; }
 
 .settings {
 	display: flex;
@@ -946,54 +1048,35 @@ definePage(() => ({ title: props.articleId ? i18n.ts._article.edit : i18n.ts._ar
 	align-items: start;
 }
 
+.tippingField { display: block; }
+
 .fieldLabel { padding-top: 8px; font-size: 14px; }
-.coverRow { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
-.coverActions { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.coverRow { display: grid; grid-template-columns: minmax(0, 192px) minmax(0, 1fr); align-items: start; gap: 16px; min-width: 0; }
+.coverControls { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.coverActions { --MI-toolbarFontSize: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.coverActions > .coverAction { max-width: 100%; min-width: 0; min-height: 32px; overflow-wrap: anywhere; }
 
-.coverPicker {
-	position: relative;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 10px;
-	width: 192px;
-	height: 128px;
+.coverPreview {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 192px;
+	aspect-ratio: 3 / 2;
 	overflow: hidden;
-	border-radius: var(--MI-cardRadius);
-	border: 1px dashed var(--MI_THEME-inputBorder);
+	border-radius: calc(var(--MI-radius) / 2);
+	border: var(--MI-divider);
 	background: var(--MI_THEME-bg);
-	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: 13px;
-
-	i { font-size: 24px; }
 }
 
-.coverPickerAction {
-	position: absolute;
-	inset: auto 0 0;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	padding: 6px 8px;
-	background: var(--MI_THEME-panel);
-	color: var(--MI_THEME-fg);
-
-	> i { font-size: 1em; }
-}
-
-.coverPickerEmpty { position: static; background: transparent; color: inherit; }
+.coverPlaceholder { display: grid; place-items: center; width: 100%; height: 100%; color: var(--MI_THEME-fgTransparentWeak); font-size: 28px; }
 
 .coverHint {
-	grid-column: 2;
-	margin: -8px 0 0;
+	margin: 0;
 	color: var(--MI_THEME-fgTransparentWeak);
 	font-size: 12px;
 	line-height: 1.6;
 }
 
-.cover { width: 100%; height: 100%; object-fit: cover; }
+.cover { width: 100%; height: 100%; }
 .summaryField { position: relative; display: block; min-width: 0; }
 
 .summary {
@@ -1023,25 +1106,30 @@ definePage(() => ({ title: props.articleId ? i18n.ts._article.edit : i18n.ts._ar
 .settingsDrawer { width: 100%; max-width: 100%; border-radius: var(--MI-radius) var(--MI-radius) 0 0; }
 
 @media (max-width: 700px) {
-	.header { gap: 4px; padding: 0 8px; }
-	.titleField { padding: 8px 16px; }
-	.title { padding: 6px 0; font-size: 18px; }
+	.header { gap: layout.to-rem(4px); padding: 0 layout.to-rem(8px); }
+	.title { padding: layout.to-rem(6px) 0; font-size: layout.to-rem(18px); }
 	.draftStatus { display: none; }
-	.headerActions { gap: 4px; }
-	.publishButton { min-width: 64px; padding: 7px 16px; }
-	.editor :global(.md-editor-toolbar-wrapper) { padding: 6px 8px; }
-	.editor :global(.md-editor-preview-wrapper) { padding: 12px 16px; }
+	.headerActions { gap: layout.to-rem(4px); }
+	.publishButton { min-width: layout.to-rem(64px); padding: layout.to-rem(7px) layout.to-rem(16px); }
 	.settingsHeader, .settingsBody, .settingsFooter { padding: 16px; }
 	.settingsBody { gap: 20px; }
 	.field { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 	.fieldLabel { padding-top: 0; }
-	.coverHint { grid-column: 1; margin-top: 0; }
+	.coverRow { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
 
 .mobile {
+	.root { min-height: 0; }
+	.editor { min-height: 0; }
 	.header { min-height: var(--MI-mobileHeaderHeight); }
-	.cloudSaveButton { min-height: var(--MI-mobileTouchTarget); padding: 0 10px; background: none; }
-	.publishButton { min-height: var(--MI-mobileTouchTarget); }
-	.avatar { width: 28px; height: 28px; }
+	.mobileActions {
+		display: flex;
+		flex-shrink: 0;
+		margin-top: auto;
+		padding: layout.to-rem(8px) max(var(--MI-margin), env(safe-area-inset-right)) max(#{layout.to-rem(8px)}, env(safe-area-inset-bottom)) max(var(--MI-margin), env(safe-area-inset-left));
+	}
+	.cloudSaveButton { min-height: var(--MI-mobileTouchTarget); padding: 0 layout.to-rem(10px); background: none; }
+	.publishButton { min-width: layout.to-rem(72px); min-height: layout.to-rem(36px); padding: 0 layout.to-rem(10px); border-radius: var(--MI-radius); }
+	.avatar { width: layout.to-rem(28px); height: layout.to-rem(28px); }
 }
 </style>

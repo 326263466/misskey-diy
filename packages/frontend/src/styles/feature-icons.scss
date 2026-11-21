@@ -1,0 +1,18 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// IconPark 圆头线性图标及许可保存在 assets/icons/，尺寸和对齐沿用公共 .ti 样式。
+.ti.mi-poll::before,
+.ti.mi-red-packet::before {
+	background-color: currentColor;
+}
+
+.ti.mi-poll::before {
+	mask-image: url('/client-assets/icons/poll.svg');
+}
+
+.ti.mi-red-packet::before {
+	mask-image: url('/client-assets/icons/red-packet.svg');
+}

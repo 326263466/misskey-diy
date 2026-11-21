@@ -448,6 +448,21 @@ describe('Timelines', () => {
 				assert.strictEqual(res.body.some(note => note.id === carolNote.id), false);
 			});
 
+			test('期限切れのミュート指定は永久ミュートとして登録されない', async () => {
+				const [alice, carol] = await Promise.all([signup(), signup()]);
+
+				const created = await api('mute/create', { userId: carol.id, expiresAt: 0 }, alice);
+				assert.strictEqual(created.status, 204);
+
+				const listed = await api('mute/list', {}, alice);
+				assert.strictEqual(listed.status, 200);
+				assert.strictEqual(listed.body.items.some(mute => mute.muteeId === carol.id), false);
+
+				const relation = await api('users/show', { userId: carol.id }, alice);
+				assert.strictEqual(relation.status, 200);
+				assert.strictEqual(relation.body.isMuted, false);
+			});
+
 			test('withReplies: true でフォローしているユーザーが行ったミュートしているユーザーの投稿への返信が含まれない', async () => {
 				const [alice, bob, carol] = await Promise.all([signup(), signup(), signup()]);
 
@@ -776,6 +791,18 @@ describe('Timelines', () => {
 					const res = await api('notes/timeline', { limit: 100 }, alice);
 
 					assert.strictEqual(res.body.some((note: any) => note.id === bobNote.id), false);
+				});
+
+				test('期限切れのチャンネルミュート指定は永久ミュートとして登録されない', async () => {
+					const [alice, bob] = await Promise.all([signup(), signup()]);
+					const channel = await createChannel('channel', bob);
+
+					const created = await api('channels/mute/create', { channelId: channel.id, expiresAt: 0 }, alice);
+					assert.strictEqual(created.status, 400);
+
+					const listed = await api('channels/mute/list', {}, alice);
+					assert.strictEqual(listed.status, 200);
+					assert.strictEqual(listed.body.some((muted: any) => muted.id === channel.id), false);
 				});
 
 				test('チャンネルフォロー　＋　ユーザフォロー　＋　チャンネルミュート　＝　TLに流れない', async () => {

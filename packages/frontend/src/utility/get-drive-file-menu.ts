@@ -4,21 +4,22 @@
  */
 
 import * as Misskey from 'misskey-js';
-import { selectDriveFolder } from './drive.js';
 import type { MenuItem } from '@/types/menu.js';
 import { i18n } from '@/i18n.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 import { globalEvents } from '@/events.js';
+import { moveDriveFilesWithDialog } from '@/utility/drive-management.js';
 
 function rename(file: Misskey.entities.DriveFile) {
 	os.inputText({
 		title: i18n.ts.renameFile,
 		placeholder: i18n.ts.inputNewFileName,
 		default: file.name,
+		minLength: 1,
 	}).then(({ canceled, result: name }) => {
-		if (canceled) return;
+		if (canceled || name === file.name || name.trim().length === 0) return;
 		// 失败提示由 apiWithDialog 处理
 		os.apiWithDialog('drive/files/update', {
 			fileId: file.id,
@@ -49,20 +50,6 @@ async function describe(file: Misskey.entities.DriveFile) {
 	});
 }
 
-function move(file: Misskey.entities.DriveFile) {
-	selectDriveFolder(null).then(({ canceled, folders }) => {
-		if (canceled) return;
-		// 失败提示由 apiWithDialog 处理
-		os.apiWithDialog('drive/files/update', {
-			fileId: file.id,
-			folderId: folders[0] ? folders[0].id : null,
-		}).then(updated => {
-			globalEvents.emit('driveFilesUpdated', [updated]);
-			os.toast(i18n.ts.moved, 'success');
-		}, () => {});
-	});
-}
-
 function toggleSensitive(file: Misskey.entities.DriveFile) {
 	// 失败提示由 apiWithDialog 处理
 	os.apiWithDialog('drive/files/update', {
@@ -81,20 +68,27 @@ function copyUrl(file: Misskey.entities.DriveFile) {
 async function deleteFile(file: Misskey.entities.DriveFile) {
 	const { canceled } = await os.confirm({
 		type: 'warning',
-		text: i18n.tsx.driveFileDeleteConfirm({ name: file.name }),
+		title: i18n.tsx.driveFileDeleteConfirm({ name: file.name }),
+		text: i18n.ts._dialog.deleteFileDescription,
+		okText: i18n.ts.delete,
+		cancelText: i18n.ts.cancel,
 	});
 	if (canceled) return;
 
-	await os.apiWithDialog('drive/files/delete', {
-		fileId: file.id,
-	});
-	os.toast(i18n.ts.deleteSucceeded, 'success');
+	try {
+		await os.apiWithDialog('drive/files/delete', {
+			fileId: file.id,
+		});
+		os.toast(i18n.ts.deleteSucceeded, 'success');
 
-	globalEvents.emit('driveFilesDeleted', [file]);
+		globalEvents.emit('driveFilesDeleted', [file]);
+	} catch {
+		// apiWithDialog 已显示失败原因，保留文件供重试。
+	}
 }
 
 /** 自分のドライブファイルを操作する際のメニュー */
-export function getDriveFileMenu(file: Misskey.entities.DriveFile, folder?: Misskey.entities.DriveFolder | null): MenuItem[] {
+export function getDriveFileMenu(file: Misskey.entities.DriveFile, onMove?: () => void): MenuItem[] {
 	const menuItems: MenuItem[] = [];
 
 	menuItems.push({
@@ -109,7 +103,7 @@ export function getDriveFileMenu(file: Misskey.entities.DriveFile, folder?: Miss
 	}, {
 		text: i18n.ts.move,
 		icon: 'ti ti-folder-symlink',
-		action: () => move(file),
+		action: onMove ?? (() => moveDriveFilesWithDialog([file])),
 	}, {
 		text: file.isSensitive ? i18n.ts.unmarkAsSensitive : i18n.ts.markAsSensitive,
 		icon: file.isSensitive ? 'ti ti-eye' : 'ti ti-eye-exclamation',

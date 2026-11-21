@@ -19,24 +19,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.navigation">
 				<div :class="$style.search">
 					<i class="ti ti-search" aria-hidden="true"></i>
-					<input ref="searchInput" v-model="query" type="search" :placeholder="i18n.ts._chat.searchMessages" :aria-label="i18n.ts._chat.searchMessages" autocomplete="off" enterkeyhint="search" @keydown="onSearchKeydown">
-					<button v-if="query" type="button" class="_button" :class="$style.clearSearch" :aria-label="i18n.ts.clear" @click="clearSearch">
-						<i class="ti ti-x" aria-hidden="true"></i>
-					</button>
+					<input v-model="query" type="search" :placeholder="i18n.ts._chat.searchMessages" :aria-label="i18n.ts._chat.searchMessages" autocomplete="off" enterkeyhint="search" @keydown="onSearchKeydown">
 				</div>
-				<nav :class="$style.tabs" :aria-label="i18n.ts.chat">
-					<MkA to="/chat" :class="[$style.tab, { [$style.active]: chatSelected }]" :aria-current="chatSelected ? 'page' : undefined">
-						<i :class="navigationIcons.chat" aria-hidden="true"></i>{{ i18n.ts.chat }}
-					</MkA>
-					<MkA to="/chat/groups" :class="[$style.tab, { [$style.active]: groupsSelected }]" :aria-current="groupsSelected ? 'page' : undefined">
-						<i class="ti ti-users" aria-hidden="true"></i>{{ i18n.ts._chat.groups }}
-					</MkA>
-				</nav>
 			</div>
 		</div>
 		<div :class="$style.conversationViewport">
 			<div :class="$style.conversationList" tabindex="0" :aria-label="i18n.ts._chat.history">
-				<MkChatHistories :key="historiesVersion" all compact hideLoading :selectedTo="selectedTo" :query="query" :roomsOnly="groupsSelected"/>
+				<MkChatHistories :key="historiesVersion" all compact hideLoading :selectedTo="selectedTo" :query="query"/>
 			</div>
 		</div>
 	</aside>
@@ -56,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, useTemplateRef } from 'vue';
+import { computed, defineAsyncComponent, inject, onBeforeUnmount, onMounted, provide, ref, useTemplateRef } from 'vue';
 import type { Ref } from 'vue';
 import { onSearchKeydown } from '@/utility/search-keydown.js';
 import type { PageMetadata } from '@/page.js';
@@ -81,13 +70,10 @@ const layoutObserver = new ResizeObserver(([entry]) => { compactLayout.value = e
 provide('chatCompactLayout', compactLayout);
 const initialRoute = router.current.route.name === 'chat' ? router.current : router.resolve('/chat')!;
 const query = ref('');
-const searchInput = useTemplateRef('searchInput');
 const historiesVersion = ref(0);
 const currentPath = computed(() => router.currentRef.value._parsedRoute.fullPath.split(/[?#]/)[0]);
-// 群聊邀请、已加入和已创建的群聊从“更多”菜单进入，都归在群组标签下
+// 群聊管理从“更多”菜单进入，会话列表统一显示私聊和群聊。
 const roomSectionPaths = ['/chat/invitations', '/chat/joining-rooms', '/chat/owned-rooms'];
-const groupsSelected = computed(() => currentPath.value === '/chat/groups' || roomSectionPaths.includes(currentPath.value));
-const chatSelected = computed(() => !groupsSelected.value);
 const metadata = ref<PageMetadata>({ title: i18n.ts.chat, icon: navigationIcons.chat });
 const selectedTo = computed(() => {
 	const roomPage = currentPath.value.match(/^\/chat\/room\/([^/]+)\/(?:members|announcement)\/?$/);
@@ -109,13 +95,9 @@ onBeforeUnmount(() => {
 	layoutObserver.disconnect();
 });
 
-function clearSearch() {
-	query.value = '';
-	void nextTick(() => searchInput.value?.focus());
-}
-
 async function startDirectMessage() {
 	const user = await os.selectUser({ includeSelf: false, localOnly: true });
+	if (!user) return;
 	router.push('/chat/user/:userId', { params: { userId: user.id } });
 }
 
@@ -222,6 +204,7 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 .conversations {
 	display: grid;
 	grid-template-rows: auto minmax(0, 1fr);
+	container-type: inline-size;
 	min-width: 0;
 	min-height: 0;
 	overflow: clip;
@@ -264,9 +247,6 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 }
 
 .navigation {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
 	padding: 8px 12px;
 }
 
@@ -279,17 +259,11 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 	> i { @include search.icon; font-size: 14px; }
 	> input {
 		@include search.input;
-		@include search.hideNativeClear;
 	}
 
 	@media (prefers-reduced-motion: no-preference) {
 		transition: background-color 0.15s, border-color 0.15s;
 	}
-}
-
-.clearSearch {
-	@include search.clear;
-	> i { font-size: 13px; }
 }
 
 .menuButton {
@@ -298,12 +272,7 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 	height: var(--MI-chatHeaderActionSize);
 	flex: 0 0 var(--MI-chatHeaderActionSize);
 	border-radius: 8px;
-	color: var(--MI_THEME-fgTransparent);
 	pointer-events: auto;
-
-	&:hover:not(:disabled) {
-		color: var(--MI_THEME-fg);
-	}
 
 	> i { font-size: 14px; }
 }
@@ -342,46 +311,6 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 	overflow: clip;
 	// 子路由尚未加载时保留卡片底色，避免切换时闪出页面背景。
 	background: var(--MI_THEME-panel);
-}
-
-.tabs {
-	display: flex;
-	gap: 4px;
-	padding: 3px;
-	border-radius: 8px;
-	background: var(--MI_THEME-buttonBg);
-}
-
-.tab {
-	display: flex;
-	flex: 1;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	min-width: 0;
-	min-height: 32px;
-	padding: 0 8px;
-	box-sizing: border-box;
-	border: 1px solid transparent;
-	border-radius: 6px;
-	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: 13px;
-	text-decoration: none;
-	transition: background-color 0.15s, border-color 0.15s, color 0.15s;
-
-	> i { font-size: 14px; }
-	&:hover {
-		background: var(--MI_THEME-buttonHoverBg);
-		color: var(--MI_THEME-fg);
-	}
-	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 1px; }
-
-	&.active {
-		background: var(--MI_THEME-panel);
-		border-color: var(--MI_THEME-divider); // divider-exempt: active room control outline
-		color: var(--MI_THEME-accent);
-		font-weight: 600;
-	}
 }
 
 @container (max-width: 800px) {

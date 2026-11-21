@@ -113,7 +113,7 @@ onUnmounted(() => {
 });
 
 definePage(() => ({
-	title: 'Reversi',
+	title: i18n.ts._reversi.reversi,
 	icon: 'ti ti-device-gamepad',
 }));
 </script>

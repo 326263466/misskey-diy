@@ -9,6 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:closeOnBackdrop="!instance.enableEmail"
 	:width="370"
 	:height="400"
+	autoHeight
 	@close="dialog?.close()"
 	@closed="emit('closed')"
 >

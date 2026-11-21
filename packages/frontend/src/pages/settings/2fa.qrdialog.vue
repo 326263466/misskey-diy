@@ -9,6 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:closeOnBackdrop="false"
 	:width="500"
 	:height="550"
+	autoHeight
 	@close="cancel"
 	@closed="emit('closed')"
 >
@@ -23,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:leaveToClass="$style.transition_x_leaveTo"
 		>
 			<template v-if="page === 0">
-				<div style="height: 100cqh; overflow: auto; text-align: center;">
+				<div style="text-align: center;">
 					<div class="_spacer _spacerCard">
 						<div class="_gaps">
 							<MkInfo><MkLink url="https://misskey-hub.net/docs/for-users/stepped-guides/how-to-enable-2fa/" target="_blank">{{ i18n.ts._2fa.moreDetailedGuideHere }}</MkLink></MkInfo>
@@ -37,8 +38,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</template>
 							</I18n>
 							<div>{{ i18n.ts._2fa.step2 }}</div>
-							<div>
-								<a :class="$style.qrRoot" :href="twoFactorData.url"><img :class="$style.qr" :src="twoFactorData.qr"></a>
+							<div class="_gaps_s">
+								<a :class="$style.qrRoot" :href="twoFactorData.url" :aria-label="i18n.ts.launchApp" v-html="qrSvg"></a>
 								<div><MkButton inline rounded type="routerLink" :to="twoFactorData.url" :linkBehavior="'browser'">{{ i18n.ts.launchApp }}</MkButton></div>
 							</div>
 							<MkKeyValue :copy="twoFactorData.url">
@@ -54,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="page === 1">
-				<div style="height: 100cqh; overflow: auto;">
+				<div>
 					<div class="_spacer _spacerCard">
 						<div class="_gaps">
 							<div>{{ i18n.ts._2fa.step3Title }}</div>
@@ -69,7 +70,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="page === 2">
-				<div style="height: 100cqh; overflow: auto;">
+				<div>
 					<div class="_spacer _spacerCard">
 						<div class="_gaps">
 							<div style="text-align: center;">{{ i18n.ts._2fa.setupCompleted }}🎉</div>
@@ -107,7 +108,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { hostname, port } from '@@/js/config';
-import { useTemplateRef, ref } from 'vue';
+import type * as Misskey from 'misskey-js';
+import { qrcode } from 'etiket/qr';
+import { useTemplateRef, computed, ref } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkKeyValue from '@/components/MkKeyValue.vue';
@@ -119,14 +122,12 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkLink from '@/components/MkLink.vue';
 import { confetti } from '@/utility/confetti.js';
 import { ensureSignin } from '@/i.js';
+import { qrOptions } from '@/utility/qr-code.js';
 
 const $i = ensureSignin();
 
-defineProps<{
-	twoFactorData: {
-		qr: string;
-		url: string;
-	};
+const props = defineProps<{
+	twoFactorData: Misskey.entities.I2faRegisterResponse;
 }>();
 
 const emit = defineEmits<{
@@ -136,6 +137,11 @@ const emit = defineEmits<{
 const dialog = useTemplateRef('dialog');
 const page = ref(0);
 const token = ref<string | null>(null);
+const qrSvg = computed(() => qrcode(props.twoFactorData.url, {
+	...qrOptions,
+	color: '#000',
+	background: 'transparent',
+}));
 const backupCodes = ref<string[]>();
 
 function cancel() {
@@ -188,12 +194,17 @@ function allDone() {
 
 .qrRoot {
 	display: block;
+	// 扫码图固定为黑白配色，避免深色主题影响识别。
+	background: var(--MI-2faQrBackground, white);
 	margin: 0 auto;
+	padding: var(--MI-margin);
+	border-radius: var(--MI-radius);
 	width: 200px;
 	max-width: 100%;
-}
 
-.qr {
-	width: 100%;
+	& > svg {
+		width: 100%;
+		height: auto;
+	}
 }
 </style>

@@ -5,7 +5,7 @@
 
 /* eslint-disable */
 
-import { afterEach, beforeEach, describe, expect, beforeAll, afterAll, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, beforeAll, afterAll, test, vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
@@ -286,6 +286,21 @@ describe('ChannelMutingService', () => {
 			const result = await service.isMuted({ requestUserId: alice.id, targetChannelId: channel1.id });
 
 			expect(result).toBe(false);
+		});
+
+		test('expired mute is not returned from the cache', async () => {
+			vi.useFakeTimers({ toFake: ['Date'] });
+			try {
+				const now = new Date('2026-01-01T00:00:00.000Z');
+				vi.setSystemTime(now);
+				await createChannelMuting({ userId: alice.id, channelId: channel1.id, expiresAt: new Date(now.getTime() + 50) });
+
+				expect(await service.isMuted({ requestUserId: alice.id, targetChannelId: channel1.id })).toBe(true);
+				vi.setSystemTime(new Date(now.getTime() + 100));
+				expect(await service.isMuted({ requestUserId: alice.id, targetChannelId: channel1.id })).toBe(false);
+			} finally {
+				vi.useRealTimers();
+			}
 		});
 	});
 

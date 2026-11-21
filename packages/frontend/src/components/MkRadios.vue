@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_formField" :class="{ [$style.vertical]: vertical }">
+<div class="_formField" :class="{ [$style.vertical]: vertical, [$style.animated]: prefer.r.animation.value }">
 	<div :class="$style.label">
 		<slot name="label"></slot>
 	</div>
@@ -64,6 +64,8 @@ export type MkRadiosOption<T = OptionValue, S = string> = {
 </script>
 
 <script setup lang="ts" generic="const T extends MkRadiosOption">
+import { prefer } from '@/preferences.js';
+
 defineProps<{
 	options: T[];
 	vertical?: boolean;
@@ -131,18 +133,18 @@ function toggle(o: MkRadiosOption): void {
 	padding: 8px 10px;
 	min-width: 60px;
 	background-color: var(--MI_THEME-bg);
-	background-clip: padding-box !important;
+	background-clip: padding-box;
 	border: solid 1px transparent;
 	border-radius: 6px;
-	transition: all 0.2s;
 	user-select: none;
 
 	&.disabled {
 		opacity: 0.6;
-		cursor: not-allowed !important;
+		cursor: not-allowed;
 	}
 
-	&:hover {
+	// 自适应描边写入行内样式，交互状态色需要覆盖。
+	&:where(:not(.disabled)):hover {
 		border-color: var(--MI_THEME-inputBorderHover) !important;
 	}
 
@@ -152,10 +154,10 @@ function toggle(o: MkRadiosOption): void {
 	}
 
 	&.checked {
-		background-color: var(--MI_THEME-accentedBg) !important;
+		background-color: var(--MI_THEME-accentedBg);
 		border-color: var(--MI_THEME-accentedBg) !important;
 		color: var(--MI_THEME-accent);
-		cursor: default !important;
+		&:not(.disabled) { cursor: default; }
 
 		.optionButton {
 			border-color: var(--MI_THEME-accent);
@@ -189,7 +191,6 @@ function toggle(o: MkRadiosOption): void {
 	background: none;
 	border: solid 2px var(--MI_THEME-inputBorder);
 	border-radius: 100%;
-	transition: inherit;
 
 	&::after {
 		content: '';
@@ -202,7 +203,6 @@ function toggle(o: MkRadiosOption): void {
 		border-radius: 100%;
 		opacity: 0;
 		transform: scale(0);
-		transition: 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
 	}
 }
 
@@ -217,10 +217,18 @@ function toggle(o: MkRadiosOption): void {
 	font-size: var(--MI-formCaptionFontSize, 0.85em);
 	padding: 2px 0 0 0;
 	color: var(--MI_THEME-fgTransparentWeak);
-	transition: all 0.2s;
 }
 
 .optionIcon {
 	flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.animated {
+		.optionRoot { transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease, box-shadow 200ms ease; }
+		.optionButton { transition: border-color 200ms ease; }
+		.optionButton::after { transition: opacity 200ms ease, transform 200ms ease; }
+		.optionCaption { transition: color 200ms ease; }
+	}
 }
 </style>

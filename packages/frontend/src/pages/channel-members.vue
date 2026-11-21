@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader>
+<PageWithHeader contentCard>
 	<div class="_pageBody">
 		<MkUserList :paginator="paginator" pageEmpty/>
 	</div>
@@ -17,7 +17,7 @@ import MkUserList from '@/components/MkUserList.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 
 const props = defineProps<{
 	channelId: string;
@@ -25,9 +25,8 @@ const props = defineProps<{
 
 const channelName = ref<string | null>(null);
 
-const paginator = markRaw(new Paginator('channels/participants', {
-	limit: 30,
-	offsetMode: true,
+const paginator = markRaw(new PagedPaginator('channels/participants', {
+	pageSize: 30,
 	computedParams: computed(() => ({
 		channelId: props.channelId,
 	})),

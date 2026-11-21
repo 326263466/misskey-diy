@@ -211,6 +211,11 @@ export class MiUser {
 	})
 	public isCat: boolean;
 
+	@Column('boolean', {
+		default: true,
+	})
+	public enableTipping: boolean;
+
 	@Index()
 	@Column('boolean', {
 		default: true,

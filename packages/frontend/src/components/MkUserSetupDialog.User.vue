@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_imageContainer" :class="$style.banner">
 		<img v-if="user.bannerUrl" class="_imageBackground" :src="user.bannerUrl" alt=""/>
 	</div>
-	<MkAvatar :class="$style.avatar" :user="user" indicator/>
+	<MkAvatar :class="$style.avatar" :user="user" imageOnly/>
 	<div :class="$style.title">
 		<div :class="$style.name"><MkUserName :user="user" :nowrap="false"/></div>
 		<p :class="$style.username"><MkAcct :user="user"/></p>

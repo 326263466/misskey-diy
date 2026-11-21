@@ -9,7 +9,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<p v-if="widgetProps.folderId == null">
 			{{ i18n.ts.folder }}
 		</p>
-		<p v-if="widgetProps.folderId != null && images.length === 0 && !fetching">{{ i18n.ts.nothing }}</p>
+		<MkLoading v-else-if="images.length === 0 && fetching" mini/>
+		<div v-else-if="loadFailed" class="error" @click.stop>
+			<span>{{ i18n.ts.cannotLoad }}</span>
+			<button type="button" class="_textButton" @click.stop="fetch">{{ i18n.ts.retry }}</button>
+		</div>
+		<p v-else-if="images.length === 0">{{ i18n.ts.nothing }}</p>
 		<div ref="slideA" class="slide a"></div>
 		<div ref="slideB" class="slide b"></div>
 	</div>
@@ -58,6 +63,7 @@ const { widgetProps, configure, save } = useWidgetPropsManager(name,
 
 const images = ref<Misskey.entities.DriveFile[]>([]);
 const fetching = ref(true);
+const loadFailed = ref(false);
 const slideA = useTemplateRef('slideA');
 const slideB = useTemplateRef('slideB');
 let changeSequence = 0;
@@ -99,26 +105,31 @@ const change = async () => {
 	}, 1000);
 };
 
-const fetch = () => {
+const fetch = async () => {
 	if (slideA.value == null || slideB.value == null) return;
 	fetching.value = true;
+	loadFailed.value = false;
 	const sequence = ++fetchSequence;
 	changeSequence++;
 	window.clearTimeout(swapTimeout);
 
-	misskeyApi('drive/files', {
-		folderId: widgetProps.folderId,
-		type: 'image/*',
-		limit: 100,
-	}).then(res => {
+	try {
+		const res = await misskeyApi('drive/files', {
+			folderId: widgetProps.folderId,
+			type: 'image/*',
+			pageSize: 100,
+		});
 		if (sequence !== fetchSequence || slideA.value == null || slideB.value == null) return;
-		images.value = res;
-		fetching.value = false;
+		images.value = res.items;
 		slideA.value.style.backgroundImage = '';
 		slideB.value.style.backgroundImage = '';
 		slideB.value.classList.remove('anime');
 		void change();
-	});
+	} catch {
+		if (sequence === fetchSequence) loadFailed.value = true;
+	} finally {
+		if (sequence === fetchSequence) fetching.value = false;
+	}
 };
 
 const choose = () => {
@@ -174,6 +185,20 @@ defineExpose<WidgetComponentExpose>({
 
 		> * {
 			pointer-events: none;
+		}
+
+		> .error {
+			position: relative;
+			z-index: 1;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			flex-wrap: wrap;
+			gap: 8px;
+			padding: 1em;
+			color: var(--MI_THEME-fgTransparentWeak);
+			pointer-events: auto;
+			background: var(--MI_THEME-panel);
 		}
 
 		> .slide {

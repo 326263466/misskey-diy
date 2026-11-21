@@ -1273,28 +1273,6 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *Yes* / **Permission**: *read:admin:meta*
-     */
-    request<E extends 'admin/wallet/show-settings', P extends Endpoints[E]['req']>(
-      endpoint: E,
-      params: P,
-      credential?: string | null,
-    ): Promise<SwitchCaseResponseType<E, P>>;
-
-    /**
-     * No description provided.
-     *
-     * **Credential required**: *Yes* / **Permission**: *write:admin:meta*
-     */
-    request<E extends 'admin/wallet/update-settings', P extends Endpoints[E]['req']>(
-      endpoint: E,
-      params: P,
-      credential?: string | null,
-    ): Promise<SwitchCaseResponseType<E, P>>;
-
-    /**
-     * No description provided.
-     *
      * **Credential required**: *No*
      */
     request<E extends 'announcements', P extends Endpoints[E]['req']>(
@@ -1546,7 +1524,7 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
-     * List published Markdown articles by recency or personalized recommendations. Use recommendationId and recommendationCursor for stable recommendation pagination.
+     * List published Markdown articles by recency or personalized recommendations. With recommended sorting, sourceArticleId requests related articles. Use recommendationId and recommendationCursor for stable recommendation pagination.
      *
      * **Credential required**: *No*
      */
@@ -1584,6 +1562,17 @@ declare module '../api.js' {
      * **Credential required**: *No*
      */
     request<E extends 'articles/tags', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * No description provided.
+     *
+     * **Credential required**: *Yes* / **Permission**: *write:account*
+     */
+    request<E extends 'articles/track', P extends Endpoints[E]['req']>(
       endpoint: E,
       params: P,
       credential?: string | null,
@@ -1805,6 +1794,17 @@ declare module '../api.js' {
      * **Credential required**: *No*
      */
     request<E extends 'channels/participants', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * Preview up to two recent visible posts per channel. Sensitive and muted channels have no automatic post preview.
+     *
+     * **Credential required**: *No*
+     */
+    request<E extends 'channels/recent-notes', P extends Endpoints[E]['req']>(
       endpoint: E,
       params: P,
       credential?: string | null,
@@ -3003,6 +3003,17 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
+     * **Credential required**: *No*
+     */
+    request<E extends 'flash/list', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * No description provided.
+     *
      * **Credential required**: *Yes* / **Permission**: *read:flash*
      */
     request<E extends 'flash/my', P extends Endpoints[E]['req']>(
@@ -3551,18 +3562,7 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
-     * No description provided.
-     *
-     * **Credential required**: *Yes* / **Permission**: *write:account*
-     */
-    request<E extends 'i/checkin-exchange', P extends Endpoints[E]['req']>(
-      endpoint: E,
-      params: P,
-      credential?: string | null,
-    ): Promise<SwitchCaseResponseType<E, P>>;
-
-    /**
-     * Lists only the authenticated account’s makeup-card acquisitions, exchanges, or uses. Legacy acquisitions are opening balances, not reconstructed historical rewards.
+     * 查询当前账户的补签卡获得或使用记录。
      *
      * **Credential required**: *Yes* / **Permission**: *read:account*
      */
@@ -4054,17 +4054,6 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
-     * No description provided.
-     *
-     * **Credential required**: *Yes* / **Permission**: *write:account*
-     */
-    request<E extends 'i/wallet/exchange', P extends Endpoints[E]['req']>(
-      endpoint: E,
-      params: P,
-      credential?: string | null,
-    ): Promise<SwitchCaseResponseType<E, P>>;
-
-    /**
      * Daily points income, expense and closing balance of the current user.
      *
      * **Credential required**: *Yes* / **Permission**: *read:account*
@@ -4420,7 +4409,7 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
-     * No description provided.
+     * For channel hot notes, provide recommendationId and continue with the last returned ID as recommendationCursor. Each session contains up to 500 ranked notes.
      *
      * **Credential required**: *No*
      */
@@ -4557,6 +4546,17 @@ declare module '../api.js' {
      * **Credential required**: *Yes* / **Permission**: *write:reactions*
      */
     request<E extends 'notes/reactions/delete', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * Recommend public notes using a fixed session. Continue with the last returned note ID as recommendationCursor.
+     *
+     * **Credential required**: *No* / **Permission**: *read:account*
+     */
+    request<E extends 'notes/recommended', P extends Endpoints[E]['req']>(
       endpoint: E,
       params: P,
       credential?: string | null,
@@ -5623,7 +5623,7 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
-     * Show all lists that the authenticated user has created.
+     * List the authenticated user’s lists or a local user’s public lists.
      *
      * **Credential required**: *No* / **Permission**: *read:account*
      */
@@ -5766,6 +5766,17 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
+     * No description provided.
+     *
+     * **Credential required**: *Yes* / **Permission**: *read:account*
+     */
+    request<E extends 'users/remarks', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
      * File a report.
      *
      * **Credential required**: *Yes* / **Permission**: *write:report-abuse*
@@ -5793,6 +5804,17 @@ declare module '../api.js' {
      * **Credential required**: *No*
      */
     request<E extends 'users/search-by-username-and-host', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * Search lightweight user suggestions without calculating the total. Continue using nextOffset.
+     *
+     * **Credential required**: *No*
+     */
+    request<E extends 'users/search-suggestions', P extends Endpoints[E]['req']>(
       endpoint: E,
       params: P,
       credential?: string | null,
@@ -5834,9 +5856,31 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
+     * **Credential required**: *Yes* / **Permission**: *write:account*
+     */
+    request<E extends 'users/update-remark', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * No description provided.
+     *
      * **Credential required**: *Yes* / **Permission**: *read:admin:emoji*
      */
     request<E extends 'v2/admin/emoji/list', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * No description provided.
+     *
+     * **Credential required**: *Yes* / **Permission**: *read:notifications*
+     */
+    request<E extends 'v2/i/notifications', P extends Endpoints[E]['req']>(
       endpoint: E,
       params: P,
       credential?: string | null,

@@ -10,27 +10,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@dragover.prevent.stop="onDragover"
 		@drop.prevent.stop="onDrop"
 	>
-		<div v-adaptive-border class="rfqxtzch _panel">
-			<div class="toggle">
-				<div class="toggleWrapper">
-					<div class="toggle" :class="store.r.darkMode.value ? 'checked' : null" @click="toggleDarkMode()">
-						<span class="before">{{ i18n.ts.light }}</span>
-						<span class="after">{{ i18n.ts.dark }}</span>
-						<span class="toggle__handler">
-							<span class="crater crater--1"></span>
-							<span class="crater crater--2"></span>
-							<span class="crater crater--3"></span>
-						</span>
-						<span class="star star--1"></span>
-						<span class="star star--2"></span>
-						<span class="star star--3"></span>
-						<span class="star star--4"></span>
-						<span class="star star--5"></span>
-						<span class="star star--6"></span>
-					</div>
-				</div>
+		<div v-adaptive-border class="_panel">
+			<div :class="$style.modeControl">
+				<span :class="{ [$style.selectedMode]: !store.r.darkMode.value }">{{ i18n.ts.light }}</span>
+				<button type="button" class="_button" :class="[$style.modeSwitch, { [$style.dark]: store.r.darkMode.value, [$style.animated]: prefer.r.animation.value }]" role="switch" :aria-checked="store.r.darkMode.value" :aria-label="i18n.ts.dark" @click="toggleDarkMode()">
+					<span :class="$style.modeThumb" aria-hidden="true"><i :class="store.r.darkMode.value ? 'ti ti-moon-filled' : 'ti ti-sun-filled'"></i></span>
+				</button>
+				<span :class="{ [$style.selectedMode]: store.r.darkMode.value }">{{ i18n.ts.dark }}</span>
 			</div>
-			<div class="sync">
+			<div :class="$style.sync">
 				<SearchMarker :keywords="['sync', 'device', 'dark', 'light', 'mode']">
 					<MkSwitch v-model="syncDeviceDarkMode">
 						<template #label><SearchLabel>{{ i18n.ts.syncDeviceDarkMode }}</SearchLabel></template>
@@ -356,7 +344,7 @@ definePage(() => ({
 .themeSelect {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
-	gap: var(--MI-margin);
+	gap: var(--MI-cardGap);
 }
 
 .themeItemOuter {
@@ -402,229 +390,76 @@ definePage(() => ({
 	font-size: 80%;
 	overflow-wrap: anywhere;
 }
-</style>
 
-<style lang="scss" scoped>
-.rfqxtzch {
-	border-radius: 6px;
+.modeControl {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 24px;
+	padding: var(--MI-cardPadding);
+}
 
-	> .toggle {
-		position: relative;
-		padding: 26px 0;
-		text-align: center;
+.selectedMode { color: var(--MI_THEME-accent); }
 
-		&.disabled {
-			opacity: 0.7;
+.modeSwitch {
+	position: relative;
+	flex-shrink: 0;
+	width: 90px;
+	height: 50px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--MI_THEME-accent) 28%, var(--MI_THEME-panel));
 
-			&, * {
-				cursor: not-allowed !important;
-			}
-		}
-
-		> .toggleWrapper {
-			display: inline-block;
-			text-align: left;
-			overflow: clip;
-			padding: 0 100px;
-			vertical-align: bottom;
-		}
-
-		.toggle {
-			cursor: pointer;
-			display: inline-block;
-			position: relative;
-			width: 90px;
-			height: 50px;
-			margin: 4px; // focus用のアウトライン
-			background-color: #83D8FF;
-			border-radius: 90px - 6;
-			transition: background-color 200ms cubic-bezier(0.445, 0.05, 0.55, 0.95) !important;
-
-			> .before, > .after {
-				position: absolute;
-				top: 15px;
-				transition: color 1s ease;
-			}
-
-			> .before {
-				left: -70px;
-				color: var(--MI_THEME-accent);
-			}
-
-			> .after {
-				right: -68px;
-				color: var(--MI_THEME-fg);
-			}
-
-			&.checked {
-				background-color: #749DD6;
-
-				> .before {
-					color: var(--MI_THEME-fg);
-				}
-
-				> .after {
-					color: var(--MI_THEME-accent);
-				}
-
-				.toggle__handler {
-					background-color: #FFE5B5;
-					transform: translate3d(40px, 0, 0) rotate(0);
-
-					.crater { opacity: 1; }
-				}
-
-				.star--1 {
-					width: 2px;
-					height: 2px;
-				}
-
-				.star--2 {
-					width: 4px;
-					height: 4px;
-					transform: translate3d(-5px, 0, 0);
-				}
-
-				.star--3 {
-					width: 2px;
-					height: 2px;
-					transform: translate3d(-7px, 0, 0);
-				}
-
-				.star--4,
-				.star--5,
-				.star--6 {
-					opacity: 1;
-					transform: translate3d(0,0,0);
-				}
-
-				.star--4 {
-					transition: all 300ms 200ms cubic-bezier(0.445, 0.05, 0.55, 0.95) !important;
-				}
-
-				.star--5 {
-					transition: all 300ms 300ms cubic-bezier(0.445, 0.05, 0.55, 0.95) !important;
-				}
-
-				.star--6 {
-					transition: all 300ms 400ms cubic-bezier(0.445, 0.05, 0.55, 0.95) !important;
-				}
-			}
-		}
-
-		.toggle__handler {
-			display: inline-block;
-			position: relative;
-			z-index: 1;
-			top: 3px;
-			left: 3px;
-			width: 50px - 6;
-			height: 50px - 6;
-			background-color: #FFCF96;
-			border-radius: 50px;
-			box-shadow: 0 2px 6px rgba(0,0,0,.3);
-			transition: all 400ms cubic-bezier(0.68, -0.55, 0.265, 1.55) !important;
-			transform:  rotate(-45deg);
-
-			.crater {
-				position: absolute;
-				background-color: #E8CDA5;
-				opacity: 0;
-				transition: opacity 200ms ease-in-out !important;
-				border-radius: 100%;
-			}
-
-			.crater--1 {
-				top: 18px;
-				left: 10px;
-				width: 4px;
-				height: 4px;
-			}
-
-			.crater--2 {
-				top: 28px;
-				left: 22px;
-				width: 6px;
-				height: 6px;
-			}
-
-			.crater--3 {
-				top: 10px;
-				left: 25px;
-				width: 8px;
-				height: 8px;
-			}
-		}
-
-		.star {
-			position: absolute;
-			background-color: #ffffff;
-			transition: all 300ms cubic-bezier(0.445, 0.05, 0.55, 0.95) !important;
-			border-radius: 50%;
-		}
-
-		.star--1 {
-			top: 10px;
-			left: 35px;
-			z-index: 0;
-			width: 30px;
-			height: 3px;
-		}
-
-		.star--2 {
-			top: 18px;
-			left: 28px;
-			z-index: 1;
-			width: 30px;
-			height: 3px;
-		}
-
-		.star--3 {
-			top: 27px;
-			left: 40px;
-			z-index: 0;
-			width: 30px;
-			height: 3px;
-		}
-
-		.star--4,
-		.star--5,
-		.star--6 {
-			opacity: 0;
-			transition: all 300ms 0 cubic-bezier(0.445, 0.05, 0.55, 0.95) !important;
-		}
-
-		.star--4 {
-			top: 16px;
-			left: 11px;
-			z-index: 0;
-			width: 2px;
-			height: 2px;
-			transform: translate3d(3px,0,0);
-		}
-
-		.star--5 {
-			top: 32px;
-			left: 17px;
-			z-index: 0;
-			width: 3px;
-			height: 3px;
-			transform: translate3d(3px,0,0);
-		}
-
-		.star--6 {
-			top: 36px;
-			left: 28px;
-			z-index: 0;
-			width: 2px;
-			height: 2px;
-			transform: translate3d(3px,0,0);
-		}
+	&::before {
+		content: '';
+		position: absolute;
+		top: 15px;
+		left: 14px;
+		width: 3px;
+		height: 3px;
+		border-radius: 50%;
+		color: var(--MI_THEME-fg);
+		background: currentColor;
+		box-shadow: 10px 12px currentColor, 19px -4px currentColor;
+		opacity: 0;
 	}
 
-	> .sync {
-		padding: 14px 16px;
-		border-top: var(--MI-divider);
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 4px;
 	}
+
+	&.dark {
+		background: color-mix(in srgb, var(--MI_THEME-accent) 24%, var(--MI_THEME-bg));
+		&::before { opacity: .8; }
+		.modeThumb { transform: translateX(40px); }
+	}
+}
+
+.modeThumb {
+	position: absolute;
+	top: 3px;
+	left: 3px;
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	border-radius: 50%;
+	color: var(--MI_THEME-warn);
+	background: var(--MI_THEME-panel);
+	box-shadow: 0 2px 6px var(--MI_THEME-shadow);
+	font-size: 26px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.modeSwitch.animated {
+		transition: background-color 200ms ease;
+		&::before { transition: opacity 200ms ease; }
+		.modeThumb { transition: transform 200ms ease; }
+	}
+}
+
+.sync {
+	padding: var(--MI-cardPadding);
+	border-top: var(--MI-divider);
 }
 </style>

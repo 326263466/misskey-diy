@@ -5,13 +5,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader v-model:tab="tab" :tabs="headerTabs" :swipable="true" :loading="loading" :hideHeader="headerTabs.length === 0" hideTitle>
-	<div class="_pageBody _gaps" :class="$style.root">
+	<template #header-after>
 		<XFeatureToolbar v-if="tab === 'explore' || $i">
 			<MkTabs v-if="tab === 'explore'" v-model:tab="gallerySort" :tabs="sortTabs" :class="$style.sortTabs"/>
 			<template v-if="$i" #actions>
 				<MkButton type="routerLink" to="/gallery/new" primary rounded><i class="ti ti-plus" aria-hidden="true"></i>{{ i18n.ts.postToGallery }}</MkButton>
 			</template>
 		</XFeatureToolbar>
+	</template>
+	<div class="_pageBody _gaps" :class="$style.root">
 		<MkTip k="gallery">{{ i18n.ts._gallery.tip }}</MkTip>
 		<div v-if="tab === 'explore'">
 			<MkPagination :paginator="explorePaginator" pageEmpty>
@@ -20,7 +22,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkGalleryPostPreview v-for="post in items" :key="post.id" :post="post"/>
 					</div>
 				</template>
-				<template v-if="gallerySort === 'popular'" #empty><MkResult type="empty"/></template>
 			</MkPagination>
 		</div>
 		<div v-else-if="tab === 'liked'">
@@ -51,7 +52,7 @@ import XFeatureToolbar from '@/pages/feature-toolbar.vue';
 import { $i } from '@/i.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { useFeatureNavigationTab } from '@/pages/feature-navigation.js';
 
 const { tab, headerTabs } = useFeatureNavigationTab();
@@ -61,18 +62,10 @@ const sortTabs = [
 	{ key: 'popular', title: i18n.ts.featured },
 ];
 
-const recentPostsPaginator = markRaw(new Paginator('gallery/posts', {
-	limit: 6,
-}));
-const popularPostsPaginator = markRaw(new Paginator('gallery/featured', {
-	noPaging: true,
-}));
-const myPostsPaginator = markRaw(new Paginator('i/gallery/posts', {
-	limit: 5,
-}));
-const likedPostsPaginator = markRaw(new Paginator('i/gallery/likes', {
-	limit: 5,
-}));
+const recentPostsPaginator = markRaw(new PagedPaginator('gallery/posts'));
+const popularPostsPaginator = markRaw(new PagedPaginator('gallery/featured'));
+const myPostsPaginator = markRaw(new PagedPaginator('i/gallery/posts'));
+const likedPostsPaginator = markRaw(new PagedPaginator('i/gallery/likes'));
 const explorePaginator = computed(() => gallerySort.value === 'popular' ? popularPostsPaginator : recentPostsPaginator);
 const loading = computed(() => tab.value === 'my' ? myPostsPaginator.fetching.value : tab.value === 'liked' ? likedPostsPaginator.fetching.value : explorePaginator.value.fetching.value);
 
@@ -88,6 +81,6 @@ definePage(() => ({
 .items {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
-	gap: 12px;
+	gap: var(--MI-cardGap);
 }
 </style>

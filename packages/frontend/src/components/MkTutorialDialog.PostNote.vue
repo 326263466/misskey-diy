@@ -23,61 +23,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div style="color: var(--MI_THEME-fgTransparentWeak);"><i class="ti ti-rocket-off"></i> <b>{{ i18n.ts._visibility.disableFederation }}</b> … {{ i18n.ts._initialTutorial._postNote._visibility.localOnly }}</div>
 		</div>
 	</MkFormSection>
-	<MkFormSection>
-		<template #label>{{ i18n.ts._initialTutorial._postNote._cw.title }}</template>
-		<div class="_gaps">
-			<div style="color: var(--MI_THEME-fgTransparentWeak);">{{ i18n.ts._initialTutorial._postNote._cw.description }}</div>
-			<MkNote :class="$style.exampleRoot" :note="exampleCWNote" :mock="true"/>
-			<div style="color: var(--MI_THEME-fgTransparentWeak);">{{ i18n.ts._initialTutorial._postNote._cw.useCases }}</div>
-		</div>
-	</MkFormSection>
 </div>
 </template>
 
 <script setup lang="ts">
-import * as Misskey from 'misskey-js';
-import { reactive } from 'vue';
 import { i18n } from '@/i18n.js';
-import MkNote from '@/components/MkNote.vue';
 import MkPostForm from '@/components/MkPostForm.vue';
 import MkFormSection from '@/components/form/section.vue';
 import MkInfo from '@/components/MkInfo.vue';
 
-const exampleCWNote = reactive<Misskey.entities.Note>({
-	id: '0000000000',
-	createdAt: '2019-04-14T17:30:49.181Z',
-	userId: '0000000001',
-	user: {
-		id: '0000000001',
-		name: '藍',
-		username: 'ai',
-		host: null,
-		avatarDecorations: [],
-		avatarUrl: '/client-assets/tutorial/ai.webp',
-		avatarBlurhash: 'eiKmhHIByXxZ~qWXs:-pR*NbR*s:xuRjoL-oR*WCt6WWf6WVf6oeWB',
-		isBot: false,
-		isCat: true,
-		emojis: {},
-		onlineStatus: 'unknown',
-		badgeRoles: [],
-	},
-	text: i18n.ts._initialTutorial._postNote._cw._exampleNote.note,
-	cw: i18n.ts._initialTutorial._postNote._cw._exampleNote.cw,
-	visibility: 'public',
-	localOnly: false,
-	reactionAcceptance: null,
-	renoteCount: 0,
-	repliesCount: 1,
-	viewsCount: 0,
-	favoritesCount: 0,
-	reactionCount: 0,
-	reactions: {},
-	reactionEmojis: {},
-	fileIds: [],
-	files: [],
-	replyId: null,
-	renoteId: null,
-});
 </script>
 
 <style lang="scss" module>

@@ -4,14 +4,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard :tabs="headerTabs">
+<PageWithHeader contentCard>
 	<div class="_pageBody">
 		<XEditor v-if="data" v-model="data"/>
 	</div>
 	<template #footer>
 		<div :class="$style.footer">
 			<div class="_pageFooter _formActions">
-				<MkButton primary rounded @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
+				<MkButton primary rounded :disabled="saving || !data" @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
 			</div>
 		</div>
 	</template>
@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, ref } from 'vue';
+import { inject, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import XEditor from './roles.editor.vue';
 import { genId } from '@/utility/id.js';
@@ -30,6 +30,8 @@ import { definePage } from '@/page.js';
 import MkButton from '@/components/MkButton.vue';
 import { rolesCache } from '@/cache.js';
 import { useRouter } from '@/router.js';
+import { deepClone } from '@/utility/clone.js';
+import { DI } from '@/di.js';
 
 const router = useRouter();
 const closeWindow = inject<(() => void) | null>('pageWindowClose', null);
@@ -45,6 +47,18 @@ type RoleLike = Pick<Misskey.entities.Role, 'name' | 'description' | 'isAdminist
 
 const role = ref<Misskey.entities.Role | null>(null);
 const data = ref<RoleLike | null>(null);
+const saving = ref(false);
+const pageActive = inject(DI.pageActive, ref(true));
+let active = true;
+let pageGeneration = 0;
+let editVersion = 0;
+
+watch(data, () => { editVersion++; }, { deep: true, flush: 'sync' });
+watch(pageActive, value => { if (!value) pageGeneration++; }, { flush: 'sync' });
+watch(() => props.id, () => { pageGeneration++; }, { flush: 'sync' });
+onActivated(() => { active = true; });
+onDeactivated(() => { active = false; pageGeneration++; });
+onBeforeUnmount(() => { active = false; pageGeneration++; });
 
 if (props.id) {
 	role.value = await misskeyApi('admin/roles/show', {
@@ -73,37 +87,35 @@ if (props.id) {
 }
 
 async function save() {
-	if (data.value === null) return;
-	rolesCache.delete();
-	if (role.value) {
-		// 失败提示由 apiWithDialog 处理
-		os.apiWithDialog('admin/roles/update', {
-			roleId: role.value.id,
-			...data.value,
-		}).then(() => {
-			os.toast(i18n.ts.saved, 'success');
-			closeWindow?.();
-		}, () => {});
-		if (!closeWindow) router.push('/admin/roles/:id', {
-			params: {
-				id: role.value.id,
-			},
-		});
-	} else {
-		const created = await os.apiWithDialog('admin/roles/create', {
-			...data.value,
-		});
-		os.toast(i18n.ts.created, 'success');
+	if (saving.value || data.value === null || !active || !pageActive.value) return;
+	const options = deepClone(data.value);
+	const generation = pageGeneration;
+	const version = editVersion;
+	const roleId = role.value?.id;
+	saving.value = true;
+	try {
+		let savedRoleId: string;
+		if (roleId) {
+			await os.apiWithDialog('admin/roles/update', { roleId, ...options });
+			savedRoleId = roleId;
+		} else {
+			const created = await os.apiWithDialog('admin/roles/create', { ...options });
+			savedRoleId = created.id;
+			// 保留已创建的角色，返回缓存页面继续编辑时使用更新接口。
+			role.value = created;
+		}
+		rolesCache.delete();
+		if (!active || !pageActive.value || generation !== pageGeneration) return;
+		os.toast(roleId ? i18n.ts.saved : i18n.ts.created, 'success');
+		if (version !== editVersion) return;
 		if (closeWindow) closeWindow();
-		else router.push('/admin/roles/:id', {
-			params: {
-				id: created.id,
-			},
-		});
+		else router.push('/admin/roles/:id', { params: { id: savedRoleId } });
+	} catch {
+		// apiWithDialog 已提示错误，保存失败保留草稿和当前页面。
+	} finally {
+		saving.value = false;
 	}
 }
-
-const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: role.value ? `${i18n.ts._role.edit}: ${role.value.name}` : i18n.ts._role.new,

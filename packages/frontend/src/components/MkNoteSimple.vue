@@ -11,13 +11,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 	</MkNoteHeader>
 	<div>
-		<MkCwButton v-if="note.cw != null" v-model="showContent">
-			<Mfm v-if="note.cw != ''" :text="note.cw" :author="note.user" :nyaize="'respect'" :emojiUrls="note.emojis"/>
-		</MkCwButton>
-		<MkCwContent v-model="showContent" :enabled="note.cw != null">
-			<MkSubNoteContent :class="[$style.text, { [$style.clamp]: compact }]" :note="note" :relocateTags="true"/>
-			<MkNoteTags :class="$style.tags" :tags="topics.tags"/>
-		</MkCwContent>
+		<MkSubNoteContent :class="[$style.text, { [$style.clamp]: compact }]" :note="note" :relocateTags="true"/>
+		<MkNoteTags :class="$style.tags" :tags="topics.tags"/>
 	</div>
 </div>
 <div v-else :class="$style.deleted">
@@ -31,8 +26,6 @@ import * as Misskey from 'misskey-js';
 import type { NoteEditContent } from '@/events.js';
 import MkNoteHeader from '@/components/MkNoteHeader.vue';
 import MkSubNoteContent from '@/components/MkSubNoteContent.vue';
-import MkCwButton from '@/components/MkCwButton.vue';
-import MkCwContent from '@/components/MkCwContent.vue';
 import { useGlobalEvent } from '@/events.js';
 import MkNoteTags from '@/components/MkNoteTags.vue';
 import { getNoteTopics } from '@/utility/note-topics.js';
@@ -43,7 +36,6 @@ const props = defineProps<{
 	compact?: boolean;
 }>();
 
-const showContent = ref(false);
 const edited = shallowRef<(NoteEditContent & { id: string }) | null>(null);
 const deleted = ref(false);
 const deletedBy = ref<Misskey.entities.Note['deletedBy']>(props.note?.deletedBy ?? null);

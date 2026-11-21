@@ -63,9 +63,9 @@ function getErrorMessage(endpoint: keyof Endpoints, error: unknown): string {
 	return i18n.ts.somethingHappened;
 }
 
-export async function misskeyApiWithToast<E extends keyof Endpoints>(endpoint: E, data: Endpoints[E]['req'] & { i?: string | null }, message: string | null = i18n.ts.saved) {
+export async function misskeyApiWithToast<E extends keyof Endpoints>(endpoint: E, data: Endpoints[E]['req'] & { i?: string | null }, message: string | null = i18n.ts.saved, token?: string | null) {
 	try {
-		const result = await misskeyApi<void, E>(endpoint, data);
+		const result = await misskeyApi<void, E>(endpoint, data, token);
 		if (message != null) os.toast(message, 'success');
 		return result;
 	} catch (error) {
@@ -74,7 +74,7 @@ export async function misskeyApiWithToast<E extends keyof Endpoints>(endpoint: E
 	}
 }
 
-export function misskeyApiWithErrorToast<E extends keyof Endpoints>(endpoint: E, data: Endpoints[E]['req'] & { i?: string | null }) {
+export function misskeyApiWithErrorToast<E extends keyof Endpoints>(endpoint: E, data: Endpoints[E]['req'] & { i?: string | null }, token?: string | null) {
 	const groupMessages: Partial<Record<keyof Endpoints, string>> = {
 		'chat/rooms/create': i18n.ts._chat.roomCreated,
 		'chat/rooms/update': i18n.ts.saved,
@@ -85,5 +85,5 @@ export function misskeyApiWithErrorToast<E extends keyof Endpoints>(endpoint: E,
 		'chat/rooms/members/update': i18n.ts.saved,
 		'chat/rooms/members/delete': i18n.ts._chat.memberRemoved,
 	};
-	return misskeyApiWithToast(endpoint, data, groupMessages[endpoint] ?? null);
+	return misskeyApiWithToast(endpoint, data, groupMessages[endpoint] ?? null, token);
 }

@@ -16,6 +16,7 @@ export const DI = {
 	routeScrollPending: Symbol() as InjectionKey<Readonly<Ref<boolean>>>,
 	routeScrollCancel: Symbol() as InjectionKey<() => void>,
 	pageSidebar: Symbol() as InjectionKey<Readonly<Ref<HTMLElement | null>>>,
+	pagePaginationFooter: Symbol() as InjectionKey<Readonly<Ref<HTMLElement | null>>>,
 	detailActionsLoading: Symbol() as InjectionKey<Ref<boolean>>,
 	mock: Symbol() as InjectionKey<boolean>,
 	pageMetadata: Symbol() as InjectionKey<Ref<PageMetadata | null>>,

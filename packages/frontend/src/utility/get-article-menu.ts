@@ -12,7 +12,7 @@ import * as os from '@/os.js';
 
 export function getArticleMenu(article: entities.Page, router: Router, context: 'list' | 'detail' = 'list') {
 	const menu = getLinkMenu(`/articles/${article.id}`, router);
-	if (context === 'detail' && $i && article.user.host == null && article.userId !== $i.id) {
+	if (context === 'detail' && $i && article.user.host == null && article.user.enableTipping && article.userId !== $i.id) {
 		menu.push({ type: 'divider' }, {
 			icon: 'ti ti-heart-handshake',
 			text: i18n.ts._tip.title,

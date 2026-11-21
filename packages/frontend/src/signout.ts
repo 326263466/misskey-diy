@@ -13,6 +13,7 @@ import { $i } from '@/i.js';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
 import { encodePushSubscriptionKey } from '@/utility/encode-push-subscription-key.js';
+import { resetUserRemarks } from '@/composables/use-user-remark.js';
 
 export async function signout() {
 	if (!$i) return;
@@ -32,6 +33,7 @@ export async function signout() {
 		await cloudBackup();
 	}
 
+	resetUserRemarks();
 	localStorage.clear();
 
 	const idbAbortController = new AbortController();

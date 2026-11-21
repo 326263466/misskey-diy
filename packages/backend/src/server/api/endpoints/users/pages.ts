@@ -5,18 +5,20 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { QueryService } from '@/core/QueryService.js';
 import { PageEntityService } from '@/core/entities/PageEntityService.js';
-import { ArticleService } from '@/core/ArticleService.js';
+import { applyPageAccessQuery } from '@/misc/article-access.js';
 import type { PagesRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { applyPaginationControls, paginateQuery, paginationControlParams } from '@/server/api/pagination-query.js';
+import { IdService } from '@/core/IdService.js';
 
 export const meta = {
 	tags: ['users', 'pages'],
 
 	description: 'Show all pages this user created.',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -24,18 +26,15 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'Page',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
+		...paginationParams,
+		...paginationControlParams,
 		userId: { type: 'string', format: 'misskey:id' },
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
 	},
 	required: ['userId'],
 } as const;
@@ -47,19 +46,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private pagesRepository: PagesRepository,
 
 		private pageEntityService: PageEntityService,
-		private articleService: ArticleService,
-		private queryService: QueryService,
+		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.pagesRepository.createQueryBuilder('page'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
+			const query = applyPaginationControls(this.pagesRepository.createQueryBuilder('page'), ps, this.idService)
 				.andWhere('page.userId = :userId', { userId: ps.userId })
 				.andWhere('page.visibility = \'public\'');
 
-			const pages = await query
-				.limit(ps.limit)
-				.getMany();
-
-			return await this.pageEntityService.packMany(await this.articleService.filterAccessiblePages(pages, me), me);
+			applyPageAccessQuery(query, me);
+			const result = await paginateQuery(query, ps);
+			return { ...result, items: await this.pageEntityService.packMany(result.items, me) };
 		});
 	}
 }

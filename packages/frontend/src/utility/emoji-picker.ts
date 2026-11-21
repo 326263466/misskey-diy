@@ -8,9 +8,10 @@ import MkEmojiPickerDialog from '@/components/MkEmojiPickerDialog.vue';
 import { popup } from '@/os.js';
 import { prefer } from '@/preferences.js';
 
-/** 打开表情选择器，选中一个后关闭。 */
+/** 打开表情选择器，点击模式选中后关闭，悬停模式允许连续选择。 */
 class EmojiPicker {
 	private emojisRef = ref<string[]>([]);
+	private activePicker: { close: () => void } | null = null;
 
 	constructor() {
 		// nop
@@ -28,24 +29,61 @@ class EmojiPicker {
 		anchorElement: HTMLElement,
 		onChosen?: (emoji: string) => void,
 		onClosed?: () => void,
+		options: { hover?: boolean; compact?: boolean } = {},
 	) {
+		this.activePicker?.close();
 		const anchorRef = shallowRef(anchorElement);
+		const hover = ref(options.hover ?? false);
+		const choseAndClose = ref(!hover.value);
+		let dialog: InstanceType<typeof MkEmojiPickerDialog> | null = null;
+		let closing = false;
+		let disposed = false;
+		let shouldFocus = false;
+		const picker = {
+			close: () => {
+				closing = true;
+				dialog?.close();
+			},
+			dispose: () => {
+				if (disposed) return;
+				disposed = true;
+				if (this.activePicker === picker) this.activePicker = null;
+				removePopup();
+			},
+			focus: () => {
+				if (disposed || closing) return;
+				shouldFocus = true;
+				hover.value = false;
+				choseAndClose.value = true;
+				dialog?.focus();
+			},
+		};
+		this.activePicker = picker;
 
 		// defineAsyncComponentはiOS等でユーザーアクティベーションが失われてfocusが効かなくなるため使用不可
-		const { dispose } = popup(MkEmojiPickerDialog, {
+		const { dispose: removePopup } = popup(MkEmojiPickerDialog, {
+			ref: instance => {
+				dialog = instance as InstanceType<typeof MkEmojiPickerDialog> | null;
+				if (closing) dialog?.close();
+				else if (shouldFocus) dialog?.focus();
+			},
 			anchorElement: anchorRef,
 			pinnedEmojis: this.emojisRef,
 			asReactionPicker: false,
-			choseAndClose: true,
+			hover,
+			compact: options.compact,
+			choseAndClose,
 		}, {
 			done: (emoji: string) => {
-				if (onChosen) onChosen(emoji);
+				if (!disposed && !closing) onChosen?.(emoji);
 			},
 			closed: () => {
-				if (onClosed) onClosed();
-				dispose();
+				if (disposed) return;
+				picker.dispose();
+				onClosed?.();
 			},
 		});
+		return picker;
 	}
 }
 

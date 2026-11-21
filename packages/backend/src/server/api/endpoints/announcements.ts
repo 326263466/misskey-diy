@@ -6,17 +6,19 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Brackets } from 'typeorm';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { QueryService } from '@/core/QueryService.js';
+import { IdService } from '@/core/IdService.js';
 import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntityService.js';
 import { DI } from '@/di-symbols.js';
 import type { AnnouncementsRepository } from '@/models/_.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { paginationControlParams, applyPaginationControls, paginateQuery } from '@/server/api/pagination-query.js';
 
 export const meta = {
 	tags: ['meta'],
 
 	requireCredential: false,
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -24,17 +26,14 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'Announcement',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
+		...paginationParams,
+		...paginationControlParams,
 		isActive: { type: 'boolean', default: true },
 	},
 	required: [],
@@ -46,12 +45,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.announcementsRepository)
 		private announcementsRepository: AnnouncementsRepository,
 
-		private queryService: QueryService,
+		private idService: IdService,
 		private announcementEntityService: AnnouncementEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const now = new Date();
-			const query = this.queryService.makePaginationQuery(this.announcementsRepository.createQueryBuilder('announcement'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
+			const query = this.announcementsRepository.createQueryBuilder('announcement')
 				.andWhere(new Brackets(qb => {
 					if (me) qb.orWhere('announcement.userId = :meId', { meId: me.id });
 					qb.orWhere('announcement.userId IS NULL');
@@ -70,9 +69,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}));
 			}
 
-			const announcements = await query.limit(ps.limit).getMany();
-
-			return this.announcementEntityService.packMany(announcements, me);
+			applyPaginationControls(query, ps, this.idService);
+			const result = await paginateQuery(query, ps);
+			return { ...result, items: await this.announcementEntityService.packMany(result.items, me) };
 		});
 	}
 }

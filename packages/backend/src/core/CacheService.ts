@@ -70,12 +70,37 @@ export class CacheService implements OnApplicationShutdown {
 		this.userMutingsCache = new RedisKVCache<Set<string>>(this.redisClient, 'userMutings', {
 			lifetime: 1000 * 60 * 30, // 30m
 			memoryCacheLifetime: 1000 * 60, // 1m
-			fetcher: (key) => this.mutingsRepository.find({
-				where: { muterId: key },
-				select: { muteeId: true },
-			}).then(xs => new Set(xs.map(x => x.muteeId))),
-			toRedisConverter: (value) => JSON.stringify(Array.from(value)),
-			fromRedisConverter: (value) => new Set(JSON.parse(value)),
+			fetcher: async (key) => {
+				const now = new Date();
+				const mutings = await this.mutingsRepository.createQueryBuilder('muting')
+					.select(['muting.muteeId', 'muting.expiresAt'])
+					.where('muting.muterId = :muterId', { muterId: key })
+					.andWhere('(muting.expiresAt IS NULL OR muting.expiresAt > :now)', { now })
+					.getMany();
+				const value = new Set(mutings.map(x => x.muteeId)) as Set<string> & { nextExpiry?: number | null };
+				value.nextExpiry = mutings.reduce<number | null>((earliest, muting) => {
+					if (muting.expiresAt == null) return earliest;
+					const expiresAt = muting.expiresAt.getTime();
+					return earliest == null || expiresAt < earliest ? expiresAt : earliest;
+				}, null);
+				return value;
+			},
+			validator: (value) => {
+				const nextExpiry = (value as Set<string> & { nextExpiry?: number | null }).nextExpiry;
+				return nextExpiry !== undefined && (nextExpiry == null || nextExpiry > Date.now());
+			},
+			toRedisConverter: (value) => JSON.stringify({
+				ids: Array.from(value),
+				nextExpiry: (value as Set<string> & { nextExpiry?: number | null }).nextExpiry ?? null,
+			}),
+			fromRedisConverter: (value) => {
+				const parsed = JSON.parse(value) as string[] | { ids?: string[]; nextExpiry?: number | null };
+				if (Array.isArray(parsed)) return new Set(parsed);
+				if (!Array.isArray(parsed.ids)) return undefined;
+				const result = new Set(parsed.ids) as Set<string> & { nextExpiry?: number | null };
+				result.nextExpiry = parsed.nextExpiry ?? null;
+				return result;
+			},
 		});
 
 		this.userBlockingCache = new RedisKVCache<Set<string>>(this.redisClient, 'userBlocking', {

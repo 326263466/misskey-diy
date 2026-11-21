@@ -100,28 +100,25 @@ function connectChannel() {
 	});
 }
 
-watch(() => props.column.clipId, async (clipId) => {
+watch(() => props.column.clipId, async (clipId, _previousClipId, onCleanup) => {
 	const request = ++clipRequest;
+	onCleanup(() => { clipRequest++; });
 	connectChannel();
 	clip.value = null;
 	notFound.value = false;
 
-	if (clipId == null) {
-		clip.value = null;
-		notFound.value = false;
-		return;
-	}
+	if (clipId == null) return;
 
 	try {
 		const fetchedClip = await misskeyApi('clips/show', { clipId });
-		if (request !== clipRequest) return;
+		if (request !== clipRequest || props.column.clipId !== clipId) return;
 		clip.value = fetchedClip;
 		notFound.value = false;
 		if (props.column.timelineNameCache == null) {
 			updateColumn(props.column.id, { timelineNameCache: fetchedClip.name });
 		}
 	} catch {
-		if (request !== clipRequest) return;
+		if (request !== clipRequest || props.column.clipId !== clipId) return;
 		clip.value = null;
 		notFound.value = true;
 	}

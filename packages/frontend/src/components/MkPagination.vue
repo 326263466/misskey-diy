@@ -4,50 +4,79 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<component :is="prefer.s.enablePullToRefresh && pullToRefresh ? MkPullToRefresh : 'div'" :refresher="() => paginator.reload()" @contextmenu.prevent.stop="onContextmenu">
-	<div ref="content" :class="$style.content" :style="loadingHeight != null ? { minHeight: `${loadingHeight}px` } : undefined" :aria-busy="fetching || undefined">
-		<MkPaginationControl v-if="props.withControl" :paginator="paginator" :card="controlCard" style="margin-bottom: 10px">
-			<template v-if="$slots.controlHeader" #header>
-				<slot name="controlHeader"></slot>
-			</template>
+<component :is="prefer.s.enablePullToRefresh && pullToRefresh ? MkPullToRefresh : 'div'" :refresher="() => paginator.reload()" @contextmenu="onContextmenu">
+	<div ref="content" :class="$style.content" :style="loadingHeight != null ? { minHeight: `${loadingHeight}px` } : undefined" :aria-busy="fetching || undefined" :data-content-loading="pageEmpty && autoLoad && initialLoading ? '' : undefined">
+		<MkPaginationControl v-if="withControl && (feedPaginator || pagePaginator?.controls)" :paginator="paginator" :card="controlCard" :showReload="showReload" :toolbarTarget="controlTarget" :style="{ marginBottom: controlTarget == null ? '10px' : '0' }">
+			<template v-if="$slots.controlHeader" #header><slot name="controlHeader"></slot></template>
 		</MkPaginationControl>
 
-		<div>
-			<template v-if="paginator.fetching.value || (paginator.items.value.length === 0 && fetching)">
-				<slot name="loading">
-					<MkLoading v-if="showLoading" :page="pageEmpty"/>
-					<div v-else :class="{ [$style.pageState]: pageEmpty }" aria-busy="true"></div>
-				</slot>
-			</template>
-
-			<slot v-else-if="paginator.error.value" name="error" :retry="paginator.init">
-				<MkError :page="pageEmpty" :text="paginator.errorMessage?.value ?? undefined" @retry="paginator.init()"/>
+		<template v-if="initialLoading">
+			<slot name="loading">
+				<MkLoading v-if="showLoading" :page="pageEmpty"/>
+				<div v-else :class="{ [$style.pageState]: pageEmpty }" aria-busy="true"></div>
 			</slot>
-
-			<div v-else-if="paginator.items.value.length === 0" key="_empty_">
-				<slot name="empty" :fetching="fetching"><MkResult type="empty" :page="pageEmpty"/></slot>
-			</div>
-
-			<div v-else key="_root_" class="_gaps">
-				<p v-if="(upError || downError) && paginator.errorMessage?.value" class="_caption" role="alert">{{ paginator.errorMessage.value }}</p>
-				<div v-if="!pagedMode && (direction === 'up' || direction === 'both') && upButtonVisible">
-					<MkLoading v-if="upButtonLoading && showLoading"/>
-					<MkButton v-else-if="upError" small @click="upButtonClick">{{ i18n.ts.retry }}</MkButton>
-					<div v-else-if="active && pageActive && !fetching" v-appear="upButtonClick" :class="$style.sentinel" aria-hidden="true"></div>
+		</template>
+		<slot v-else-if="paginator.error.value && !paginator.fetching.value" name="error" :retry="paginator.reload">
+			<MkError :page="pageEmpty" :text="paginator.errorMessage?.value ?? undefined" @retry="paginator.reload()"/>
+		</slot>
+		<template v-else-if="pagePaginator">
+			<MkError v-if="pagePaginator.refreshError?.value" :text="pagePaginator.errorMessage?.value ?? undefined" @retry="paginator.reload()"/>
+			<slot v-if="pagePaginator.items.value.length === 0" name="empty" :fetching="fetching"><MkResult type="empty" :page="pageEmpty"/></slot>
+			<MkPaginationBar
+				v-if="pagedMode"
+				:items="getItems()"
+				:total="pagePaginator.total.value ?? 0"
+				:page="pagePaginator.page.value"
+				:pageSize="pagePaginator.pageSize.value"
+				:disabled="fetching || disabled || !active"
+				:inPageFooter="inPageFooter"
+				:simple="simple"
+				:align="align"
+				:showPagination="showPagination"
+				@update:page="pagePaginator.setPage"
+				@update:pageSize="pagePaginator.setPageSize"
+			>
+				<slot v-if="pagePaginator.items.value.length > 0" :items="getItems()" :fetching="fetching"></slot>
+			</MkPaginationBar>
+			<template v-else>
+				<slot v-if="pagePaginator.items.value.length > 0" :items="getItems()" :fetching="fetching"></slot>
+				<div v-if="showPagination && pagePaginator.items.value.length > 0 && pagePaginator.hasMore.value" :class="[$style.loadMore, { [$style.compactLoadMore]: compactLoadMore }]">
+					<MkLoading v-if="fetching && showLoading" inline showLabel/>
+					<template v-else-if="pagePaginator.loadMoreError.value">
+						<p v-if="pagePaginator.errorMessage?.value" class="_caption" role="alert">{{ pagePaginator.errorMessage.value }}</p>
+						<MkButton small :disabled="disabled || !active" @click="loadMore">{{ i18n.ts.retry }}</MkButton>
+					</template>
+					<template v-else>
+						<div v-if="canAutoLoadMore && !fetching && !disabled" v-appear.scroll="loadMore" :class="$style.sentinel" aria-hidden="true"></div>
+						<MkButton small :disabled="fetching || disabled || !active" @click="loadMore">{{ i18n.ts.loadMore }}</MkButton>
+					</template>
 				</div>
-				<MkPaginationBar v-if="pagedMode" v-slot="{ items }" v-model:page="page" v-model:pageSize="pageSize" :items="getValue(paginator.items)" :hasMore="downButtonVisible && !paginator.noPaging" :loadMore="loadDown" :disabled="fetching || !active || !pageActive">
-					<slot :items="items as UnwrapRef<T['items']>" :fetching="paginator.fetching.value || paginator.fetchingOlder.value"></slot>
-				</MkPaginationBar>
-				<template v-else>
-					<slot :items="getValue(paginator.items)" :fetching="paginator.fetching.value || paginator.fetchingOlder.value"></slot>
-					<div v-if="(direction === 'down' || direction === 'both') && downButtonVisible">
-						<MkLoading v-if="downButtonLoading && showLoading"/>
-						<MkButton v-else-if="downError" small @click="downButtonClick">{{ i18n.ts.retry }}</MkButton>
-						<div v-else-if="active && pageActive && !fetching" v-appear="downButtonClick" :class="$style.sentinel" aria-hidden="true"></div>
-					</div>
-				</template>
+			</template>
+		</template>
+		<template v-else-if="feedPaginator">
+			<slot v-if="feedPaginator.items.value.length === 0" name="empty" :fetching="fetching"><MkResult type="empty" :page="pageEmpty"/></slot>
+			<div v-else class="_gaps">
+				<MkError v-if="feedPaginator.refreshError?.value" @retry="paginator.reload()"/>
+				<p v-if="(upError || downError) && feedPaginator.errorMessage?.value" class="_caption" role="alert">{{ feedPaginator.errorMessage.value }}</p>
+				<div v-if="(direction === 'up' || direction === 'both') && upButtonVisible" :class="[$style.loadMore, $style.loadMoreAbove]">
+					<MkLoading v-if="upButtonLoading && showLoading" inline showLabel/>
+					<MkButton v-else-if="upError" small @click="upButtonClick">{{ i18n.ts.retry }}</MkButton>
+					<template v-else>
+						<div v-if="canAutoLoadMore && !fetching && !disabled" v-appear.scroll.up="upButtonClick" :class="$style.sentinel" aria-hidden="true"></div>
+						<MkButton small :disabled="fetching || disabled || !active" @click="upButtonClick">{{ i18n.ts.loadMore }}</MkButton>
+					</template>
+				</div>
+				<slot :items="getItems()" :fetching="fetching"></slot>
+				<div v-if="(direction === 'down' || direction === 'both') && !feedPaginator.noPaging && downButtonVisible" :class="$style.loadMore">
+					<MkLoading v-if="downButtonLoading && showLoading" inline showLabel/>
+					<MkButton v-else-if="downError" small @click="downButtonClick">{{ i18n.ts.retry }}</MkButton>
+					<template v-else>
+						<div v-if="canAutoLoadMore && !fetching && !disabled" v-appear.scroll="downButtonClick" :class="$style.sentinel" aria-hidden="true"></div>
+						<MkButton small :disabled="fetching || disabled || !active" @click="downButtonClick">{{ i18n.ts.loadMore }}</MkButton>
+					</template>
+				</div>
 			</div>
-		</div>
+		</template>
 	</div>
 </component>
 </template>
@@ -56,147 +85,171 @@ SPDX-License-Identifier: AGPL-3.0-only
 export type MkPaginationOptions = {
 	autoLoad?: boolean;
 	showLoading?: boolean;
-	/**
-	 * ページネーションを進める方向
-	 * - up: 上方向
-	 * - down: 下方向 (default)
-	 * - both: 双方向
-	 *
-	 * NOTE: この方向はページネーションの方向であって、アイテムの並び順ではない
-	 */
+	showReload?: boolean;
 	direction?: 'up' | 'down' | 'both';
 	pullToRefresh?: boolean;
 	withControl?: boolean;
 	controlCard?: boolean;
-	/** 页面主列表的空状态；分组内列表保持紧凑。 */
+	controlTarget?: HTMLElement | null;
 	pageEmpty?: boolean;
+	inPageFooter?: boolean;
+	disabled?: boolean;
+	simple?: boolean;
+	align?: 'start' | 'center' | 'end';
+	showPagination?: boolean;
+	/** 管理列表使用页码，前台内容默认滚动追加。 */
 	paged?: boolean;
+	/** 弹窗内的自动续页不保留页面底部占位。 */
+	compactLoadMore?: boolean;
 };
 </script>
 
-<script lang="ts" setup generic="T extends IPaginator">
+<script lang="ts" setup generic="T extends IPaginator | IPagedPaginator">
 import { isLink } from '@@/js/is-link.js';
 import { onActivated, onDeactivated, onMounted, computed, inject, watch, unref, ref, useTemplateRef } from 'vue';
 import type { UnwrapRef } from 'vue';
 import type { IPaginator } from '@/utility/paginator.js';
+import type { IPagedPaginator } from '@/utility/paged-paginator.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import MkPaginationControl from '@/components/MkPaginationControl.vue';
 import MkButton from '@/components/MkButton.vue';
-import MkPaginationBar, { DEFAULT_PAGE_SIZE } from '@/components/MkPaginationBar.vue';
+import MkPaginationBar from '@/components/MkPaginationBar.vue';
 import { DI } from '@/di.js';
 import * as os from '@/os.js';
 
-const props = withDefaults(defineProps<MkPaginationOptions & {
-	paginator: T;
-}>(), {
+const props = withDefaults(defineProps<MkPaginationOptions & { paginator: T }>(), {
 	autoLoad: true,
 	showLoading: true,
+	showReload: true,
 	direction: 'down',
 	pullToRefresh: true,
 	withControl: false,
 	controlCard: false,
+	controlTarget: null,
 	pageEmpty: false,
+	inPageFooter: false,
+	disabled: false,
+	simple: false,
+	align: 'end',
+	showPagination: true,
 	paged: undefined,
+	compactLoadMore: false,
 });
 
-const adminTableMode = inject<boolean>('adminTableMode', false);
-const pagedMode = computed(() => props.paged ?? adminTableMode);
-const page = ref(1);
-const pageSize = ref(DEFAULT_PAGE_SIZE);
-
-const fetching = computed(() => props.paginator.fetching.value || props.paginator.fetchingOlder.value || props.paginator.fetchingNewer.value);
+const adminTableMode = inject('adminTableMode', false);
+const pagedMode = computed(() => props.paged ?? unref(adminTableMode));
+const feedPaginator = computed(() => props.paginator.kind === 'feed' ? props.paginator as IPaginator : null);
+const pagePaginator = computed(() => props.paginator.kind === 'page' ? props.paginator as IPagedPaginator : null);
+const fetching = computed(() => props.paginator.fetching.value || !!feedPaginator.value && (feedPaginator.value.fetchingOlder.value || feedPaginator.value.fetchingNewer.value));
+const initialLoading = computed(() => pagePaginator.value ? pagePaginator.value.total.value == null && !pagePaginator.value.error.value : props.paginator.items.value.length === 0 && props.paginator.fetching.value);
 const content = useTemplateRef('content');
 const loadingHeight = ref<number | null>(null);
-const active = ref(true);
+const componentActive = ref(true);
 const pageActive = inject(DI.pageActive, ref(true));
-onActivated(() => { active.value = true; });
-onDeactivated(() => { active.value = false; });
-const upError = computed(() => props.paginator.order.value === 'oldest' ? props.paginator.olderError.value : props.paginator.newerError.value);
-const downError = computed(() => props.paginator.order.value === 'oldest' ? props.paginator.newerError.value : props.paginator.olderError.value);
-
-// 换列表或重新加载时回到第一页。
-watch([() => props.paginator, () => props.paginator.fetching.value], () => { page.value = 1; });
+const restorePending = inject(DI.routeScrollPending, ref(false));
+const active = computed(() => componentActive.value && pageActive.value);
+const canAutoLoadMore = computed(() => active.value && !restorePending.value);
+onActivated(() => { componentActive.value = true; });
+onDeactivated(() => { componentActive.value = false; });
 
 watch(() => props.paginator.fetching.value, value => {
-	// 清空列表或更换标签时保留加载前的高度，避免卡片先缩到空状态再展开。
+	// 筛选和翻页保留原高度，避免卡片收缩后又展开。
 	loadingHeight.value = value ? content.value?.getBoundingClientRect().height ?? null : null;
 }, { flush: 'sync' });
 
-function onContextmenu(ev: PointerEvent) {
-	if (ev.target && isLink(ev.target as HTMLElement)) return;
-	if (window.getSelection()?.toString() !== '') return;
-
-	// TODO: 並び順設定
-	os.contextMenu([{
-		icon: 'ti ti-refresh',
-		text: i18n.ts.reload,
-		action: () => {
-			props.paginator.reload();
-		},
-	}], ev);
-}
-
-function getValue(v: IPaginator['items']) {
-	return unref(v) as UnwrapRef<T['items']>;
-}
-
 onMounted(() => {
-	const initialized = new WeakSet<IPaginator>();
-	watch(() => props.paginator, (paginator, _, onCleanup) => {
-		// 静态参数的标签保留已加载内容；动态参数可能在离开标签后变化。
-		if (props.autoLoad && (!initialized.has(paginator) || paginator.computedParams != null)) {
+	const initialized = new WeakSet<IPaginator | IPagedPaginator>();
+	const loadedParams = new WeakMap<IPaginator | IPagedPaginator, string>();
+	const pendingReset = new WeakSet<IPaginator | IPagedPaginator>();
+	watch(() => props.paginator, (paginator, _previous, onCleanup) => {
+		const params = JSON.stringify(paginator.computedParams?.value ?? null);
+		const paramsChanged = loadedParams.has(paginator) && loadedParams.get(paginator) !== params;
+		if (paramsChanged) pendingReset.add(paginator);
+		if (props.autoLoad && active.value) {
+			if (paginator.kind === 'feed') {
+				if (!initialized.has(paginator) || paginator.computedParams != null) void paginator.init();
+			} else if (paginator.total.value == null || pendingReset.has(paginator)) {
+				void paginator.reset();
+			} else if (pagedMode.value) {
+				void paginator.reload();
+			}
 			initialized.add(paginator);
-			paginator.init();
+			loadedParams.set(paginator, params);
+			pendingReset.delete(paginator);
 		}
 		if (paginator.computedParams) {
 			onCleanup(watch(paginator.computedParams, () => {
-				paginator.reload();
+				if (active.value && props.autoLoad) {
+					loadedParams.set(paginator, JSON.stringify(paginator.computedParams?.value ?? null));
+					pendingReset.delete(paginator);
+					void (paginator.kind === 'page' ? paginator.reset() : paginator.reload());
+				} else {
+					pendingReset.add(paginator);
+					if (props.autoLoad && paginator.kind === 'page') paginator.invalidate();
+				}
 			}, { deep: true }));
 		}
+		if (paginator.kind === 'page') onCleanup(() => { if (props.autoLoad) paginator.invalidate(); });
 	}, { immediate: true });
+	watch([active, () => props.autoLoad], ([value, autoLoad], [previousActive, previousAutoLoad]) => {
+		const paginator = props.paginator;
+		if (!value) {
+			if (autoLoad && paginator.kind === 'page') paginator.invalidate();
+			return;
+		}
+		if (!autoLoad) return;
+		if (paginator.kind === 'page') {
+			initialized.add(paginator);
+			if (pendingReset.has(paginator) || paginator.total.value == null) void paginator.reset();
+			else if (pagedMode.value && !previousActive && previousAutoLoad) void paginator.reload();
+		} else if (pendingReset.has(paginator) || !initialized.has(paginator)) {
+			initialized.add(paginator);
+			void paginator.init();
+		}
+		loadedParams.set(paginator, JSON.stringify(paginator.computedParams?.value ?? null));
+		pendingReset.delete(paginator);
+	});
 });
 
-const upButtonVisible = computed(() => {
-	return props.paginator.order.value === 'oldest' ? props.paginator.canFetchOlder.value : props.paginator.canFetchNewer.value;
-});
-const upButtonLoading = computed(() => {
-	return props.paginator.order.value === 'oldest' ? props.paginator.fetchingOlder.value : props.paginator.fetchingNewer.value;
-});
+function getItems() {
+	return unref(props.paginator.items) as UnwrapRef<T['items']>;
+}
+
+function onContextmenu(ev: PointerEvent) {
+	if (!props.showReload || props.disabled) return;
+	if (ev.target && isLink(ev.target as HTMLElement)) return;
+	if (window.getSelection()?.toString() !== '') return;
+	ev.preventDefault();
+	ev.stopPropagation();
+	os.contextMenu([{
+		icon: 'ti ti-refresh', text: i18n.ts.reload, action: () => props.paginator.reload(),
+	}], ev);
+}
+
+const upError = computed(() => feedPaginator.value?.order.value === 'oldest' ? feedPaginator.value.olderError.value : feedPaginator.value?.newerError.value);
+const downError = computed(() => feedPaginator.value?.order.value === 'oldest' ? feedPaginator.value.newerError.value : feedPaginator.value?.olderError.value);
+const upButtonVisible = computed(() => feedPaginator.value?.order.value === 'oldest' ? feedPaginator.value.canFetchOlder.value : feedPaginator.value?.canFetchNewer.value);
+const upButtonLoading = computed(() => feedPaginator.value?.order.value === 'oldest' ? feedPaginator.value.fetchingOlder.value : feedPaginator.value?.fetchingNewer.value);
+const downButtonVisible = computed(() => feedPaginator.value?.order.value === 'oldest' ? feedPaginator.value.canFetchNewer.value : feedPaginator.value?.canFetchOlder.value);
+const downButtonLoading = computed(() => feedPaginator.value?.order.value === 'oldest' ? feedPaginator.value.fetchingNewer.value : feedPaginator.value?.fetchingOlder.value);
 
 function upButtonClick() {
-	if (!active.value || !pageActive.value || !upButtonVisible.value || fetching.value) return;
-	if (props.paginator.order.value === 'oldest') {
-		props.paginator.fetchOlder();
-	} else {
-		props.paginator.fetchNewer();
-	}
+	const paginator = feedPaginator.value;
+	if (!paginator || !active.value || !upButtonVisible.value || fetching.value || props.disabled) return;
+	void (paginator.order.value === 'oldest' ? paginator.fetchOlder() : paginator.fetchNewer());
 }
-
-const downButtonVisible = computed(() => {
-	return props.paginator.order.value === 'oldest' ? props.paginator.canFetchNewer.value : props.paginator.canFetchOlder.value;
-});
-const downButtonLoading = computed(() => {
-	return props.paginator.order.value === 'oldest' ? props.paginator.fetchingNewer.value : props.paginator.fetchingOlder.value;
-});
 
 function downButtonClick() {
-	if (!active.value || !pageActive.value || !downButtonVisible.value || fetching.value) return;
-	if (props.paginator.order.value === 'oldest') {
-		props.paginator.fetchNewer();
-	} else {
-		props.paginator.fetchOlder();
-	}
+	const paginator = feedPaginator.value;
+	if (!paginator || !active.value || !downButtonVisible.value || fetching.value || props.disabled) return;
+	void (paginator.order.value === 'oldest' ? paginator.fetchNewer() : paginator.fetchOlder());
 }
 
-// 分页模式由分页组件按需补载；失败或没有新条目时返回 false。
-async function loadDown() {
-	const paginator = props.paginator;
-	const previousLength = paginator.items.value.length;
-	await (paginator.order.value === 'oldest' ? paginator.fetchNewer() : paginator.fetchOlder());
-	if (downError.value) os.toast(i18n.ts.somethingHappened, 'error');
-	return paginator === props.paginator && !downError.value && paginator.items.value.length > previousLength;
+function loadMore() {
+	if (!active.value || fetching.value || props.disabled) return;
+	void pagePaginator.value?.loadMore();
 }
 
 defineSlots<{
@@ -204,23 +257,42 @@ defineSlots<{
 	loading?: () => void;
 	error?: (props: { retry: () => Promise<void> }) => void;
 	empty?: (props: { fetching: boolean }) => void;
-	default?: (props: { items: UnwrapRef<T['items']>, fetching: boolean }) => void;
+	default?: (props: { items: UnwrapRef<T['items']>; fetching: boolean }) => void;
 }>();
 </script>
 
 <style lang="scss" module>
 @use "../styles/page-state.scss";
 
-.pageState {
-	@include page-state.surface;
+.pageState { @include page-state.surface; }
+.content { position: relative; min-width: 0; }
+
+.loadMore {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: 64px;
+	padding-block: 4px;
+	box-sizing: border-box;
 }
 
-.content {
-	position: relative;
+.compactLoadMore {
+	min-height: 0;
+	padding-block: 0;
 }
 
 .sentinel {
+	position: absolute;
+	inset-inline: 0;
+	bottom: 0;
 	height: 1px;
 }
 
+.loadMoreAbove > .sentinel {
+	top: 0;
+	bottom: auto;
+}
 </style>

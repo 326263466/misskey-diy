@@ -5,40 +5,44 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_pageLayout _pageLayoutWithSidebar" :class="$style.layout">
-	<nav class="_pageNavigation" :class="$style.navigation" :aria-label="i18n.ts.notifications">
-		<div ref="scrollerEl" :class="$style.scroller" @scroll="updateScrollButtons">
-			<MkA
-				v-for="item in menuItems"
-				:key="item.key"
-				class="_button"
-				:class="[$style.item, { [$style.active]: activeTab === item.key }]"
-				:to="item.to"
-				:aria-current="activeTab === item.key ? 'page' : undefined"
-			>
-				<i :class="item.icon" aria-hidden="true"></i>
-				<span>{{ item.title }}</span>
-				<i v-if="item.indicated" :class="$style.indicator" class="_indicatorCircle _blink" aria-hidden="true"></i>
-			</MkA>
-		</div>
-		<!-- 窄屏横排放不下时，与页头标签相同提供左右切换 -->
-		<button v-if="canScrollLeft" v-tooltip="i18n.ts.scrollLeft" type="button" class="_button" :class="[$style.scrollButton, $style.scrollLeft]" :aria-label="i18n.ts.scrollLeft" @click="scrollMenu(-1)"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
-		<button v-if="canScrollRight" v-tooltip="i18n.ts.scrollRight" type="button" class="_button" :class="[$style.scrollButton, $style.scrollRight]" :aria-label="i18n.ts.scrollRight" @click="scrollMenu(1)"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
-	</nav>
-	<div class="_pageContent _pageContainer">
+	<div ref="navigationEl" class="_pageNavigationViewport" :class="$style.navigationViewport">
+		<nav class="_pageNavigation" :class="$style.navigation" :aria-label="i18n.ts.notifications">
+			<div ref="scrollerEl" :class="$style.scroller" @scroll="updateScrollButtons">
+				<MkA
+					v-for="item in menuItems"
+					:key="item.key"
+					class="_button"
+					:class="[$style.item, { [$style.active]: activeTab === item.key }]"
+					:to="item.to"
+					:aria-current="activeTab === item.key ? 'page' : undefined"
+				>
+					<i :class="item.icon" aria-hidden="true"></i>
+					<span>{{ item.title }}</span>
+					<i v-if="item.indicated" :class="$style.indicator" class="_indicatorCircle _blink" aria-hidden="true"></i>
+				</MkA>
+			</div>
+			<!-- 窄屏横排放不下时，与页头标签相同提供左右切换 -->
+			<button v-if="canScrollLeft" v-tooltip="i18n.ts.scrollLeft" type="button" class="_button" :class="[$style.scrollButton, $style.scrollLeft]" :aria-label="i18n.ts.scrollLeft" @click="scrollMenu(-1)"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
+			<button v-if="canScrollRight" v-tooltip="i18n.ts.scrollRight" type="button" class="_button" :class="[$style.scrollButton, $style.scrollRight]" :aria-label="i18n.ts.scrollRight" @click="scrollMenu(1)"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+		</nav>
+	</div>
+	<div class="_pageContent" :data-sticky-container-header-height="navigationHeight">
 		<NestedRouterView :initialRoute="initialRoute"/>
 	</div>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, inject, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { prefer } from '@/preferences.js';
 import { definePage } from '@/page.js';
 import { useRouter } from '@/router.js';
 import { getNotificationCategoryIcon, getNotificationCategoryLabel, isNotificationCategory } from '@/utility/notification-types.js';
 import type { NotificationCategory } from '@/utility/notification-types.js';
+import { DI } from '@/di.js';
 
 const router = useRouter();
 const initialRoute = router.current.route.path === '/my/notifications' ? router.current : router.resolve('/my/notifications')!;
@@ -58,6 +62,10 @@ router.useListener('change', ({ resolved }) => {
 
 // 窄屏下菜单横向滚动，直接打开靠后的分类时把选中项滚到可见范围。
 const scrollerEl = useTemplateRef('scrollerEl');
+const navigationEl = useTemplateRef('navigationEl');
+const navigationHeight = ref(0);
+const parentStickyTop = inject(DI.currentStickyTop, ref(0));
+provide(DI.currentStickyTop, computed(() => parentStickyTop.value + navigationHeight.value));
 const canScrollLeft = ref(false);
 const canScrollRight = ref(false);
 
@@ -66,6 +74,9 @@ function updateScrollButtons() {
 	if (scroller == null) return;
 	canScrollLeft.value = scroller.scrollLeft > 1;
 	canScrollRight.value = scroller.scrollWidth - scroller.clientWidth - scroller.scrollLeft > 1;
+	if (navigationEl.value?.getClientRects().length) {
+		navigationHeight.value = getComputedStyle(scroller).flexDirection === 'row' ? navigationEl.value.offsetHeight : 0;
+	}
 }
 
 function scrollMenu(direction: number) {
@@ -78,6 +89,7 @@ let resizeObserver: ResizeObserver | undefined;
 onMounted(() => {
 	resizeObserver = new ResizeObserver(updateScrollButtons);
 	if (scrollerEl.value) resizeObserver.observe(scrollerEl.value);
+	if (navigationEl.value) resizeObserver.observe(navigationEl.value);
 	updateScrollButtons();
 });
 onUnmounted(() => resizeObserver?.disconnect());
@@ -138,15 +150,11 @@ const menuItems = computed(() => [{
 
 definePage(() => ({
 	title: i18n.ts.notifications,
-	icon: 'ti ti-bell',
+	icon: navigationIcons.notifications,
 }));
 </script>
 
 <style lang="scss" module>
-.navigation {
-	position: relative;
-}
-
 .scroller {
 	display: flex;
 	flex-direction: column;
@@ -227,7 +235,18 @@ definePage(() => ({
 		grid-template-rows: auto minmax(0, 1fr);
 		row-gap: 0;
 
-		> .navigation {
+		> .navigationViewport {
+			position: sticky;
+			top: calc(v-bind("parentStickyTop + 'px'") - var(--MI-pageScrollReach, 0px));
+			z-index: 2;
+			max-height: none;
+			margin-block: 0;
+			padding-block: 0;
+			overflow: visible;
+		}
+
+		.navigation {
+			position: relative;
 			padding-block: 0;
 			border-radius: var(--MI-pageHeaderRadius, var(--MI-cardRadius));
 			border-bottom: var(--MI-divider);

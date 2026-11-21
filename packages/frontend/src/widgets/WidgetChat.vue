@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkContainer :showHeader="widgetProps.showHeader" class="mkw-chat">
-	<template #icon><i class="ti ti-message-circle"></i></template>
+	<template #icon><i :class="navigationIcons.chat"></i></template>
 	<template #header>{{ i18n.ts.chat }}</template>
 	<template #func="{ buttonStyleClass }"><button class="_button _iconButton" :class="buttonStyleClass" @click="configure()"><i class="ti ti-settings"></i></button></template>
 
@@ -22,6 +22,7 @@ import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps 
 import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import MkContainer from '@/components/MkContainer.vue';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import MkChatHistories from '@/components/MkChatHistories.vue';
 
 const name = 'chat';

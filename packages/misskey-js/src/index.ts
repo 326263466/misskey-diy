@@ -28,6 +28,7 @@ import * as acct from './acct.js';
 import * as note from './note.js';
 import { nyaize } from './nyaize.js';
 export { api, entities, acct, note, nyaize };
+export { ARTICLE_READ_MIN_PROGRESS, getArticleReadThreshold } from './article-reading.js';
 
 //#region standalone types
 import type { Endpoints } from './api.types.js';

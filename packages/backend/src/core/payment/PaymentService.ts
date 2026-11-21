@@ -73,7 +73,7 @@ export class PaymentService {
 		return this.walletService.getBalanceInTransaction(manager, userId);
 	}
 
-	public async settle(manager: EntityManager, buyerId: string, sellerId: string, orderId: string, name: string, quote: PaymentQuote) {
+	public async settle(manager: EntityManager, buyerId: string, sellerId: string, orderId: string, quote: PaymentQuote) {
 		const verified = this.calculateQuote(quote.total, quote.feeRateBps);
 		if (verified.platformFee !== quote.platformFee || verified.sellerAmount !== quote.sellerAmount) throw new RequestConflictError();
 		if (buyerId === sellerId) throw new NotAllowedError();
@@ -90,8 +90,8 @@ export class PaymentService {
 				if (!Number.isSafeInteger(balanceUnits) || balanceUnits < 0 || feeUnits > PLATFORM_MAX_BALANCE_UNITS - balanceUnits) throw new PaymentService.PlatformBalanceLimitError();
 				platformBalanceUnits = balanceUnits + feeUnits;
 			}
-			const buyer = await this.record(manager, buyerId, -quote.total, 'orderPayment', orderId, sellerId, `集市购买：${name}`);
-			const seller = quote.sellerAmount > 0 ? await this.record(manager, sellerId, quote.sellerAmount, 'orderIncome', orderId, buyerId, `集市售出：${name}`) : null;
+			const buyer = await this.record(manager, buyerId, -quote.total, 'orderPayment', orderId, sellerId);
+			const seller = quote.sellerAmount > 0 ? await this.record(manager, sellerId, quote.sellerAmount, 'orderIncome', orderId, buyerId) : null;
 			if (feeUnits > 0) {
 				await manager.update(MiPlatformAccount, { id: 'platform' }, { balanceUnits: platformBalanceUnits });
 				await manager.insert(MiPlatformTransaction, { id: randomUUID(), accountId: 'platform', referenceId: orderId, amountUnits: feeUnits, balanceUnits: platformBalanceUnits, createdAt: new Date() });
@@ -104,12 +104,12 @@ export class PaymentService {
 		}
 	}
 
-	private async record(manager: EntityManager, userId: string, amount: number, type: 'orderPayment' | 'orderIncome', relatedId: string, actorId: string, description: string) {
+	private async record(manager: EntityManager, userId: string, amount: number, type: 'orderPayment' | 'orderIncome', relatedId: string, actorId: string) {
 		// 客户端请求键属于订单域，支付使用独立键，避免跨业务或不同买家互相占用。
 		for (let attempt = 0; attempt < 5; attempt++) {
 			const requestId = randomUUID();
 			if (await manager.existsBy(MiWalletTransaction, { userId, requestId })) continue;
-			const balance = await this.walletService.changeBalanceInTransaction(manager, userId, amount, { type, requestId, relatedId, actorId, description, pointsSpent: amount < 0 ? -amount : undefined });
+			const balance = await this.walletService.changeBalanceInTransaction(manager, userId, amount, { type, requestId, relatedId, actorId, pointsSpent: amount < 0 ? -amount : undefined });
 			const transaction = await manager.findOneByOrFail(MiWalletTransaction, { userId, requestId });
 			return { balance, transactionId: transaction.id };
 		}

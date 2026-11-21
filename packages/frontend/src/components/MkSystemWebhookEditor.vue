@@ -9,6 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:closeOnBackdrop="false"
 	:width="450"
 	:height="590"
+	autoHeight
 	:canClose="true"
 	:withOkButton="false"
 	:okButtonDisabled="false"
@@ -19,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		{{ mode === 'create' ? i18n.ts._webhookSettings.createWebhook : i18n.ts._webhookSettings.modifyWebhook }}
 	</template>
 
-	<div style="display: flex; flex-direction: column; min-height: 100%;">
+	<div style="display: flex; flex-direction: column;">
 		<div class="_spacer _spacerCard" style="flex-grow: 1;">
 			<MkLoading v-if="loading !== 0 || closing"/>
 			<div v-else :class="$style.root" class="_gaps_m">

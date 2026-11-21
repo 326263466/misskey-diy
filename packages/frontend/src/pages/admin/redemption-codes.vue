@@ -4,7 +4,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard>
+<PageWithHeader contentCard paginationFooter>
+	<template #header-actions>
+		<div class="_adminToolbar _adminHeaderToolbar" :class="$style.heading">
+			<h2 ref="listHeading" tabindex="-1">{{ i18n.ts._benefits.codeList }}</h2>
+			<div class="_adminToolbarActions" :class="$style.toolbar"><MkButton v-if="!editorOpen" :disabled="saving || deletingId != null" @click="openCreate"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts._benefits.createCode }}</MkButton><MkButton small :disabled="loading" @click="loadCodes">{{ i18n.ts.reload }}</MkButton></div>
+		</div>
+	</template>
 	<div class="_pageBody _gaps_m">
 		<div v-if="createdCode" ref="createdResult" class="_gaps_s" :class="$style.created" role="status" tabindex="-1">
 			<strong><i class="ti ti-circle-check" aria-hidden="true"></i> {{ i18n.ts._benefits.codeCreated }}</strong>
@@ -13,29 +19,56 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<p :class="$style.description">{{ i18n.ts._benefits.redemptionDescription }}</p>
 		</div>
 		<section class="_adminPanel" :class="$style.listSection" :aria-label="i18n.ts._benefits.codeList">
-			<div class="_adminPanelHeader" :class="$style.heading"><h2 ref="listHeading" tabindex="-1">{{ i18n.ts._benefits.codeList }}</h2><div :class="$style.toolbar"><MkButton v-if="!editorOpen" primary :disabled="saving || deletingId != null" @click="openCreate"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts._benefits.createCode }}</MkButton><MkButton small :disabled="loading" @click="loadCodes">{{ i18n.ts.reload }}</MkButton></div></div>
-			<MkLoading v-if="loading && !codes.length"/>
-			<div v-if="loadError" class="_gaps_s _adminPanelInset" role="alert"><MkInfo warn>{{ i18n.ts._benefits.codeLoadFailed }}</MkInfo><MkButton @click="codesList.retry">{{ i18n.ts.retry }}</MkButton></div>
-			<MkResult v-if="!loading && !loadError && codes.length === 0" type="empty" :text="i18n.ts._benefits.codeListEmpty"/>
-			<MkPaginationBar v-if="codes.length" v-slot="{ items }" v-model:pageSize="codesPageSize" :items="codes" :hasMore="codesList.hasMore.value" :loadMore="loadMoreCodes" :disabled="!codesList.canLoad.value || loading || loadError || saving || deletingId != null">
-				<div class="_adminTableContainer" tabindex="0" :aria-label="i18n.ts._benefits.codeList">
-					<table class="_adminTable" :class="$style.table">
-						<thead><tr><th scope="col">{{ i18n.ts._benefits.codeName }}</th><th scope="col">{{ i18n.ts._benefits.code }}</th><th scope="col">{{ i18n.ts._benefits.rewardContent }}</th><th scope="col">{{ i18n.ts._benefits.codeClaims }}</th><th scope="col">{{ i18n.ts.state }}</th><th scope="col">{{ i18n.ts.expirationDate }}</th><th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th></tr></thead>
-						<tbody>
-							<tr v-for="entry in items" :key="entry.id" :data-testid="`benefit-code-${entry.id}`">
-								<td :class="$style.name"><Mfm :text="entry.name" :plain="true"/></td>
-								<td><div :class="$style.toolbar"><code class="_selectable" :class="$style.code">{{ entry.code }}</code><MkButton small @click="copyCode(entry)">{{ i18n.ts.copy }}</MkButton></div></td>
-								<td>{{ benefitRewardLabel(entry.rewardType, entry.amount) }}</td>
-								<td><div class="_gaps_s"><button type="button" class="_textButton" :aria-label="i18n.tsx._benefits.claimsTitle({ name: entry.name })" :aria-expanded="selectedCode?.id === entry.id" aria-haspopup="dialog" @click="selectClaims(entry, $event)">{{ entry.redemptions.toLocaleString() }} / {{ entry.maxRedemptions.toLocaleString() }}</button><progress :class="$style.progress" :value="entry.redemptions" :max="entry.maxRedemptions" :aria-label="i18n.ts._benefits.codeClaims"></progress><span :class="$style.description">{{ i18n.tsx._benefits.claimsRemaining({ count: Math.max(0, entry.maxRedemptions - entry.redemptions).toLocaleString() }) }}</span></div></td>
-								<td><span class="_adminTableStatus" :class="[$style.status, { [$style.available]: isAvailable(entry) }]">{{ statusLabel(entry) }}</span></td>
-								<td><MkTime v-if="entry.expiresAt" :time="entry.expiresAt" mode="detail"/><span v-else>{{ i18n.ts.noExpirationDate }}</span></td>
-								<td class="_adminTableActions"><div :class="$style.actions"><MkButton small :disabled="saving || deletingId != null || loading || !!loadError" @click="openEdit(entry, $event)"><i class="ti ti-pencil" aria-hidden="true"></i> {{ i18n.ts.edit }}</MkButton><MkButton small danger :wait="deletingId === entry.id" :disabled="saving || deletingId != null || loading || !!loadError" @click="deleteCode(entry)"><i class="ti ti-trash" aria-hidden="true"></i> {{ i18n.ts.delete }}</MkButton></div><p v-if="deleteErrors[entry.id]" :class="$style.rowError" role="alert">{{ deleteErrors[entry.id] }}</p></td>
-							</tr>
-						</tbody>
-					</table>
-				</div>
-				<MkLoading v-if="loading"/>
-			</MkPaginationBar>
+			<MkPagination :paginator="codesList" :disabled="saving || deletingId != null" inPageFooter>
+				<template #error><div class="_gaps_s" role="alert"><MkInfo warn>{{ i18n.ts._benefits.codeLoadFailed }}</MkInfo><MkButton @click="codesList.reload">{{ i18n.ts.retry }}</MkButton></div></template>
+				<template #empty><MkResult type="empty" :text="i18n.ts._benefits.codeListEmpty"/></template>
+				<template #default="{ items }">
+					<div class="_adminTableContainer" tabindex="0" :aria-label="i18n.ts._benefits.codeList">
+						<table class="_adminTable" :class="$style.table">
+							<colgroup>
+								<col :class="$style.nameColumn"/>
+								<col :class="$style.codeColumn"/>
+								<col :class="$style.stateColumn"/>
+								<col :class="$style.rewardColumn"/>
+								<col :class="$style.claimsColumn"/>
+								<col :class="$style.dateColumn"/>
+								<col/>
+							</colgroup>
+							<thead>
+								<tr>
+									<th scope="col">{{ i18n.ts.name }}</th>
+									<th scope="col">{{ i18n.ts._benefits.code }}</th>
+									<th scope="col">{{ i18n.ts.state }}</th>
+									<th scope="col">{{ i18n.ts._adminTable.reward }}</th>
+									<th scope="col" class="_adminTableNumber">{{ i18n.ts._adminTable.claims }}</th>
+									<th scope="col">{{ i18n.ts._adminTable.expiresAt }}</th>
+									<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
+								</tr>
+							</thead>
+							<tbody>
+								<tr v-for="entry in items" :key="entry.id" :data-testid="`benefit-code-${entry.id}`">
+									<td class="_adminTableMain"><button type="button" class="_button _adminTableText" :title="entry.name" :class="$style.name" :disabled="saving || deletingId != null || loading || !!loadError" @click="openEdit(entry, $event)"><Mfm :text="entry.name" :plain="true" :nowrap="true"/></button></td>
+									<td>
+										<div :class="$style.codeCell"><code class="_selectable _adminTableText" :title="entry.code" :class="$style.code">{{ entry.code }}</code><button type="button" class="_button _textButton" @click="copyCode(entry)">{{ i18n.ts.copy }}</button></div>
+									</td>
+									<td><span class="_adminTableStatus" :class="[$style.status, { [$style.available]: isAvailable(entry) }]">{{ statusLabel(entry) }}</span></td>
+									<td>{{ benefitRewardLabel(entry.rewardType, entry.amount) }}</td>
+									<td class="_adminTableNumber"><button type="button" class="_button _textButton" :aria-label="i18n.tsx._benefits.claimsTitle({ name: entry.name })" :aria-expanded="selectedCode?.id === entry.id" aria-haspopup="dialog" @click="selectClaims(entry, $event)">{{ entry.redemptions.toLocaleString() }} / {{ entry.maxRedemptions.toLocaleString() }}</button></td>
+									<td><MkTime v-if="entry.expiresAt" :time="entry.expiresAt" mode="date"/><span v-else>{{ i18n.ts.noExpirationDate }}</span></td>
+									<td class="_adminTableActions">
+										<div class="_adminTableTools">
+											<button type="button" class="_button _textButton" :aria-label="i18n.tsx._benefits.claimsTitle({ name: entry.name })" :aria-expanded="selectedCode?.id === entry.id" aria-haspopup="dialog" @click="selectClaims(entry, $event)"> {{ i18n.ts.details }}</button>
+											<button type="button" class="_button _textButton" :disabled="saving || deletingId != null || loading || !!loadError" @click="openEdit(entry, $event)"> {{ i18n.ts.edit }}</button>
+											<button type="button" class="_button _textButton" :class="$style.dangerAction" :aria-busy="deletingId === entry.id" :disabled="saving || deletingId != null || loading || !!loadError" @click="deleteCode(entry)"> {{ i18n.ts.delete }}</button>
+										</div>
+										<p v-if="deleteErrors[entry.id]" :class="$style.rowError" role="alert">{{ deleteErrors[entry.id] }}</p>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+				</template>
+			</MkPagination>
 		</section>
 		<Teleport to="#misskey-popups" defer>
 			<MkModalWindow
@@ -86,22 +119,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@esc="closeClaims"
 			>
 				<template #header><I18n :src="i18n.ts._benefits.claimsTitle" tag="span"><template #name><Mfm :text="selectedCode.name" :plain="true"/></template></I18n></template>
-				<div class="_gaps" :class="$style.section">
-					<div ref="claimsHeading" class="_adminToolbar" tabindex="-1">
-						<div class="_adminToolbarActions"><MkButton small :disabled="claimsLoading" @click="loadClaims">{{ i18n.ts.reload }}</MkButton></div>
-					</div>
-					<MkLoading v-if="claimsLoading && !claims.length"/>
-					<div v-if="claimsError" class="_gaps_s" role="alert"><MkInfo warn>{{ i18n.ts._benefits.claimsLoadFailed }}</MkInfo><MkButton @click="claimsList.retry">{{ i18n.ts.retry }}</MkButton></div>
-					<MkResult v-if="!claimsLoading && !claimsError && claims.length === 0" type="empty" :text="i18n.ts._benefits.claimsEmpty"/>
-					<MkPaginationBar v-if="claims.length" v-slot="{ items }" v-model:pageSize="claimsPageSize" :items="claims" :hasMore="claimsList.hasMore.value" :loadMore="loadMoreClaims" :disabled="!claimsList.canLoad.value || claimsLoading || claimsError || saving || deletingId != null">
-						<div class="_adminTableContainer" tabindex="0" :aria-label="i18n.tsx._benefits.claimsTitle({ name: selectedCode.name })">
-							<table class="_adminTable">
-								<thead><tr><th scope="col">{{ i18n.ts.user }}</th><th scope="col" class="_adminTableNumber">{{ i18n.ts._benefits.rewardContent }}</th><th scope="col">{{ i18n.ts.dateAndTime }}</th></tr></thead>
-								<tbody><tr v-for="claim in items" :key="claim.id"><td><MkA v-if="claim.user" :to="`/admin/user/${claim.user.id}`" class="_link" behavior="window">@{{ claim.user.username }}</MkA><span v-else>{{ i18n.ts.unknown }}</span></td><td class="_adminTableNumber">{{ benefitRewardLabel(claim.rewardType, claim.amount) }}</td><td><MkTime :time="claim.createdAt" mode="detail"/></td></tr></tbody>
-							</table>
-						</div>
-						<MkLoading v-if="claimsLoading"/>
-					</MkPaginationBar>
+				<div ref="claimsBody" :class="$style.section" tabindex="-1">
+					<MkPagination :paginator="claimsList" :disabled="saving || deletingId != null" :showReload="false" :pullToRefresh="false" :paged="false" compactLoadMore>
+						<template #loading><MkLoading style="padding: 0;"/></template>
+						<template #error><div class="_gaps_s" role="alert"><MkInfo warn>{{ i18n.ts._benefits.claimsLoadFailed }}</MkInfo><MkButton @click="claimsList.reload">{{ i18n.ts.retry }}</MkButton></div></template>
+						<template #empty><MkResult type="empty" :text="i18n.ts._benefits.claimsEmpty" :class="$style.empty"/></template>
+						<template #default="{ items }">
+							<div class="_adminTableContainer" tabindex="0" :aria-label="i18n.tsx._benefits.claimsTitle({ name: selectedCode.name })">
+								<table class="_adminTable">
+									<thead><tr><th scope="col">{{ i18n.ts.user }}</th><th scope="col">{{ i18n.ts._adminTable.reward }}</th><th scope="col">{{ i18n.ts._adminTable.time }}</th></tr></thead>
+									<tbody><tr v-for="claim in items" :key="claim.id"><td><MkA v-if="claim.user" :to="`/admin/user/${claim.user.id}`" class="_link _adminTableText" :title="`@${claim.user.username}`" behavior="window"><MkUserName :user="claim.user"/></MkA><span v-else>{{ i18n.ts.unknown }}</span></td><td>{{ benefitRewardLabel(claim.rewardType, claim.amount) }}</td><td><MkTime :time="claim.createdAt" mode="absolute"/></td></tr></tbody>
+								</table>
+							</div>
+						</template>
+					</MkPagination>
 				</div>
 			</MkModalWindow>
 		</Teleport>
@@ -110,7 +141,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, nextTick, onDeactivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, inject, markRaw, nextTick, onDeactivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import { CONTENT_LIMITS } from 'misskey-js';
 import type { entities } from 'misskey-js';
 import type { BenefitRewardType } from '@/utility/benefits.js';
@@ -120,11 +151,11 @@ import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import type { MkSelectItem } from '@/components/MkSelect.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
-import MkPaginationBar, { DEFAULT_PAGE_SIZE } from '@/components/MkPaginationBar.vue';
+import MkPagination from '@/components/MkPagination.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { useInfiniteList } from '@/composables/use-infinite-list.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import * as os from '@/os.js';
 import { DI } from '@/di.js';
 import { benefitRewardLabel, benefitRewardName } from '@/utility/benefits.js';
@@ -176,34 +207,12 @@ const deleteErrors = ref<Record<string, string>>({});
 const deletingId = ref<string | null>(null);
 const saving = computed(() => creating.value || updatingId.value != null);
 const selectedCode = ref<RedemptionCode | null>(null);
-const claimsHeading = useTemplateRef('claimsHeading');
-const codesPageSize = ref(DEFAULT_PAGE_SIZE);
-const claimsPageSize = ref(DEFAULT_PAGE_SIZE);
-const codesList = useInfiniteList<RedemptionCode, number>(async (cursor, signal) => {
-	const offset = cursor ?? 0;
-	const result = await misskeyApi('admin/benefits/codes/list', { limit: codesPageSize.value, offset }, undefined, signal);
-	const next = offset + result.items.length;
-	return { items: result.items, next: result.items.length > 0 && next < result.total && next <= 100000 ? next : null };
-});
-const claimsList = useInfiniteList<entities.AdminBenefitsCodesClaimsResponse['items'][number], number>(async (cursor, signal) => {
-	if (!selectedCode.value) return { items: [], next: null };
-	const offset = cursor ?? 0;
-	const result = await misskeyApi('admin/benefits/codes/claims', { codeId: selectedCode.value.id, limit: claimsPageSize.value, offset }, undefined, signal);
-	const next = offset + result.items.length;
-	return { items: result.items, next: result.items.length > 0 && next < result.total && next <= 100000 ? next : null };
-});
-const { items: codes, loading, error: loadError } = codesList;
-const { items: claims, loading: claimsLoading, error: claimsError } = claimsList;
-
-async function loadMoreCodes() {
-	await codesList.loadMore();
-	return !loadError.value;
-}
-
-async function loadMoreClaims() {
-	await claimsList.loadMore();
-	return !claimsError.value;
-}
+const claimsBody = useTemplateRef('claimsBody');
+const codesList = markRaw(new PagedPaginator('admin/benefits/codes/list'));
+const claimsList = markRaw(new PagedPaginator('admin/benefits/codes/claims', {
+	computedParams: computed(() => selectedCode.value ? { codeId: selectedCode.value.id } : null),
+}));
+const { items: codes, fetching: loading, error: loadError } = codesList;
 
 let active = true;
 let clockTimer: number | undefined;
@@ -345,7 +354,7 @@ async function copyCode(entry: RedemptionCode) {
 	}
 }
 
-function loadCodes() { return codesList.refresh(); }
+function loadCodes() { return codesList.reload(); }
 
 async function deleteCode(entry: RedemptionCode) {
 	if (!active || saving.value || deletingId.value != null || loading.value || loadError.value) return;
@@ -367,23 +376,20 @@ async function deleteCode(entry: RedemptionCode) {
 
 async function selectClaims(entry: RedemptionCode, ev: MouseEvent) {
 	claimsTrigger = ev.currentTarget as HTMLElement;
+	claimsList.page.value = 1;
 	selectedCode.value = entry;
-	void claimsList.reset();
 	await nextTick();
-	claimsHeading.value?.focus();
+	claimsBody.value?.focus();
 }
 
 async function closeClaims() {
 	claimsList.invalidate();
 	selectedCode.value = null;
-	claimsLoading.value = false;
 	await nextTick();
 	if (!active || !pageActive.value) return;
 	if (claimsTrigger?.isConnected) claimsTrigger.focus();
 	else listHeading.value?.focus();
 }
-
-function loadClaims() { return claimsList.refresh(); }
 
 watch(rewardType, () => {
 	if (!editingCode.value && name.value === lastDefaultName) {
@@ -393,7 +399,6 @@ watch(rewardType, () => {
 	if (amount.value > amountLimit.value) amount.value = 1;
 });
 onMounted(() => {
-	void loadCodes();
 	clockTimer = window.setInterval(() => { now.value = Date.now(); }, 1000);
 });
 onUnmounted(() => { active = false; window.clearInterval(clockTimer); });
@@ -402,8 +407,9 @@ definePage(() => ({ title: i18n.ts._benefits.adminTitle, icon: 'ti ti-qrcode' })
 
 <style lang="scss" module>
 .section { min-width: 0; padding: var(--MI-cardPadding); }
+.empty { padding: 0; }
 .listSection { min-width: 0; }
-.section h2, .listSection h2 { margin: 0; font-size: 1.05em; overflow-wrap: anywhere; }
+.section h2, .heading h2 { margin: 0; font-size: 1.05em; overflow-wrap: anywhere; }
 .heading, .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--MI-marginHalf); }
 .heading { justify-content: space-between; }
 .formFields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--MI-margin); }
@@ -414,17 +420,26 @@ definePage(() => ({ title: i18n.ts._benefits.adminTitle, icon: 'ti ti-qrcode' })
 .checkbox { cursor: pointer; }
 .expiration input { accent-color: var(--MI_THEME-accent); }
 .created { background: var(--MI_THEME-accentedBg); border-radius: var(--MI-radius); padding: var(--MI-margin); }
-.code { overflow-wrap: anywhere; font-size: 1em; letter-spacing: .03em; }
+.code { flex: 1; font-size: 1em; letter-spacing: .03em; }
+.codeCell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.codeCell > button { flex-shrink: 0; }
+.name { text-align: start; }
 .table {
-	min-width: 700px;
+	--admin-actionsWidth: auto;
+	min-width: 1040px;
+	table-layout: fixed;
 	td { font-variant-numeric: tabular-nums; }
 }
-.name { min-width: 120px; max-width: 220px; overflow-wrap: anywhere; }
+.nameColumn { width: 160px; }
+.codeColumn { width: 280px; }
+.stateColumn { width: 88px; }
+.rewardColumn { width: 120px; }
+.claimsColumn { width: 88px; }
+.dateColumn { width: 120px; }
 .status { --admin-statusColor: var(--MI_THEME-fgTransparentWeak); }
 .available { --admin-statusColor: var(--MI_THEME-accent); }
-.progress { min-width: 100px; }
-.actions { display: flex; flex-wrap: wrap; gap: var(--MI-marginHalf); }
-.rowError { max-width: 220px; margin: var(--MI-marginHalf) 0 0; color: var(--MI_THEME-error); }
+.dangerAction { color: var(--MI_THEME-error); }
+.rowError { max-width: 220px; margin: var(--MI-marginHalf) 0 0; color: var(--MI_THEME-error); white-space: normal; }
 @media (max-width: 700px) {
 	.formFields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.formFields > :first-child { grid-column: 1 / -1; }

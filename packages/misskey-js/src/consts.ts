@@ -20,7 +20,6 @@ import type {
 export const CONTENT_LIMITS = {
 	noteText: 2000,
 	commentText: 500,
-	noteCw: 100,
 	articleTitle: 100,
 	articleSummary: 200,
 	articleText: 50000,
@@ -282,6 +281,7 @@ export const rolePolicies = [
 
 export const queueTypes = [
 	'system',
+	'searchIndex',
 	'endedPollNotification',
 	'postScheduledNote',
 	'deliver',

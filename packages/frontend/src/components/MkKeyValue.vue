@@ -10,16 +10,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<div :class="$style.value" class="_selectable">
 		<slot name="value"></slot>
-		<button v-if="copy" v-tooltip="i18n.ts.copy" class="_textButton _textButtonIcon _iconButton" style="margin-left: 0.5em;" :aria-label="i18n.ts.copy" @click="copy_"><i class="ti ti-copy" aria-hidden="true"></i></button>
+		<MkCopyButton v-if="copy" class="_textButton" :text="copy" textOnly iconOnly style="margin-left: 0.5em;"/>
 	</div>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
-import { i18n } from '@/i18n.js';
+import MkCopyButton from '@/components/MkCopyButton.vue';
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
 	copy?: string | null;
 	oneline?: boolean;
 }>(), {
@@ -27,9 +26,6 @@ const props = withDefaults(defineProps<{
 	oneline: false,
 });
 
-const copy_ = () => {
-	copyToClipboard(props.copy);
-};
 </script>
 
 <style lang="scss" module>

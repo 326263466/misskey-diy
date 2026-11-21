@@ -6,9 +6,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { nextTick, ref } from 'vue';
-import MkAutocomplete from '@/components/MkAutocomplete.vue';
+import MkAutocomplete, { hashtagSearchCache } from '@/components/MkAutocomplete.vue';
+import { userSuggestionCache, userSuggestionKey } from '@/utility/user-suggestions.js';
 import { Autocomplete } from '@/utility/autocomplete.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { i18n } from '@/i18n.js';
 
 const mocks = vi.hoisted(() => ({
 	popup: vi.fn(),
@@ -16,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/os.js', () => ({ popup: mocks.popup, claimZIndex: () => 100 }));
+vi.mock('@/i.js', () => ({ $i: { id: 'viewer' } }));
 vi.mock('textarea-caret', () => ({ default: mocks.caret }));
 vi.mock('@/store.js', () => ({ store: { s: { additionalUnicodeEmojiIndexes: {}, recentlyUsedEmojis: [] } } }));
 vi.mock('@/custom-emojis.js', async () => ({ customEmojis: (await import('vue')).ref([]) }));
@@ -28,6 +31,8 @@ let autocomplete: Autocomplete | undefined;
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	userSuggestionCache.clear();
+	hashtagSearchCache.clear();
 	vi.mocked(misskeyApi).mockReset();
 	mocks.popup.mockReturnValue({ dispose: vi.fn() });
 	mocks.caret.mockReturnValue({ left: 40, top: 60, height: 24 });
@@ -77,18 +82,19 @@ test('连续输入合并搜索，新查询取消旧请求且不接受迟到的�
 	await nextTick();
 	expect(view.queryByText('outdated-topic')).toBeNull();
 	expect(view.getByText('new-topic')).toBeTruthy();
-	expect(sessionStorage.getItem('autocomplete:hashtag:old')).toBeNull();
+	expect(hashtagSearchCache.get(JSON.stringify(['viewer', 'old']))).toBeUndefined();
 	expect(misskeyApi).toHaveBeenCalledTimes(2);
 });
 
 test('缓存标签直接恢复，清空或卸载取消尚未执行的搜索', async () => {
 	vi.useFakeTimers();
-	sessionStorage.setItem('autocomplete:hashtag:cached', JSON.stringify(['cached-topic']));
+	hashtagSearchCache.set(JSON.stringify(['viewer', 'cached']), ['cached-topic']);
 	const view = render(MkAutocomplete, {
 		props: { type: 'hashtag', q: 'cached', textarea, close: vi.fn(), x: 40, y: 60 },
 	});
 	await nextTick();
 	expect(view.getByText('cached-topic')).toBeTruthy();
+	expect(view.container.querySelector('[data-selected="true"]')).toBeNull();
 	expect(misskeyApi).not.toHaveBeenCalled();
 	await view.rerender({ q: 'pending' });
 	await view.rerender({ q: '' });
@@ -133,6 +139,136 @@ test('keeps an open suggestion at the caret through ancestor scrolling, textarea
 	await fireEvent.scroll(scroller);
 	await fireEvent.resize(window);
 	expect(mocks.caret).not.toHaveBeenCalled();
+});
+
+test.each([
+	['@writing', 'writing'],
+	['请问@老沈', '老沈'],
+	['Hello @alice@remote.example', 'alice@remote.example'],
+	['@@alice', 'alice'],
+] as const)('opens mention suggestions for %s', async (source, query) => {
+	textarea.value = source;
+	textarea.setSelectionRange(source.length, source.length);
+	autocomplete = new Autocomplete(textarea, ref(source));
+	await fireEvent.input(textarea);
+	const props = mocks.popup.mock.calls[0][1];
+	expect(props.type).toBe('user');
+	expect(props.q.value).toBe(query);
+});
+
+test('does not treat an email address as a mention', async () => {
+	textarea.value = 'mail@example.com';
+	textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+	autocomplete = new Autocomplete(textarea, ref(textarea.value));
+	await fireEvent.input(textarea);
+	expect(mocks.popup).not.toHaveBeenCalled();
+});
+
+test('replaces the entire remote mention and preserves surrounding text', async () => {
+	const text = ref('Hello @ali@remote.ex afterwards');
+	textarea.value = text.value;
+	const caret = 'Hello @ali@remote.ex'.length;
+	textarea.setSelectionRange(caret, caret);
+	autocomplete = new Autocomplete(textarea, text);
+	await fireEvent.input(textarea);
+	mocks.popup.mock.calls[0][2].done({ type: 'user', value: { username: 'alice', host: 'remote.example' } });
+	await nextTick();
+	expect(text.value).toBe('Hello @alice@remote.example  afterwards');
+});
+
+test.each(['remote', 'cache'])('selects the first mention from %s without moving input focus, and Enter accepts it', async (source) => {
+	vi.useFakeTimers();
+	const users = [
+		{ id: 'first', username: 'first_user', host: null, avatarUrl: null },
+		{ id: 'second', username: 'second_user', host: null, avatarUrl: null },
+	];
+	const query = `first-mention-${source}`;
+	const cacheKey = userSuggestionKey(query, undefined, 0);
+	if (source === 'cache') userSuggestionCache.set(cacheKey, { items: users as never, hasMore: false, nextOffset: null });
+	vi.mocked(misskeyApi).mockResolvedValue({ items: users, hasMore: false, nextOffset: null } as never);
+	textarea.focus();
+	const view = render(MkAutocomplete, {
+		props: { type: 'user', q: query, textarea, close: vi.fn(), x: 40, y: 60 },
+		global: { stubs: { MkUserName: true } },
+	});
+	await vi.advanceTimersByTimeAsync(250);
+	const rows = view.getAllByRole('option');
+	expect(rows).toHaveLength(users.length);
+	expect(rows[0].getAttribute('data-selected')).toBe('true');
+	expect(rows[1].hasAttribute('data-selected')).toBe(false);
+	expect(document.activeElement).toBe(textarea);
+	expect(view.emitted().done).toBeUndefined();
+	if (source === 'cache') expect(misskeyApi).not.toHaveBeenCalled();
+	else expect(misskeyApi).toHaveBeenCalledExactlyOnceWith('users/search-suggestions', { query, host: undefined, offset: 0, limit: 10 }, undefined, expect.any(AbortSignal));
+	await fireEvent.keyDown(textarea, { key: 'Enter', isComposing: true });
+	expect(view.emitted().done).toBeUndefined();
+	await fireEvent.keyDown(textarea, { key: 'Enter' });
+	expect(view.emitted().done).toEqual([[{ type: 'user', value: users[0] }]]);
+});
+
+test('mention arrows still change selection, new results reset to first, and an empty query has no extra picker entry', async () => {
+	vi.useFakeTimers();
+	const users = [
+		{ id: 'first', username: 'first_user', host: null, avatarUrl: null },
+		{ id: 'second', username: 'second_user', host: null, avatarUrl: null },
+	];
+	vi.mocked(misskeyApi).mockResolvedValue({ items: users, hasMore: false, nextOffset: null } as never);
+	const close = vi.fn();
+	const view = render(MkAutocomplete, {
+		props: { type: 'user', q: 'mention-navigation', textarea, close, x: 40, y: 60 },
+		global: { stubs: { MkUserName: true } },
+	});
+	await vi.advanceTimersByTimeAsync(250);
+	const rows = view.getAllByRole('option');
+	await fireEvent.keyDown(textarea, { key: 'ArrowDown' });
+	expect(rows[1].getAttribute('data-selected')).toBe('true');
+	expect(document.activeElement).toBe(rows[1]);
+	await fireEvent.keyDown(rows[1], { key: 'ArrowUp' });
+	expect(rows[0].getAttribute('data-selected')).toBe('true');
+	await fireEvent.keyDown(rows[0], { key: 'Tab' });
+	expect(rows[1].getAttribute('data-selected')).toBe('true');
+	await fireEvent.keyDown(rows[1], { key: 'Enter' });
+	expect(view.emitted().done).toEqual([[{ type: 'user', value: users[1] }]]);
+	await view.rerender({ q: 'mention-new-results' });
+	await vi.advanceTimersByTimeAsync(250);
+	expect(view.getAllByRole('option')[0].getAttribute('data-selected')).toBe('true');
+	await view.rerender({ q: '' });
+	expect(view.queryAllByRole('option')).toHaveLength(0);
+	const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+	textarea.dispatchEvent(enter);
+	expect(enter.defaultPrevented).toBe(false);
+	expect(close).toHaveBeenCalledOnce();
+	await vi.advanceTimersByTimeAsync(250);
+	expect(misskeyApi).toHaveBeenCalledTimes(2);
+	for (const query of ['mention-navigation', 'mention-new-results']) sessionStorage.removeItem(`autocomplete:user-search:${query}`);
+});
+
+test('mention lookup uses substring and display-name search instead of username-prefix lookup', async () => {
+	vi.useFakeTimers();
+	const user = { id: 'substring-user', username: 'shenyan_writes', name: '老沈', host: null, avatarUrl: null };
+	vi.mocked(misskeyApi).mockResolvedValue({ items: [user], hasMore: false, nextOffset: null } as never);
+	const view = render(MkAutocomplete, {
+		props: { type: 'user', q: 'writes', textarea, close: vi.fn(), x: 40, y: 60 },
+		global: { stubs: { MkUserName: true } },
+	});
+	await vi.advanceTimersByTimeAsync(250);
+	await nextTick();
+	expect(misskeyApi).toHaveBeenCalledWith('users/search-suggestions', { query: 'writes', host: undefined, offset: 0, limit: 10 }, undefined, expect.any(AbortSignal));
+	expect(view.getByText('@shenyan_writes')).toBeTruthy();
+	await view.rerender({ q: '老沈' });
+	await vi.advanceTimersByTimeAsync(250);
+	expect(misskeyApi).toHaveBeenLastCalledWith('users/search-suggestions', { query: '老沈', host: undefined, offset: 0, limit: 10 }, undefined, expect.any(AbortSignal));
+	sessionStorage.removeItem('autocomplete:user-search:writes');
+	sessionStorage.removeItem('autocomplete:user-search:老沈');
+});
+
+test('restricted directory search retains the existing mention lookup', async () => {
+	vi.useFakeTimers();
+	vi.mocked(misskeyApi).mockRejectedValueOnce({ code: 'ROLE_PERMISSION_DENIED' }).mockResolvedValueOnce([] as never);
+	render(MkAutocomplete, { props: { type: 'user', q: 'restricted-user', textarea, close: vi.fn(), x: 40, y: 60 } });
+	await vi.advanceTimersByTimeAsync(250);
+	expect(misskeyApi).toHaveBeenLastCalledWith('users/search-by-username-and-host', { username: 'restricted-user', host: undefined, offset: 0, limit: 11, detail: false }, undefined, expect.any(AbortSignal));
+	sessionStorage.removeItem('autocomplete:user-search:restricted-user');
 });
 
 describe('autocomplete viewport placement', () => {

@@ -1,19 +1,19 @@
-<!-- ℹ お読みください / README
-PRありがとうございます！ PRを作成する前に、コントリビューションガイドをご確認ください:
+<!-- ℹ 请阅读 / README
+感谢提交 PR！创建 PR 前，请确认贡献指南：
 Thank you for your PR! Before creating a PR, please check the contribution guide:
 https://github.com/misskey-dev/misskey/blob/develop/CONTRIBUTING.md
 -->
 
 ## What
-<!-- このPRで何をしたのか？ どう変わるのか？ -->
+<!-- 此 PR 做了什么？会有哪些变化？ -->
 <!-- What did you do with this PR? How will it change things? -->
 
 ## Why
-<!-- なぜそうするのか？ どういう意図なのか？ 何が困っているのか？ -->
+<!-- 为什么这样做？有什么意图？目前有什么问题？ -->
 <!-- Why do you do it? What are your intentions? What is the problem? -->
 
 ## Additional info (optional)
-<!-- テスト観点など -->
+<!-- 测试要点等 -->
 <!-- Test perspective, etc -->
 
 ## Checklist

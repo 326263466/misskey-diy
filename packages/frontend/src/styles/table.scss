@@ -1,0 +1,184 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// 由页面入口直接导入，表格基础样式在多个路由间只加载一份。
+._adminTableContainer {
+	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	border-radius: var(--MI-cardRadius);
+	background: var(--MI_THEME-panel);
+}
+
+._adminTable {
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 0;
+	font-size: 1em;
+	line-height: 1.5;
+	text-align: start;
+
+	> thead > tr > th,
+	> tbody > tr > th,
+	> tbody > tr > td {
+		padding: 10px 12px;
+		border-bottom: var(--MI-divider);
+		text-align: start;
+		vertical-align: middle;
+		white-space: nowrap;
+	}
+
+	> :is(thead, tbody, tfoot) > tr > :is(th, td):not(:first-child) {
+		border-inline-start: var(--MI-divider);
+	}
+
+	> thead > tr > th {
+		background: color-mix(in srgb, var(--MI_THEME-buttonHoverBg) 50%, var(--MI_THEME-panel));
+		color: var(--MI_THEME-fgTransparent);
+		font-weight: 600;
+		white-space: nowrap;
+	}
+
+	> tbody:last-child > tr:last-child > :is(th, td) {
+		border-bottom: none;
+	}
+
+	> tbody > tr > :is(th, td) {
+		font-weight: normal;
+		max-width: 240px;
+
+		:is(b, strong, ._adminTableText, ._adminTableIdentity) { font-weight: inherit; }
+	}
+
+	> tbody > tr:hover > :is(th, td),
+	> tbody > tr:hover > ._adminTableActions {
+		background: var(--MI_THEME-buttonHoverBg);
+	}
+
+	> thead > tr > ._adminTableNumber,
+	> tbody > tr > ._adminTableNumber {
+		width: 1%;
+		text-align: end;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+
+	> thead > tr > ._adminTableActions,
+	> tbody > tr > ._adminTableActions {
+		position: sticky;
+		inset-inline-end: 0;
+		z-index: 1;
+		width: var(--admin-actionsWidth, 1%);
+		min-width: 72px;
+		text-align: end;
+		white-space: nowrap;
+		background: var(--MI_THEME-panel);
+
+		i { display: none; }
+	}
+
+	> thead > tr > ._adminTableActions {
+		z-index: 2;
+		background: color-mix(in srgb, var(--MI_THEME-buttonHoverBg) 50%, var(--MI_THEME-panel));
+	}
+
+	> tbody > tr > ._adminTableDetail {
+		padding: 20px;
+		white-space: normal;
+		background: var(--MI_THEME-panel);
+	}
+
+	> tbody > tr > ._adminTableEmpty {
+		padding: 32px 16px;
+		white-space: normal;
+		color: var(--MI_THEME-fgTransparentWeak);
+		text-align: center;
+	}
+}
+
+._adminTableMain {
+	width: auto;
+	min-width: 140px;
+	max-width: 240px;
+}
+
+._adminTableText {
+	display: block;
+	min-width: 0;
+	width: 100%;
+	max-width: 100%;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+._adminTableDate {
+	width: 1%;
+	white-space: nowrap;
+}
+
+._adminTableShort {
+	width: 1%;
+	white-space: nowrap;
+}
+
+._adminTableIdentity {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+
+	> :last-child {
+		min-width: 0;
+	}
+}
+
+._adminTableAvatar {
+	display: block;
+	flex: 0 0 auto;
+	width: 32px;
+	height: 32px;
+	object-fit: cover;
+}
+
+._adminTableImage {
+	display: block;
+	flex: 0 0 auto;
+	width: 48px;
+	height: 40px;
+	object-fit: contain;
+}
+
+._adminTableSecondary {
+	margin-top: 3px;
+	color: var(--MI_THEME-fgTransparent);
+	font-size: 0.9em;
+	overflow-wrap: anywhere;
+}
+
+._adminTableStatus {
+	display: inline-block;
+	padding: 2px 7px;
+	border-radius: var(--MI-radius);
+	background: color-mix(in srgb, var(--admin-statusColor, var(--MI_THEME-accent)) 8%, transparent);
+	color: var(--admin-statusColor, var(--MI_THEME-accent));
+	font-size: 0.9em;
+	white-space: nowrap;
+}
+
+._adminTableTools {
+	display: inline-flex;
+	flex-flow: row nowrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+
+	> * {
+		flex: 0 0 auto;
+	}
+}

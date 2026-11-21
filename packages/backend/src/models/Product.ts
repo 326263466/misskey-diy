@@ -55,9 +55,6 @@ export class MiProduct {
 	@Column('varchar', { length: 2048 })
 	public imageUrl: string;
 
-	@Column('varchar', { length: 8 })
-	public unit: string;
-
 	@Column('integer')
 	public price: number;
 

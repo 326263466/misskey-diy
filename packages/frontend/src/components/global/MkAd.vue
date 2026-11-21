@@ -5,16 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div
-	v-if="chosen && !shouldHide"
-	:class="[$style.main, {
-		[$style.fill]: fill,
-		[$style.edgeToEdge]: edgeToEdge,
-		[$style.plain]: plain,
-		[$style.square]: chosen.place === 'square',
-		[$style.horizontal]: chosen.place === 'horizontal',
-		[$style.horizontalBig]: chosen.place === 'horizontal-big',
-		[$style.vertical]: chosen.place === 'vertical',
-	}]"
+	v-if="chosen?.imageUrl && !imageFailed && !shouldHide"
+	:class="$style.main"
 	@contextmenu.capture="onContextmenu"
 >
 	<component
@@ -28,14 +20,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			target: '_blank',
 		}"
 	>
-		<img :src="chosen.imageUrl" :class="$style.img">
-		<span v-if="!plain" :class="$style.label">{{ i18n.ts.ads }}</span>
+		<img :key="chosen.imageUrl" :src="chosen.imageUrl" alt="" :class="$style.img" @error="onImageError">
+		<span :class="$style.label">{{ i18n.ts.ads }}</span>
 	</component>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { url as local, host } from '@@/js/config.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
@@ -48,16 +40,12 @@ import type { MenuItem } from '@/types/menu.js';
 type Ad = (typeof instance)['ads'][number];
 
 const props = defineProps<{
-	fill?: boolean;
-	edgeToEdge?: boolean;
-	plain?: boolean;
-	preferForms?: string[];
 	specify?: Ad;
 }>();
 
 // 广告操作放在右键菜单里，图上只保留“广告”标识。
 function onContextmenu(ev: PointerEvent): void {
-	if (props.plain || chosen.value == null) return;
+	if (props.specify || chosen.value == null) return;
 	// 捕获阶段阻止内部链接抢先打开通用菜单。
 	ev.stopPropagation();
 	const items: MenuItem[] = [{
@@ -75,16 +63,12 @@ function onContextmenu(ev: PointerEvent): void {
 }
 
 const choseAd = (): Ad | null => {
-	if (props.specify) {
-		return props.specify;
-	}
-
 	const allAds = instance.ads.map(ad => store.s.mutedAds.includes(ad.id) ? {
 		...ad,
 		ratio: 0,
 	} : ad);
 
-	let ads = props.preferForms ? allAds.filter(ad => props.preferForms!.includes(ad.place)) : allAds;
+	let ads = allAds.filter(ad => ad.place === 'horizontal' || ad.place === 'horizontal-big');
 
 	if (ads.length === 0) {
 		ads = allAds.filter(ad => ad.place === 'square');
@@ -116,7 +100,21 @@ const choseAd = (): Ad | null => {
 	return null;
 };
 
-const chosen = ref(choseAd());
+const selected = ref(props.specify ? null : choseAd());
+watch(() => instance.ads, ads => {
+	if (props.specify) return;
+	const current = ads.find(ad => ad.id === selected.value?.id);
+	selected.value = current == null ? choseAd() : store.s.mutedAds.includes(current.id) ? { ...current, ratio: 0 } : current;
+});
+const chosen = computed(() => props.specify ?? selected.value);
+const imageFailed = ref(false);
+watch(() => chosen.value?.imageUrl, () => { imageFailed.value = false; });
+
+function onImageError(event: Event) {
+	if ((event.currentTarget as HTMLImageElement).getAttribute('src') === chosen.value?.imageUrl) {
+		imageFailed.value = true;
+	}
+}
 
 const self = computed(() => chosen.value?.url.startsWith(local));
 
@@ -127,123 +125,34 @@ function reduceFrequency(): void {
 	if (store.s.mutedAds.includes(chosen.value.id)) return;
 	store.push('mutedAds', chosen.value.id);
 	os.toast(i18n.ts.applied, 'success');
-	chosen.value = choseAd();
+	selected.value = choseAd();
 }
 </script>
 
 <style lang="scss" module>
 .main {
-	--ad-max-width: 100%;
-	--ad-max-height: none;
-	--ad-inset: 8px;
 	// 角标压在广告图上，固定用深色半透明底，避免浅色主题或浅色图片上看不清。
 	--ad-overlay-fg: white;
 	--ad-overlay-bg: color-mix(in srgb, black 58%, transparent);
 	--ad-overlay-border: color-mix(in srgb, white 42%, transparent);
 
 	box-sizing: border-box;
-	display: flex;
-	justify-content: center;
+	display: block;
 	width: 100%;
 	min-width: 0;
-
-	&:not(.plain) {
-		background-color: var(--MI_THEME-panel);
-		background-image: repeating-linear-gradient(45deg, transparent, transparent 8px, var(--MI_THEME-bg) 8px, var(--MI_THEME-bg) 14px);
-	}
-
-	&:not(.plain):not(.fill) {
-		padding: var(--MI-cardPadding);
-	}
-
-	&.fill {
-		height: 100%;
-
-		> .link {
-			width: 100%;
-			height: 100%;
-			max-width: none;
-			max-height: none;
-		}
-
-		> .link > .img {
-			width: 100%;
-			height: 100%;
-			max-width: none;
-			max-height: none;
-			object-fit: cover;
-		}
-
-		&.square > .link > .img,
-		&.vertical > .link > .img {
-			object-fit: contain;
-		}
-	}
-
-	&.plain {
-		> .link {
-			--ad-preview-checker: color-mix(in srgb, var(--MI_THEME-fg) 2%, transparent);
-
-			background-color: var(--MI_THEME-bg);
-			background-image: linear-gradient(45deg, var(--ad-preview-checker) 16.67%, var(--MI_THEME-bg) 16.67%, var(--MI_THEME-bg) 50%, var(--ad-preview-checker) 50%, var(--ad-preview-checker) 66.67%, var(--MI_THEME-bg) 66.67%, var(--MI_THEME-bg) 100%);
-			background-size: 16px 16px;
-
-			&:hover > .img {
-				filter: none;
-			}
-		}
-	}
-
-	&.edgeToEdge {
-		> .link {
-			width: 100%;
-			max-width: none;
-			max-height: none;
-		}
-
-		> .link > .img {
-			width: 100%;
-			height: auto;
-			max-width: none;
-			max-height: none;
-			object-fit: cover;
-		}
-
-		> .link > .label {
-			top: var(--ad-inset);
-			bottom: auto;
-		}
-	}
-
-	&.square {
-		--ad-max-width: min(300px, 100%);
-		--ad-max-height: 300px;
-	}
-
-	&.horizontal {
-		--ad-max-width: min(600px, 100%);
-		--ad-max-height: 112px;
-	}
-
-	&.horizontalBig {
-		--ad-max-width: min(600px, 100%);
-		--ad-max-height: 250px;
-	}
-
-	&.vertical {
-		--ad-max-width: min(100px, 100%);
-		--ad-inset: 4px;
-	}
+	margin: 0;
+	padding: 0;
+	border-bottom: var(--MI-divider);
+	border-radius: 0;
 }
 
 .link {
 	position: relative;
 	display: block;
-	width: fit-content;
+	width: 100%;
 	min-width: 0;
-	max-width: var(--ad-max-width);
-	max-height: var(--ad-max-height);
-	background: transparent;
+	max-width: 100%;
+	border-radius: 0;
 	overflow: clip;
 	text-decoration: none;
 
@@ -257,28 +166,28 @@ function reduceFrequency(): void {
 
 	&:focus-visible {
 		outline: 2px solid var(--MI_THEME-focus);
-		outline-offset: 3px;
+		outline-offset: -2px;
 	}
 }
 
 .img {
 	display: block;
-	width: auto;
+	width: 100%;
 	height: auto;
 	max-width: 100%;
-	max-height: var(--ad-max-height);
+	border-radius: 0;
 	object-fit: contain;
 	transition: filter .18s ease;
 }
 
 .label {
 	position: absolute;
-	right: var(--ad-inset);
-	bottom: var(--ad-inset);
+	inset-inline-end: 6px;
+	inset-block-start: 6px;
 	z-index: 1;
 	padding: 0 4px;
 	border: 1px solid var(--ad-overlay-border);
-	border-radius: 3px;
+	border-radius: 0;
 	background: var(--ad-overlay-bg);
 	color: var(--ad-overlay-fg);
 	font-size: 10px;
@@ -288,10 +197,15 @@ function reduceFrequency(): void {
 	pointer-events: none;
 }
 
-.vertical .label {
-	padding: 0 3px;
-	font-size: 9px;
-	line-height: 12px;
+// 广告落在卡片边缘时，父卡片也保留直角边缘。
+:global(._card):has(> .main:first-child, > :first-child > .main:first-child) {
+	border-start-start-radius: 0;
+	border-start-end-radius: 0;
+}
+
+:global(._card):has(> .main:last-child, > :last-child > .main:last-child) {
+	border-end-start-radius: 0;
+	border-end-end-radius: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

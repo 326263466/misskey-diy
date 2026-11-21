@@ -7,23 +7,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkModalWindow
 	ref="dialogEl"
 	:withOkButton="false"
+	autoHeight
 	@close="cancel()"
 	@closed="emit('closed')"
 >
 	<template #header>{{ title ?? i18n.ts.selectUser }}</template>
-	<div>
+	<div @compositionstart="composing = true" @compositionend="composing = false">
 		<div :class="$style.form">
-			<MkInput v-if="candidates != null || computedLocalOnly" v-model="username" type="search" :autofocus="true">
-				<template #label>{{ candidates != null ? i18n.ts.search : i18n.ts.username }}</template>
+			<MkInput v-if="candidates != null || computedLocalOnly" v-model="username" type="search" :placeholder="candidates != null ? i18n.ts.search : i18n.ts.username" :autofocus="searchOnly">
 				<template v-if="candidates == null" #prefix>@</template>
 			</MkInput>
 			<FormSplit v-else :minWidth="170">
-				<MkInput v-model="username" type="search" :autofocus="true">
-					<template #label>{{ i18n.ts.username }}</template>
+				<MkInput v-model="username" type="search" :placeholder="i18n.ts.username" :autofocus="searchOnly">
 					<template #prefix>@</template>
 				</MkInput>
-				<MkInput v-model="host" type="search" :datalist="[hostname]">
-					<template #label>{{ i18n.ts.host }}</template>
+				<MkInput v-model="host" type="search" :placeholder="i18n.ts.host" :datalist="[hostname]">
 					<template #prefix>@</template>
 				</MkInput>
 			</FormSplit>
@@ -31,21 +29,26 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="candidates != null || username != '' || host != ''" :class="[$style.result, { [$style.hit]: displayedUsers.length > 0 }]">
 			<div v-if="displayedUsers.length > 0" :class="$style.users">
 				<button v-for="user in displayedUsers" :key="user.id" type="button" class="_button" :class="[$style.user, { [$style.selected]: selected?.id === user.id }]" :aria-pressed="selected?.id === user.id" :disabled="submitting" @click="choose(user)">
-					<MkAvatar :user="user" :class="$style.avatar" indicator :link="false" :preview="false"/>
+					<MkAvatar :user="user" :class="$style.avatar" imageOnly :link="false" :preview="false"/>
 					<div :class="$style.userBody">
 						<MkUserName :user="user" :class="$style.userName"/>
 						<MkAcct :user="user" :class="$style.userAcct"/>
 					</div>
 				</button>
 			</div>
-			<div v-else-if="!searching" :class="$style.empty">
+			<div v-if="searching" :class="$style.empty" role="status"><MkLoading inline em/></div>
+			<div v-else-if="searchState.failed.value" :class="$style.empty" role="status">
+				{{ i18n.ts.error }} <button type="button" class="_textButton" @click="searchState.retry()">{{ i18n.ts.retry }}</button>
+			</div>
+			<div v-else-if="displayedUsers.length === 0" :class="$style.empty" role="status">
 				<span>{{ i18n.ts.noUsers }}</span>
 			</div>
+			<div v-if="searchState.nextOffset.value != null && !searching && !searchState.failed.value" :class="$style.empty"><button type="button" class="_textButton" @click="searchState.loadMore()">{{ i18n.ts.loadMore }}</button></div>
 		</div>
 		<div v-if="candidates == null && username == '' && host == '' && displayedRecentUsers.length > 0" :class="$style.recent">
 			<div :class="$style.users">
 				<button v-for="user in displayedRecentUsers" :key="user.id" type="button" class="_button" :class="[$style.user, { [$style.selected]: selected?.id === user.id }]" :aria-pressed="selected?.id === user.id" :disabled="submitting" @click="choose(user)">
-					<MkAvatar :user="user" :class="$style.avatar" indicator :link="false" :preview="false"/>
+					<MkAvatar :user="user" :class="$style.avatar" imageOnly :link="false" :preview="false"/>
 					<div :class="$style.userBody">
 						<MkUserName :user="user" :class="$style.userName"/>
 						<MkAcct :user="user" :class="$style.userAcct"/>
@@ -58,7 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onMounted, onBeforeUnmount, ref, computed, useTemplateRef, watch } from 'vue';
+import { onMounted, onBeforeUnmount, ref, computed, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { hostname } from '@@/js/config.js';
 import MkInput from '@/components/MkInput.vue';
@@ -70,9 +73,10 @@ import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
 import { misskeyApiWithErrorToast } from '@/utility/misskey-api-with-toast.js';
+import { useUserSearch } from '@/composables/use-user-search.js';
 
 const emit = defineEmits<{
-	(ev: 'ok', selected: Misskey.entities.UserDetailed): void;
+	(ev: 'ok', selected: Misskey.entities.UserLite): void;
 	(ev: 'cancel'): void;
 	(ev: 'closed'): void;
 }>();
@@ -83,23 +87,30 @@ const props = withDefaults(defineProps<{
 	localOnly?: boolean;
 	excludeUserIds?: string[];
 	candidates?: Misskey.entities.UserLite[];
+	requireDetails?: boolean;
 }>(), {
 	includeSelf: false,
 	localOnly: false,
+	requireDetails: false,
 	excludeUserIds: () => [],
 });
 
 const computedLocalOnly = computed(() => props.localOnly || instance.federation === 'none');
+// 有候选或最近联系人时先浏览列表；只有纯查找入口才需要立即输入。
+const searchOnly = props.candidates == null && store.s.recentlyUsedUsers.length === 0;
 
 const username = ref('');
 const host = ref('');
-const users = ref<Misskey.entities.UserLite[]>([]);
+const composing = ref(false);
+const active = ref(true);
+const searchState = useUserSearch(username, computed(() => computedLocalOnly.value ? '.' : host.value || undefined), computed(() => active.value && !composing.value && props.candidates == null && (username.value.trim() !== '' || host.value.trim() !== '')));
+const users = searchState.items;
 const recentUsers = ref<Misskey.entities.UserLite[]>([]);
 const excludedIds = computed(() => new Set(props.excludeUserIds));
 const candidateIds = computed(() => props.candidates == null ? null : new Set(props.candidates.map(user => user.id)));
 const selected = ref<Misskey.entities.UserLite | null>(null);
 const displayedUsers = computed(() => {
-	if (props.candidates == null) return users.value;
+	if (props.candidates == null) return users.value.filter(allowed);
 	const query = username.value.replace(/^[\s@]+/, '').trim().toLowerCase();
 	const matching = props.candidates.filter(user => allowed(user) && (
 		query === '' || user.username.toLowerCase().includes(query) || (user.name ?? '').toLowerCase().includes(query)
@@ -108,22 +119,16 @@ const displayedUsers = computed(() => {
 });
 const displayedRecentUsers = computed(() => [...new Map(recentUsers.value.filter(allowed).map(user => [user.id, user])).values()]);
 const submitting = ref(false);
-const searching = ref(false);
+const searching = searchState.fetching;
 const dialogEl = useTemplateRef('dialogEl');
 let disposed = false;
 let canceled = false;
 let completed = false;
-let searchVersion = 0;
-let searchTimer: number | undefined;
-let searchController: AbortController | null = null;
 onBeforeUnmount(() => { disposed = true; cancelSearch(); });
 
 function cancelSearch() {
-	window.clearTimeout(searchTimer);
-	searchTimer = undefined;
-	searchController?.abort();
-	searchController = null;
-	searchVersion++;
+	active.value = false;
+	searchState.cancel();
 }
 
 function allowed(user: Misskey.entities.UserLite) {
@@ -136,49 +141,14 @@ function choose(user: Misskey.entities.UserLite) {
 	void ok();
 }
 
-function scheduleSearch() {
-	cancelSearch();
-	users.value = [];
-	if (props.candidates != null || disposed || canceled || completed || (username.value === '' && host.value === '')) {
-		searching.value = false;
-		return;
-	}
-	searching.value = true;
-	const version = searchVersion;
-	searchTimer = window.setTimeout(() => {
-		searchTimer = undefined;
-		void search(version);
-	}, 250);
-}
-
-async function search(version: number) {
-	if (props.candidates != null || disposed || canceled || completed || version !== searchVersion) return;
-	const controller = new AbortController();
-	searchController = controller;
-	try {
-		const found = await misskeyApi('users/search-by-username-and-host', {
-			username: username.value,
-			host: computedLocalOnly.value ? '.' : host.value,
-			limit: 10,
-			detail: false,
-		}, undefined, controller.signal);
-		if (!disposed && !canceled && version === searchVersion) users.value = [...new Map(found.filter(allowed).map(user => [user.id, user])).values()];
-	} catch {
-		// 搜索失败保留已选用户，修改搜索条件后可重试。
-	} finally {
-		if (version === searchVersion) searching.value = false;
-		if (searchController === controller) searchController = null;
-	}
-}
-
-watch([username, host, computedLocalOnly, () => props.candidates], scheduleSearch);
-
 async function ok() {
 	if (submitting.value || completed || canceled || disposed || selected.value == null || !allowed(selected.value)) return;
-	const id = selected.value.id;
+	const chosen = selected.value;
+	const id = chosen.id;
 	submitting.value = true;
 	try {
-		const user = await misskeyApiWithErrorToast('users/show', { userId: id });
+		// 身份信息足够时复用搜索结果；确实需要完整资料的调用方仍可重试查询。
+		const user = props.requireDetails ? await misskeyApiWithErrorToast('users/show', { userId: id }) : chosen;
 		if (disposed || canceled || !allowed(user)) return;
 		completed = true;
 		cancelSearch();
@@ -211,6 +181,7 @@ onMounted(() => {
 </script>
 
 <style lang="scss" module>
+@use '../styles/search.scss' as search;
 
 .form {
 	padding: var(--MI-cardPadding, 18px);
@@ -234,7 +205,6 @@ onMounted(() => {
 	display: flex;
 	flex-direction: column;
 	gap: 1px;
-	padding: 0 0 var(--MI-cardPadding, 18px);
 }
 
 .user {
@@ -279,8 +249,7 @@ onMounted(() => {
 }
 
 .empty {
-	color: var(--MI_THEME-fgTransparentWeak);
-	text-align: center;
-	padding: var(--MI-cardPadding, 18px);
+	@include search.previewState;
+	min-height: 0;
 }
 </style>

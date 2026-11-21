@@ -3,9 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { getVisitorContentVisibility } from '@/misc/visitor-content.js';
 import { Inject, Injectable } from '@nestjs/common';
-import { In, IsNull } from 'typeorm';
+import { In } from 'typeorm';
 import { RoleService } from '@/core/RoleService.js';
 import { DI } from '@/di-symbols.js';
 import { isUserFollowCountVisible } from '@/misc/is-user-follow-count-visible.js';
@@ -71,12 +70,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
+			if (me == null && this.serverSettings.loginRequired) return [];
+
 			const isModerator = await this.roleService.isModerator(me);
 			const users = await this.usersRepository.find({
 				where: {
 					id: In(ps.userIds),
 					...(!isModerator ? { isSuspended: false } : {}),
-					...(me == null && getVisitorContentVisibility(this.serverSettings) === 'local' ? { host: IsNull() } : {}),
 				},
 				select: { id: true, host: true, notesCount: true, followingCount: true, followersCount: true, hideOnlineStatus: true, onlineStatusOverride: true, lastActiveDate: true, lastDisconnectedAt: true, customStatus: true },
 			});

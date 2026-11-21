@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { getVisitorContentVisibility } from '@/misc/visitor-content.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { EntityNotFoundError, In } from 'typeorm';
 import { ModuleRef } from '@nestjs/core';
@@ -18,6 +17,7 @@ import { DebounceLoader } from '@/misc/loader.js';
 import { IdService } from '@/core/IdService.js';
 import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 import { isDeletedReply, isOrdinaryReply } from '@/misc/is-reply.js';
+import { countNoteComments } from '@/misc/note-comments.js';
 import { isQuotePacked, isRenotePacked } from '@/misc/is-renote.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { CacheService } from '@/core/CacheService.js';
@@ -28,6 +28,7 @@ import type { UserEntityService } from './UserEntityService.js';
 import type { DriveFileEntityService } from './DriveFileEntityService.js';
 import type { NoteLikeService } from '../NoteLikeService.js';
 import type { RedPacketService } from '../RedPacketService.js';
+import type { QueryService } from '../QueryService.js';
 
 type NoteVisibilityData = Pick<Packed<'Note'>, 'id' | 'createdAt' | 'user' | 'userId' | 'visibility' | 'visibleUserIds' | 'mentions'> & { reply?: { userId: string } | null };
 type NoteFavoriteState = { favoritesCount: number; isFavorited: boolean };
@@ -38,7 +39,6 @@ function isPureRenote(note: MiNote): note is MiNote & { renoteId: MiNote['id']; 
 		note.renote != null &&
 		note.reply == null &&
 		note.text == null &&
-		note.cw == null &&
 		(note.fileIds == null || note.fileIds.length === 0) &&
 		!note.hasPoll &&
 		!note.hasRedPacket
@@ -93,6 +93,7 @@ export class NoteEntityService implements OnModuleInit {
 	private cacheService: CacheService;
 	private noteLikeService: NoteLikeService;
 	private redPacketService: RedPacketService;
+	private queryService: QueryService;
 	private noteLoader = new DebounceLoader(this.findNoteOrFail);
 
 	constructor(
@@ -145,6 +146,7 @@ export class NoteEntityService implements OnModuleInit {
 		this.cacheService = this.moduleRef.get('CacheService');
 		this.noteLikeService = this.moduleRef.get('NoteLikeService');
 		this.redPacketService = this.moduleRef.get('RedPacketService');
+		this.queryService = this.moduleRef.get('QueryService');
 	}
 
 	@bindThis
@@ -164,8 +166,7 @@ export class NoteEntityService implements OnModuleInit {
 		if (meId != null && (await this.cacheService.getBlockedUserIds(meId)).has(packedNote.userId)) return true;
 		// TODO: isVisibleForMe を使うようにしても良さそう(型違うけど)
 
-		// TODO: ugcVisibilityForVisitor が local の場合も、付随するリモートのノートをリンクだけ残して内容を隠せるようにする
-		if (meId == null && getVisitorContentVisibility(this.meta) === 'none') return true;
+		if (meId == null && this.meta.loginRequired) return true;
 
 		if (packedNote.user.requireSigninToViewContents && meId == null) {
 			return true;
@@ -221,7 +222,6 @@ export class NoteEntityService implements OnModuleInit {
 		packedNote.poll = undefined;
 		packedNote.redPacket = undefined;
 		packedNote.hasRedPacket = undefined;
-		packedNote.cw = null;
 		packedNote.isHidden = true;
 		packedNote.likeCount = 0;
 		packedNote.isLiked = false;
@@ -229,11 +229,12 @@ export class NoteEntityService implements OnModuleInit {
 		packedNote.viewsCount = 0;
 		packedNote.favoritesCount = 0;
 		packedNote.isFavorited = false;
+		packedNote.repliesCount = 0;
 		// TODO: hiddenReason みたいなのを提供しても良さそう
 	}
 
 	@bindThis
-	private async populatePoll(note: MiNote, meId: MiUser['id'] | null) {
+	private async populatePoll(note: Pick<MiNote, 'id'>, meId: MiUser['id'] | null) {
 		const poll = await this.pollsRepository.findOneByOrFail({ noteId: note.id });
 		const choices = poll.choices.map(c => ({
 			text: c,
@@ -269,6 +270,19 @@ export class NoteEntityService implements OnModuleInit {
 			expiresAt: poll.expiresAt?.toISOString() ?? null,
 			choices,
 		};
+	}
+
+	@bindThis
+	public async withMyPollVotes(note: Packed<'Note'>, meId: MiUser['id'] | null): Promise<Packed<'Note'>> {
+		const [poll, renote, reply] = await Promise.all([
+			note.poll ? this.populatePoll(note, meId) : note.poll,
+			note.renote ? this.withMyPollVotes(note.renote, meId) : note.renote,
+			note.reply ? this.withMyPollVotes(note.reply, meId) : note.reply,
+		]);
+
+		if (poll === note.poll && renote === note.renote && reply === note.reply) return note;
+
+		return { ...note, poll, renote, reply };
 	}
 
 	@bindThis
@@ -438,6 +452,7 @@ export class NoteEntityService implements OnModuleInit {
 				noteLikes?: Map<MiNote['id'], Packed<'LikeState'>>;
 				redPackets?: Map<MiNote['id'], NonNullable<Packed<'Note'>['redPacket']>>;
 				reactionOrders?: Map<MiNote['id'], string[]>;
+				commentCounts?: Map<MiNote['id'], number>;
 			};
 		},
 	): Promise<Packed<'Note'>> {
@@ -501,13 +516,13 @@ export class NoteEntityService implements OnModuleInit {
 			userId: note.userId,
 			user: packedUsers?.get(note.userId) ?? this.userEntityService.pack(note.user ?? note.userId, me, { includeProfessionalProfile: true }),
 			text: text,
-			cw: note.cw,
 			visibility: note.visibility,
 			localOnly: note.localOnly,
 			reactionAcceptance: note.reactionAcceptance,
 			visibleUserIds: note.visibility === 'specified' ? note.visibleUserIds : undefined,
 			renoteCount: note.renoteCount,
-			repliesCount: note.repliesCount,
+			repliesCount: deleted ? 0 : opts._hint_?.commentCounts?.get(note.id)
+				?? countNoteComments(this.notesRepository, this.queryService, me, [note.id]).then(counts => counts.get(note.id) ?? 0),
 			viewsCount: deleted ? 0 : note.viewsCount,
 			favoritesCount: favorites.favoritesCount,
 			reactionCount: Object.values(reactions).reduce((a, b) => a + b, 0),
@@ -599,6 +614,7 @@ export class NoteEntityService implements OnModuleInit {
 		options?: {
 			detail?: boolean;
 			skipHide?: boolean;
+			commentCounts?: Map<MiNote['id'], number>;
 		},
 	) {
 		if (notes.length === 0) return [];
@@ -620,9 +636,12 @@ export class NoteEntityService implements OnModuleInit {
 			for (const record of records) myReactionsMap.get(record.noteId)?.push(record.reaction);
 		}
 
-		// 同时统计本体及引用目标，避免列表逐条查询收藏数和自己的收藏状态。
-		const favoriteTargetIds = [...new Set(notes.flatMap(note => [note.id, note.replyId, note.renoteId]).filter(id => id != null))];
-		const favorites = await this.getFavoriteStates(favoriteTargetIds, meId);
+		// 本体、回复与引用目标一并统计，避免列表逐条查询互动数。
+		const interactionTargetIds = [...new Set(notes.flatMap(note => [note.id, note.replyId, note.renoteId]).filter(id => id != null))];
+		const [favorites, commentCounts] = await Promise.all([
+			this.getFavoriteStates(interactionTargetIds, meId),
+			options?.commentCounts ?? countNoteComments(this.notesRepository, this.queryService, me, interactionTargetIds),
+		]);
 
 		await this.customEmojiService.prefetchEmojis(this.aggregateNoteEmojis(notes));
 		// TODO: 本当は renote とか reply がないのに renoteId とか replyId があったらここで解決しておく
@@ -635,8 +654,7 @@ export class NoteEntityService implements OnModuleInit {
 		];
 		const packedUsers = await this.userEntityService.packMany(users, me, { includeProfessionalProfile: true })
 			.then(users => new Map(users.map(u => [u.id, u])));
-		const likeNoteIds = [...new Set(notes.flatMap(note => [note.id, note.replyId, note.renoteId]).filter(id => id != null))];
-		const noteLikes = await this.noteLikeService.getStates(likeNoteIds, me);
+		const noteLikes = await this.noteLikeService.getStates(interactionTargetIds, me);
 		const packetNotes = notes.flatMap(note => [note, note.reply, note.renote])
 			.filter((note): note is MiNote => note != null && note.redPacketId != null && !isDeletedReply(note));
 		const packetSummaries = packetNotes.length > 0
@@ -663,6 +681,7 @@ export class NoteEntityService implements OnModuleInit {
 				noteLikes,
 				redPackets,
 				reactionOrders,
+				commentCounts,
 			},
 		})));
 	}
@@ -707,8 +726,7 @@ export class NoteEntityService implements OnModuleInit {
 	public async fetchDiffs(noteIds: MiNote['id'][], me?: { id: MiUser['id'] } | null) {
 		const meId = me?.id ?? null;
 		if (noteIds.length === 0) return [];
-		// TODO: ugcVisibilityForVisitor が local の場合の扱いを shouldHideNote と揃える
-		if (meId == null && getVisitorContentVisibility(this.meta) === 'none') return [];
+		if (meId == null && this.meta.loginRequired) return [];
 
 		const fetched = await this.notesRepository.find({
 			where: {
@@ -725,7 +743,6 @@ export class NoteEntityService implements OnModuleInit {
 				replyUserId: true,
 				reactions: true,
 				reactionAndUserPairCache: true,
-				repliesCount: true,
 				renoteCount: true,
 				viewsCount: true,
 				deletedBy: true,
@@ -745,11 +762,12 @@ export class NoteEntityService implements OnModuleInit {
 		const authorsById = new Map(authors.map(user => [user.id, user]));
 		const visible = await Promise.all(notes.map(note => this.isContentVisible(note, me, authorsById.get(note.userId))));
 		const visibleNoteIds = notes.filter((_note, index) => visible[index]).map(note => note.id);
-		const [likeStates, favoriteStates, ownReactions, reactionOrders] = await Promise.all([
+		const [likeStates, favoriteStates, ownReactions, reactionOrders, commentCounts] = await Promise.all([
 			this.noteLikeService.getStates(visibleNoteIds, me),
 			this.getFavoriteStates(visibleNoteIds, me?.id ?? null),
 			meId ? this.noteReactionsRepository.find({ where: { userId: meId, noteId: In(visibleNoteIds) }, order: { id: 'ASC' } }) : [],
 			this.getReactionOrders(notes.filter(note => Object.keys(note.reactions).length > 1 || bufferedReactionsMap?.has(note.id)).map(note => note.id)),
+			countNoteComments(this.notesRepository, this.queryService, me, visibleNoteIds),
 		]);
 		const visibleIds = new Set(visibleNoteIds);
 		const ownReactionsByNote = new Map<string, string[]>();
@@ -777,7 +795,7 @@ export class NoteEntityService implements OnModuleInit {
 				reactions,
 				myReactions: ownReactionsByNote.get(note.id) ?? [],
 				reactionEmojis,
-				repliesCount: note.repliesCount,
+				repliesCount: commentCounts.get(note.id) ?? 0,
 				renoteCount: note.renoteCount,
 			}));
 		});
@@ -788,7 +806,7 @@ export class NoteEntityService implements OnModuleInit {
 			likeCount: 0, isLiked: false, likeUsers: [],
 			favoritesCount: 0, isFavorited: false, viewsCount: 0,
 			myReactions: [],
-			reactions: {}, reactionEmojis: {}, repliesCount: note.repliesCount, renoteCount: 0,
+			reactions: {}, reactionEmojis: {}, repliesCount: 0, renoteCount: 0,
 		}));
 
 		return await Promise.all([...packings, ...deletedPackings]);

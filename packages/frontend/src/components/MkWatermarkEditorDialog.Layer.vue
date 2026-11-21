@@ -396,7 +396,7 @@ function chooseFile(ev: PointerEvent) {
 			watermark: false,
 		},
 	}).then((file) => {
-		if (layer.value.type !== 'image') return;
+		if (!file || layer.value.type !== 'image') return;
 		if (!file.type.startsWith('image')) {
 			os.alert({
 				type: 'warning',

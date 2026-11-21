@@ -173,7 +173,6 @@ export const hiddenNote = (note: misskey.entities.Note): misskey.entities.Note =
 		fileIds: [],
 		files: [],
 		text: null,
-		cw: null,
 		isHidden: true,
 	};
 	delete temp.visibleUserIds;
@@ -368,13 +367,13 @@ export const uploadUrl = async (user: UserToken, url: string): Promise<misskey.e
 	return catcher;
 };
 
-export function connectStream<C extends keyof misskey.Channels>(user: UserToken, channel: C, listener: (message: Record<string, any>) => any, params?: misskey.Channels[C]['params']): Promise<WebSocket> {
+export function connectStream<C extends keyof misskey.Channels>(user: UserToken | null, channel: C, listener: (message: Record<string, any>) => any, params?: misskey.Channels[C]['params']): Promise<WebSocket> {
 	return new Promise((res, rej) => {
 		const url = new URL(`ws://127.0.0.1:${port}/streaming`);
 		const options: ClientOptions = {};
-		if (user.bearer) {
+		if (user?.bearer) {
 			options.headers = { Authorization: `Bearer ${user.token}` };
-		} else {
+		} else if (user) {
 			url.searchParams.set('i', user.token);
 		}
 		const ws = new WebSocket(url, options);
@@ -595,7 +594,7 @@ export async function testPaginationConsistency<Entity extends { id: string, cre
 
 export async function initTestDb(justBorrow = false, initEntities?: any[]) {
 	if (process.env.NODE_ENV !== 'test') throw new Error('NODE_ENV is not a test');
-	// SDK 构建也会重写编译配置；不能仅凭 NODE_ENV 决定是否允许清空数据库。
+	// 允许自定义配置路径，不能仅凭 NODE_ENV 决定是否允许清空数据库。
 	if (!/(^|[_-])test([_-]|$)/i.test(config.db.db)) throw new Error('Refusing to connect tests to a database not explicitly named for testing.');
 
 	const db = new DataSource({

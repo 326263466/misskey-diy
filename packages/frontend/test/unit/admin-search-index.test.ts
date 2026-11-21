@@ -17,5 +17,5 @@ test.each(['zh-CN', 'en-US'] as const)('loads the admin search index with real %
 		expect(typeof item.label).toBe('string');
 		for (const text of item.texts) expect(typeof text).toBe('string');
 	}
-	expect(searchIndexes.some(item => item.label === locales[language]._serverSettings.openGuestAccess)).toBe(true);
+	expect(searchIndexes.some(item => item.label === locales[language]._serverSettings.userGeneratedContentsVisibilityForVisitor)).toBe(true);
 });

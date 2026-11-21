@@ -6,9 +6,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { ChannelsRepository } from '@/models/_.js';
-import { QueryService } from '@/core/QueryService.js';
 import { ChannelEntityService } from '@/core/entities/ChannelEntityService.js';
 import { DI } from '@/di-symbols.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { applyPaginationControls, paginateQuery, paginationControlParams } from '@/server/api/pagination-query.js';
+import { IdService } from '@/core/IdService.js';
 
 export const meta = {
 	tags: ['channels', 'account'],
@@ -17,7 +19,7 @@ export const meta = {
 
 	kind: 'read:channels',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -25,17 +27,14 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'Channel',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 5 },
+		...paginationParams,
+		...paginationControlParams,
 		isArchived: { type: 'boolean', default: false },
 	},
 	required: [],
@@ -48,18 +47,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private channelsRepository: ChannelsRepository,
 
 		private channelEntityService: ChannelEntityService,
-		private queryService: QueryService,
+		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.channelsRepository.createQueryBuilder('channel'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
+			const query = applyPaginationControls(this.channelsRepository.createQueryBuilder('channel'), ps, this.idService)
 				.andWhere({ isArchived: ps.isArchived })
 				.andWhere({ userId: me.id });
 
-			const channels = await query
-				.limit(ps.limit)
-				.getMany();
-
-			return await Promise.all(channels.map(x => this.channelEntityService.pack(x, me)));
+			const result = await paginateQuery(query, ps);
+			if (result.items.length === 0) return { ...result, items: [] };
+			const packed = new Map((await this.channelEntityService.packMany(result.items, me)).map(channel => [channel.id, channel]));
+			return { ...result, items: result.items.map(channel => packed.get(channel.id)!) };
 		});
 	}
 }

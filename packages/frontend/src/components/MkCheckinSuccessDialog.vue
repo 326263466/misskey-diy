@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkModal ref="modal" preferType="dialog" zPriority="high" :returnFocusTo="returnFocusTo" @click="close" @esc="close" @closed="emit('closed')">
-	<section :class="$style.root" class="_panel" role="dialog" aria-modal="true" :aria-labelledby="titleId">
+	<section :class="$style.root" class="_panel _dialogSurface" role="dialog" aria-modal="true" :aria-labelledby="titleId">
 		<button type="button" class="_button" :class="$style.close" :aria-label="i18n.ts.close" @click="close">
 			<i class="ti ti-x" aria-hidden="true"></i>
 		</button>
@@ -66,7 +66,10 @@ function close(): void {
 </script>
 
 <style lang="scss" module>
+@use '@/styles/dialog.scss' as dialog;
+
 .root {
+	@include dialog.surface;
 	position: relative;
 	box-sizing: border-box;
 	margin: auto;
@@ -74,8 +77,6 @@ function close(): void {
 	max-width: calc(100vw - 32px);
 	overflow: clip;
 	text-align: center;
-	// 与 MkDialog 等标准弹窗的圆角一致 (_panel 的 --MI-radius 8px 偏方)
-	border-radius: 16px;
 	padding: 0;
 }
 
@@ -89,18 +90,17 @@ function close(): void {
 	width: 32px;
 	height: 32px;
 	border-radius: 50%;
-	color: var(--MI_THEME-fgOnAccent);
+	color: var(--MI-dialogInk);
 
 	&:hover {
-		background: color-mix(in srgb, var(--MI_THEME-fgOnAccent) 15%, transparent);
+		background: color-mix(in srgb, var(--MI-dialogInk) 8%, transparent);
 	}
 }
 
 .hero {
-	// 与签到页日期卡片同源的强调色渐变，让"成功"有庆典感
-	background: linear-gradient(145deg, color-mix(in srgb, var(--MI_THEME-accent) 65%, var(--MI_THEME-fg)) 0%, var(--MI_THEME-accent) 58%, color-mix(in srgb, var(--MI_THEME-accent) 75%, var(--MI_THEME-panel)) 100%);
+	background: linear-gradient(145deg, color-mix(in srgb, var(--MI-dialogTone) 18%, var(--MI_THEME-panel)), color-mix(in srgb, var(--MI-dialogTone) 5%, var(--MI_THEME-panel)));
 	padding: 24px 44px 20px;
-	color: var(--MI_THEME-fgOnAccent);
+	color: var(--MI-dialogInk);
 }
 
 .badge {
@@ -111,8 +111,8 @@ function close(): void {
 	margin: 0 auto 10px;
 	border-radius: 50%;
 	font-size: 1.8em;
-	color: var(--MI_THEME-accent);
-	background: var(--MI_THEME-fgOnAccent);
+	color: var(--MI-dialogInk);
+	background: var(--MI_THEME-panel);
 	box-shadow: 0 4px 16px color-mix(in srgb, var(--MI_THEME-fg) 18%, transparent);
 }
 
@@ -152,7 +152,7 @@ function close(): void {
 	color: var(--MI_THEME-fgTransparentWeak);
 
 	> i {
-		color: var(--MI_THEME-accent);
+		color: var(--MI-dialogInk);
 	}
 }
 
@@ -166,7 +166,7 @@ function close(): void {
 		font-size: 1.9em;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
-		color: var(--MI_THEME-accent);
+		color: var(--MI-dialogInk);
 	}
 }
 
@@ -190,7 +190,6 @@ function close(): void {
 }
 
 .confirm {
-	--MI_THEME-accent: var(--MI_THEME-link);
 	// MkButton 自身は block + text-align: center で中央寄せするため、
 	// 横幅いっぱいに広げた際も display の上書きは不要 (基准字号 100% 保证可读性)
 	width: calc(100% - 48px);

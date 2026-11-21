@@ -89,32 +89,13 @@ export async function shareWithSystem(data: ShareData): Promise<'shared' | 'canc
 	}
 }
 
-/** Wait for clipboard confirmation, with a fallback for HTTP and older browsers. */
+/** 等待浏览器确认复制结果，失败时由界面提供手动复制入口。 */
 export async function copyShareText(text: string): Promise<boolean> {
 	try {
-		if (navigator.clipboard?.writeText) {
-			await navigator.clipboard.writeText(text);
-			return true;
-		}
-	} catch {
-		// A denied clipboard permission can still permit copying a selected field.
-	}
-
-	const previousFocus = window.document.activeElement;
-	const input = window.document.createElement('textarea');
-	input.value = text;
-	input.readOnly = true;
-	input.style.position = 'fixed';
-	input.style.opacity = '0';
-	window.document.body.appendChild(input);
-	try {
-		input.select();
-		return window.document.execCommand('copy');
+		await navigator.clipboard.writeText(text);
+		return true;
 	} catch {
 		return false;
-	} finally {
-		input.remove();
-		if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true });
 	}
 }
 

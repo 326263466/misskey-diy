@@ -4,8 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="[$style.root, { [$style.mobile]: mobileLayout }]">
-	<header v-if="mobileLayout" :class="$style.mobileHeader">
+<div :class="[$style.root, { [$style.mobile]: mobileLayout }]" :style="{ '--MI-articleLayoutHeaderHeight': `${mobileHeaderHeight}px` }">
+	<header v-if="mobileLayout" ref="mobileHeaderEl" :class="$style.mobileHeader">
 		<div :class="$style.mobileToolbar">
 			<MkA v-if="$i" class="_button" :class="$style.account" to="/my/menu" :aria-label="`${i18n.ts.account}: @${$i.username}`">
 				<MkAvatar :user="$i" :class="$style.avatar" imageOnly/>
@@ -16,9 +16,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<input v-model="searchQuery" :class="$style.searchInput" type="search" enterkeyhint="search" :placeholder="i18n.ts._search.placeholder" :aria-label="i18n.ts.search" @keydown="onSearchKeydown($event, search)">
 			</form>
 		</div>
-		<nav :class="$style.categoryNavigation" :aria-label="i18n.ts._article.categories">
-			<MkA class="_button" :class="[$style.category, { [$style.active]: !activeCategory && !activeTag }]" to="/" :aria-current="!activeCategory && !activeTag ? 'page' : undefined">{{ i18n.ts._article.allCategories }}</MkA>
-			<MkA v-for="category in categories" :key="category.id" class="_button" :class="[$style.category, { [$style.active]: activeCategory === category.id }]" :to="`/articles/category/${encodeURIComponent(category.id)}`" :aria-current="activeCategory === category.id ? 'page' : undefined">{{ category.name }}</MkA>
+		<nav class="_tabList" :class="$style.categoryNavigation" :aria-label="i18n.ts._article.categories">
+			<MkA class="_button _tabUnderline" :class="[$style.category, { [$style.active]: !activeCategory && !activeTag, _tabUnderlineAnimated: prefer.s.animation }]" to="/" :aria-current="!activeCategory && !activeTag ? 'page' : undefined">{{ i18n.ts._article.allCategories }}</MkA>
+			<MkA v-for="category in categories" :key="category.id" class="_button _tabUnderline" :class="[$style.category, { [$style.active]: activeCategory === category.id, _tabUnderlineAnimated: prefer.s.animation }]" :to="`/articles/category/${encodeURIComponent(category.id)}`" :aria-current="activeCategory === category.id ? 'page' : undefined">{{ category.name }}</MkA>
 		</nav>
 	</header>
 	<div v-else class="_panel _card _panelPadding" :class="$style.categories">
@@ -32,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, ref, useId } from 'vue';
+import { computed, inject, provide, ref, useId, useTemplateRef, watch } from 'vue';
 import type { Ref } from 'vue';
 import type { PageMetadata } from '@/page.js';
 import CategoryPicker from '@/pages/articles/category-picker.vue';
@@ -43,9 +43,24 @@ import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { onSearchKeydown } from '@/utility/search-keydown.js';
+import { prefer } from '@/preferences.js';
+import { DI } from '@/di.js';
 
 const router = useRouter();
 const mobileLayout = inject<Readonly<Ref<boolean>>>('mobileLayout', computed(() => deviceKind === 'smartphone' || window.innerWidth <= 500));
+const mobileHeaderEl = useTemplateRef('mobileHeaderEl');
+const mobileHeaderHeight = ref(0);
+const parentStickyTop = inject(DI.currentStickyTop, ref(0));
+provide(DI.currentStickyTop, computed(() => parentStickyTop.value + mobileHeaderHeight.value));
+watch(mobileHeaderEl, (element, _previous, onCleanup) => {
+	mobileHeaderHeight.value = element?.offsetHeight ?? 0;
+	if (!element) return;
+	const observer = new ResizeObserver(() => {
+		if (element.getClientRects().length > 0) mobileHeaderHeight.value = element.offsetHeight;
+	});
+	observer.observe(element);
+	onCleanup(() => observer.disconnect());
+}, { flush: 'post' });
 const searchQuery = ref('');
 const categories = computed(() => instance.articleCategories ?? []);
 const categoryId = useId();
@@ -80,8 +95,7 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 .root {
 	display: flex;
 	flex-direction: column;
-	gap: var(--MI-pageGap);
-	height: 100%;
+	gap: var(--MI-pageHeaderGap);
 	min-height: 0;
 }
 
@@ -90,6 +104,9 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 }
 
 .mobileHeader {
+	position: sticky;
+	top: 0;
+	z-index: 2;
 	flex-shrink: 0;
 	background: var(--MI_THEME-panel);
 }
@@ -174,10 +191,7 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 	align-items: center;
 	justify-content: center;
 	flex-shrink: 0;
-	box-sizing: border-box;
-	min-width: 48px;
 	min-height: var(--MI-mobileTabHeight);
-	padding-inline: 14px;
 	color: var(--MI_THEME-fgTransparentWeak);
 	white-space: nowrap;
 
@@ -192,19 +206,9 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 	}
 
 	&.active {
+		--MI-tabUnderlineOpacity: 1;
 		color: var(--MI_THEME-fg);
 		font-weight: bold;
-
-		&::after {
-			content: '';
-			position: absolute;
-			bottom: 0;
-			left: 25%;
-			width: 50%;
-			height: 3px;
-			border-radius: var(--MI-cardRadius);
-			background: var(--MI_THEME-accent);
-		}
 	}
 }
 
@@ -220,7 +224,7 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 }
 
 .content {
-	flex: 1;
+	min-width: 0;
 	min-height: 0;
 }
 </style>

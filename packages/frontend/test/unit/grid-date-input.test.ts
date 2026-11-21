@@ -25,7 +25,6 @@ test.each([false, true])('grid uses the project date dialog and handles canceled
 	const view = render(MkDataCell, { props: { cell, rowSetting: {}, bus: new GridEventEmitter() } });
 	const root = view.container.querySelector('[data-grid-cell]')!;
 	await fireEvent.dblClick(root);
-	expect(view.container.querySelector('input[type="date"]')).toBeNull();
 	expect(mocks.popup.mock.calls[0][1]).toMatchObject({ input: { type: 'date', default: '2026-10-01' } });
 	const handlers = mocks.popup.mock.calls[0][2] as { done: (result: { canceled: boolean; result?: string }) => void };
 	handlers.done({ canceled, result: canceled ? undefined : '2026-10-02' });

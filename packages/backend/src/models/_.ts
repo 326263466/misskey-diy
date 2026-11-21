@@ -21,7 +21,6 @@ import { MiAvatarDecoration } from '@/models/AvatarDecoration.js';
 import { MiBlocking } from '@/models/Blocking.js';
 import { MiBubbleGameRecord } from '@/models/BubbleGameRecord.js';
 import { MiUserCheckin } from '@/models/UserCheckin.js';
-import { MiUserCheckinExchange } from '@/models/UserCheckinExchange.js';
 import { MiUserCheckinCardBatch } from '@/models/UserCheckinCardBatch.js';
 import { MiBenefitRedemptionCode } from '@/models/BenefitRedemptionCode.js';
 import { MiBenefitRedemptionClaim } from '@/models/BenefitRedemptionClaim.js';
@@ -44,7 +43,6 @@ import { MiEmoji } from '@/models/Emoji.js';
 import { MiFeedback } from '@/models/Feedback.js';
 import { MiWallet } from '@/models/Wallet.js';
 import { MiWalletTransaction } from '@/models/WalletTransaction.js';
-import { MiWalletSettings } from '@/models/WalletSettings.js';
 import { MiRedPacket } from '@/models/RedPacket.js';
 import { MiTransfer } from '@/models/Transfer.js';
 import { MiTip } from '@/models/Tip.js';
@@ -102,6 +100,7 @@ import { MiUserList } from '@/models/UserList.js';
 import { MiUserListFavorite } from '@/models/UserListFavorite.js';
 import { MiUserListMembership } from '@/models/UserListMembership.js';
 import { MiUserMemo } from '@/models/UserMemo.js';
+import { MiUserRemark } from '@/models/UserRemark.js';
 import { MiUserNotePining } from '@/models/UserNotePining.js';
 import { MiUserPending } from '@/models/UserPending.js';
 import { MiUserProfile } from '@/models/UserProfile.js';
@@ -199,7 +198,6 @@ export {
 	MiFeedback,
 	MiWallet,
 	MiWalletTransaction,
-	MiWalletSettings,
 	MiRedPacket,
 	MiTransfer,
 	MiTip,
@@ -208,6 +206,7 @@ export {
 	MiFlash,
 	MiFlashLike,
 	MiUserMemo,
+	MiUserRemark,
 	MiChatMessage,
 	MiChatRoom,
 	MiChatRoomMembership,
@@ -216,7 +215,6 @@ export {
 	MiChatApproval,
 	MiBubbleGameRecord,
 	MiUserCheckin,
-	MiUserCheckinExchange,
 	MiUserCheckinCardBatch,
 	MiBenefitRedemptionCode,
 	MiBenefitRedemptionClaim,
@@ -296,6 +294,7 @@ export type FeedbacksRepository = Repository<MiFeedback> & MiRepository<MiFeedba
 export type FlashsRepository = Repository<MiFlash> & MiRepository<MiFlash>;
 export type FlashLikesRepository = Repository<MiFlashLike> & MiRepository<MiFlashLike>;
 export type UserMemoRepository = Repository<MiUserMemo> & MiRepository<MiUserMemo>;
+export type UserRemarksRepository = Repository<MiUserRemark> & MiRepository<MiUserRemark>;
 export type ChatMessagesRepository = Repository<MiChatMessage> & MiRepository<MiChatMessage>;
 export type ChatRoomsRepository = Repository<MiChatRoom> & MiRepository<MiChatRoom>;
 export type ChatRoomMembershipsRepository = Repository<MiChatRoomMembership> & MiRepository<MiChatRoomMembership>;

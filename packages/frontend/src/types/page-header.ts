@@ -8,5 +8,6 @@ export type PageHeaderItem = {
 	icon: string;
 	highlighted?: boolean;
 	danger?: boolean;
+	loading?: boolean;
 	handler: (ev: PointerEvent) => void;
 };

@@ -6,16 +6,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.tabs" @wheel="onTabWheel">
 	<div ref="tabsScroller" :class="$style.tabsScroller" @scroll="updateScrollButtons">
-		<div ref="tabsInner" :class="$style.tabsInner">
+		<div ref="tabsInner" class="_tabList" :class="$style.tabsInner">
 			<button
 				v-for="t in tabs"
 				:key="t.key"
+				type="button"
 				class="_button _tabUnderline"
 				:class="[$style.tab, {
 					[$style.active]: t.key != null && t.key === props.tab,
 					[$style.animate]: prefer.s.animation,
 					_tabUnderlineAnimated: prefer.s.animation,
 				}]"
+				:aria-label="t.title"
+				:aria-pressed="t.key != null && t.key === props.tab"
 				@mousedown="(ev) => onTabMousedown(t, ev)"
 				@click="(ev) => onTabClick(t, ev)"
 			>
@@ -53,7 +56,7 @@ export type Tab = {
 </script>
 
 <script lang="ts" setup>
-import { onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
+import { onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 
@@ -88,11 +91,26 @@ function updateScrollButtons() {
 function scrollTabs(direction: number) {
 	const scroller = tabsScroller.value;
 	if (!scroller) return;
-	scroller.scrollBy({ left: direction * scroller.clientWidth * 0.8, behavior: prefer.s.animation ? 'smooth' : 'instant' });
+	const animated = prefer.s.animation && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	scroller.scrollBy({ left: direction * scroller.clientWidth * 0.8, behavior: animated ? 'smooth' : 'instant' });
 }
 
+function scrollToActiveTab() {
+	const scroller = tabsScroller.value;
+	const activeTab = tabsInner.value?.children[props.tabs.findIndex(t => t.key === props.tab)];
+	if (!scroller || !activeTab) return;
+	const bounds = activeTab.getBoundingClientRect();
+	// 只移动标签栏，避免把固定页头所在的正文一起滚动。
+	scroller.scrollLeft += bounds.left - scroller.getBoundingClientRect().left + (bounds.width - scroller.clientWidth) / 2;
+}
+
+watch([() => props.tab, () => props.tabs], scrollToActiveTab, { flush: 'post' });
+
 onMounted(() => {
-	resizeObserver = new ResizeObserver(updateScrollButtons);
+	resizeObserver = new ResizeObserver(() => {
+		scrollToActiveTab();
+		updateScrollButtons();
+	});
 	if (tabsScroller.value) resizeObserver.observe(tabsScroller.value);
 	if (tabsInner.value) resizeObserver.observe(tabsInner.value);
 	updateScrollButtons();
@@ -214,7 +232,6 @@ function afterLeave(el: Element) {
 
 .tabsInner {
 	display: inline-flex;
-	gap: calc(var(--MI-margin) * 2);
 	height: var(--height);
 	white-space: nowrap;
 }
@@ -223,13 +240,9 @@ function afterLeave(el: Element) {
 	display: inline-block;
 	position: relative;
 	padding: 0;
+	border: 0;
 	height: 100%;
 	font-weight: normal;
-
-	&::after {
-		width: 50%;
-		border-radius: var(--MI-cardRadius);
-	}
 
 	&:hover > .tabInner {
 		color: var(--MI_THEME-fg);
@@ -239,31 +252,21 @@ function afterLeave(el: Element) {
 		--MI-tabUnderlineOpacity: 1;
 
 		> .tabInner {
-			color: var(--MI_THEME-fg);
+			color: var(--MI-pageHeaderTabActiveColor, var(--MI_THEME-accent));
 		}
 	}
 
 	&.animate > .tabInner {
-		transition: color 0.2s ease;
+		@media (prefers-reduced-motion: no-preference) {
+			transition: color 0.15s ease;
+		}
 	}
 }
 
 .tabInner {
 	display: flex;
 	align-items: center;
-	color: var(--MI_THEME-fgTransparentWeak);
-}
-
-@container (max-width: 500px) {
-	.tabsInner {
-		gap: 0;
-	}
-
-	.tab {
-		box-sizing: border-box;
-		min-width: 48px;
-		padding-inline: 14px;
-	}
+	color: var(--MI-pageHeaderTabColor, var(--MI_THEME-fgTransparentWeak));
 }
 
 .tabIcon + .tabTitle {
@@ -274,7 +277,9 @@ function afterLeave(el: Element) {
 	overflow: hidden;
 
 	&.animate {
-		transition: width .15s linear, padding-left .15s linear;
+		@media (prefers-reduced-motion: no-preference) {
+			transition: width .15s ease, padding-left .15s ease;
+		}
 	}
 }
 

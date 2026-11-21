@@ -19,7 +19,7 @@ describe('marketplace API', () => {
 	let buyer: entities.SignupResponse;
 	let stranger: entities.SignupResponse;
 	const input = {
-		name: '集市商品', description: '商品说明', type: 'virtual' as const, category: '', imageUrl: '', unit: '份',
+		name: '集市商品', description: '商品说明', type: 'virtual' as const, category: '', imageUrl: '',
 		price: 80, perUserLimit: 20, stockLimit: 0, deliveryText: 'private-delivery-instructions', enabled: true,
 	};
 
@@ -51,7 +51,7 @@ describe('marketplace API', () => {
 				expect(denied.status).toBe(400);
 			}
 			const catalog = (await api('products/list', {}, buyer)).body;
-			expect(catalog.products).toHaveLength(2);
+			expect(catalog.items).toHaveLength(2);
 			expect(JSON.stringify(catalog)).not.toContain(input.deliveryText);
 			expect((await api('products/mine', {}, seller)).body[0]).toMatchObject({ sellerId: seller.id, deliveryText: input.deliveryText });
 		} finally { await db.destroy(); }
@@ -81,16 +81,32 @@ describe('marketplace API', () => {
 			expect(bought.status).toBe(200);
 			expect(bought.body).toMatchObject({ quantity: 15, points: 800, purchased: true, deliveryText: input.deliveryText });
 			expect(bought.body.orderId).toMatch(/^[0-9]{19}$/);
+			expect(bought.body.orderNumber).toMatch(/^ORD[0-9]{27}$/);
 			expect(bought.body.redemptionCode).toMatch(/^[0-9A-Z]{5}(?:-[0-9A-Z]{5}){3}$/);
-			expect((await api('orders/purchase', request, buyer)).body).toMatchObject({ purchased: false, orderId: bought.body.orderId });
+			expect((await api('orders/purchase', request, buyer)).body).toMatchObject({ purchased: false, orderId: bought.body.orderId, orderNumber: bought.body.orderNumber, redemptionCode: bought.body.redemptionCode });
 			const own = await api('orders/show', { orderId: bought.body.orderId }, buyer);
 			expect(own.status).toBe(200);
-			expect(own.body).toMatchObject({ seller: { id: seller.id }, buyer: { id: buyer.id }, quantity: 15 });
+			expect(own.body).toMatchObject({ seller: { id: seller.id }, buyer: { id: buyer.id }, quantity: 15, orderNumber: bought.body.orderNumber, redemptionCode: bought.body.redemptionCode });
+			const utcTime = new Date(own.body.createdAt).toISOString().replace(/[-:T]/g, '').slice(0, 14);
+			expect(bought.body.orderNumber).toBe(`ORD${utcTime.slice(0, 8)}${bought.body.orderId}`);
+			expect((await db.getRepository(MiOrder).findOneByOrFail({ id: bought.body.orderId })).number).toBe(bought.body.orderNumber);
+			for (const [owner, type] of [[buyer, 'orderPayment'], [seller, 'orderIncome']] as const) {
+				const transactions = await api('i/wallet/transactions', {}, owner);
+				expect(transactions.status).toBe(200);
+				expect(transactions.body.items).toEqual(expect.arrayContaining([expect.objectContaining({ type, relatedId: bought.body.orderId, businessNumber: bought.body.orderNumber, description: null })]));
+				expect(transactions.body.items.every(entry => !Object.hasOwn(entry, 'redemptionCode'))).toBe(true);
+			}
 			expect((await api('orders/show', { orderId: bought.body.orderId }, stranger)).status).toBe(400);
-			expect((await api('orders/list', { mode: 'sales' }, seller)).body).toHaveLength(1);
-			expect((await api('orders/list', {}, stranger)).body).toEqual([]);
+			expect((await api('orders/list', { mode: 'sales' }, seller)).body.items).toHaveLength(1);
+			expect((await api('orders/list', {}, stranger)).body).toEqual({ items: [], total: 0, page: 1, pageSize: 20 });
 			expect((await api('orders/purchase', { ...request, quantity: 6, requestId: randomUUID() }, buyer)).status).toBe(400);
-			expect((await api('orders/purchase', { ...request, quantity: 5, requestId: randomUUID() }, buyer)).status).toBe(200);
+			const nextPurchase = await api('orders/purchase', { ...request, quantity: 5, requestId: randomUUID() }, buyer);
+			expect(nextPurchase.status).toBe(200);
+			expect(nextPurchase.body.orderId).not.toBe(bought.body.orderId);
+			const nextOrder = await db.getRepository(MiOrder).findOneByOrFail({ id: nextPurchase.body.orderId });
+			const nextDate = nextOrder.createdAt.toISOString().slice(0, 10).replaceAll('-', '');
+			expect(nextPurchase.body.orderNumber).toBe(`ORD${nextDate}${nextPurchase.body.orderId}`);
+			expect(nextOrder.number).toBe(nextPurchase.body.orderNumber);
 			expect((await api('products/show', { productId: listing.id }, buyer)).body).toMatchObject({ purchasedQuantity: 20, remainingAllowance: 0 });
 			expect(await db.getRepository(MiOrder).countBy({ buyerId: buyer.id })).toBe(2);
 			expect((await db.getRepository(MiWallet).findOneByOrFail({ userId: buyer.id })).balance).toBe(400);

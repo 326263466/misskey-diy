@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	ref="dialog"
 	:closeOnBackdrop="false"
 	:width="400"
+	autoHeight
 	@close="dialog?.close()"
 	@closed="emit('closed')"
 >
@@ -76,7 +77,7 @@ import MkSwitch from '@/components/MkSwitch.vue';
 import MkRadios from '@/components/MkRadios.vue';
 import { formatDateTimeString } from '@/utility/format-time-string.js';
 
-type AdminAnnouncementType = Misskey.entities.AdminAnnouncementsListResponse[number];
+type AdminAnnouncementType = Misskey.entities.AdminAnnouncementsListResponse['items'][number];
 type AdminAnnouncementUpdate = Misskey.entities.AdminAnnouncementsCreateRequest & { id: string; };
 
 const props = defineProps<{

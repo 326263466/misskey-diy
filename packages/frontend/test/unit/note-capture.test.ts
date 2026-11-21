@@ -33,7 +33,7 @@ function makeNote(id: string, overrides: Partial<Misskey.entities.Note> = {}): M
 	return {
 		id, createdAt: '2026-09-06T00:00:00.000Z', userId: 'self',
 		user: { id: 'self', username: 'self', host: null } as Misskey.entities.UserLite,
-		text: id, cw: null, visibility: 'public', localOnly: false,
+		text: id, visibility: 'public', localOnly: false,
 		reactionCount: 0, reactions: {}, reactionEmojis: {}, repliesCount: 0, renoteCount: 0,
 		viewsCount: 0, favoritesCount: 0, isFavorited: false,
 		reactionAcceptance: null,
@@ -140,7 +140,7 @@ describe('note deletion capture', () => {
 		expect(serverNotes.get(source.id)!.reactions).toEqual({ '😀': 1, '🎉': 1 });
 	});
 
-	test('counts own replies and deep descendants once in every ancestor using repliesCount', async () => {
+	test('refreshes own replies and deep descendant totals for every ancestor without counting duplicate events', async () => {
 		const source = makeNote('own-reply-root', { repliesCount: 3 });
 		const captured = captureNote(source);
 		const parentNote = makeNote('nested-parent', { replyId: source.id, repliesCount: 1 });
@@ -152,7 +152,7 @@ describe('note deletion capture', () => {
 		serverNotes.set(source.id, { ...source, repliesCount: 4 });
 		globalEvents.emit('notePosted', own);
 		stream.emit('noteUpdated', { id: source.id, type: 'replied', body: { noteId: own.id } });
-		expect(captured.$note.repliesCount).toBe(4);
+		expect(captured.$note.repliesCount).toBe(3);
 		await vi.advanceTimersByTimeAsync(50);
 		expect(captured.$note.repliesCount).toBe(4);
 
@@ -164,29 +164,87 @@ describe('note deletion capture', () => {
 		for (const id of [source.id, parentNote.id, childNote.id]) {
 			stream.emit('noteUpdated', { id, type: 'replied', body: { noteId: descendant.id } });
 		}
+		expect(captured.$note.repliesCount).toBe(4);
+		expect(parent.$note.repliesCount).toBe(1);
+		expect(child.$note.repliesCount).toBe(0);
+		await vi.advanceTimersByTimeAsync(50);
 		expect(captured.$note.repliesCount).toBe(5);
 		expect(parent.$note.repliesCount).toBe(2);
 		expect(child.$note.repliesCount).toBe(1);
-		await vi.advanceTimersByTimeAsync(50);
-		expect(captured.$note.repliesCount).toBe(5);
 
+		serverNotes.set(source.id, { ...source, repliesCount: 4 });
+		serverNotes.set(parentNote.id, { ...parentNote, repliesCount: 1 });
+		serverNotes.set(childNote.id, { ...childNote, repliesCount: 0 });
 		globalEvents.emit('noteDeleted', descendant.id, childNote.id);
 		globalEvents.emit('notePosted', descendant);
-		await vi.advanceTimersByTimeAsync(50);
 		expect(captured.$note.repliesCount).toBe(5);
 		expect(parent.$note.repliesCount).toBe(2);
 		expect(child.$note.repliesCount).toBe(1);
+		await vi.advanceTimersByTimeAsync(50);
+		expect(captured.$note.repliesCount).toBe(4);
+		expect(parent.$note.repliesCount).toBe(1);
+		expect(child.$note.repliesCount).toBe(0);
 	});
 
-	test('propagates local reply counts through embedded ancestors when intermediate comments are not mounted', () => {
+	test('refreshes embedded ancestor totals when intermediate comments are not mounted', async () => {
 		const source = makeNote('embedded-root', { repliesCount: 2 });
 		const root = captureNote(source);
 		const parent = makeNote('embedded-parent', { replyId: source.id });
 		const child = makeNote('embedded-child', { replyId: parent.id, reply: parent });
 		const descendant = makeNote('embedded-new', { replyId: child.id, reply: child });
+		await vi.advanceTimersByTimeAsync(50);
+		mocks.api.mockClear();
+		serverNotes.set(source.id, { ...source, repliesCount: 3 });
 		globalEvents.emit('notePosted', descendant);
 		globalEvents.emit('notePosted', descendant);
+		expect(root.$note.repliesCount).toBe(2);
+		await vi.advanceTimersByTimeAsync(50);
 		expect(root.$note.repliesCount).toBe(3);
+		expect(mocks.api).toHaveBeenCalledExactlyOnceWith('notes/show-partial-bulk', { noteIds: [source.id] });
+	});
+
+	test.each([0, 2])('评论绝对总数 %i 同步多个实例，重复广播和旧轮询都不改变确认值', async count => {
+		const source = makeNote('authoritative-replies', { repliesCount: 5 });
+		const list = captureNote(source);
+		const detail = captureNote(source);
+		await vi.advanceTimersByTimeAsync(50);
+		mocks.api.mockClear();
+		let finish!: (notes: PartialNote[]) => void;
+		mocks.api.mockImplementationOnce(() => new Promise<PartialNote[]>(resolve => { finish = resolve; }));
+		poll();
+
+		serverNotes.set(source.id, { ...source, repliesCount: count });
+		noteEvents.emit(`repliesCountUpdated:${source.id}`, count);
+		noteEvents.emit(`repliesCountUpdated:${source.id}`, count);
+		for (const captured of [list, detail]) expect(captured.$note.repliesCount).toBe(count);
+		finish([source]);
+		await vi.advanceTimersByTimeAsync(0);
+		for (const captured of [list, detail]) expect(captured.$note.repliesCount).toBe(count);
+
+		await vi.advanceTimersByTimeAsync(50);
+		for (const captured of [list, detail]) expect(captured.$note.repliesCount).toBe(count);
+		expect(mocks.api).toHaveBeenCalledTimes(2);
+		expect(mocks.api).toHaveBeenLastCalledWith('notes/show-partial-bulk', { noteIds: [source.id] });
+	});
+
+	test('不可见远端评论的新增和删除只刷新可见总数，不直接加减', async () => {
+		const source = makeNote('hidden-reply-parent', { repliesCount: 2 });
+		const parent = captureNote(source);
+		await vi.advanceTimersByTimeAsync(50);
+		mocks.api.mockClear();
+
+		stream.emit('noteUpdated', { id: source.id, type: 'replied', body: { noteId: 'hidden-remote-reply' } });
+		expect(parent.$note.repliesCount).toBe(2);
+		await vi.advanceTimersByTimeAsync(50);
+		expect(parent.$note.repliesCount).toBe(2);
+		expect(mocks.api).toHaveBeenCalledExactlyOnceWith('notes/show-partial-bulk', { noteIds: [source.id] });
+
+		mocks.api.mockClear();
+		stream.emit('noteUpdated', { id: source.id, type: 'unreplied', body: { noteId: 'hidden-remote-reply' } });
+		expect(parent.$note.repliesCount).toBe(2);
+		await vi.advanceTimersByTimeAsync(50);
+		expect(parent.$note.repliesCount).toBe(2);
+		expect(mocks.api).toHaveBeenCalledExactlyOnceWith('notes/show-partial-bulk', { noteIds: [source.id] });
 	});
 
 	test('like state changes never modify reactions and stale polls cannot replace a saved like', async () => {
@@ -453,7 +511,7 @@ describe('note deletion capture', () => {
 		expect(root.$note.repliesCount).toBe(1);
 	});
 
-	test('stops interacting with the deleted comment while keeping its descendants and totals active', async () => {
+	test('removes a deleted comment and all descendants while keeping sibling totals active', async () => {
 		const root = makeNote('cascade-root', { repliesCount: 3 });
 		const rootCapture = captureNote(root);
 		const parent = makeNote('cascade-parent', { replyId: root.id, repliesCount: 1 });
@@ -463,17 +521,18 @@ describe('note deletion capture', () => {
 		captureNote(makeNote('cascade-sibling', { replyId: root.id }));
 		await vi.advanceTimersByTimeAsync(50);
 		serverNotes.delete(parent.id);
+		serverNotes.delete(child.id);
+		serverNotes.set(root.id, { ...root, repliesCount: 1 });
 		globalEvents.emit('noteDeleted', parent.id, root.id);
 		await vi.advanceTimersByTimeAsync(50);
-		expect(rootCapture.$note.repliesCount).toBe(3);
+		expect(rootCapture.$note.repliesCount).toBe(1);
 		expect(stream.send).toHaveBeenCalledWith('un', { id: parent.id });
-		expect(stream.send).not.toHaveBeenCalledWith('un', { id: child.id });
+		expect(stream.send).toHaveBeenCalledWith('un', { id: child.id });
 		expect(stream.send).not.toHaveBeenCalledWith('un', { id: root.id });
 		expect(stream.send).not.toHaveBeenCalledWith('un', { id: 'cascade-sibling' });
 		globalEvents.emit('notePosted', makeNote('cascade-late', { replyId: child.id, reply: child }));
-		serverNotes.set(root.id, { ...root, repliesCount: 4 });
 		await vi.advanceTimersByTimeAsync(50);
-		expect(rootCapture.$note.repliesCount).toBe(4);
+		expect(rootCapture.$note.repliesCount).toBe(1);
 	});
 
 	test('does not treat failed requests or superseded missing-note responses as deletions', async () => {

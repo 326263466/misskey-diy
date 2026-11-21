@@ -132,7 +132,8 @@ function receiveStatus(event: MessageEvent<unknown>): void {
 	const value = message as Record<string, unknown>;
 	if (typeof value.accountId !== 'string' || value.accountId !== $i?.id ||
 		typeof value.today !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.today) ||
-		typeof value.checkedInToday !== 'boolean' || typeof value.timeZone !== 'string') return;
+		typeof value.checkedInToday !== 'boolean' || typeof value.timeZone !== 'string' ||
+		typeof value.consecutiveDays !== 'number' || !Number.isInteger(value.consecutiveDays) || value.consecutiveDays < 0) return;
 	try {
 		if (new Date(`${value.today}T00:00:00Z`).toISOString().slice(0, 10) !== value.today) return;
 		checkinDateInZone(new Date(), value.timeZone);
@@ -140,8 +141,7 @@ function receiveStatus(event: MessageEvent<unknown>): void {
 			today: value.today,
 			checkedInToday: value.checkedInToday,
 			timeZone: value.timeZone,
-			// Older tabs may still publish a status without the newer streak field.
-			consecutiveDays: typeof value.consecutiveDays === 'number' ? value.consecutiveDays : 0,
+			consecutiveDays: value.consecutiveDays,
 		});
 	} catch {
 		// Ignore malformed cross-tab messages, including an unsupported time zone.

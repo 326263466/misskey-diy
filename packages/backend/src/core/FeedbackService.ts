@@ -20,8 +20,8 @@ import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.j
 import { DriveFileValidationService } from '@/core/DriveFileValidationService.js';
 
 export type FeedbackListOptions = {
-	limit: number;
-	offset: number;
+	page: number;
+	pageSize: number;
 	query?: string;
 	category?: FeedbackCategory;
 	status?: FeedbackStatus;
@@ -102,18 +102,19 @@ export class FeedbackService {
 		}
 		const countsQuery = query.clone().select('feedback.status', 'status').addSelect('COUNT(*)', 'count').groupBy('feedback.status');
 		if (options.status) query.andWhere('feedback.status = :status', { status: options.status });
-		if (options.sort === 'updated') query.orderBy('feedback.updatedAt', 'DESC');
-		query.addOrderBy('feedback.id', 'DESC').skip(options.offset).take(options.limit);
-		const [[items, total], groups] = await Promise.all([
-			query.getManyAndCount(),
+		const [total, groups] = await Promise.all([
+			query.clone().getCount(),
 			countsQuery.getRawMany<{ status: FeedbackStatus; count: string }>(),
 		]);
+		const page = Math.min(options.page, Math.max(1, Math.ceil(total / options.pageSize)));
+		if (options.sort === 'updated') query.orderBy('feedback.updatedAt', 'DESC');
+		const items = await query.addOrderBy('feedback.id', 'DESC').skip((page - 1) * options.pageSize).take(options.pageSize).getMany();
 		const counts = { all: 0, open: 0, inProgress: 0, resolved: 0, closed: 0 };
 		for (const group of groups) {
 			counts[group.status] = Number(group.count);
 			counts.all += Number(group.count);
 		}
-		return { items: await this.packMany(items, me), total, counts };
+		return { items: await this.packMany(items, me), total, page, pageSize: options.pageSize, counts };
 	}
 
 	public async show(feedbackId: string, me: MiUser | null) {

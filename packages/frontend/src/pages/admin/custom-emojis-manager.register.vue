@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<Teleport defer :to="toolbarTarget">
 			<div class="_adminToolbarActions" :class="$style.actions">
 				<MkButton small primary :disabled="busy" @click="onFileSelectClicked"><i class="ti ti-upload" aria-hidden="true"></i> {{ i18n.ts.upload }}</MkButton>
-				<MkButton small :disabled="busy" @click="onDriveSelectClicked"><i class="ti ti-cloud" aria-hidden="true"></i> {{ i18n.ts.fromDrive }}</MkButton>
+				<MkButton small :disabled="busy" @click="onDriveSelectClicked"><i :class="navigationIcons.drive" aria-hidden="true"></i> {{ i18n.ts.fromDrive }}</MkButton>
 				<MkButton small primary :disabled="registerButtonDisabled" :wait="registering" @click="onRegistryClicked"><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts.registration }} ({{ draftItems.length }})</MkButton>
 				<MkButton small :disabled="draftItems.length === 0 || busy" @click="onClearClicked">{{ i18n.ts.clear }}</MkButton>
 				<MkButton small :disabled="draftItems.length === 0 || busy" @click="openBatchEditor(items)"><i class="ti ti-table" aria-hidden="true"></i> {{ i18n.ts.edit }}</MkButton>
@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkButton small :disabled="requestLogs.length === 0" @click="logsOpen = true"><i class="ti ti-notes" aria-hidden="true"></i> {{ i18n.ts._customEmojisManager._gridCommon.registrationLogs }}</MkButton>
 			</div>
 		</Teleport>
-		<div class="_adminPanelInset _gaps">
+		<div class="_gaps">
 			<MkResult v-if="draftItems.length === 0" type="empty" :text="i18n.ts._customEmojisManager._local._list.emojisNothing"/>
 			<template v-else>
 				<label :class="$style.selectAll"><input type="checkbox" :checked="items.length > 0 && items.every(item => selectedDraftIds.has(item.draftId))" :indeterminate="items.some(item => selectedDraftIds.has(item.draftId)) && !items.every(item => selectedDraftIds.has(item.draftId))" :disabled="busy" @change="togglePageSelection(items)">{{ i18n.ts._customEmojisManager.selectAll }}</label>
@@ -52,7 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkModalWindow>
 		<MkModalWindow v-if="logsOpen" :width="720" :height="560" autoHeight @closed="logsOpen = false">
 			<template #header>{{ i18n.ts._customEmojisManager._gridCommon.registrationLogs }}</template>
-			<div class="_spacer _spacerCard"><XRegisterLogs :logs="requestLogs"/></div>
+			<div class="_spacer _spacerCard"><XRegisterLogs :logs="requestLogs" inModal/></div>
 		</MkModalWindow>
 	</Teleport>
 </div>
@@ -67,8 +67,10 @@ import type { GridSetting } from '@/components/grid/grid.js';
 import type { GridRow } from '@/components/grid/row.js';
 import type { Form } from '@/utility/form.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { fetchAllPages } from '@/utility/fetch-all-pages.js';
 import { emptyStrToEmptyArray, emptyStrToNull, roleIdsParser } from '@/pages/admin/custom-emojis-manager.impl.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import MkButton from '@/components/MkButton.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkPaginationBar from '@/components/MkPaginationBar.vue';
@@ -499,7 +501,7 @@ function fromDriveFile(file: Misskey.entities.DriveFile): DraftItem {
 }
 
 async function refreshUploadFolders() {
-	const folders = await misskeyApi('drive/folders', {});
+	const folders = await fetchAllPages('drive/folders');
 	uploadFolders.value = [{ name: '-' }, ...folders];
 }
 
@@ -666,7 +668,7 @@ onMounted(() => { void refreshUploadFolders().catch(() => {}); });
 }
 
 .gridInvalid {
-	background: var(--MI_THEME-infoWarnBg);
+	background: var(--MI_THEME-infoWarnBg) !important;
 }
 
 .validation,

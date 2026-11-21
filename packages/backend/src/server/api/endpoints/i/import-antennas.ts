@@ -7,10 +7,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueueService } from '@/core/QueueService.js';
-import type { AntennasRepository, DriveFilesRepository, UsersRepository, MiAntenna as _Antenna } from '@/models/_.js';
+import type { AntennasRepository, DriveFilesRepository, UsersRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { RoleService } from '@/core/RoleService.js';
 import { DownloadService } from '@/core/DownloadService.js';
+import { validateExportedAntenna } from '@/misc/antenna-import.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -83,21 +84,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 			if (file === null) throw new ApiError(meta.errors.noSuchFile);
 			if (file.size === 0) throw new ApiError(meta.errors.emptyFile);
 
-			let antennas: (_Antenna & { userListAccts: string[] | null })[];
+			let antennas: unknown;
 			try {
 				const fileContent = await this.downloadService.downloadTextFile(file.url);
 				antennas = JSON.parse(fileContent);
 			} catch (error) {
 				throw new ApiError(meta.errors.invalidFileFormat);
 			}
+			if (!Array.isArray(antennas) || !antennas.every(validateExportedAntenna)) {
+				throw new ApiError(meta.errors.invalidFileFormat);
+			}
 
 			const currentAntennasCount = await this.antennasRepository.countBy({ userId: me.id });
-			if (currentAntennasCount + antennas.length >= (await this.roleService.getUserPolicies(me.id)).antennaLimit) {
+			if (currentAntennasCount + antennas.length > (await this.roleService.getUserPolicies(me.id)).antennaLimit) {
 				throw new ApiError(meta.errors.tooManyAntennas);
 			}
-			this.queueService.createImportAntennasJob(me, antennas);
+			await this.queueService.createImportAntennasJob(me, antennas);
 		});
 	}
 }
-
-export type Antenna = (_Antenna & { userListAccts: string[] | null })[];

@@ -20,6 +20,7 @@ import JSON5 from 'json5';
 import { RolldownMagicString } from 'rolldown';
 import type { TransformResult } from 'rolldown';
 import path from 'node:path'
+import { navigationIcons } from '../src/navigation-icons.js';
 import { hash, toBase62 } from '../vite.config';
 import { minimatch } from 'minimatch';
 import {
@@ -407,7 +408,7 @@ function extractUsageInfoFromTemplateAst(
  * i18n はそのアクセスを保持するために propertyAccessProxy を使用しています。
  */
 function evalExpression(expr: string): unknown {
-	const rarResult = Function('i18n', `return ${expr}`)(i18nProxy);
+	const rarResult = Function('i18n', 'navigationIcons', `return ${expr}`)(i18nProxy, navigationIcons);
 	// JSON.stringify を一回通すことで、 AccessProxy を文字列に変換する
 	// Walk してもいいんだけど横着してJSON.stringifyしてる。ビルド時にしか通らないのであんまりパフォーマンス気にする必要ないんで
 	return JSON.parse(JSON.stringify(rarResult));
@@ -701,7 +702,7 @@ export function pluginCreateSearchIndexVirtualModule(options: Options, asigner: 
 	function parseSearchIndexFileId(id: string): string | null {
 		const noQuery = id.split('?')[0];
 		if (noQuery.startsWith(searchIndexPrefix) && noQuery.endsWith(searchIndexSuffix)) {
-			const filePath = id.slice(searchIndexPrefix.length).slice(0, -searchIndexSuffix.length);
+			const filePath = noQuery.slice(searchIndexPrefix.length).slice(0, -searchIndexSuffix.length);
 			if (isTargetFile(filePath)) {
 				return filePath;
 			}
@@ -747,16 +748,33 @@ export function pluginCreateSearchIndexVirtualModule(options: Options, asigner: 
 				// call load to update the index file when the file is changed
 				this.addWatchFile(searchIndexFilePath);
 
-				const code = await asigner.getOrLoad(searchIndexFilePath);
-				return generateJavaScriptCode(collectFileMarkers(searchIndexFilePath, code));
+				try {
+					const code = await asigner.getOrLoad(searchIndexFilePath);
+					return generateJavaScriptCode(collectFileMarkers(searchIndexFilePath, code));
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+					// 删除后的旧请求仍可能到达；空索引让热更新完成清理。
+					asigner.onInvalidate(searchIndexFilePath);
+					return generateJavaScriptCode([]);
+				}
 			}
 			return null;
 		},
 
-		hotUpdate(this: { environment: { moduleGraph: EnvironmentModuleGraph } }, { file, modules }) {
+		hotUpdate(this: { environment: { moduleGraph: EnvironmentModuleGraph } }, { type, file, modules, timestamp }) {
 			if (isTargetFile(file)) {
-				const updateMods = options.modulesToHmrOnUpdate.map(id => this.environment.moduleGraph.getModuleById(path.posix.join(root, id))).filter(x => x != null);
-				return [...modules, ...updateMods];
+				asigner.onInvalidate(file);
+				const graph = this.environment.moduleGraph;
+				const updateMods = options.modulesToHmrOnUpdate.map(id => graph.getModuleById(path.posix.join(root, id))).filter(x => x != null);
+				if (type === 'create' || type === 'delete') {
+					// 文件集合改变时，聚合模块也要重新生成，不能继续导入旧清单。
+					const indexModule = graph.getModuleById('\0' + allSearchIndexFile);
+					if (indexModule) {
+						graph.invalidateModule(indexModule, new Set(), timestamp, true);
+						updateMods.push(indexModule);
+					}
+				}
+				return [...new Set([...modules, ...updateMods])];
 			}
 			return modules;
 		}

@@ -4,145 +4,143 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_pageBody" data-image-fade="off">
-	<div :class="$style.root" class="_gaps _panel _panelPadding">
-		<div style="display: flex; align-items: center; justify-content: center; gap: 10px;">
-			<span>({{ i18n.ts._reversi.black }})</span>
-			<MkAvatar style="width: 32px; height: 32px;" :user="blackUser" :showIndicator="true"/>
-			<span> vs </span>
-			<MkAvatar style="width: 32px; height: 32px;" :user="whiteUser" :showIndicator="true"/>
-			<span>({{ i18n.ts._reversi.white }})</span>
-		</div>
+<div :class="$style.root">
+	<div :class="$style.layout">
+		<div :class="$style.boardStage" class="_gaps">
+			<div style="display: flex; align-items: center; justify-content: center; gap: 10px;">
+				<span>({{ i18n.ts._reversi.black }})</span>
+				<MkAvatar style="width: 32px; height: 32px;" :user="blackUser" :showIndicator="true"/>
+				<span> vs </span>
+				<MkAvatar style="width: 32px; height: 32px;" :user="whiteUser" :showIndicator="true"/>
+				<span>({{ i18n.ts._reversi.white }})</span>
+			</div>
 
-		<div style="overflow: clip; line-height: 28px;">
-			<div v-if="!iAmPlayer && !game.isEnded && turnUser">
-				<I18n :key="'turn:' + turnUser.id" :src="i18n.ts._reversi.turnOf" tag="span">
-					<template #name><MkUserName :user="turnUser" :nowrap="false"/></template>
-				</I18n>
-				<MkEllipsis/>
-			</div>
-			<div v-if="(logPos !== game.logs.length) && turnUser">
-				<I18n :key="'past-turn-of:' + turnUser.id" :src="i18n.ts._reversi.pastTurnOf" tag="span">
-					<template #name><MkUserName :user="turnUser" :nowrap="false"/></template>
-				</I18n>
-			</div>
-			<div v-if="iAmPlayer && !game.isEnded && !isMyTurn">{{ i18n.ts._reversi.opponentTurn }}<MkEllipsis/><span style="margin-left: 1em; color: var(--MI_THEME-fgTransparentWeak);">({{ i18n.tsx.remainingN({ n: opTurnTimerRmain }) }})</span></div>
-			<div v-if="iAmPlayer && !game.isEnded && isMyTurn"><span style="display: inline-block; font-weight: bold; animation: global-tada 1s linear infinite both;">{{ i18n.ts._reversi.myTurn }}</span><span style="margin-left: 1em; color: var(--MI_THEME-fgTransparentWeak);">({{ i18n.tsx.remainingN({ n: myTurnTimerRmain }) }})</span></div>
-			<div v-if="game.isEnded && logPos == game.logs.length">
-				<template v-if="game.winner">
-					<I18n :key="'won'" :src="i18n.ts._reversi.won" tag="span">
-						<template #name><MkUserName :user="game.winner" :nowrap="false"/></template>
-					</I18n>
-					<span v-if="game.surrenderedUserId != null"> ({{ i18n.ts._reversi.surrendered }})</span>
-					<span v-if="game.timeoutUserId != null"> ({{ i18n.ts._reversi.timeout }})</span>
-				</template>
-				<template v-else>{{ i18n.ts._reversi.drawn }}</template>
-			</div>
-		</div>
-
-		<div class="_woodenFrame" :class="$style.board">
-			<div :class="$style.boardInner">
-				<div v-if="showBoardLabels" :class="$style.labelsX">
-					<span v-for="i in game.map[0].length" :key="i" :class="$style.labelsXLabel">{{ String.fromCharCode(64 + i) }}</span>
-				</div>
-				<div style="display: flex;">
-					<div v-if="showBoardLabels" :class="$style.labelsY">
-						<div v-for="i in game.map.length" :key="i" :class="$style.labelsYLabel">{{ i }}</div>
+			<div class="_woodenFrame">
+				<div :class="$style.boardInner">
+					<div v-if="showBoardLabels" :class="$style.labelsX">
+						<span v-for="i in game.map[0].length" :key="i" :class="$style.labelsXLabel">{{ String.fromCharCode(64 + i) }}</span>
 					</div>
-					<div :class="$style.boardCells" :style="cellsStyle">
-						<div
-							v-for="(stone, i) in engine.board"
-							:key="i"
-							v-tooltip="`${String.fromCharCode(65 + engine.posToXy(i)[0])}${engine.posToXy(i)[1] + 1}`"
-							:class="[$style.boardCell, {
-								[$style.boardCell_empty]: stone == null,
-								[$style.boardCell_none]: engine.map[i] === 'null',
-								[$style.boardCell_isEnded]: game.isEnded,
-								[$style.boardCell_myTurn]: !game.isEnded && isMyTurn,
-								[$style.boardCell_can]: turnUser ? engine.canPut(turnUser.id === blackUser.id, i) : null,
-								[$style.boardCell_prev]: engine.prevPos === i
-							}]"
-							@click="putStone(i)"
-						>
-							<Transition
-								:enterActiveClass="$style.transition_flip_enterActive"
-								:leaveActiveClass="$style.transition_flip_leaveActive"
-								:enterFromClass="$style.transition_flip_enterFrom"
-								:leaveToClass="$style.transition_flip_leaveTo"
-								mode="default"
+					<div style="display: flex;">
+						<div v-if="showBoardLabels" :class="$style.labelsY">
+							<div v-for="i in game.map.length" :key="i" :class="$style.labelsYLabel">{{ i }}</div>
+						</div>
+						<div :class="$style.boardCells" :style="cellsStyle">
+							<div
+								v-for="(stone, i) in engine.board"
+								:key="i"
+								v-tooltip="`${String.fromCharCode(65 + engine.posToXy(i)[0])}${engine.posToXy(i)[1] + 1}`"
+								:class="[$style.boardCell, {
+									[$style.boardCell_empty]: stone == null,
+									[$style.boardCell_none]: engine.map[i] === 'null',
+									[$style.boardCell_isEnded]: game.isEnded,
+									[$style.boardCell_myTurn]: !game.isEnded && isMyTurn,
+									[$style.boardCell_can]: turnUser ? engine.canPut(turnUser.id === blackUser.id, i) : null,
+									[$style.boardCell_prev]: engine.prevPos === i
+								}]"
+								@click="putStone(i)"
 							>
-								<template v-if="useAvatarAsStone">
-									<img v-if="stone === true" :class="$style.boardCellStone" :src="blackAvatarUrl ?? undefined"/>
-									<img v-else-if="stone === false" :class="$style.boardCellStone" :src="whiteAvatarUrl ?? undefined"/>
-								</template>
-								<template v-else>
-									<img v-if="stone === true" :class="$style.boardCellStone" src="/client-assets/reversi/stone_b.png"/>
-									<img v-else-if="stone === false" :class="$style.boardCellStone" src="/client-assets/reversi/stone_w.png"/>
-								</template>
-							</Transition>
+								<Transition
+									:enterActiveClass="$style.transition_flip_enterActive"
+									:leaveActiveClass="$style.transition_flip_leaveActive"
+									:enterFromClass="$style.transition_flip_enterFrom"
+									:leaveToClass="$style.transition_flip_leaveTo"
+									mode="default"
+								>
+									<template v-if="useAvatarAsStone">
+										<img v-if="stone === true" :class="$style.boardCellStone" :src="blackUser.avatarUrl ?? undefined"/>
+										<img v-else-if="stone === false" :class="$style.boardCellStone" :src="whiteUser.avatarUrl ?? undefined"/>
+									</template>
+									<template v-else>
+										<img v-if="stone === true" :class="$style.boardCellStone" src="/client-assets/reversi/stone_b.png"/>
+										<img v-else-if="stone === false" :class="$style.boardCellStone" src="/client-assets/reversi/stone_w.png"/>
+									</template>
+								</Transition>
+							</div>
+						</div>
+						<div v-if="showBoardLabels" :class="$style.labelsY">
+							<div v-for="i in game.map.length" :key="i" :class="$style.labelsYLabel">{{ i }}</div>
 						</div>
 					</div>
-					<div v-if="showBoardLabels" :class="$style.labelsY">
-						<div v-for="i in game.map.length" :key="i" :class="$style.labelsYLabel">{{ i }}</div>
+					<div v-if="showBoardLabels" :class="$style.labelsX">
+						<span v-for="i in game.map[0].length" :key="i" :class="$style.labelsXLabel">{{ String.fromCharCode(64 + i) }}</span>
 					</div>
 				</div>
-				<div v-if="showBoardLabels" :class="$style.labelsX">
-					<span v-for="i in game.map[0].length" :key="i" :class="$style.labelsXLabel">{{ String.fromCharCode(64 + i) }}</span>
+			</div>
+		</div>
+
+		<div :class="$style.sidebar" class="_gaps">
+			<div style="overflow: clip; line-height: 28px;">
+				<div v-if="!iAmPlayer && !game.isEnded && turnUser">
+					<Mfm :key="'turn:' + turnUser.id" :text="i18n.tsx._reversi.turnOf({ name: turnUser.name ?? turnUser.username })" :plain="true" :customEmojis="turnUser.emojis"/>
+					<MkEllipsis/>
+				</div>
+				<div v-if="(logPos !== game.logs.length) && turnUser">
+					<Mfm :key="'past-turn-of:' + turnUser.id" :text="i18n.tsx._reversi.pastTurnOf({ name: turnUser.name ?? turnUser.username })" :plain="true" :customEmojis="turnUser.emojis"/>
+				</div>
+				<div v-if="iAmPlayer && !game.isEnded && !isMyTurn">{{ i18n.ts._reversi.opponentTurn }}<MkEllipsis/><span style="margin-left: 1em; opacity: 0.7;">({{ i18n.tsx.remainingN({ n: opTurnTimerRmain }) }})</span></div>
+				<div v-if="iAmPlayer && !game.isEnded && isMyTurn"><span style="display: inline-block; font-weight: bold; animation: global-tada 1s linear infinite both;">{{ i18n.ts._reversi.myTurn }}</span><span style="margin-left: 1em; opacity: 0.7;">({{ i18n.tsx.remainingN({ n: myTurnTimerRmain }) }})</span></div>
+				<div v-if="game.isEnded && logPos == game.logs.length">
+					<template v-if="game.winner">
+						<Mfm :key="'won'" :text="i18n.tsx._reversi.won({ name: game.winner.name ?? game.winner.username })" :plain="true" :customEmojis="game.winner.emojis"/>
+						<span v-if="game.surrenderedUserId != null"> ({{ i18n.ts._reversi.surrendered }})</span>
+						<span v-if="game.timeoutUserId != null"> ({{ i18n.ts._reversi.timeout }})</span>
+					</template>
+					<template v-else>{{ i18n.ts._reversi.drawn }}</template>
 				</div>
 			</div>
-		</div>
 
-		<div v-if="game.isEnded" class="_panel _gaps_s" style="padding: 16px;">
-			<div>{{ logPos }} / {{ game.logs.length }}</div>
-			<div v-if="!autoplaying" class="_buttonsCenter">
-				<MkButton :disabled="logPos === 0" @click="logPos = 0"><i class="ti ti-chevrons-left"></i></MkButton>
-				<MkButton :disabled="logPos === 0" @click="logPos--"><i class="ti ti-chevron-left"></i></MkButton>
-				<MkButton :disabled="logPos === game.logs.length" @click="logPos++"><i class="ti ti-chevron-right"></i></MkButton>
-				<MkButton :disabled="logPos === game.logs.length" @click="logPos = game.logs.length"><i class="ti ti-chevrons-right"></i></MkButton>
-			</div>
-			<MkButton style="margin: auto;" :disabled="autoplaying" @click="autoplay()"><i class="ti ti-player-play"></i></MkButton>
-		</div>
-
-		<div class="_panel" style="padding: 16px;">
-			<div>
-				<b>{{ i18n.tsx._reversi.turnCount({ count: logPos }) }}</b> {{ i18n.ts._reversi.black }}:{{ engine.blackCount }} {{ i18n.ts._reversi.white }}:{{ engine.whiteCount }} {{ i18n.ts._reversi.total }}:{{ engine.blackCount + engine.whiteCount }}
-			</div>
-			<div>
-				<div style="display: flex; align-items: center;">
-					<span style="margin-right: 8px;">({{ i18n.ts._reversi.black }})</span>
-					<MkAvatar style="width: 32px; height: 32px; margin-right: 8px;" :user="blackUser" :showIndicator="true"/>
-					<MkA :to="userPage(blackUser)"><MkUserName :user="blackUser"/></MkA>
+			<div v-if="game.isEnded" class="_panel _gaps_s" style="padding: 16px;">
+				<div>{{ logPos }} / {{ game.logs.length }}</div>
+				<div v-if="!autoplaying" class="_buttonsCenter">
+					<MkButton :disabled="logPos === 0" :aria-label="i18n.ts._gameDetail.replayStart" @click="logPos = 0"><i class="ti ti-chevrons-left"></i></MkButton>
+					<MkButton :disabled="logPos === 0" :aria-label="i18n.ts._gameDetail.replayPrevious" @click="logPos--"><i class="ti ti-chevron-left"></i></MkButton>
+					<MkButton :disabled="logPos === game.logs.length" :aria-label="i18n.ts._gameDetail.replayNext" @click="logPos++"><i class="ti ti-chevron-right"></i></MkButton>
+					<MkButton :disabled="logPos === game.logs.length" :aria-label="i18n.ts._gameDetail.replayEnd" @click="logPos = game.logs.length"><i class="ti ti-chevrons-right"></i></MkButton>
 				</div>
-				<div> vs </div>
-				<div style="display: flex; align-items: center;">
-					<span style="margin-right: 8px;">({{ i18n.ts._reversi.white }})</span>
-					<MkAvatar style="width: 32px; height: 32px; margin-right: 8px;" :user="whiteUser" :showIndicator="true"/>
-					<MkA :to="userPage(whiteUser)"><MkUserName :user="whiteUser"/></MkA>
+				<MkButton style="margin: auto;" :disabled="autoplaying" :aria-label="i18n.ts.replay" @click="autoplay()"><i class="ti ti-player-play"></i></MkButton>
+			</div>
+
+			<div class="_panel" style="padding: 16px;">
+				<div>
+					<b>{{ i18n.tsx._reversi.turnCount({ count: logPos }) }}</b> {{ i18n.ts._reversi.black }}:{{ engine.blackCount }} {{ i18n.ts._reversi.white }}:{{ engine.whiteCount }} {{ i18n.ts._reversi.total }}:{{ engine.blackCount + engine.whiteCount }}
+				</div>
+				<div>
+					<div style="display: flex; align-items: center;">
+						<span style="margin-right: 8px;">({{ i18n.ts._reversi.black }})</span>
+						<MkAvatar style="width: 32px; height: 32px; margin-right: 8px;" :user="blackUser" :showIndicator="true"/>
+						<MkA :to="userPage(blackUser)"><MkUserName :user="blackUser"/></MkA>
+					</div>
+					<div> vs </div>
+					<div style="display: flex; align-items: center;">
+						<span style="margin-right: 8px;">({{ i18n.ts._reversi.white }})</span>
+						<MkAvatar style="width: 32px; height: 32px; margin-right: 8px;" :user="whiteUser" :showIndicator="true"/>
+						<MkA :to="userPage(whiteUser)"><MkUserName :user="whiteUser"/></MkA>
+					</div>
+				</div>
+				<div>
+					<p v-if="game.isLlotheo">{{ i18n.ts._reversi.isLlotheo }}</p>
+					<p v-if="game.loopedBoard">{{ i18n.ts._reversi.loopedMap }}</p>
+					<p v-if="game.canPutEverywhere">{{ i18n.ts._reversi.canPutEverywhere }}</p>
 				</div>
 			</div>
-			<div>
-				<p v-if="game.isLlotheo">{{ i18n.ts._reversi.isLlotheo }}</p>
-				<p v-if="game.loopedBoard">{{ i18n.ts._reversi.loopedMap }}</p>
-				<p v-if="game.canPutEverywhere">{{ i18n.ts._reversi.canPutEverywhere }}</p>
+
+			<MkFolder>
+				<template #label>{{ i18n.ts.options }}</template>
+				<div class="_gaps_s" style="text-align: left;">
+					<MkSwitch v-model="showBoardLabels">{{ i18n.ts._reversi.showBoardLabels }}</MkSwitch>
+					<MkSwitch v-model="useAvatarAsStone">{{ i18n.ts._reversi.useAvatarAsStone }}</MkSwitch>
+				</div>
+			</MkFolder>
+
+			<div class="_buttonsCenter">
+				<MkButton v-if="!game.isEnded && iAmPlayer" danger @click="surrender">{{ i18n.ts._reversi.surrender }}</MkButton>
+				<MkButton @click="share">{{ i18n.ts.share }}</MkButton>
 			</div>
+
+			<MkA v-if="game.isEnded" :to="`/reversi`">
+				<img src="/client-assets/reversi/logo.png" style="display: block; max-width: 100%; width: 200px; margin: auto;"/>
+			</MkA>
 		</div>
-
-		<MkFolder>
-			<template #label>{{ i18n.ts.options }}</template>
-			<div class="_gaps_s" style="text-align: left;">
-				<MkSwitch v-model="showBoardLabels">{{ i18n.ts._reversi.showBoardLabels }}</MkSwitch>
-				<MkSwitch v-model="useAvatarAsStone">{{ i18n.ts._reversi.useAvatarAsStone }}</MkSwitch>
-			</div>
-		</MkFolder>
-
-		<div class="_buttonsCenter">
-			<MkButton v-if="!game.isEnded && iAmPlayer" danger @click="surrender">{{ i18n.ts._reversi.surrender }}</MkButton>
-			<MkButton @click="share"><i class="ti ti-share" aria-hidden="true"></i> {{ i18n.ts.share }}</MkButton>
-		</div>
-
-		<MkA v-if="game.isEnded" :to="`/reversi`">
-			<img src="/client-assets/reversi/logo.png" style="display: block; max-width: 100%; width: 200px; margin: auto;"/>
-		</MkA>
 	</div>
 </div>
 </template>
@@ -153,7 +151,6 @@ import * as Misskey from 'misskey-js';
 import * as Reversi from 'misskey-reversi';
 import { useInterval } from '@@/js/use-interval.js';
 import { url } from '@@/js/config.js';
-import { openShareDialog } from '@/utility/share-dialog.js';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -166,7 +163,7 @@ import * as sound from '@/utility/sound.js';
 import * as os from '@/os.js';
 import { confetti } from '@/utility/confetti.js';
 import { genId } from '@/utility/id.js';
-import { getUserAvatar } from '@/utility/get-user-avatar.js';
+import { confirmRound } from '@/pages/games/confirm-round.js';
 
 const props = defineProps<{
 	game: Misskey.entities.ReversiGameDetailed;
@@ -176,6 +173,8 @@ const props = defineProps<{
 const showBoardLabels = ref<boolean>(false);
 const useAvatarAsStone = ref<boolean>(true);
 const autoplaying = ref<boolean>(false);
+let surrenderConfirmation: AbortController | null = null;
+let surrenderPending = false;
 // eslint-disable-next-line vue/no-setup-props-reactivity-loss
 const game = ref<Misskey.entities.ReversiGameDetailed & { logs: Reversi.Serializer.SerializedLog[] }>(deepClone(props.game));
 const logPos = ref<number>(game.value.logs.length);
@@ -210,9 +209,6 @@ const blackUser = computed(() => {
 const whiteUser = computed(() => {
 	return game.value.black === 1 ? game.value.user2 : game.value.user1;
 });
-
-const blackAvatarUrl = computed(() => getUserAvatar(blackUser.value).avatarUrl);
-const whiteAvatarUrl = computed(() => getUserAvatar(whiteUser.value).avatarUrl);
 
 const turnUser = computed(() => {
 	if (engine.value.turn === true) {
@@ -417,17 +413,30 @@ function restoreGame(_game: Misskey.entities.ReversiGameDetailed) {
 }
 
 async function surrender() {
-	const { canceled } = await os.confirm({
-		type: 'warning',
-		text: i18n.ts.areYouSure,
-	});
-	if (canceled) return;
-
-	// 对局结果会通过推送显示；失败提示由 apiWithDialog 处理
-	os.apiWithDialog('reversi/surrender', {
-		gameId: game.value.id,
-	}).catch(() => {});
+	if (surrenderPending || !iAmPlayer.value || game.value.isEnded) return;
+	surrenderPending = true;
+	const controller = new AbortController();
+	surrenderConfirmation = controller;
+	try {
+		const confirmed = await confirmRound({
+			title: i18n.ts._gameExit.giveUpTitle,
+			description: i18n.ts._gameExit.giveUpDescription,
+			confirmText: i18n.ts._reversi.surrender,
+			cancelText: i18n.ts._gameExit.continuePlaying,
+			accent: 'reversi',
+			signal: controller.signal,
+		});
+		if (!confirmed || controller.signal.aborted || game.value.isEnded) return;
+		await os.apiWithDialog('reversi/surrender', { gameId: game.value.id }).catch(() => {});
+	} finally {
+		if (surrenderConfirmation === controller) surrenderConfirmation = null;
+		surrenderPending = false;
+	}
 }
+
+watch(() => game.value.isEnded, ended => {
+	if (ended) surrenderConfirmation?.abort();
+});
 
 function autoplay() {
 	autoplaying.value = true;
@@ -460,12 +469,8 @@ function autoplay() {
 }
 
 function share() {
-	openShareDialog({ title: i18n.ts._reversi.reversi, text: '#Reversi', url: `${url}/reversi/g/${game.value.id}` }, { shareWithNote });
-}
-
-function shareWithNote() {
 	os.post({
-		initialText: `#Reversi\n${url}/reversi/g/${game.value.id}`,
+		initialText: `#MisskeyReversi\n${url}/reversi/g/${game.value.id}`,
 		instant: true,
 	});
 }
@@ -485,6 +490,7 @@ onActivated(() => {
 });
 
 onDeactivated(() => {
+	surrenderConfirmation?.abort();
 	if (props.connection != null) {
 		props.connection.off('log', onStreamLog);
 		props.connection.off('ended', onStreamEnded);
@@ -492,6 +498,7 @@ onDeactivated(() => {
 });
 
 onUnmounted(() => {
+	surrenderConfirmation?.abort();
 	if (props.connection != null) {
 		props.connection.off('log', onStreamLog);
 		props.connection.off('ended', onStreamEnded);
@@ -501,6 +508,7 @@ onUnmounted(() => {
 
 <style lang="scss" module>
 @use "sass:math";
+@use '../../styles/game-play.scss' as gamePlay;
 
 .transition_flip_enterActive,
 .transition_flip_leaveActive {
@@ -520,14 +528,24 @@ $label-size: 16px;
 $gap: 4px;
 
 .root {
+	--MI-gameBoardWidth: 500px;
+	@include gamePlay.page;
 	text-align: center;
 }
 
-.board {
+.layout {
+	@include gamePlay.layout;
+}
+
+.boardStage {
 	width: 100%;
-	max-width: 500px;
-	margin-inline: auto;
-	box-sizing: border-box;
+	max-width: var(--MI-gameBoardWidth);
+	min-width: 0;
+	margin: 0 auto;
+}
+
+.sidebar {
+	min-width: 0;
 }
 
 .boardInner {
@@ -603,7 +621,7 @@ $gap: 4px;
 	transition: border 0.25s ease, opacity 0.25s ease;
 
 	&.boardCell_empty {
-		border: solid 2px var(--MI_THEME-divider); // divider-exempt: game board cell
+		border: solid 2px var(--MI_THEME-divider);
 	}
 
 	&.boardCell_empty.boardCell_can {
@@ -612,7 +630,7 @@ $gap: 4px;
 	}
 
 	&.boardCell_empty.boardCell_myTurn {
-		border-color: var(--MI_THEME-divider); // divider-exempt: game board cell
+		border-color: var(--MI_THEME-divider);
 		opacity: 1;
 
 		&.boardCell_can {
@@ -630,7 +648,7 @@ $gap: 4px;
 	}
 
 	&.boardCell_isEnded {
-		border-color: var(--MI_THEME-divider); // divider-exempt: game board cell
+		border-color: var(--MI_THEME-divider);
 	}
 
 	&.boardCell_none {

@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { getVisitorContentVisibility } from '@/misc/visitor-content.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
@@ -78,11 +77,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.contentRestrictedByUser);
 			}
 
-			if (getVisitorContentVisibility(this.serverSettings) === 'none' && me == null) {
-				throw new ApiError(meta.errors.contentRestrictedByServer);
-			}
-
-			if (getVisitorContentVisibility(this.serverSettings) === 'local' && note.userHost != null && me == null) {
+			if (this.serverSettings.loginRequired && me == null) {
 				throw new ApiError(meta.errors.contentRestrictedByServer);
 			}
 

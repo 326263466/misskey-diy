@@ -12,6 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:style="{ '--MI-mediaAspectRatio': aspectRatio }"
 			:class="[
 				$style.medias,
+				props.variant === 'comment' ? $style.comment : undefined,
 				...(prefer.s.showMediaListByGridInWideArea ? [$style.gridInWideArea] : []),
 				count === 1 ? [$style.n1, {
 					[$style.n116_9]: prefer.s.mediaListWithOneImageAppearance === '16_9',
@@ -73,6 +74,7 @@ const props = defineProps<{
 	user?: Misskey.entities.User | null; // DriveFileのuserはnullになることがある。その場合に使用する所有者情報
 	raw?: boolean;
 	loading?: 'lazy' | 'eager';
+	variant?: 'default' | 'comment';
 }>();
 
 const gallery = useTemplateRef('gallery');
@@ -269,6 +271,15 @@ defineExpose({
 	cursor: zoom-in;
 }
 
+// 评论附件保持紧凑，时间线和详情帖继续使用上面的默认尺寸。
+.medias.comment {
+	max-width: min(320px, 100%);
+
+	&.n1 {
+		max-height: min(180px, 50cqh, 50vh);
+	}
+}
+
 @container (min-width: 500px) {
 	.medias.gridInWideArea {
 		display: grid;
@@ -281,5 +292,6 @@ defineExpose({
 			aspect-ratio: 1 / 1;
 		}
 	}
+
 }
 </style>

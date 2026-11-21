@@ -8,8 +8,10 @@ import * as Misskey from 'misskey-js';
 const providedContextEl = window.document.getElementById('misskey_clientCtx');
 
 export type ServerContext = {
+	articleTitle?: Pick<Misskey.entities.Page, 'id' | 'title'>;
 	clip?: Misskey.entities.Clip;
 	note?: Misskey.entities.Note;
+	notFound?: { noteId: string };
 	user?: Misskey.entities.UserDetailed;
 } | null;
 

@@ -59,8 +59,8 @@ describe('independent wallet transfers', () => {
 		const accepts = await Promise.all([api('transfers/accept', { transferId: transfer.id }, recipient), api('transfers/accept', { transferId: transfer.id }, recipient)]);
 		expect(accepts.every(row => row.status === 200 && row.body.status === 'accepted')).toBe(true);
 		expect((await api('i/wallet', {}, recipient)).body.balance).toBe(1.25);
-		expect((await api('transfers/list', { direction: 'received' }, recipient)).body).toContainEqual(accepts[0].body);
-		expect((await api('transfers/list', {}, stranger)).body).toEqual([]);
+		expect((await api('transfers/list', { direction: 'received' }, recipient)).body.items).toContainEqual(accepts[0].body);
+		expect((await api('transfers/list', {}, stranger)).body).toEqual({ items: [], total: 0, page: 1, pageSize: 20 });
 	});
 
 	test('recipient can explicitly refund but the sender cannot take pending funds back', async () => {

@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-if="!pageMode" #header>{{ i18n.ts._chat.announcement }}</template>
 	<div class="_spacer _spacerCard _gaps">
 		<template v-if="canEdit">
-			<MkTextarea v-model="announcement" :disabled="saving" :counterMaxLength="CONTENT_LIMITS.chatRoomAnnouncement" autofocus>
+			<MkTextarea v-model="announcement" :disabled="saving" :counterMaxLength="CONTENT_LIMITS.chatRoomAnnouncement">
 				<template #label>{{ i18n.ts._chat.announcement }}</template>
 			</MkTextarea>
 			<MkButton primary :disabled="saving || announcementLength > CONTENT_LIMITS.chatRoomAnnouncement" @click="save">{{ i18n.ts.save }}</MkButton>

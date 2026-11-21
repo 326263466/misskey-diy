@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader>
+<PageWithHeader contentCard>
 	<div class="_pageBody">
 		<div class="_gaps_s">
 			<MkUserList :paginator="paginator" pageEmpty/>
@@ -17,15 +17,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, markRaw } from 'vue';
 import MkUserList from '@/components/MkUserList.vue';
 import { definePage } from '@/page.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 
 const props = defineProps<{
 	tag: string;
 }>();
 
-const paginator = markRaw(new Paginator('hashtags/users', {
-	limit: 30,
-	offsetMode: true,
+const paginator = markRaw(new PagedPaginator('hashtags/users', {
+	pageSize: 30,
 	computedParams: computed(() => ({
 		tag: props.tag,
 		origin: 'combined',

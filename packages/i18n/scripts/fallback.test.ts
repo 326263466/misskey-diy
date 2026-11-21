@@ -9,11 +9,23 @@ import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
+import { load as loadYaml } from 'js-yaml';
 import { languages } from '../built/const.js';
+
+test('includes the upstream autoplay setting in every locale without changing DIY fallback order', async () => {
+	const { locales } = await import('../built/index.js');
+	assert.equal(locales['zh-CN']._settings.autoplayEmbededPlayerOfUrlPreview, '自动播放链接预览中的嵌入播放器');
+	assert.equal(locales['en-US']._settings.autoplayEmbededPlayerOfUrlPreview, 'Automatically play embedded players in URL previews');
+	assert.match(locales['ja-JP']._settings.autoplayEmbededPlayerOfUrlPreview, /自動再生/);
+	for (const lang of languages) {
+		assert.equal(typeof locales[lang]._settings.autoplayEmbededPlayerOfUrlPreview, 'string', lang);
+	}
+});
 
 test('Chinese search, wallet and red packet strings do not fall back to Japanese', async () => {
 	const { locales, rawLocaleSources } = await import('../built/index.js');
 	const source = rawLocaleSources!['zh-CN']!;
+	const canonical = loadYaml(readFileSync(new URL('../../../locales/zh-CN.yml', import.meta.url), 'utf8')) as Record<string, Record<string, unknown>>;
 
 	function check(expected: Record<string, unknown>, actual: Record<string, unknown>) {
 		for (const [key, value] of Object.entries(expected)) {
@@ -29,13 +41,14 @@ test('Chinese search, wallet and red packet strings do not fall back to Japanese
 	}
 
 	for (const section of ['_redPacket', '_wallet'] as const) {
-		check(locales['ja-JP'][section], source[section] as Record<string, unknown>);
+		check(canonical[section], source[section] as Record<string, unknown>);
 	}
 	for (const key of ['resultsFor', 'sortByTime', 'sortByPopularity', 'sortOrder', 'popularityDescription', 'invalidDateRange'] as const) {
-		check({ [key]: locales['ja-JP']._search[key] }, source._search as Record<string, unknown>);
+		assert.equal(typeof canonical._search[key], 'string', key);
+		check({ [key]: canonical._search[key] }, source._search as Record<string, unknown>);
 	}
 	assert.equal(locales['zh-CN']._search.resultsFor, '“{query}”的搜索结果');
-	assert.equal(locales['zh-CN']._redPacket.defaultMessage, '恭喜发财，大吉大利');
+	assert.equal(locales['zh-CN']._redPacket.defaultMessage, canonical._redPacket.defaultMessage);
 });
 
 test('prefers the selected language, its primary, English, then Chinese without Japanese fallback', async () => {
@@ -43,7 +56,9 @@ test('prefers the selected language, its primary, English, then Chinese without 
 	try {
 		mkdirSync(join(fixture, 'locales'));
 		writeFileSync(join(fixture, 'package.json'), JSON.stringify({ type: 'module' }));
-		copyFileSync(new URL('../built/const.js', import.meta.url), join(fixture, 'const.js'));
+		for (const file of ['const.js', 'merge.js', 'zh-cn.js']) {
+			copyFileSync(new URL(`../built/${file}`, import.meta.url), join(fixture, file));
+		}
 		const source = readFileSync(new URL('../built/index.js', import.meta.url), 'utf8');
 		writeFileSync(join(fixture, 'index.js'), source.replace(/from (['"])js-yaml\1/g, `from ${JSON.stringify(import.meta.resolve('js-yaml'))}`));
 		const translations: Record<string, Record<string, unknown>> = {
@@ -86,7 +101,7 @@ test('prefers the selected language, its primary, English, then Chinese without 
 test('provides the widget picker source strings in every language', async () => {
 	const { locales } = await import('../built/index.js');
 	const source = locales['zh-CN']._widgetPicker;
-	assert.equal(source.title, '添加小工具');
+	assert.equal(source.title, '添加小组件');
 	assert.equal(Object.keys(source._descriptions).length, 32);
 	for (const lang of languages) {
 		const picker = locales[lang]._widgetPicker;

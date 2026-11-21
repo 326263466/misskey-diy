@@ -5,9 +5,9 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 import type { RegistrationTicketsRepository } from '@/models/_.js';
 import { InviteCodeEntityService } from '@/core/entities/InviteCodeEntityService.js';
-import { QueryService } from '@/core/QueryService.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
@@ -17,7 +17,7 @@ export const meta = {
 	requiredRolePolicy: 'canInvite',
 	kind: 'read:invite-codes',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -25,17 +25,13 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'InviteCode',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 30 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
+		...paginationParams,
 	},
 	required: [],
 } as const;
@@ -47,19 +43,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private registrationTicketsRepository: RegistrationTicketsRepository,
 
 		private inviteCodeEntityService: InviteCodeEntityService,
-		private queryService: QueryService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.registrationTicketsRepository.createQueryBuilder('ticket'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
+			const query = this.registrationTicketsRepository.createQueryBuilder('ticket')
 				.andWhere('ticket.createdById = :meId', { meId: me.id })
 				.leftJoinAndSelect('ticket.createdBy', 'createdBy')
 				.leftJoinAndSelect('ticket.usedBy', 'usedBy');
 
+			const total = await query.clone().getCount();
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
 			const tickets = await query
-				.limit(ps.limit)
+				.orderBy('ticket.id', 'DESC')
+				.skip((page - 1) * ps.pageSize).take(ps.pageSize)
 				.getMany();
 
-			return await this.inviteCodeEntityService.packMany(tickets, me);
+			const items = await this.inviteCodeEntityService.packMany(tickets, me);
+			return { items, total, page, pageSize: ps.pageSize };
 		});
 	}
 }

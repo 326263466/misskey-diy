@@ -1,0 +1,89 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+@mixin surface {
+	--MI-dialogTone: var(--MI_THEME-warn);
+	--MI-dialogInk: color-mix(in srgb, var(--MI-dialogTone) 16%, var(--MI_THEME-fg));
+	--MI-accentBorder: var(--MI-dialogInk);
+	--MI-inputFocusBorder: var(--MI-dialogInk);
+	border: 0;
+	border-radius: max(16px, var(--MI-radius));
+	color: var(--MI-dialogInk);
+	background:
+		radial-gradient(ellipse at 12% 0%, color-mix(in srgb, var(--MI-dialogTone) 19%, transparent), transparent 64%),
+		radial-gradient(ellipse at 100% 100%, color-mix(in srgb, var(--MI_THEME-warn) 9%, transparent), transparent 58%),
+		linear-gradient(155deg, var(--MI_THEME-panel), color-mix(in srgb, var(--MI-dialogTone) 7%, var(--MI_THEME-panel)));
+	box-shadow: 0 20px 60px color-mix(in srgb, var(--MI_THEME-shadow) 55%, transparent), 0 4px 16px color-mix(in srgb, var(--MI_THEME-shadow) 20%, transparent);
+
+	:global(._dialogActions) { @include actions; }
+}
+
+@mixin actions {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+	grid-auto-rows: 1fr;
+	align-items: stretch;
+	gap: 12px;
+	padding-bottom: 3px;
+
+	> * {
+		width: 100%;
+		min-width: 0;
+		height: 100%;
+		margin: 0;
+	}
+
+	> :global(._button) {
+		width: 100%;
+		height: 100%;
+	}
+}
+
+@mixin button {
+	--MI-dialogButtonTop: color-mix(in srgb, var(--MI_THEME-panel) 96%, var(--MI-dialogTone, var(--MI_THEME-warn)));
+	--MI-dialogButtonBottom: color-mix(in srgb, var(--MI-dialogTone, var(--MI_THEME-warn)) 10%, var(--MI_THEME-panel));
+	--MI-dialogButtonSide: color-mix(in srgb, var(--MI_THEME-fg) 17%, var(--MI_THEME-panel));
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-width: 0;
+	min-height: 44px;
+	padding: 11px 18px;
+	border: 0;
+	border-radius: max(10px, var(--MI-radius));
+	background: linear-gradient(180deg, var(--MI-dialogButtonTop), var(--MI-dialogButtonBottom));
+	color: var(--MI-dialogInk);
+	box-shadow: 0 2px 0 var(--MI-dialogButtonSide), 0 4px 10px color-mix(in srgb, var(--MI_THEME-shadow) 14%, transparent);
+	font-size: .95em;
+	font-weight: 600;
+	line-height: 1.5;
+	text-align: center;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	transition: translate 120ms ease, box-shadow 120ms ease, filter 120ms ease;
+
+	&:not(:disabled, [aria-disabled='true']):hover {
+		background: linear-gradient(180deg, var(--MI-dialogButtonTop), var(--MI-dialogButtonBottom));
+		filter: brightness(1.035);
+	}
+
+	&:not(:disabled, [aria-disabled='true']):active {
+		translate: 0 1px;
+		background: linear-gradient(180deg, var(--MI-dialogButtonTop), var(--MI-dialogButtonBottom));
+		box-shadow: 0 1px 0 var(--MI-dialogButtonSide);
+	}
+
+	&:focus-visible { outline: 2px solid var(--MI-dialogInk); outline-offset: 4px; }
+	&:disabled, &[aria-disabled='true'] { opacity: .5; }
+	@media (prefers-reduced-motion: reduce) { transition: none; }
+}
+
+@mixin primaryButton($tone: var(--MI-dialogInk), $text: var(--MI_THEME-panel)) {
+	--MI-dialogButtonTop: color-mix(in srgb, #{$tone} 88%, var(--MI_THEME-panel));
+	--MI-dialogButtonBottom: #{$tone};
+	--MI-dialogButtonSide: color-mix(in srgb, #{$tone} 78%, var(--MI_THEME-fg));
+	color: #{$text};
+}

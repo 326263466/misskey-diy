@@ -55,33 +55,6 @@ describe('api:notes/create', () => {
 			});
 		});
 
-		describe('cw', () => {
-			test('simple cw', () => {
-				expect(v({ text: 'Hello, world!', cw: 'Hello, world!' }))
-					.toBe(VALID);
-			});
-
-			test('null cw', () => {
-				expect(v({ text: 'Body', cw: null }))
-					.toBe(VALID);
-			});
-
-			test('0 characters cw', () => {
-				expect(v({ text: 'Body', cw: '' }))
-					.toBe(INVALID);
-			});
-
-			test('reject only cw', () => {
-				expect(v({ cw: 'Hello, world!' }))
-					.toBe(INVALID);
-			});
-
-			test('over 100 characters cw', async () => {
-				expect(v({ text: 'Body', cw: await tooLong }))
-					.toBe(INVALID);
-			});
-		});
-
 		describe('visibility', () => {
 			test('public', () => {
 				expect(v({ text: 'Hello, world!', visibility: 'public' }))

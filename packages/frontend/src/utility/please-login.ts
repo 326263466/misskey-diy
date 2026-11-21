@@ -60,7 +60,7 @@ export async function pleaseLogin(opts: {
 
 	const { dispose } = await popupAsyncWithDialog(import('@/components/MkSigninDialog.vue').then(x => x.default), {
 		autoSet: true,
-		message: opts.message ?? (_openOnRemote ? i18n.ts.signinOrContinueOnRemote : i18n.ts.signinRequired),
+		message: opts.message ?? (_openOnRemote ? i18n.ts.signinOrContinueOnRemote : undefined),
 		openOnRemote: _openOnRemote,
 	}, {
 		cancelled: () => {

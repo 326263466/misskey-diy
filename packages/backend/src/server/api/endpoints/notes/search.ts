@@ -3,9 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
-import { DI } from '@/di-symbols.js';
-import type { MiMeta } from '@/models/Meta.js';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { SearchService } from '@/core/SearchService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
@@ -68,8 +66,6 @@ export const paramDef = {
 	required: ['query'],
 } as const;
 
-// TODO: ロジックをサービスに切り出す
-
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
@@ -77,17 +73,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private searchService: SearchService,
 		private roleService: RoleService,
 		private idService: IdService,
-		@Inject(DI.meta)
-		private serverSettings: MiMeta,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const untilId = ps.untilId ?? (ps.untilDate ? this.idService.gen(ps.untilDate!) : undefined);
 			const sinceId = ps.sinceId ?? (ps.sinceDate ? this.idService.gen(ps.sinceDate!) : undefined);
 
-			if (me || this.serverSettings.clientOptions.openGuestAccess !== true) {
-				const policies = await this.roleService.getUserPolicies(me?.id ?? null);
-				if (!policies.canSearchNotes) throw new ApiError(meta.errors.unavailable);
-			}
+			const policies = await this.roleService.getUserPolicies(me?.id ?? null);
+			if (!policies.canSearchNotes) throw new ApiError(meta.errors.unavailable);
 
 			const notes = await this.searchService.searchNote(ps.query, me, {
 				userId: ps.userId,

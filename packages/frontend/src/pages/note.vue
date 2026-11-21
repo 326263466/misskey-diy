@@ -4,23 +4,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader hideHeader>
+<div v-if="unavailable" class="_pageBody">
+	<MkResult type="notFound" :text="i18n.ts.notFoundDescription" page/>
+</div>
+<PageWithHeader v-else hideHeader :pageScroll="!inWindow">
 	<div class="_pageBody" :class="[$style.reader, { [$style.inWindow]: inWindow }]">
 		<div :class="$style.main">
 			<template v-if="note">
 				<MkRemoteCaution v-if="appearNote!.user.host != null" :href="appearNote!.url ?? appearNote!.uri"/>
 				<MkNoteDetailed :key="note.id" :note="note" standalone/>
 			</template>
-			<MkNoteUnavailable v-else-if="unavailable"/>
 			<MkError v-else-if="error" page @retry="fetchNote"/>
-			<div v-else :class="$style.loading"><MkLoading/></div>
+			<MkLoading v-else page fillHeight data-content-loading/>
 		</div>
 		<aside v-if="!inWindow" ref="sidebarEl" :class="$style.sidebar">
 			<template v-if="sidebarVisible && active && pageActive">
 				<MkUserCardMini v-if="appearNote" :user="appearNote.user" :withChart="false" :cachePath="`/notes/${appearNote.id}`" author/>
-				<div v-if="note || error" :class="$style.sidebarSticky" @wheel="onSidebarWheel">
-					<MkNoteRecommendations :excludeId="appearNote?.id" :channelId="appearNote?.channelId"/>
-				</div>
+				<MkNoteRecommendations v-if="note || error" :excludeId="appearNote?.id"/>
 			</template>
 		</aside>
 	</div>
@@ -31,12 +31,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, ref, useTemplateRef, watch } from 'vue';
 import type * as Misskey from 'misskey-js';
 import { host } from '@@/js/config.js';
-import { getScrollContainer } from '@@/js/scroll.js';
 import MkNoteDetailed from '@/components/MkNoteDetailed.vue';
 import MkRemoteCaution from '@/components/MkRemoteCaution.vue';
 import MkNoteRecommendations from '@/components/MkNoteRecommendations.vue';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
-import MkNoteUnavailable from '@/components/MkNoteUnavailable.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
@@ -46,6 +44,7 @@ import { getAppearNote } from '@/utility/get-appear-note.js';
 import { serverContext, assertServerContext } from '@/server-context.js';
 import { $i } from '@/i.js';
 import { DI } from '@/di.js';
+import { useGlobalEvent } from '@/events.js';
 
 // 服务端预取的帖子只代表未登录视角，登录后重新获取。
 const CTX_NOTE = !$i && assertServerContext(serverContext, 'note') ? serverContext.note : null;
@@ -70,15 +69,32 @@ async function fetchNote(): Promise<void> {
 	const current = ++request;
 	note.value = null;
 	error.value = null;
+	// 服务端已确认 404，首屏直接显示结果，省掉重复请求。
+	if (serverContext?.notFound?.noteId === props.noteId) {
+		delete serverContext.notFound;
+		error.value = { code: NOTE_UNAVAILABLE_ERROR };
+		return;
+	}
 	try {
 		const result = CTX_NOTE?.id === props.noteId ? CTX_NOTE : await misskeyApi('notes/show', { noteId: props.noteId });
 		if (current !== request) return;
+		if (result.isDeleted) {
+			error.value = { code: NOTE_UNAVAILABLE_ERROR };
+			return;
+		}
 		note.value = result;
 	} catch (err) {
 		if (current !== request) return;
 		error.value = err;
 	}
 }
+
+useGlobalEvent('noteDeleted', noteId => {
+	if (noteId !== props.noteId) return;
+	request++;
+	note.value = null;
+	error.value = { code: NOTE_UNAVAILABLE_ERROR };
+});
 
 watch(() => props.noteId, fetchNote, { immediate: true });
 onActivated(() => { active.value = true; });
@@ -109,24 +125,11 @@ watch(sidebarEl, (element, _previous, onCleanup) => {
 	onCleanup(() => observer.disconnect());
 }, { flush: 'post' });
 
-// 吸顶区域内尚可滚动时由推荐区接管滚轮，否则继续滚动页面。
-function onSidebarWheel(ev: WheelEvent) {
-	const region = ev.currentTarget as HTMLElement;
-	const page = getScrollContainer(region.parentElement);
-	if (page == null || ev.deltaY === 0) return;
-	const down = ev.deltaY > 0;
-	const stuck = region.getBoundingClientRect().top <= page.getBoundingClientRect().top + (parseFloat(getComputedStyle(region).top) || 0) + 1;
-	const regionCanScroll = down ? region.scrollTop + region.clientHeight < region.scrollHeight - 1 : region.scrollTop > 0;
-	if (stuck && regionCanScroll) return;
-	const pageCanScroll = down ? page.scrollTop + page.clientHeight < page.scrollHeight - 1 : page.scrollTop > 0;
-	if (!pageCanScroll) return;
-	ev.preventDefault();
-	const unit = ev.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : ev.deltaMode === WheelEvent.DOM_DELTA_PAGE ? page.clientHeight : 1;
-	page.scrollBy({ top: ev.deltaY * unit, behavior: 'instant' });
-}
-
-definePage(() => ({
-	title: i18n.ts.note,
+definePage(() => unavailable.value ? {
+	title: '404',
+	icon: 'ti ti-alert-triangle',
+} : {
+	title: i18n.ts.noteDetails,
 	...note.value ? {
 		subtitle: dateString(note.value.createdAt),
 		avatar: note.value.user,
@@ -136,10 +139,12 @@ definePage(() => ({
 			text: note.value.text,
 		},
 	} : {},
-}));
+});
 </script>
 
 <style lang="scss" module>
+@use '@/styles/layout.scss';
+
 // 列宽和右栏显示取外壳的全局详情页变量，首屏即按最终宽度排布。
 .reader {
 	display: grid;
@@ -153,49 +158,20 @@ definePage(() => ({
 .main {
 	display: flex;
 	flex-direction: column;
-	gap: var(--MI-margin);
+	gap: var(--MI-cardGap);
 	min-width: 0;
 }
 
+// 作者卡和推荐区整栏吸顶，只在右栏内滚动。
 .sidebar {
 	display: var(--MI-detailSidebarDisplay, none);
 	flex-direction: column;
-	gap: var(--MI-margin);
+	gap: var(--MI-cardGap);
 	min-width: 0;
-	align-self: stretch;
+	align-self: start;
+	@include layout.pageColumnScroll(var(--MI-stickyTop, 0px));
 
 	> * { flex-shrink: 0; }
-}
-
-// 与文章详情一致：作者卡自然滚出视口，推荐卡吸顶后可在自身范围内滚动。
-.sidebarSticky {
-	--reach: var(--MI-pageReachTop, 0px);
-	position: sticky;
-	top: calc(var(--MI-stickyTop, 0px) - var(--reach));
-	display: flex;
-	flex-direction: column;
-	gap: var(--MI-margin);
-	max-height: calc(100cqh + var(--reach) - var(--MI-stickyTop, 0px) - var(--MI-stickyBottom, 0px));
-	margin-block: calc(-1 * var(--reach)) calc(-1 * var(--MI-pageGap));
-	padding-block: var(--reach) var(--MI-pageGap);
-	box-sizing: border-box;
-	overflow-y: auto;
-	overscroll-behavior: contain;
-	scrollbar-width: none;
-	pointer-events: none;
-
-	&::-webkit-scrollbar { display: none; }
-	> * {
-		flex-shrink: 0;
-		pointer-events: auto;
-	}
-}
-
-.loading {
-	display: flex;
-	justify-content: center;
-	align-items: center;
-	min-height: 240px;
 }
 
 </style>

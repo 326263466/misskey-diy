@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<div class="_gaps_s">
 			<SearchMarker :keywords="['notes']">
-				<MkFolder>
+				<MkFolder :withSpacer="false">
 					<template #icon><i class="ti ti-pencil"></i></template>
 					<template #label><SearchLabel>{{ i18n.ts._exportOrImport.allNotes }}</SearchLabel></template>
 					<MkFolder :defaultOpen="true">
@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</SearchMarker>
 
 			<SearchMarker :keywords="['favorite', 'notes']">
-				<MkFolder>
+				<MkFolder :withSpacer="false">
 					<template #icon><i class="ti ti-star"></i></template>
 					<template #label><SearchLabel>{{ i18n.ts._exportOrImport.favoritedNotes }}</SearchLabel></template>
 					<MkFolder :defaultOpen="true">
@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</SearchMarker>
 
 			<SearchMarker :keywords="['clip', 'notes']">
-				<MkFolder>
+				<MkFolder :withSpacer="false">
 					<template #icon><i class="ti ti-star"></i></template>
 					<template #label><SearchLabel>{{ i18n.ts._exportOrImport.clips }}</SearchLabel></template>
 					<MkFolder :defaultOpen="true">
@@ -48,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</SearchMarker>
 
 			<SearchMarker :keywords="['following', 'users']">
-				<MkFolder>
+				<MkFolder :withSpacer="false">
 					<template #icon><i class="ti ti-users"></i></template>
 					<template #label><SearchLabel>{{ i18n.ts._exportOrImport.followingList }}</SearchLabel></template>
 					<div class="_gaps_s">
@@ -78,7 +78,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</SearchMarker>
 
 			<SearchMarker :keywords="['user', 'lists']">
-				<MkFolder>
+				<MkFolder :withSpacer="false">
 					<template #icon><i class="ti ti-users"></i></template>
 					<template #label><SearchLabel>{{ i18n.ts._exportOrImport.userLists }}</SearchLabel></template>
 					<div class="_gaps_s">
@@ -97,7 +97,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</SearchMarker>
 
 			<SearchMarker :keywords="['mute', 'users']">
-				<MkFolder>
+				<MkFolder :withSpacer="false">
 					<template #icon><i class="ti ti-user-off"></i></template>
 					<template #label><SearchLabel>{{ i18n.ts._exportOrImport.muteList }}</SearchLabel></template>
 					<div class="_gaps_s">
@@ -116,7 +116,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</SearchMarker>
 
 			<SearchMarker :keywords="['block', 'users']">
-				<MkFolder>
+				<MkFolder :withSpacer="false">
 					<template #icon><i class="ti ti-user-off"></i></template>
 					<template #label><SearchLabel>{{ i18n.ts._exportOrImport.blockingList }}</SearchLabel></template>
 					<div class="_gaps_s">
@@ -135,7 +135,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</SearchMarker>
 
 			<SearchMarker :keywords="['antennas']">
-				<MkFolder>
+				<MkFolder :withSpacer="false">
 					<template #icon><i class="ti ti-rss"></i></template>
 					<template #label><SearchLabel>{{ i18n.ts.antennas }}</SearchLabel></template>
 					<div class="_gaps_s">
@@ -236,6 +236,7 @@ const importFollowing = async (ev: PointerEvent) => {
 		anchorElement: ev.currentTarget ?? ev.target,
 		multiple: false,
 	});
+	if (!file) return;
 	misskeyApi('i/import-following', {
 		fileId: file.id,
 		withReplies: withReplies.value,
@@ -247,6 +248,7 @@ const importUserLists = async (ev: PointerEvent) => {
 		anchorElement: ev.currentTarget ?? ev.target,
 		multiple: false,
 	});
+	if (!file) return;
 	misskeyApi('i/import-user-lists', { fileId: file.id }).then(onImportSuccess).catch(onError);
 };
 
@@ -255,6 +257,7 @@ const importMuting = async (ev: PointerEvent) => {
 		anchorElement: ev.currentTarget ?? ev.target,
 		multiple: false,
 	});
+	if (!file) return;
 	misskeyApi('i/import-muting', { fileId: file.id }).then(onImportSuccess).catch(onError);
 };
 
@@ -263,6 +266,7 @@ const importBlocking = async (ev: PointerEvent) => {
 		anchorElement: ev.currentTarget ?? ev.target,
 		multiple: false,
 	});
+	if (!file) return;
 	misskeyApi('i/import-blocking', { fileId: file.id }).then(onImportSuccess).catch(onError);
 };
 
@@ -271,6 +275,7 @@ const importAntennas = async (ev: PointerEvent) => {
 		anchorElement: ev.currentTarget ?? ev.target,
 		multiple: false,
 	});
+	if (!file) return;
 	misskeyApi('i/import-antennas', { fileId: file.id }).then(onImportSuccess).catch(onError);
 };
 

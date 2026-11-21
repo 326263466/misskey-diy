@@ -26,13 +26,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button :class="$style.tabMenuButton" class="_button _iconButton" :aria-label="i18n.ts.goBack" @click.stop="back"><i class="ti ti-x"></i></button>
 			</div>
 			<div v-if="tabIndex(tab) > 0" :class="$style.tabBorder"></div>
-			<div :class="$style.tabContent" class="_pageContainer" :data-page-path="tab.fullPath" @click.stop="">
+			<div :class="$style.tabContent" class="_pageContainer _routeViewport" :data-page-path="tab.fullPath" @click.stop="">
 				<PageActivity :active="isCurrent(tab)">
 					<Suspense :timeout="0">
 						<RoutePage :router="router" :resolved="tab.resolved" :component="tab.component" :viewKey="tab.viewKey" :depth="currentDepth"/>
 
 						<template #fallback>
-							<MkLoading v-if="!tab.hideLoading" data-splash-gate/>
+							<MkLoading v-if="!tab.hideLoading" page fillHeight data-splash-gate/>
+							<div v-else data-splash-gate></div>
 						</template>
 					</Suspense>
 				</PageActivity>
@@ -172,7 +173,8 @@ router.useListener('change', ({ resolved, navigation }) => {
 .tabs {
 	position: relative;
 	width: 100%;
-	height: 100%;
+	margin-top: var(--MI-pageScrollInset, 0px);
+	height: calc(100% - var(--MI-pageScrollInset, 0px));
 }
 
 .tab {
@@ -181,7 +183,9 @@ router.useListener('change', ({ resolved, navigation }) => {
 	&.firstTab {
 		position: relative;
 		width: 100%;
-		height: 100%;
+		// 首层与普通路由视口一致，留白包含在滚动区中。
+		top: calc(-1 * var(--MI-pageScrollInset, 0px));
+		height: calc(100% + var(--MI-pageScrollInset, 0px));
 
 		.tabFg {
 			position: relative;
@@ -191,6 +195,10 @@ router.useListener('change', ({ resolved, navigation }) => {
 	}
 
 	&:not(.firstTab) {
+		// 堆叠的后续页面保持不透明，避免透出后面的正文。
+		--MI-pageViewportBg: var(--MI_THEME-bg);
+		// 后续页保留堆叠窗口的标题区域，不再叠加外壳留白。
+		--MI-pageScrollInset: 0px;
 		position: absolute;
 		top: 0;
 		left: 0;
@@ -228,7 +236,7 @@ router.useListener('change', ({ resolved, navigation }) => {
 	position: relative;
 	width: 100%;
 	height: 100%;
-	background: var(--MI_THEME-bg);
+	background: var(--MI-pageViewportBg, var(--MI_THEME-bg));
 }
 
 .tabMenu {

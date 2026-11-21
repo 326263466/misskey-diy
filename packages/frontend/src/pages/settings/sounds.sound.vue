@@ -106,6 +106,7 @@ function selectSound(ev: PointerEvent) {
 		multiple: false,
 		label: i18n.ts._soundSettings.driveFile,
 	}).then(async (file) => {
+		if (!file) return;
 		if (!file.type.startsWith('audio')) {
 			os.alert({
 				type: 'warning',

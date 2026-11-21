@@ -7,14 +7,14 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, render, waitFor } from '@testing-library/vue';
 import WelcomeContent from '@/pages/welcome.timeline.vue';
 
-const mocks = vi.hoisted(() => ({ api: vi.fn(), get: vi.fn(), instance: { ugcVisibilityForVisitor: 'all' } }));
+const mocks = vi.hoisted(() => ({ api: vi.fn(), get: vi.fn(), instance: { loginRequired: false } }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: mocks.api, misskeyApiGet: mocks.get }));
 vi.mock('@/instance.js', () => ({ instance: mocks.instance }));
 vi.mock('@/components/MkArticlePreview.vue', () => ({ default: { props: ['article'], template: '<article>{{ article.title }}</article>' } }));
 vi.mock('@/pages/welcome.timeline.note.vue', () => ({ default: { props: ['note'], template: '<article>{{ note.text }}</article>' } }));
 beforeEach(() => {
 	vi.clearAllMocks();
-	mocks.instance.ugcVisibilityForVisitor = 'all';
+	mocks.instance.loginRequired = false;
 	vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
 	mocks.get.mockResolvedValue([{ id: 'featured', text: 'Featured post', visibility: 'public' }]);
 	mocks.api.mockImplementation((endpoint: string) => Promise.resolve(endpoint === 'articles/list'
@@ -59,29 +59,28 @@ test('keeps eligible public notes when the fallback article service fails', asyn
 });
 
 test('does not use fallback content when visitors cannot view content or the featured request fails', async () => {
-	mocks.instance.ugcVisibilityForVisitor = 'none';
+	mocks.instance.loginRequired = true;
 	mocks.get.mockResolvedValue([]);
 	const hidden = render(WelcomeContent);
-	await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(1));
+	expect(mocks.get).not.toHaveBeenCalled();
 	expect(mocks.api).not.toHaveBeenCalled();
 	expect(hidden.container.querySelector('article')).toBeNull();
 	hidden.unmount();
-	mocks.instance.ugcVisibilityForVisitor = 'all';
+	mocks.instance.loginRequired = false;
 	mocks.get.mockRejectedValue(new Error('forbidden'));
 	const failed = render(WelcomeContent);
-	await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(2));
+	await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(1));
 	expect(mocks.api).not.toHaveBeenCalled();
 	expect(failed.container.querySelector('article')).toBeNull();
 });
 
-test('keeps article fallback within the local-only visitor policy', async () => {
-	mocks.instance.ugcVisibilityForVisitor = 'local';
+test('includes local and remote public articles in the public fallback', async () => {
 	mocks.get.mockResolvedValue([]);
 	mocks.api.mockImplementation((endpoint: string) => Promise.resolve(endpoint === 'articles/list' ? [
 		{ id: 'local', title: 'Local article', user: { host: null } },
 		{ id: 'remote', title: 'Remote article', user: { host: 'remote.example' } },
 	] : []));
 	const view = render(WelcomeContent);
-	await waitFor(() => expect(view.container.querySelector('article')?.textContent).toBe('Local article'));
-	expect(view.container.querySelectorAll('article')).toHaveLength(1);
+	await waitFor(() => expect(view.container.querySelectorAll('article')).toHaveLength(2));
+	expect([...view.container.querySelectorAll('article')].map(article => article.textContent)).toEqual(['Local article', 'Remote article']);
 });

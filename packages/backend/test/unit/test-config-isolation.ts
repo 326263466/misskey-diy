@@ -3,69 +3,67 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-const fixture = vi.hoisted(() => ({ legacy: false, testConfig: true, database: 'test-isolated', reads: [] as string[] }));
+const fixture = vi.hoisted(() => ({ testConfig: true, database: 'test-isolated', options: {} as Record<string, unknown>, reads: [] as string[] }));
 vi.mock('node:fs', async importOriginal => {
 	const actual = await importOriginal<typeof import('node:fs')>();
 	return {
 		...actual,
-		existsSync: (path: string) => {
-			if (path.endsWith('._config_.json')) return fixture.legacy;
-			if (path.endsWith('.config.test.json')) return fixture.testConfig;
-			return actual.existsSync(path);
-		},
 		readFileSync: (path: string, ...args: unknown[]) => {
-			if (!path.includes('misskey-config-isolation-') && (path.endsWith('.config.test.json') || path.endsWith('._config_.json') || path.endsWith('.config.json'))) {
+			if (path.endsWith('.yml')) {
 				fixture.reads.push(path);
-				return JSON.stringify({ url: 'http://localhost:61812', db: { db: path.endsWith('.config.json') ? 'development' : fixture.database }, redis: {} });
+				if (path.endsWith('test.yml') && !fixture.testConfig) throw new Error('Test configuration file not found');
+				return JSON.stringify({ url: 'http://localhost:61812', db: { db: path.endsWith('default.yml') ? 'development' : fixture.database }, redis: {}, ...fixture.options });
 			}
 			return Reflect.apply(actual.readFileSync, actual, [path, ...args]);
 		},
 	};
 });
 
-afterEach(() => {
-	vi.unstubAllEnvs();
+beforeEach(() => {
 	vi.resetModules();
-	fixture.legacy = false;
+	vi.stubEnv('MISSKEY_CONFIG_YML', '');
 	fixture.testConfig = true;
 	fixture.database = 'test-isolated';
+	fixture.options = {};
 	fixture.reads = [];
 });
+afterEach(() => vi.unstubAllEnvs());
 
 describe('test configuration isolation', () => {
 	test('test runtime never reads the development configuration', async () => {
 		vi.stubEnv('NODE_ENV', 'test');
 		const { loadConfig } = await import('@/config.js');
 		expect(loadConfig().db.db).toBe('test-isolated');
-		expect(fixture.reads.every(path => path.endsWith('.config.test.json'))).toBe(true);
+		expect(fixture.reads).toHaveLength(1);
+		expect(fixture.reads[0]).toMatch(/[\\/]\.config[\\/]test\.yml$/);
 	});
 
 	test('missing test configuration fails closed instead of falling back to development', async () => {
 		vi.stubEnv('NODE_ENV', 'test');
 		fixture.testConfig = false;
 		const { loadConfig } = await import('@/config.js');
-		expect(() => loadConfig()).toThrow('Compiled configuration file not found');
-		expect(fixture.reads).toEqual([]);
+		expect(() => loadConfig()).toThrow('Test configuration file not found');
+		expect(fixture.reads).toHaveLength(1);
+		expect(fixture.reads[0]).toMatch(/[\\/]\.config[\\/]test\.yml$/);
 	});
 
-	test('legacy federation configuration retains precedence', async () => {
+	test('an explicit YAML configuration retains precedence in the test runtime', async () => {
 		vi.stubEnv('NODE_ENV', 'test');
-		fixture.legacy = true;
+		vi.stubEnv('MISSKEY_CONFIG_YML', 'federation.test.yml');
 		const { loadConfig } = await import('@/config.js');
 		expect(loadConfig().db.db).toBe('test-isolated');
-		expect(fixture.reads.every(path => path.endsWith('._config_.json'))).toBe(true);
+		expect(fixture.reads).toHaveLength(1);
+		expect(fixture.reads[0]).toMatch(/[\\/]\.config[\\/]federation\.test\.yml$/);
 	});
 
 	test('ordinary runtime retains its existing configuration path', async () => {
 		vi.stubEnv('NODE_ENV', 'production');
 		const { loadConfig } = await import('@/config.js');
 		expect(loadConfig().db.db).toBe('development');
+		expect(fixture.reads).toHaveLength(1);
+		expect(fixture.reads[0]).toMatch(/[\\/]\.config[\\/]default\.yml$/);
 	});
 
 	test.each(['misskey', 'latest'])('database reset refuses %s before opening a connection', async database => {
@@ -75,27 +73,33 @@ describe('test configuration isolation', () => {
 		await expect(initTestDb()).rejects.toThrow('not explicitly named for testing');
 	});
 
-	test('SDK and test compilers write separate files even when run one after another', () => {
-		const root = mkdtempSync(join(tmpdir(), 'misskey-config-isolation-'));
-		try {
-			const scripts = join(root, 'packages/backend/scripts');
-			mkdirSync(scripts, { recursive: true });
-			mkdirSync(join(root, '.config'));
-			copyFileSync(resolve('scripts/compile_config.js'), join(scripts, 'compile_config.mjs'));
-			symlinkSync(resolve('../../node_modules'), join(root, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
-			writeFileSync(join(root, '.config/test.yml'), 'db:\n  db: test-isolated\n');
-			writeFileSync(join(root, '.config/default.yml'), 'db:\n  db: development\n');
-			const run = (mode: string) => execFileSync(process.execPath, [join(scripts, 'compile_config.mjs')], {
-				env: { ...process.env, NODE_ENV: mode, MISSKEY_CONFIG_YML: '' }, stdio: 'pipe',
-			});
-			run('test');
-			const isolated = readFileSync(join(root, 'built/.config.test.json'), 'utf8');
-			run('production');
-			expect(readFileSync(join(root, 'built/.config.test.json'), 'utf8')).toBe(isolated);
-			expect(JSON.parse(readFileSync(join(root, 'built/.config.json'), 'utf8')).db.db).toBe('development');
-		} finally {
-			// root 由 mkdtemp 创建并保存在固定变量中，删除范围不经过用户输入。
-			rmSync(root, { recursive: true, force: true });
+	test('SDK configuration loading does not change the next test runtime configuration', async () => {
+		vi.stubEnv('NODE_ENV', 'production');
+		const production = await import('@/config.js');
+		expect(production.loadConfig().db.db).toBe('development');
+		vi.resetModules();
+		vi.stubEnv('NODE_ENV', 'test');
+		const testing = await import('@/config.js');
+		expect(testing.loadConfig().db.db).toBe('test-isolated');
+		expect(fixture.reads).toHaveLength(2);
+		expect(fixture.reads[0]).toMatch(/[\\/]\.config[\\/]default\.yml$/);
+		expect(fixture.reads[1]).toMatch(/[\\/]\.config[\\/]test\.yml$/);
+	});
+});
+
+describe('job concurrency configuration', () => {
+	test.each(['deliverJobConcurrency', 'inboxJobConcurrency', 'relationshipJobConcurrency'])('rejects invalid %s before creating queue workers', async key => {
+		const { loadConfig } = await import('@/config.js');
+		for (const value of [0, -1, '2', 'invalid']) {
+			fixture.options = { [key]: value };
+			expect(() => loadConfig()).toThrow(`${key}=${JSON.stringify(value)} is invalid`);
 		}
+	});
+
+	test('retains unspecified defaults and valid positive concurrency values', async () => {
+		const { loadConfig } = await import('@/config.js');
+		expect(loadConfig().deliverJobConcurrency).toBeUndefined();
+		fixture.options = { deliverJobConcurrency: 1, inboxJobConcurrency: 2, relationshipJobConcurrency: 3 };
+		expect(loadConfig()).toMatchObject(fixture.options);
 	});
 });

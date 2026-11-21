@@ -4,16 +4,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" :class="$style.adminScope" contentCard :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader v-model:tab="tab" class="_adminScope" contentCard :actions="headerActions" :tabs="headerTabs">
 	<template v-if="(tab === 'roles' && user.host == null) || tab === 'announcements'" #header-actions>
 		<div class="_adminToolbar _adminHeaderToolbar">
-			<MkButton v-if="tab === 'roles'" small primary @click="assignRole"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.assign }}</MkButton>
+			<MkButton v-if="tab === 'roles'" small @click="assignRole"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.assign }}</MkButton>
 			<template v-else>
 				<MkSelect v-model="announcementsStatus" :items="announcementsStatusDef" class="_adminToolbarField">
 					<template #label>{{ i18n.ts.filter }}</template>
 				</MkSelect>
 				<div class="_adminToolbarActions">
-					<MkButton small primary @click="createAnnouncement"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.createNew }}</MkButton>
+					<MkButton small @click="createAnnouncement"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.createNew }}</MkButton>
 				</div>
 			</template>
 		</div>
@@ -64,8 +64,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div class="_gaps">
 					<MkSwitch v-model="suspended" @update:modelValue="toggleSuspend">{{ i18n.ts.suspend }}</MkSwitch>
 
-					<div>
-						<MkButton v-if="user.host == null" inline style="margin-right: 8px;" @click="resetPassword"><i class="ti ti-key"></i> {{ i18n.ts.resetPassword }}</MkButton>
+					<div class="_buttons">
+						<MkButton v-if="user.host == null" inline @click="resetPassword"><i class="ti ti-key"></i> {{ i18n.ts.resetPassword }}</MkButton>
 						<MkButton v-if="user.host == null" inline @click="unsetMfa"><i class="ti ti-shield"></i> {{ i18n.ts.unsetMfa }}</MkButton>
 					</div>
 
@@ -92,8 +92,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</template>
 					</MkFolder>
 
-					<div>
-						<MkButton v-if="iAmModerator" inline danger style="margin-right: 8px;" @click="unsetUserAvatar"><i class="ti ti-user-circle"></i> {{ i18n.ts.unsetUserAvatar }}</MkButton>
+					<div class="_buttons">
+						<MkButton v-if="iAmModerator" inline danger @click="unsetUserAvatar"><i class="ti ti-user-circle"></i> {{ i18n.ts.unsetUserAvatar }}</MkButton>
 						<MkButton v-if="iAmModerator" inline danger @click="unsetUserBanner"><i class="ti ti-photo"></i> {{ i18n.ts.unsetUserBanner }}</MkButton>
 					</div>
 					<MkButton v-if="$i.isAdmin" inline danger @click="deleteAccount">{{ i18n.ts.deleteAccount }}</MkButton>
@@ -160,7 +160,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<div v-else-if="tab === 'announcements'" class="_gaps">
 			<div class="_adminPanel">
-				<MkPagination :paginator="announcementsPaginator" paged>
+				<MkPagination :paginator="announcementsPaginator">
 					<template #default="{ items }">
 						<div class="_adminTableContainer">
 							<table class="_adminTable" :class="$style.announcementTable" :aria-label="i18n.ts.announcements">
@@ -201,7 +201,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 										<td class="_adminTableNumber">{{ i18n.tsx.nUsersRead({ n: announcement.reads }) }}</td>
 										<td><MkTime :time="announcement.createdAt" mode="detail"/></td>
 										<td><MkTime v-if="announcement.updatedAt" :time="announcement.updatedAt" mode="detail"/><span v-else class="_adminTableSecondary">-</span></td>
-										<td class="_adminTableActions"><button type="button" class="_button _textButton" @click="editAnnouncement(announcement)"><i class="ti ti-pencil" aria-hidden="true"></i> {{ i18n.ts.edit }}</button></td>
+										<td class="_adminTableActions"><button type="button" class="_button _textButton" @click="editAnnouncement(announcement)"> {{ i18n.ts.edit }}</button></td>
 									</tr>
 								</tbody>
 							</table>
@@ -242,9 +242,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, watch, ref, markRaw } from 'vue';
+import { computed, ref, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
-import { url } from '@@/js/config.js';
 import MkChart from '@/components/MkChart.vue';
 import MkObjectView from '@/components/MkObjectView.vue';
 import MkModerationNote from '@/components/MkModerationNote.vue';
@@ -263,11 +262,14 @@ import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js
 import { acct } from '@@/js/user.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import { ensureSignin, iAmAdmin, iAmModerator } from '@/i.js';
 import MkPagination from '@/components/MkPagination.vue';
 import MkPaginationBar from '@/components/MkPaginationBar.vue';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
+import '@/styles/table.scss';
+import '@/styles/admin.scss';
 
 const $i = ensureSignin();
 
@@ -293,14 +295,12 @@ const {
 const user = ref(result.user);
 const info = ref(result.info);
 const ips = ref(result.ips);
-const ap = ref<Misskey.entities.ApGetResponse | null>(null);
 const moderator = ref(info.value.isModerator);
 const silenced = ref(info.value.isSilenced);
 const suspended = ref(info.value.isSuspended);
 const isSystem = ref(user.value.host == null && user.value.username.includes('.'));
 const moderationNote = ref(info.value.moderationNote ?? '');
-const filesPaginator = markRaw(new Paginator('admin/drive/files', {
-	limit: 10,
+const filesPaginator = markRaw(new PagedPaginator('admin/drive/files', {
 	computedParams: computed(() => ({
 		userId: props.userId,
 	})),
@@ -317,8 +317,7 @@ const {
 	initialValue: 'active',
 });
 
-const announcementsPaginator = markRaw(new Paginator('admin/announcements/list', {
-	limit: 10,
+const announcementsPaginator = markRaw(new PagedPaginator('admin/announcements/list', {
 	computedParams: computed(() => ({
 		userId: props.userId,
 		status: announcementsStatus.value,
@@ -530,7 +529,7 @@ async function createAnnouncement() {
 	});
 }
 
-async function editAnnouncement(announcement: Misskey.entities.AdminAnnouncementsListResponse[number]) {
+async function editAnnouncement(announcement: Misskey.entities.AdminAnnouncementsListResponse['items'][number]) {
 	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkUserAnnouncementEditDialog.vue').then(x => x.default), {
 		user: user.value,
 		announcement,
@@ -539,14 +538,6 @@ async function editAnnouncement(announcement: Misskey.entities.AdminAnnouncement
 		closed: () => dispose(),
 	});
 }
-
-watch(user, () => {
-	misskeyApi('ap/get', {
-		uri: user.value.uri ?? `${url}/users/${user.value.id}`,
-	}).then(res => {
-		ap.value = res;
-	});
-}, { immediate: true });
 
 const headerActions = computed(() => []);
 
@@ -573,7 +564,7 @@ const headerTabs = computed(() => isSystem.value ? [{
 }, {
 	key: 'drive',
 	title: i18n.ts.drive,
-	icon: 'ti ti-cloud',
+	icon: navigationIcons.drive,
 }, {
 	key: 'chart',
 	title: i18n.ts.charts,
@@ -676,10 +667,6 @@ definePage(() => ({
 </style>
 
 <style lang="scss" module>
-@use './admin/table.scss' as admin-table;
-
-@include admin-table.styles;
-
 .ip {
 	display: flex;
 	word-break: break-all;

@@ -590,9 +590,8 @@ export const meta = {
 				type: 'boolean',
 				optional: false, nullable: false,
 			},
-			ugcVisibilityForVisitor: {
-				type: 'string',
-				enum: ['all', 'local', 'none'],
+			loginRequired: {
+				type: 'boolean',
 				optional: false, nullable: false,
 			},
 			proxyRemoteFiles: {
@@ -778,7 +777,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				federationHosts: instance.federationHosts,
 				deliverSuspendedSoftware: instance.deliverSuspendedSoftware,
 				singleUserMode: instance.singleUserMode,
-				ugcVisibilityForVisitor: instance.ugcVisibilityForVisitor,
+				loginRequired: instance.loginRequired,
 				proxyRemoteFiles: instance.proxyRemoteFiles,
 				signToActivityPubGet: instance.signToActivityPubGet,
 				allowExternalApRedirect: instance.allowExternalApRedirect,

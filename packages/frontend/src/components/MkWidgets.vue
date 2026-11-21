@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="$style.root" class="_gaps_s">
+<div :class="$style.root">
 	<Suspense v-for="widget in _widgets" :key="widget.id">
 		<component :is="`widget-${widget.name}`" :ref="(el: any) => widgetRefs[widget.id] = el" :class="[$style.widget, '_card']" :widget="widget" @updateProps="updateWidget(widget.id, $event)" @contextmenu.stop="onContextmenu(widget, $event)"/>
 		<template #fallback>
@@ -132,6 +132,9 @@ function onContextmenu(widget: Widget, ev: PointerEvent) {
 
 <style lang="scss" module>
 .root {
+	display: flex;
+	flex-direction: column;
+	gap: var(--MI-cardGap);
 	container-type: inline-size;
 }
 

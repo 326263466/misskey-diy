@@ -8,22 +8,25 @@ import type { Ref } from 'vue';
 import { DI } from '@/di.js';
 
 // 容器宽度低于阈值时隐藏左侧菜单，由子页面改用顶部标签。
-// 与 universal.vue 的 dock 折叠点一致：dock 隐藏时中栏最宽 751 - 32 = 719px
-const NARROW_THRESHOLD = 720;
+// 按默认 14px 字号缩放阈值，与公共 rem 列宽保持一致。
+export function usePageNavigationNarrow(el: Readonly<Ref<HTMLElement | null>>, threshold = 720): Readonly<Ref<boolean>> {
+	function narrowThreshold(): number {
+		const fontSize = parseFloat(window.getComputedStyle(window.document.documentElement).fontSize);
+		return threshold * fontSize / 14;
+	}
 
-export function usePageNavigationNarrow(el: Readonly<Ref<HTMLElement | null>>): Readonly<Ref<boolean>> {
-	const narrow = ref(window.innerWidth < NARROW_THRESHOLD);
+	const narrow = ref(window.innerWidth < narrowThreshold());
 
 	const ro = new ResizeObserver((entries) => {
 		if (entries.length === 0) return;
 		const width = entries[0].borderBoxSize[0].inlineSize;
 		// 缓存页隐藏时宽度为零，不能因此卸载左侧菜单。
-		if (width > 0) narrow.value = width < NARROW_THRESHOLD;
+		if (width > 0) narrow.value = width < narrowThreshold();
 	});
 
 	function measure() {
 		const width = el.value?.offsetWidth ?? 0;
-		if (width > 0) narrow.value = width < NARROW_THRESHOLD;
+		if (width > 0) narrow.value = width < narrowThreshold();
 	}
 
 	onMounted(() => {

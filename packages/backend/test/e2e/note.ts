@@ -146,10 +146,10 @@ describe('Note', () => {
 
 		const repliesRes = await api('notes/replies', {
 			noteId: parentNote.id,
-			limit: 10,
+			pageSize: 10,
 		}, alice);
 		assert.strictEqual(repliesRes.status, 200);
-		const packedReply = repliesRes.body.find(note => note.id === replyNote.id);
+		const packedReply = repliesRes.body.items.find(note => note.id === replyNote.id);
 		assert.ok(packedReply);
 		assert.strictEqual(packedReply.reply?.isFavorited, true);
 		assert.strictEqual(packedReply.reply?.favoritesCount, 1);
@@ -193,11 +193,10 @@ describe('Note', () => {
 		assert.strictEqual((await api('notes/favorites/create', { noteId: comment.id }, alice)).status, 204);
 		await Notes.update(comment.id, { viewsCount: 4 });
 		assert.strictEqual((await api('notes/delete', { noteId: comment.id }, bob)).status, 204);
-		const placeholder = (await api('notes/replies', { noteId: note.id }, alice)).body.find(item => item.id === comment.id);
-		assert.ok(placeholder);
-		assert.strictEqual(placeholder.viewsCount, 0);
-		assert.strictEqual(placeholder.favoritesCount, 0);
-		assert.strictEqual(placeholder.isFavorited, false);
+		assert.strictEqual(await Notes.existsBy({ id: comment.id }), false);
+		assert.deepStrictEqual((await api('notes/replies', { noteId: note.id }, alice)).body.items, []);
+		assert.deepStrictEqual((await api('notes/show-partial-bulk', { noteIds: [comment.id] }, alice)).body, []);
+		assert.strictEqual((await api('notes/show', { noteId: note.id }, alice)).body.repliesCount, 0);
 	});
 
 	test('renoteできる', async () => {
@@ -1156,18 +1155,25 @@ describe('Note', () => {
 			assert.ok(publishNoteStream.mock.calls.every(([, type, body]) => type === 'replied' && body.noteId === leaf.id));
 		});
 
-		test('keeps deleted placeholders and every descendant in the total', async () => {
+		test('removes a deleted subtree from every comment total and user statistic', async () => {
 			const parent = await post(alice, { text: 'Deletion total root' });
 			const comment = await post(bob, { text: 'Comment to delete', replyId: parent.id });
-			const child = await post(alice, { text: 'Retained child', replyId: comment.id });
-			const leaf = await post(alice, { text: 'Retained leaf', replyId: child.id });
+			const child = await post(alice, { text: 'Nested child', replyId: comment.id });
+			const leaf = await post(alice, { text: 'Nested leaf', replyId: child.id });
+			const before = (await api('users/show-partial-bulk', { userIds: [alice.id, bob.id] }, alice)).body;
 			assert.strictEqual((await api('notes/show', { noteId: parent.id }, alice)).body.repliesCount, 3);
-			await api('notes/delete', { noteId: comment.id }, bob);
-			assert.strictEqual((await api('notes/show', { noteId: parent.id }, alice)).body.repliesCount, 3);
-			for (const note of [comment, child, leaf]) assert.strictEqual(await Notes.existsBy({ id: note.id }), true);
-			assert.strictEqual((await Notes.findOneByOrFail({ id: comment.id })).text, null);
-			await api('notes/delete', { noteId: leaf.id }, alice);
-			assert.strictEqual((await api('notes/show', { noteId: parent.id }, alice)).body.repliesCount, 3);
+			assert.strictEqual((await api('notes/delete', { noteId: comment.id }, bob)).status, 204);
+			assert.strictEqual((await api('notes/show', { noteId: parent.id }, alice)).body.repliesCount, 0);
+			for (const note of [comment, child, leaf]) assert.strictEqual(await Notes.existsBy({ id: note.id }), false);
+			const replies = (await api('notes/replies', { noteId: parent.id, recursive: true }, alice)).body;
+			assert.deepStrictEqual(replies.items, []);
+			assert.strictEqual(replies.total, 0);
+			const after = (await api('users/show-partial-bulk', { userIds: [alice.id, bob.id] }, alice)).body;
+			for (const user of after) {
+				assert.strictEqual(user.notesCount, before.find(item => item.id === user.id)!.notesCount - (user.id === alice.id ? 2 : 1));
+				assert.strictEqual(user.notesCount, await Notes.countBy({ userId: user.id }));
+			}
+			assert.strictEqual(castAsError((await api('notes/delete', { noteId: leaf.id }, alice)).body).error.code, 'NO_SUCH_NOTE');
 		});
 
 		test('migrates existing own and nested replies into the original counter and supports rollback', async () => {
@@ -1243,7 +1249,7 @@ describe('Note', () => {
 			assert.strictEqual((await api('notes/polls/vote', { noteId: note.id, choice: 1 }, bob)).status, 204);
 			const before = await Notes.findOneByOrFail({ id: note.id });
 
-			const updated = await api('notes/update', { noteId: note.id, text: 'edited post', cw: 'content warning' }, alice);
+			const updated = await api('notes/update', { noteId: note.id, text: 'edited post' }, alice);
 			assert.strictEqual(updated.status, 200);
 			assert.strictEqual(updated.body.id, note.id);
 			assert.strictEqual(updated.body.text, 'edited post');
@@ -1374,11 +1380,15 @@ describe('Note', () => {
 			]);
 			assert.strictEqual(removed.status, 204);
 			assert.ok(created.status === 200 || created.status === 400);
-			assert.strictEqual(await Notes.countBy({ replyId: comment.id }), created.status === 200 ? 1 : 0);
-			assert.strictEqual((await Notes.findOneByOrFail({ id: parent.id })).repliesCount, created.status === 200 ? 2 : 1);
+			assert.strictEqual(await Notes.existsBy({ id: comment.id }), false);
+			assert.strictEqual(await Notes.countBy({ replyId: comment.id }), 0);
+			assert.strictEqual((await Notes.findOneByOrFail({ id: parent.id })).repliesCount, 0);
+			if (created.status === 200) assert.strictEqual(await Notes.existsBy({ id: created.body.createdNote.id }), false);
+			const users = (await api('users/show-partial-bulk', { userIds: [alice.id, bob.id] }, alice)).body;
+			for (const user of users) assert.strictEqual(user.notesCount, await Notes.countBy({ userId: user.id }));
 		});
 
-		test('clears a deleted comment while preserving its likes, votes, favorites, child replies and mentions', async () => {
+		test('deletes a comment subtree and its interactions while preserving siblings and uploads', async () => {
 			const file = (await uploadFile(alice)).body!;
 			const parent = await post(alice, { text: 'root', fileIds: [file.id] });
 			const comment = await post(bob, { text: 'remove this text', replyId: parent.id, publishReply: true, poll: { choices: ['one', 'two'] } });
@@ -1395,9 +1405,8 @@ describe('Note', () => {
 			assert.strictEqual((await api('notes/delete', { noteId: comment.id }, bob)).status, 204);
 
 			for (const note of [comment, child]) {
-				assert.strictEqual(await Notes.existsBy({ id: note.id }), true);
-				assert.strictEqual(await Notes.manager.count(MiNoteLike, { where: { noteId: note.id } }), 1);
-				for (const entity of [MiNoteReaction, MiNoteFavorite, MiPoll, MiPollVote]) assert.strictEqual(await Notes.manager.count(entity, { where: { noteId: note.id } }), 1);
+				assert.strictEqual(await Notes.existsBy({ id: note.id }), false);
+				for (const entity of [MiNoteLike, MiNoteReaction, MiNoteFavorite, MiPoll, MiPollVote]) assert.strictEqual(await Notes.manager.count(entity, { where: { noteId: note.id } }), 0);
 			}
 			for (const note of [parent, sibling, unrelated]) {
 				assert.strictEqual(await Notes.existsBy({ id: note.id }), true);
@@ -1406,21 +1415,16 @@ describe('Note', () => {
 			}
 			assert.strictEqual(await Notes.manager.count(MiPollVote, { where: { noteId: sibling.id } }), 1);
 			assert.strictEqual(await Notes.manager.existsBy(MiDriveFile, { id: file.id }), true);
-			assert.strictEqual((await Notes.findOneByOrFail({ id: parent.id })).repliesCount, 3);
-			const listed = (await api('notes/children', { noteId: parent.id }, alice)).body;
-			assert.deepStrictEqual(listed.map(note => note.id), [sibling.id, comment.id]);
-			assert.strictEqual(listed[1].isDeleted, true);
-			assert.strictEqual(listed[1].text, null);
-			assert.strictEqual(listed[1].poll, undefined);
-			assert.strictEqual(listed[1].likeCount, 0);
-			assert.deepStrictEqual(listed[1].reactions, {});
-			assert.strictEqual((await Notes.findOneByOrFail({ id: child.id })).text, '@bob Keep this reply');
+			assert.strictEqual((await Notes.findOneByOrFail({ id: parent.id })).repliesCount, 1);
+			const listed = (await api('notes/children', { noteId: parent.id }, alice)).body.items;
+			assert.deepStrictEqual(listed.map(note => note.id), [sibling.id]);
+			assert.strictEqual(listed[0].text, 'keep this sibling');
 			assert.strictEqual(castAsError((await api('notes/update', { noteId: comment.id, text: 'restore' }, bob)).body).error.code, 'NO_SUCH_NOTE');
 			assert.strictEqual(castAsError((await api('notes/reactions/create', { noteId: comment.id, reaction: '\u2764\ufe0f' }, alice)).body as any).error.code, 'NO_SUCH_NOTE');
 			assert.strictEqual(castAsError((await api('notes/create', { replyId: comment.id, text: 'late reply' }, alice)).body as any).error.code, 'NO_SUCH_REPLY_TARGET');
 		});
 
-		test.each([false, true])('preserves a deleted comment\'s reactions and votes, publishReply: %s', async publishReply => {
+		test.each([false, true])('deletes a comment\'s reactions and votes, publishReply: %s', async publishReply => {
 			const parent = await post(alice, { text: 'parent' });
 			const comment = await post(bob, {
 				text: 'comment', replyId: parent.id, publishReply,
@@ -1435,20 +1439,19 @@ describe('Note', () => {
 
 			assert.strictEqual((await api('notes/delete', { noteId: comment.id }, bob)).status, 204);
 
-			assert.strictEqual(await Notes.existsBy({ id: comment.id }), true);
+			assert.strictEqual(await Notes.existsBy({ id: comment.id }), false);
 			const savedParent = await Notes.findOneByOrFail({ id: parent.id });
-			assert.strictEqual(savedParent.repliesCount, 1);
+			assert.strictEqual(savedParent.repliesCount, 0);
 			assert.strictEqual(savedParent.renoteCount, 0);
 			for (const model of [MiNoteReaction, MiPoll, MiPollVote]) {
-				assert.strictEqual(await Notes.manager.count(model, { where: { noteId: comment.id } }), 1);
+				assert.strictEqual(await Notes.manager.count(model, { where: { noteId: comment.id } }), 0);
 			}
-			const remaining = (await api('notes/children', { noteId: parent.id }, alice)).body;
-			assert.strictEqual(remaining.length, 1);
-			assert.strictEqual(remaining[0].isDeleted, true);
+			const remaining = (await api('notes/children', { noteId: parent.id }, alice)).body.items;
+			assert.strictEqual(remaining.length, 0);
 			assert.strictEqual(castAsError((await api('notes/show', { noteId: comment.id }, alice)).body).error.code, 'NO_SUCH_NOTE');
 		});
 
-		test('deleting a nested reply preserves all ancestor totals', async () => {
+		test('deleting a nested reply updates all surviving ancestor totals', async () => {
 			const parent = await post(alice, { text: 'root' });
 			const comment = await post(bob, { text: 'comment', replyId: parent.id });
 			const child = await post(alice, { text: 'child', replyId: comment.id });
@@ -1456,11 +1459,10 @@ describe('Note', () => {
 
 			assert.strictEqual((await api('notes/delete', { noteId: child.id }, alice)).status, 204);
 
-			assert.strictEqual((await Notes.findOneByOrFail({ id: comment.id })).repliesCount, 1);
-			assert.strictEqual((await Notes.findOneByOrFail({ id: parent.id })).repliesCount, 2);
-			const children = (await api('notes/replies', { noteId: comment.id }, alice)).body;
-			assert.strictEqual(children.length, 1);
-			assert.strictEqual(children[0].isDeleted, true);
+			assert.strictEqual((await Notes.findOneByOrFail({ id: comment.id })).repliesCount, 0);
+			assert.strictEqual((await Notes.findOneByOrFail({ id: parent.id })).repliesCount, 1);
+			const children = (await api('notes/replies', { noteId: comment.id }, alice)).body.items;
+			assert.strictEqual(children.length, 0);
 		});
 
 		test('repeated deletion leaves surviving sibling counts unchanged', async () => {
@@ -1469,8 +1471,8 @@ describe('Note', () => {
 			const sibling = await post(alice, { text: 'sibling', replyId: parent.id });
 			assert.strictEqual((await api('notes/delete', { noteId: comment.id }, bob)).status, 204);
 			assert.strictEqual(castAsError((await api('notes/delete', { noteId: comment.id }, bob)).body as any).error.code, 'NO_SUCH_NOTE');
-			assert.strictEqual((await Notes.findOneByOrFail({ id: parent.id })).repliesCount, 2);
-			assert.deepStrictEqual((await api('notes/children', { noteId: parent.id }, alice)).body.map(note => note.id), [sibling.id, comment.id]);
+			assert.strictEqual((await Notes.findOneByOrFail({ id: parent.id })).repliesCount, 1);
+			assert.deepStrictEqual((await api('notes/children', { noteId: parent.id }, alice)).body.items.map(note => note.id), [sibling.id]);
 		});
 
 		test('concurrent deletion of the same comment preserves its parent total and runs once', async () => {
@@ -1478,26 +1480,29 @@ describe('Note', () => {
 			const comment = await post(bob, { text: 'comment', replyId: parent.id });
 			await post(alice, { text: 'sibling', replyId: parent.id });
 			const note = await Notes.findOneByOrFail({ id: comment.id });
-			const unindexNote = vi.fn();
+			const publishUserStats = vi.fn();
 			const service = Object.assign(Object.create(NoteDeleteService.prototype), {
 				db: Notes.manager.connection,
 				notesRepository: Notes,
-				searchService: { unindexNote },
+				globalEventService: { publishUserStats },
 			}) as NoteDeleteService;
 			const user = { id: bob.id, uri: null, host: null, isBot: false };
 
 			await Promise.all([service.delete(user, note, true), service.delete(user, note, true)]);
 
-			assert.strictEqual(await Notes.existsBy({ id: comment.id }), true);
-			assert.strictEqual((await Notes.findOneByOrFail({ id: parent.id })).repliesCount, 2);
-			assert.strictEqual(unindexNote.mock.calls.length, 1);
+			assert.strictEqual(await Notes.existsBy({ id: comment.id }), false);
+			assert.strictEqual((await Notes.findOneByOrFail({ id: parent.id })).repliesCount, 1);
+			assert.deepStrictEqual(publishUserStats.mock.calls, [[bob.id]]);
+			const stats = (await api('users/show-partial-bulk', { userIds: [bob.id] }, bob)).body[0];
+			assert.strictEqual(stats.notesCount, await Notes.countBy({ userId: bob.id }));
 		});
 
 		test('rolls back both the comment deletion and its parent count when the transaction fails', async () => {
 			const parent = await post(alice, { text: 'parent' });
 			const comment = await post(bob, { text: 'comment', replyId: parent.id });
 			const note = await Notes.findOneByOrFail({ id: comment.id });
-			const unindexNote = vi.fn();
+			const publishUserStats = vi.fn();
+			const before = (await api('users/show-partial-bulk', { userIds: [bob.id] }, bob)).body[0].notesCount;
 			const service = Object.assign(Object.create(NoteDeleteService.prototype), {
 				notesRepository: Notes,
 				db: {
@@ -1506,7 +1511,7 @@ describe('Note', () => {
 						throw new Error('transaction failed');
 					}),
 				},
-				searchService: { unindexNote },
+				globalEventService: { publishUserStats },
 			}) as NoteDeleteService;
 
 			await assert.rejects(service.delete({ id: bob.id, uri: null, host: null, isBot: false }, note, true), /transaction failed/);
@@ -1514,7 +1519,8 @@ describe('Note', () => {
 			assert.ok(await Notes.findOneBy({ id: comment.id }));
 			assert.strictEqual((await Notes.findOneByOrFail({ id: comment.id })).text, 'comment');
 			assert.strictEqual((await Notes.findOneByOrFail({ id: parent.id })).repliesCount, 1);
-			assert.strictEqual(unindexNote.mock.calls.length, 0);
+			assert.strictEqual(publishUserStats.mock.calls.length, 0);
+			assert.strictEqual((await api('users/show-partial-bulk', { userIds: [bob.id] }, bob)).body[0].notesCount, before);
 		});
 
 		test('delete a reply', async () => {
@@ -1537,7 +1543,7 @@ describe('Note', () => {
 			assert.strictEqual(deleteOneRes.status, 204);
 			let mainNote = await Notes.findOneBy({ id: mainNoteRes.body.createdNote.id });
 			assert.ok(mainNote);
-			assert.strictEqual(mainNote.repliesCount, 2);
+			assert.strictEqual(mainNote.repliesCount, 1);
 
 			const deleteTwoRes = await api('notes/delete', {
 				noteId: replyTwoRes.body.createdNote.id,
@@ -1546,7 +1552,7 @@ describe('Note', () => {
 			assert.strictEqual(deleteTwoRes.status, 204);
 			mainNote = await Notes.findOneBy({ id: mainNoteRes.body.createdNote.id });
 			assert.ok(mainNote);
-			assert.strictEqual(mainNote.repliesCount, 2);
+			assert.strictEqual(mainNote.repliesCount, 0);
 		});
 	});
 

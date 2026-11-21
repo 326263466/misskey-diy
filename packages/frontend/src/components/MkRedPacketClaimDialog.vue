@@ -4,8 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal v-if="canViewDetails" ref="modal" preferType="dialog" @click="close" @esc="close" @closed="emit('closed')">
-	<section :class="[$style.card, { [$style.unopened]: unopened }]" role="dialog" aria-modal="true" :aria-label="canClaim ? i18n.ts._redPacket.claim : i18n.ts._redPacket.viewClaimDetails">
+<MkModal v-if="canViewDetails" ref="modal" preferType="dialog" :returnFocusTo="returnFocusTo" @click="close" @esc="close" @closed="emit('closed')">
+	<section :class="[$style.card, { [$style.unopened]: unopened }]" role="dialog" aria-modal="true" :aria-label="canClaim && !detailsOnly ? i18n.ts._redPacket.claim : i18n.ts._redPacket.viewClaimDetails">
 		<button type="button" class="_button" :class="$style.close" :disabled="claiming" :aria-label="i18n.ts.close" @click="close"><i class="ti ti-x" aria-hidden="true"></i></button>
 		<header :class="[$style.hero, { [$style.customCover]: packet.coverUrl && !coverFailed }]">
 			<img v-if="packet.coverUrl && !coverFailed" :key="packet.coverUrl" :src="packet.coverUrl" :alt="i18n.ts._redPacket.cover" :class="$style.coverImage" @error="coverFailed = true">
@@ -17,8 +17,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<p :class="$style.senderText">
 						<span v-if="sender" :class="$style.senderName"><MkUserName :user="sender"/></span>
 						<span>{{ exclusive ? i18n.ts._redPacket.exclusiveSenderSuffix : i18n.ts._redPacket.senderSuffix }}</span>
-						<span v-if="!unopened && packet.password" :class="$style.modeBadge" :title="i18n.ts._redPacket.passwordPacket">{{ i18n.ts._redPacket.password }}</span>
-						<span v-else-if="!unopened && packet.mode === 'random'" :class="$style.modeBadge" :title="i18n.ts._redPacket.random">{{ i18n.ts._redPacket.luckBadge }}</span>
+						<span v-if="!unopened && packet.password" :class="$style.modeBadge"><span>{{ i18n.ts._redPacket.password }}</span></span>
+						<span v-else-if="!unopened && packet.mode === 'random'" :class="$style.modeBadge"><span>{{ i18n.ts._redPacket.luckBadge }}</span></span>
 					</p>
 				</div>
 				<p :class="$style.greeting"><Mfm :text="greetingText" :plain="true" :noEmojiTooltip="true"/></p>
@@ -72,7 +72,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</ul>
 			</div>
 			<button v-if="failed" type="button" class="_textButton" :class="$style.textAction" :disabled="loading || claiming" @click="load">{{ i18n.ts.retry }}</button>
-			<div v-if="canClaim" :class="$style.actions">
+			<div v-if="canClaim && !detailsOnly" :class="$style.actions">
 				<MkButton primary rounded :disabled="loading || claiming || !details" :wait="claiming" @click="claim">{{ i18n.ts._redPacket.claim }}</MkButton>
 			</div>
 		</div>
@@ -92,14 +92,22 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { redPacketError } from '@/utility/red-packet.js';
 import * as os from '@/os.js';
 
-const props = defineProps<{ redPacketId: string; authorId: string; redPacket: entities.RedPacketsCreateResponse; author?: entities.UserLite | null }>();
+const props = defineProps<{
+	redPacketId: string;
+	authorId: string;
+	redPacket: entities.RedPacketsCreateResponse;
+	author?: entities.UserLite | null;
+	detailsOnly?: boolean;
+	closeRequested?: boolean;
+	returnFocusTo?: HTMLElement;
+}>();
 const emit = defineEmits<{ (event: 'claimed'): void; (event: 'updated', packet: entities.RedPacketsShowResponse): void; (event: 'closed'): void }>();
 const modal = useTemplateRef('modal');
 
 const packet = ref(props.redPacket);
 const details = ref<entities.RedPacketsShowResponse | null>(null);
 const scrollableClaims = computed(() => (details.value?.claims.length ?? 0) > 5);
-const showDetails = ref(false);
+const showDetails = ref(props.detailsOnly ?? false);
 const loading = ref(false);
 const claiming = ref(false);
 const failed = ref(false);
@@ -222,6 +230,9 @@ function scheduleExpiry() {
 
 watch(() => packet.value, scheduleExpiry);
 onMounted(() => {
+	watch([() => props.closeRequested, claiming], ([requested]) => {
+		if (requested) close();
+	}, { immediate: true });
 	if (!canViewDetails.value) return;
 	scheduleExpiry();
 	void load();
@@ -367,7 +378,7 @@ onUnmounted(() => { window.clearTimeout(timer); request++; });
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: center;
-	gap: 6px;
+	gap: 0;
 	overflow-wrap: anywhere;
 	line-height: 1;
 
@@ -386,16 +397,23 @@ onUnmounted(() => { window.clearTimeout(timer); request++; });
 }
 
 .modeBadge {
-	display: inline-flex;
-	align-items: center;
-	// 字号略小于正文；1.45em 为缩放后字号的盒高，约合正文字高
-	height: 1.45em;
-	padding: 0 5px;
-	border-radius: 4px;
-	font-size: .85em;
+	display: inline-grid;
+	place-items: center;
+	align-self: center;
+	margin-inline-start: 6px;
+	height: 1.4em;
+	padding: 0 3px;
+	border-radius: 3px;
+	font-size: .75em;
 	line-height: 1;
 	background: var(--MI-redPacketGold);
 	color: var(--MI-redPacketEnd);
+
+	> span {
+		display: block;
+		text-box-trim: trim-both;
+		text-box-edge: cap alphabetic;
+	}
 }
 
 .greeting {
@@ -536,7 +554,6 @@ onUnmounted(() => { window.clearTimeout(timer); request++; });
 	display: flex;
 	flex-direction: column;
 	flex-shrink: 0;
-	min-height: 160px;
 	gap: 0;
 	--MI-redPacketDetailsInline: 20px;
 	// 弧线和金额、金额和领取列表之间保持紧凑且对称的留白。
@@ -546,10 +563,6 @@ onUnmounted(() => { window.clearTimeout(timer); request++; });
 		flex-shrink: 0;
 	}
 
-	// 列表收尾时底部保持卡片内边距，仅去掉加载态最小高度，避免富余空间叠加在列表下方。
-	&:has(> .claimsFrame:last-child) {
-		min-height: 0;
-	}
 }
 
 .result {

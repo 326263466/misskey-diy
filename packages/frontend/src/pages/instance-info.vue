@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" :class="$style.adminScope" contentCard :actions="headerActions" :tabs="headerTabs" :swipable="true">
+<PageWithHeader v-model:tab="tab" class="_adminScope" contentCard :actions="headerActions" :tabs="headerTabs" :swipable="true">
 	<div v-if="instance" class="_pageBody">
 		<div v-if="tab === 'overview'" class="_gaps_m">
 			<div :class="$style.faviconAndName">
@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkSwitch v-model="isBlocked" :disabled="!meta || !instance" @update:modelValue="toggleBlock">{{ i18n.ts.blockThisInstance }}</MkSwitch>
 					<MkSwitch v-model="isSilenced" :disabled="!meta || !instance" @update:modelValue="toggleSilenced">{{ i18n.ts.silenceThisInstance }}</MkSwitch>
 					<MkSwitch v-model="isMediaSilenced" :disabled="!meta || !instance" @update:modelValue="toggleMediaSilenced">{{ i18n.ts.mediaSilenceThisInstance }}</MkSwitch>
-					<MkButton @click="refreshMetadata"><i class="ti ti-refresh"></i> {{ i18n.ts._instanceInfo.refreshMetadata }}</MkButton>
+					<MkButton :wait="refreshingMetadata" :minWait="400" @click="refreshMetadata"><i class="ti ti-refresh"></i> {{ i18n.ts._instanceInfo.refreshMetadata }}</MkButton>
 					<MkModerationNote v-model="moderationNote" :save="saveModerationNote"/>
 				</div>
 			</FormSection>
@@ -68,11 +68,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<FormSection>
 				<MkKeyValue oneline style="margin: 1em 0;">
-					<template #key>{{ i18n.ts.following }} (Pub)</template>
+					<template #key>{{ i18n.ts.instanceFollowing }} (Pub)</template>
 					<template #value>{{ number(instance.followingCount) }}</template>
 				</MkKeyValue>
 				<MkKeyValue oneline style="margin: 1em 0;">
-					<template #key>{{ i18n.ts.followers }} (Sub)</template>
+					<template #key>{{ i18n.ts.instanceFollowers }} (Sub)</template>
 					<template #value>{{ number(instance.followersCount) }}</template>
 				</MkKeyValue>
 			</FormSection>
@@ -101,7 +101,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 		<div v-else-if="tab === 'users'" class="_gaps_m">
-			<MkPagination v-slot="{ items }" :paginator="usersPaginator" paged>
+			<MkPagination v-slot="{ items }" :paginator="usersPaginator">
 				<div class="_adminTableContainer" tabindex="0" :aria-label="i18n.ts.users">
 					<table class="_adminTable" :class="$style.usersTable">
 						<colgroup>
@@ -130,7 +130,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<MkA :to="`/admin/user/${user.id}`" behavior="window" class="_adminTableIdentity" :class="$style.userIdentity">
 										<MkAvatar :user="user" class="_adminTableAvatar" :class="$style.userAvatar" indicator/>
 										<div>
-											<div :class="$style.ellipsis"><MkUserName :user="user" :nowrap="true"/></div>
+											<MkUserNameGroup :user="user"><MkUserName :class="$style.ellipsis" :user="user" :nowrap="true"/></MkUserNameGroup>
 											<div class="_adminTableSecondary _monospace" :class="$style.ellipsis" :title="`@${acct(user)}`">@{{ acct(user) }}</div>
 										</div>
 									</MkA>
@@ -156,7 +156,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<span v-if="user.isSuspended" class="_adminTableStatus" style="--admin-statusColor: var(--MI_THEME-error)">{{ i18n.ts._userStatus.suspended }}</span>
 									<span v-else-if="user.isSilenced" class="_adminTableStatus" style="--admin-statusColor: var(--MI_THEME-warn)">{{ i18n.ts._userStatus.silenced }}</span>
 									<span v-else class="_adminTableStatus" style="--admin-statusColor: var(--MI_THEME-success)">{{ i18n.ts.normal }}</span>
-									<div v-if="user.isBot || user.isLocked" :class="$style.accountFlags"><i v-if="user.isBot" class="ti ti-robot" role="img" :aria-label="i18n.ts._role._condition.isBot" :title="i18n.ts._role._condition.isBot"></i><i v-if="user.isLocked" class="ti ti-lock" role="img" :aria-label="i18n.ts._role._condition.isLocked" :title="i18n.ts._role._condition.isLocked"></i></div>
+									<div v-if="user.isLocked" :class="$style.accountFlags"><i class="ti ti-lock" role="img" :aria-label="i18n.ts._role._condition.isLocked" :title="i18n.ts._role._condition.isLocked"></i></div>
 								</td>
 								<td class="_adminTableActions"><MkA :to="`/admin/user/${user.id}`" behavior="window" class="_textButton">{{ i18n.ts.details }}</MkA></td>
 							</tr>
@@ -197,7 +197,10 @@ import MkPagination from '@/components/MkPagination.vue';
 import { getProxiedImageUrlNullable } from '@/utility/media-proxy.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import MkModerationNote from '@/components/MkModerationNote.vue';
-import { Paginator } from '@/utility/paginator.js';
+import MkUserNameGroup from '@/components/MkUserNameGroup.vue';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
+import '@/styles/table.scss';
+import '@/styles/admin.scss';
 
 const props = defineProps<{
 	host: string;
@@ -218,7 +221,6 @@ const {
 		{ label: i18n.ts._instanceCharts.ff, value: 'instance-ff' },
 		{ label: i18n.ts._instanceCharts.ffTotal, value: 'instance-ff-total' },
 		{ label: i18n.ts._instanceCharts.cacheSize, value: 'instance-drive-usage' },
-		{ label: i18n.ts._instanceCharts.cacheSizeTotal, value: 'instance-drive-usage-total' },
 		{ label: i18n.ts._instanceCharts.files, value: 'instance-drive-files' },
 		{ label: i18n.ts._instanceCharts.filesTotal, value: 'instance-drive-files-total' },
 	],
@@ -233,22 +235,19 @@ const isMediaSilenced = ref(false);
 const faviconUrl = ref<string | null>(null);
 const moderationNote = ref('');
 
-const usersPaginator = iAmModerator ? markRaw(new Paginator('admin/show-users', {
-	limit: 10,
+const usersPaginator = iAmModerator ? markRaw(new PagedPaginator('admin/show-users', {
 	params: {
 		sort: '+updatedAt',
 		state: 'all',
 		hostname: props.host,
 	},
-	offsetMode: true,
-})) : markRaw(new Paginator('users', {
-	limit: 10,
+})) : markRaw(new PagedPaginator('users', {
+	pageSize: 10,
 	params: {
 		sort: '+updatedAt',
 		state: 'all',
 		hostname: props.host,
 	},
-	offsetMode: true,
 }));
 
 async function saveModerationNote(value: string): Promise<unknown> {
@@ -342,15 +341,21 @@ async function resumeDelivery(): Promise<void> {
 	});
 }
 
-function refreshMetadata(): void {
-	if (!iAmModerator) return;
+const refreshingMetadata = ref(false);
+
+async function refreshMetadata(): Promise<void> {
+	if (!iAmModerator || refreshingMetadata.value) return;
 	if (!instance.value) throw new Error('No instance?');
 	// 失败提示由 apiWithDialog 处理
-	os.apiWithDialog('admin/federation/refresh-remote-instance-metadata', {
-		host: instance.value.host,
-	}).then(() => {
+	refreshingMetadata.value = true;
+	try {
+		await os.apiWithDialog('admin/federation/refresh-remote-instance-metadata', { host: instance.value.host });
 		os.toast(i18n.ts._instanceInfo.refreshRequested, 'success');
-	}, () => {});
+	} catch {
+		// apiWithDialog 已显示失败原因。
+	} finally {
+		refreshingMetadata.value = false;
+	}
 }
 
 _fetch_();
@@ -388,10 +393,6 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
-@use './admin/table.scss' as admin-table;
-
-@include admin-table.styles;
-
 .faviconAndName {
 	display: flex;
 	align-items: center;

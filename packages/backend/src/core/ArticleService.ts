@@ -24,6 +24,8 @@ import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.j
 import { DriveFileValidationService } from '@/core/DriveFileValidationService.js';
 import { MiDriveFile } from '@/models/DriveFile.js';
 import { canReadArticle, isArticle } from '@/misc/article-access.js';
+import { QueryService } from '@/core/QueryService.js';
+import { normalizeTag } from '@/misc/normalize-tag.js';
 
 type Viewer = { id: MiUser['id'] };
 
@@ -45,10 +47,37 @@ export class ArticleService {
 		private userEntityService: UserEntityService,
 		private driveFileEntityService: DriveFileEntityService,
 		private driveFileValidationService: DriveFileValidationService,
+		private queryService: QueryService,
 	) {}
 
 	public static isArticle(page: MiPage): boolean {
 		return isArticle(page);
+	}
+
+	public createTimelineQuery(viewer: Viewer | null, filters: { userId?: string; categoryId?: string; tag?: string; following?: boolean } = {}) {
+		const query = this.db.getRepository(MiPage).createQueryBuilder('page')
+			.innerJoin('page.user', 'user')
+			.andWhere('page.visibility = :visibility', { visibility: 'public' })
+			.andWhere('user.isSuspended = false')
+			.andWhere('user.isDeleted = false')
+			.andWhere('jsonb_array_length(page.content) = 1')
+			.andWhere("jsonb_typeof(page.content->0->'text') = 'string'")
+			.andWhere('page.content @> :article', { article: JSON.stringify([{ type: 'markdown' }]) });
+		if (!viewer) {
+			query.andWhere('user.requireSigninToViewContents = false');
+			this.queryService.generateUgcVisibilityQueryForVisitor(query);
+		} else {
+			this.queryService.generateBlockQueryForUsers(query, viewer);
+			this.queryService.generateMutedUserQueryForUsers(query, viewer);
+		}
+		if (filters.userId) query.andWhere('page.userId = :authorId', { authorId: filters.userId });
+		if (filters.categoryId) query.andWhere('page.articleCategoryId = :categoryId', { categoryId: filters.categoryId });
+		if (filters.tag) query.andWhere('page.content @> :articleTag', { articleTag: JSON.stringify([{ articleTags: [normalizeTag(filters.tag).trim()] }]) });
+		if (filters.following) {
+			if (!viewer) query.andWhere('1 = 0');
+			else query.andWhere('page.userId IN (SELECT "followeeId" FROM following WHERE "followerId" = :followerId)', { followerId: viewer.id });
+		}
+		return query;
 	}
 
 	private async getArticleRecord(articleId: string, manager = this.db.manager, lock = false): Promise<MiPage> {
@@ -142,7 +171,13 @@ export class ArticleService {
 
 	private commentsQuery(articleId: string, viewer: Viewer | null, manager = this.db.manager, alias = 'comment') {
 		const query = manager.getRepository(MiArticleComment).createQueryBuilder(alias)
-			.where(`${alias}.articleId = :articleId`, { articleId });
+			.where(`${alias}.articleId = :articleId`, { articleId })
+			.andWhere(`${alias}.isDeleted = false`);
+		// 历史软删评论及其整个子树不再出现在列表或计数中。
+		query.andWhere(`NOT EXISTS (WITH RECURSIVE deleted_comments AS (
+			SELECT id, "replyId" FROM article_comment WHERE "articleId" = :articleId AND "isDeleted" = TRUE
+			UNION SELECT child.id, child."replyId" FROM article_comment child INNER JOIN deleted_comments parent ON child."replyId" = parent.id WHERE child."articleId" = :articleId
+		) SELECT 1 FROM deleted_comments WHERE id = ${alias}.id)`);
 		if (viewer) {
 			const blocking = manager.getRepository(MiBlocking).createQueryBuilder('blocking').select('1')
 				.where(`(blocking.blockerId = :viewerId AND blocking.blockeeId = ${alias}.userId) OR (blocking.blockerId = ${alias}.userId AND blocking.blockeeId = :viewerId)`, { viewerId: viewer.id });
@@ -166,33 +201,49 @@ export class ArticleService {
 			.setParameters({ ...root.getParameters(), ...relative.getParameters() });
 	}
 
-	private displayedCommentsQuery(articleId: string, viewer: Viewer | null, manager = this.db.manager) {
-		const descendants = this.commentTreeQuery(articleId, viewer, 'root.id = comment.id', {}, 'descendants', manager)
-			.select('1').where('tree."isDeleted" = false');
-		return this.commentsQuery(articleId, viewer, manager)
-			.andWhere(`(comment.isDeleted = false OR EXISTS (${descendants.getQuery()}))`)
-			.setParameters(descendants.getParameters());
-	}
-
-	public async comments(articleId: string, viewer: Viewer | null, limit: number, untilId?: string, replyId?: string | null, sinceId?: string) {
-		const article = await this.getArticle(articleId, viewer);
-		const query = this.displayedCommentsQuery(articleId, viewer);
-		// 只传 sinceId 时按时间正序翻页，用于子评论从最早的开始展示。
-		const ascending = !untilId && !!sinceId;
-		if (untilId) query.andWhere('comment.id < :untilId', { untilId });
-		else if (sinceId) query.andWhere('comment.id > :sinceId', { sinceId });
-		if (replyId === null) {
-			// 拉黑造成的不可见父评论不占位，其正常回复独立显示；删除则保留原层级。
-			const parent = this.commentsQuery(articleId, viewer, this.db.manager, 'parent').select('1')
-				.andWhere('parent.id = comment.replyId');
-			query.andWhere(`NOT EXISTS (${parent.getQuery()})`).setParameters(parent.getParameters());
-		} else if (replyId !== undefined) {
-			const descendants = this.commentTreeQuery(articleId, viewer, 'root.id = :replyId', { replyId })
-				.select('tree.id').where('tree.id <> :replyId');
-			query.andWhere(`comment.id IN (${descendants.getQuery()})`).setParameters(descendants.getParameters());
-		}
-		const comments = await query.orderBy('comment.id', ascending ? 'ASC' : 'DESC').take(limit).getMany();
-		return this.packComments(comments, article, viewer);
+	public async comments(articleId: string, viewer: Viewer | null, options: {
+		page: number;
+		pageSize: number;
+		replyId?: string | null;
+		sort: 'newest' | 'oldest';
+		anchorId?: string;
+	}) {
+		return this.db.transaction('REPEATABLE READ', async manager => {
+			const article = await this.getArticle(articleId, viewer, manager);
+			const query = this.commentsQuery(articleId, viewer, manager);
+			const commentsCount = await query.clone().getCount();
+			if (options.replyId === null) {
+				// 拉黑后的正常回复独立显示；被删除的子树已从公共查询排除。
+				const parent = this.commentsQuery(articleId, viewer, manager, 'parent').select('1')
+					.andWhere('parent.id = comment.replyId');
+				query.andWhere(`NOT EXISTS (${parent.getQuery()})`).setParameters(parent.getParameters());
+			} else if (options.replyId !== undefined) {
+				const descendants = this.commentTreeQuery(articleId, viewer, 'root.id = :replyId', { replyId: options.replyId }, 'descendants', manager)
+					.select('tree.id').where('tree.id <> :replyId');
+				query.andWhere(`comment.id IN (${descendants.getQuery()})`).setParameters(descendants.getParameters());
+			}
+			const total = options.replyId === undefined ? commentsCount : await query.clone().getCount();
+			let requestedPage = options.page;
+			let anchorRootId: string | null = null;
+			if (options.anchorId) {
+				let anchorId = options.anchorId;
+				if (options.replyId === null) {
+					const ancestors = this.commentTreeQuery(articleId, viewer, 'root.id = :anchorId', { anchorId }, 'ancestors', manager).select('tree.id');
+					const root = await query.clone().andWhere(`comment.id IN (${ancestors.getQuery()})`).setParameters(ancestors.getParameters()).getOne();
+					if (!root) throw new ArticleService.NoSuchCommentError();
+					anchorId = root.id;
+					anchorRootId = root.id;
+				} else if (!await query.clone().andWhere('comment.id = :anchorId', { anchorId }).getExists()) {
+					throw new ArticleService.NoSuchCommentError();
+				}
+				const preceding = await query.clone().andWhere(`comment.id ${options.sort === 'oldest' ? '<' : '>'} :positionId`, { positionId: anchorId }).getCount();
+				requestedPage = Math.floor(preceding / options.pageSize) + 1;
+			}
+			const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / options.pageSize)));
+			const comments = await query.orderBy('comment.id', options.sort === 'oldest' ? 'ASC' : 'DESC')
+				.skip((page - 1) * options.pageSize).take(options.pageSize).getMany();
+			return { items: await this.packComments(comments, article, viewer, manager), total, commentsCount, page, pageSize: options.pageSize, anchorRootId };
+		});
 	}
 
 	public async createComment(articleId: string, viewer: Viewer, text: string, replyId?: string, fileIds: string[] = []) {
@@ -240,21 +291,32 @@ export class ArticleService {
 				if (comment.userId === viewer.id && error instanceof ArticleService.NoSuchArticleError) return null;
 				throw error;
 			});
-			if (comment.userId !== viewer.id && article?.userId !== viewer.id && !await this.roleService.isModerator(viewer)) throw new ArticleService.AccessDeniedError();
-			const result = await manager.update(MiArticleComment, { id: commentId, articleId: comment.articleId, isDeleted: false }, { isDeleted: true, text: '', fileIds: [] });
-			if (!result.affected) throw new ArticleService.NoSuchCommentError();
-			await manager.delete(MiArticleCommentLike, { commentId });
-			// 作者仍可清理自己的评论，但不可借删除响应读取已不可见的文章讨论。
+			const current = await manager.findOneBy(MiArticleComment, { id: commentId, articleId: comment.articleId });
+			if (!current) throw new ArticleService.NoSuchCommentError();
+			if (current.userId !== viewer.id && article?.userId !== viewer.id && !await this.roleService.isModerator(viewer)) throw new ArticleService.AccessDeniedError();
+			// 删除按存储中的完整子树执行，拉黑或私密回复不能留下孤立后代。
+			const deletedTree = `WITH RECURSIVE deleted_tree AS (
+				SELECT id, "replyId" FROM article_comment WHERE id = :commentId AND "articleId" = :articleId
+				UNION SELECT child.id, child."replyId" FROM article_comment child INNER JOIN deleted_tree parent ON child."replyId" = parent.id WHERE child."articleId" = :articleId
+			) SELECT id FROM deleted_tree`;
+			const parameters = { commentId, articleId: current.articleId };
+			const visibleRemoved = article ? await this.commentsQuery(article.id, viewer, manager)
+				.select('comment.id', 'id').andWhere(`comment.id IN (${deletedTree})`, parameters).getRawMany<{ id: string }>() : [];
+			await manager.createQueryBuilder().delete().from(MiArticleComment)
+				.where(`id IN (${deletedTree})`, parameters).execute();
+			// FK 同时清理子树的点赞；不可读文章的撤销响应不泄露其余评论和统计。
 			if (article == null) return { commentId, commentsCount: 0, removedIds: [commentId], updatedComments: [] };
-			const ancestors = this.commentTreeQuery(article.id, viewer, 'root.id = :commentId', { commentId }, 'ancestors', manager).select('tree.id');
-			const affected = await this.commentsQuery(article.id, viewer, manager)
-				.andWhere(`comment.id IN (${ancestors.getQuery()})`).setParameters(ancestors.getParameters()).getMany();
+			const ancestors = current.replyId
+				? this.commentTreeQuery(article.id, viewer, 'root.id = :parentId', { parentId: current.replyId }, 'ancestors', manager).select('tree.id')
+				: null;
+			const affected = ancestors ? await this.commentsQuery(article.id, viewer, manager)
+				.andWhere(`comment.id IN (${ancestors.getQuery()})`).setParameters(ancestors.getParameters()).getMany() : [];
 			const packed = await this.packComments(affected, article, viewer, manager);
 			return {
 				commentId,
 				commentsCount: await this.commentsQuery(article.id, viewer, manager).andWhere('comment.isDeleted = false').getCount(),
-				removedIds: packed.filter(item => item.isDeleted && item.repliesCount === 0).map(item => item.id),
-				updatedComments: packed.filter(item => !item.isDeleted || item.repliesCount > 0),
+				removedIds: visibleRemoved.map(item => item.id),
+				updatedComments: packed,
 			};
 		});
 	}

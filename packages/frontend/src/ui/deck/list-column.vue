@@ -24,6 +24,7 @@ import { updateColumn } from '@/deck.js';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { fetchAllPages } from '@/utility/fetch-all-pages.js';
 import { i18n } from '@/i18n.js';
 import { userListsCache } from '@/cache.js';
 import { soundSettingsButton } from '@/ui/deck/tl-note-notification.js';
@@ -57,7 +58,7 @@ watch(soundSetting, v => {
 });
 
 async function setList() {
-	const lists = await misskeyApi('users/lists/list');
+	const lists = await fetchAllPages('users/lists/list');
 	const { canceled, result: listIdOrOperation } = await os.select({
 		title: i18n.ts.selectList,
 		items: [

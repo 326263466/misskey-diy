@@ -7,6 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
 import { In } from 'typeorm';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 import type { ChannelsRepository, UsersRepository } from '@/models/_.js';
 import { ChannelEntityService } from '@/core/entities/ChannelEntityService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
@@ -25,7 +26,7 @@ export const meta = {
 
 	description: 'List users who have posted in the channel, most recently active (latest post) first.',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -33,7 +34,7 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'UserDetailed',
 		},
-	},
+	}),
 
 	errors: {
 		noSuchChannel: {
@@ -47,9 +48,8 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		...paginationParams,
 		channelId: { type: 'string', format: 'misskey:id' },
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		offset: { type: 'integer', minimum: 0, default: 0 },
 	},
 	required: ['channelId'],
 } as const;
@@ -74,22 +74,27 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			// 频道帖子总是公开的，这里只列出发帖人，不涉及关注关系。
 			// 按最近一次发帖排序，与“最近参与”一致；删帖后按剩余帖子重新计算。
-			const rows = await this.channelEntityService.makeParticipantsQuery(channel.id)
+			const query = this.channelEntityService.makeParticipantsQuery(channel.id);
+			const count = await query.clone().select('COUNT(DISTINCT note.userId)', 'total').getRawOne<{ total: string }>();
+			const total = Number(count!.total);
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
+			const rows = await query
 				.select('note.userId', 'userId')
 				.addSelect('MAX(note.id)', 'lastNoteId')
 				.groupBy('note.userId')
 				.orderBy('"lastNoteId"', 'DESC')
-				.limit(ps.limit)
-				.offset(ps.offset)
+				.addOrderBy('note.userId', 'DESC')
+				.offset((page - 1) * ps.pageSize).limit(ps.pageSize)
 				.getRawMany<{ userId: string; lastNoteId: string }>();
 
-			if (rows.length === 0) return [];
+			if (rows.length === 0) return { items: [], total, page, pageSize: ps.pageSize };
 
 			const users = await this.usersRepository.findBy({ id: In(rows.map(row => row.userId)) });
 			const byId = new Map(users.map(user => [user.id, user]));
 			const ordered = rows.map(row => byId.get(row.userId)).filter(user => user != null);
 
-			return await this.userEntityService.packMany(ordered, me, { schema: 'UserDetailed' });
+			const items = await this.userEntityService.packMany(ordered, me, { schema: 'UserDetailed' });
+			return { items, total, page, pageSize: ps.pageSize };
 		});
 	}
 }

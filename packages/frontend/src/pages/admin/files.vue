@@ -4,33 +4,35 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard>
+<PageWithHeader contentCard paginationFooter>
+	<template #header-actions>
+		<div class="_adminToolbar _adminHeaderToolbar">
+			<MkSelect v-model="origin" :items="originDef" class="_adminToolbarField">
+				<template #label>{{ i18n.ts.instance }}</template>
+			</MkSelect>
+			<MkInput v-model="searchHost" type="search" class="_adminToolbarField" :disabled="origin === 'local' || userId.trim() !== ''" @compositionstart="searchComposing = true" @compositionend="searchComposing = false">
+				<template #label>{{ i18n.ts.host }}</template>
+			</MkInput>
+			<MkInput v-model="userId" type="search" class="_adminToolbarField" @compositionstart="searchComposing = true" @compositionend="searchComposing = false">
+				<template #label>{{ i18n.ts.userId }}</template>
+			</MkInput>
+			<MkInput v-model="type" type="search" class="_adminToolbarField" @compositionstart="searchComposing = true" @compositionend="searchComposing = false">
+				<template #label>{{ i18n.ts.mimeType }}</template>
+			</MkInput>
+			<div class="_adminToolbarActions">
+				<div :class="$style.viewModes">
+					<button v-tooltip.noDelay="i18n.ts.preview" type="button" class="_button" :class="[$style.viewButton, { [$style.active]: viewMode === 'grid' }]" :aria-label="i18n.ts.preview" :aria-pressed="viewMode === 'grid'" @click="viewMode = 'grid'"><i class="ti ti-layout-grid" aria-hidden="true"></i></button>
+					<button v-tooltip.noDelay="i18n.ts.details" type="button" class="_button" :class="[$style.viewButton, { [$style.active]: viewMode === 'table' }]" :aria-label="i18n.ts.details" :aria-pressed="viewMode === 'table'" @click="viewMode = 'table'"><i class="ti ti-list-details" aria-hidden="true"></i></button>
+				</div>
+				<MkButton small @click="lookupFile"><i class="ti ti-search" aria-hidden="true"></i> {{ i18n.ts.lookup }}</MkButton>
+				<MkButton small @click="clear"><i class="ti ti-trash" aria-hidden="true"></i> {{ i18n.ts.clearCachedFiles }}</MkButton>
+			</div>
+		</div>
+	</template>
 	<div class="_pageBody">
 		<div class="_gaps">
 			<div class="_adminPanel">
-				<div class="_adminToolbar">
-					<MkSelect v-model="origin" :items="originDef" class="_adminToolbarField">
-						<template #label>{{ i18n.ts.instance }}</template>
-					</MkSelect>
-					<MkInput v-model="searchHost" type="search" class="_adminToolbarField" :disabled="paginator.computedParams?.value?.origin === 'local'">
-						<template #label>{{ i18n.ts.host }}</template>
-					</MkInput>
-					<MkInput v-model="userId" type="search" class="_adminToolbarField">
-						<template #label>{{ i18n.ts.userId }}</template>
-					</MkInput>
-					<MkInput v-model="type" type="search" class="_adminToolbarField">
-						<template #label>{{ i18n.ts.mimeType }}</template>
-					</MkInput>
-					<div class="_adminToolbarActions">
-						<div :class="$style.viewModes">
-							<button v-tooltip.noDelay="i18n.ts.preview" type="button" class="_button" :class="[$style.viewButton, { [$style.active]: viewMode === 'grid' }]" :aria-label="i18n.ts.preview" :aria-pressed="viewMode === 'grid'" @click="viewMode = 'grid'"><i class="ti ti-layout-grid" aria-hidden="true"></i></button>
-							<button v-tooltip.noDelay="i18n.ts.details" type="button" class="_button" :class="[$style.viewButton, { [$style.active]: viewMode === 'table' }]" :aria-label="i18n.ts.details" :aria-pressed="viewMode === 'table'" @click="viewMode = 'table'"><i class="ti ti-list-details" aria-hidden="true"></i></button>
-						</div>
-						<MkButton small @click="lookupFile"><i class="ti ti-search" aria-hidden="true"></i> {{ i18n.ts.lookup }}</MkButton>
-						<MkButton small @click="clear"><i class="ti ti-trash" aria-hidden="true"></i> {{ i18n.ts.clearCachedFiles }}</MkButton>
-					</div>
-				</div>
-				<MkFileListForAdmin :paginator="paginator" :viewMode="viewMode" :class="{ _adminPanelInset: viewMode !== 'table' }"/>
+				<MkFileListForAdmin :paginator="paginator" :viewMode="viewMode" inPageFooter/>
 			</div>
 		</div>
 	</div>
@@ -46,9 +48,10 @@ import MkFileListForAdmin from '@/components/MkFileListForAdmin.vue';
 import * as os from '@/os.js';
 import { lookupFile } from '@/utility/admin-lookup.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { useSearchQuery } from '@/composables/use-search-query.js';
 
 const {
@@ -65,17 +68,18 @@ const {
 const type = ref<string | null>(null);
 const searchHost = ref('');
 const userId = ref('');
-const filteredType = useSearchQuery(type);
-const filteredHost = useSearchQuery(searchHost);
-const filteredUserId = useSearchQuery(userId);
+const searchComposing = ref(false);
+const filteredType = useSearchQuery(type, undefined, searchComposing);
+const filteredHost = useSearchQuery(searchHost, undefined, searchComposing);
+const filteredUserId = useSearchQuery(userId, undefined, searchComposing);
 const viewMode = ref<'grid' | 'table'>('grid');
-const paginator = markRaw(new Paginator('admin/drive/files', {
-	limit: 10,
+const paginator = markRaw(new PagedPaginator('admin/drive/files', {
+	pageSize: 20,
 	computedParams: computed(() => ({
 		type: filteredType.value || null,
 		userId: filteredUserId.value || null,
 		origin: origin.value,
-		hostname: filteredHost.value || null,
+		hostname: origin.value !== 'local' && !filteredUserId.value ? filteredHost.value.trim() || null : null,
 	})),
 }));
 
@@ -95,7 +99,7 @@ function clear() {
 
 definePage(() => ({
 	title: i18n.ts.files,
-	icon: 'ti ti-cloud',
+	icon: navigationIcons.drive,
 }));
 </script>
 
@@ -109,8 +113,8 @@ definePage(() => ({
 .viewButton {
 	display: grid;
 	place-items: center;
-	width: 32px;
-	height: 32px;
+	width: var(--MI-controlHeight);
+	height: var(--MI-controlHeight);
 	border-radius: calc(var(--MI-radius) / 3);
 	color: var(--MI_THEME-fgTransparent);
 	font-size: 1em;

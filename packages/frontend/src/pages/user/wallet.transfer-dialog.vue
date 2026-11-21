@@ -4,26 +4,35 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="440" :height="560" autoHeight :closeOnBackdrop="false" :closeButtonRight="true" headerIcon="ti ti-arrows-exchange" @close="dismiss" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :width="360" :height="420" autoHeight :closeOnBackdrop="false" :closeButtonRight="true" @close="dismiss" @closed="emit('closed')">
 	<template #header>{{ i18n.ts._transfer.title }}</template>
-	<form class="_gaps" :class="$style.body" @submit.prevent="send">
+	<form :class="$style.body" @submit.prevent="send">
+		<MkButton full transparent :class="$style.recipient" :disabled="busy || closing || storageError || pending != null" aria-haspopup="dialog" @click="selectRecipient">
+			<span :class="$style.recipientLabel">{{ i18n.ts._transfer.recipient }}</span>
+			<span :class="$style.recipientChoice">{{ recipient ? `@${recipient.username}` : i18n.ts._transfer.selectRecipient }}</span>
+		</MkButton>
+		<MkInput v-model="amount" type="number" :class="$style.amountInput" min="0.01" max="2000000000" step="0.01" inputmode="decimal" :disabled="busy || closing || storageError || pending != null" required>
+			<template #label>{{ i18n.ts._transfer.amount }}</template>
+			<template #suffix><span :class="$style.coinUnit">{{ i18n.ts._transfer.coinUnit }}</span></template>
+		</MkInput>
+		<label :class="[$style.field, $style.message]"><span>{{ i18n.ts._transfer.message }}</span><input v-model="message" type="text" :aria-invalid="messageLength > CONTENT_LIMITS.transferMemo" :disabled="busy || closing || storageError || pending != null"><span v-if="messageLength > CONTENT_LIMITS.transferMemo" class="_inputCounter _inputCounterOver">{{ messageLength }}/{{ CONTENT_LIMITS.transferMemo }}</span></label>
 		<p :class="$style.caption">{{ i18n.ts._transfer.description }}</p>
-		<MkButton :disabled="busy || closing || storageError || pending != null" @click="selectRecipient">{{ recipient ? `@${recipient.username}` : i18n.ts._transfer.selectRecipient }}</MkButton>
-		<label :class="$style.field">{{ i18n.ts._transfer.amount }} ({{ i18n.ts._transfer.coinUnit }})<input v-model.number="amount" type="number" min="0.01" max="2000000000" step="0.01" inputmode="decimal" :disabled="busy || closing || storageError || pending != null" required></label>
-		<label :class="[$style.field, $style.message]">{{ i18n.ts._transfer.message }}<input v-model="message" type="text" :aria-invalid="messageLength > CONTENT_LIMITS.transferMemo" :disabled="busy || closing || storageError || pending != null"><span v-if="messageLength > CONTENT_LIMITS.transferMemo" class="_inputCounter _inputCounterOver">{{ messageLength }}/{{ CONTENT_LIMITS.transferMemo }}</span></label>
-		<p v-if="pending" role="status" :class="$style.caption">{{ i18n.ts._transfer.pendingRequest }}</p>
-		<div v-if="storageError" role="alert" class="_gaps_s"><p>{{ i18n.ts._wallet.loadFailed }}</p><MkButton :disabled="busy || closing" @click="restorePending">{{ i18n.ts.retry }}</MkButton></div>
-		<MkButton type="submit" primary full :disabled="busy || closing || storageError || (!pending && !canSend)" :wait="busy || closing">{{ pending ? i18n.ts.retry : i18n.ts._transfer.send }}</MkButton>
+		<p v-if="pending" role="status" :class="$style.notice">{{ i18n.ts._transfer.pendingRequest }}</p>
+		<div v-if="storageError" role="alert" class="_gaps_s" :class="$style.error"><p>{{ i18n.ts._wallet.loadFailed }}</p><MkButton small :disabled="busy || closing" @click="restorePending">{{ i18n.ts.retry }}</MkButton></div>
+		<div :class="$style.actions">
+			<MkButton :disabled="busy || closing" @click="dismiss">{{ i18n.ts.cancel }}</MkButton>
+			<MkButton type="submit" primary :disabled="busy || closing || storageError || (!pending && !canSend)" :wait="busy || closing">{{ pending ? i18n.ts.retry : i18n.ts._transfer.send }}</MkButton>
+		</div>
 	</form>
 </MkModalWindow>
 </template>
 
 <script lang="ts" setup>
 import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue';
-import { BroadcastChannel } from 'broadcast-channel';
 import { CONTENT_LIMITS } from 'misskey-js';
 import type { entities } from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
+import MkInput from '@/components/MkInput.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
@@ -31,6 +40,7 @@ import { miLocalStorage } from '@/local-storage.js';
 import { isCoinAmount } from '@/utility/coins.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { transferError } from '@/utility/transfer.js';
+import { createPendingRequestChannel } from '@/utility/wallet.js';
 import * as os from '@/os.js';
 
 const props = defineProps<{ signal: AbortSignal }>();
@@ -48,7 +58,9 @@ const closing = ref(false);
 const storageError = ref(false);
 const active = ref(!props.signal.aborted);
 const lifecycleController = new AbortController();
-const pendingChannel = new BroadcastChannel<'changed'>(storageKey);
+const pendingChannel = createPendingRequestChannel(storageKey, () => {
+	if (active.value && !busy.value && !closing.value) restorePending();
+});
 const canSend = computed(() => recipient.value != null && recipient.value.id !== account.id && isCoinAmount(amount.value) && amount.value > 0 && amount.value <= 2_000_000_000 && messageLength.value <= CONTENT_LIMITS.transferMemo);
 
 function readPending(): entities.TransfersCreateRequest | null {
@@ -83,11 +95,11 @@ function restorePending(): boolean {
 }
 
 function notifyPendingChanged() {
-	if (!pendingChannel.isClosed) void pendingChannel.postMessage('changed').catch(() => {});
+	pendingChannel.notify();
 }
 
 function closePendingChannel() {
-	if (!pendingChannel.isClosed) void pendingChannel.close().catch(() => {});
+	pendingChannel.close();
 }
 
 function clearPending(requestId: string) {
@@ -100,7 +112,6 @@ function clearPending(requestId: string) {
 }
 
 restorePending();
-pendingChannel.onmessage = () => { if (active.value && !busy.value && !closing.value) restorePending(); };
 
 async function selectRecipient() {
 	if (!active.value || busy.value || closing.value || storageError.value || pending.value) return;
@@ -178,10 +189,52 @@ onBeforeUnmount(() => {
 <style lang="scss" module>
 @use '../../styles/input.scss' as input;
 
-.body { padding: var(--MI-cardPadding); }
+.body { display: grid; gap: 14px; padding: var(--MI-cardPadding); }
 .body p { margin: 0; overflow-wrap: anywhere; }
-.caption { color: var(--MI_THEME-fgTransparentWeak); font-size: .9em; line-height: 1.5; }
+.recipient {
+	min-height: 36px;
+	padding: 0;
+	font-size: 1em;
+
+	&:not(:disabled):is(:hover, :active) { background: transparent; }
+}
+.recipientLabel { flex-shrink: 0; font-size: var(--MI-formLabelFontSize, .85em); }
+.recipientChoice {
+	flex: 1;
+	min-width: 0;
+	color: var(--MI_THEME-accent);
+	font-size: .9em;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+	text-align: end;
+}
+.amountInput :global(input) {
+	font-variant-numeric: tabular-nums;
+}
+.coinUnit { color: var(--MI_THEME-fgTransparentWeak); font-size: .9em; }
 .field { display: flex; flex-direction: column; gap: var(--MI-marginHalf); }
+.field > span:first-child { font-size: var(--MI-formLabelFontSize, .85em); }
 .message { position: relative; }
-.field input { @include input.field; box-sizing: border-box; width: 100%; min-width: 0; padding: var(--MI-marginHalf); font: inherit; color: var(--MI_THEME-fg); border-radius: var(--MI-radius); }
+.field input {
+	@include input.field;
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	height: var(--MI-controlHeight, 36px);
+	padding: 0 12px;
+	font: inherit;
+	color: var(--MI_THEME-fg);
+	border-radius: var(--MI-adminRadius, 6px);
+
+	&[aria-invalid='true'] { padding-inline-end: 100px; }
+}
+.caption, .notice { font-size: .8em; line-height: 1.7; }
+.caption { color: var(--MI_THEME-fgTransparentWeak); }
+.notice { padding: 12px; color: var(--MI_THEME-infoFg); background: var(--MI_THEME-infoBg); border-radius: var(--MI-radius); }
+.error { padding: 12px; background: color-mix(in srgb, var(--MI_THEME-error) 7%, var(--MI_THEME-panel)); border: 1px solid color-mix(in srgb, var(--MI_THEME-error) 16%, transparent); border-radius: var(--MI-radius); }
+.actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 2px; }
+
+@media (max-width: 400px) {
+	.body { padding: var(--MI-cardPadding); }
+}
 </style>

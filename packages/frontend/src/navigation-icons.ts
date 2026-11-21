@@ -3,13 +3,19 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// 全局导航和页面标识共用，避免手机与桌面入口使用不同图形。
+// 导航、页面和功能入口共用，确保同一功能在各处使用相同图标。
 export const navigationIcons = {
 	home: 'ti ti-home',
-	timeline: 'ti ti-messages',
-	chat: 'ti ti-message-circle-2',
-	controlPanel: 'ti ti-shield-cog',
-	notifications: 'ti ti-bell',
+	timeline: 'ti ti-stack-2',
+	channels: 'ti ti-device-tv',
+	drive: 'ti ti-folder-open',
+	poll: 'ti mi-poll',
+	redPacket: 'ti mi-red-packet',
+	mfm: 'ti ti-text-size',
+	chat: 'ti ti-message-dots',
+	controlPanel: 'ti ti-adjustments-horizontal',
+	creatorCenter: 'ti ti-feather',
+	notifications: 'ti ti-bell-ringing',
 	search: 'ti ti-search',
 	announcements: 'ti ti-speakerphone',
 	communityRanking: 'ti ti-trophy',

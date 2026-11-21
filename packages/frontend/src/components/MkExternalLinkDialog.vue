@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkModal ref="modal" preferType="dialog" zPriority="high" :returnFocusTo="returnFocusTo" @click="cancel" @esc="cancel" @closed="emit('closed')">
-	<div :class="$style.root" role="dialog" aria-modal="true" :aria-labelledby="titleId" :aria-describedby="descriptionId">
+	<div class="_dialogSurface" :class="$style.root" role="dialog" aria-modal="true" :aria-labelledby="titleId" :aria-describedby="descriptionId">
 		<div :class="$style.heading">
 			<span :class="$style.iconBadge">
 				<i class="ti ti-alert-triangle" :class="$style.icon" aria-hidden="true"></i>
@@ -53,26 +53,18 @@ function cancel(): void {
 </script>
 
 <style lang="scss" module>
+@use '@/styles/dialog.scss' as dialog;
+
 .root {
+	@include dialog.surface;
 	position: relative;
 	margin: auto;
 	width: 500px;
 	max-width: calc(100vw - 32px);
 	box-sizing: border-box;
-	padding: 24px;
-	background: var(--MI_THEME-panel);
+	padding: var(--MI-cardPadding);
 	color: var(--MI_THEME-fg);
-	border: var(--MI-divider);
-	border-radius: calc(var(--MI-radius) * 1.15);
 	overflow: hidden;
-
-	&::before {
-		content: '';
-		position: absolute;
-		inset: 0 0 auto;
-		height: 4px;
-		background: var(--MI_THEME-warn);
-	}
 }
 
 .heading {
@@ -115,8 +107,7 @@ function cancel(): void {
 	padding: 14px 16px;
 	overflow-wrap: anywhere;
 	unicode-bidi: isolate;
-	background: var(--MI_THEME-bg);
-	border: var(--MI-divider);
+	background: color-mix(in srgb, var(--MI_THEME-panel) 62%, transparent);
 	border-radius: calc(var(--MI-radius) * 0.85);
 }
 
@@ -151,10 +142,7 @@ function cancel(): void {
 
 // 主按钮放在最右侧，默认焦点仍在“留在本站”。
 .actions {
-	display: flex;
-	justify-content: flex-end;
-	flex-wrap: wrap;
-	gap: 8px;
+	@include dialog.actions;
 	margin-top: 22px;
 }
 
@@ -163,20 +151,10 @@ function cancel(): void {
 }
 
 @media (max-width: 480px) {
-	.root {
-		padding: 20px;
-	}
-
 	.iconBadge {
 		width: 34px;
 		height: 34px;
 		border-radius: 10px;
-	}
-
-	.actions {
-		> * {
-			flex: 1;
-		}
 	}
 }
 </style>

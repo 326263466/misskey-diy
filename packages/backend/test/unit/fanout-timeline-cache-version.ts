@@ -5,6 +5,9 @@
 
 import { describe, expect, test, vi } from 'vitest';
 import { FanoutTimelineService, type FanoutTimelineName } from '@/core/FanoutTimelineService.js';
+import { NoteCreateService } from '@/core/NoteCreateService.js';
+import { MiNote } from '@/models/Note.js';
+import type { EntityManager } from 'typeorm';
 
 describe('channel-inclusive timeline cache version', () => {
 	test.each<[FanoutTimelineName, string]>([
@@ -43,5 +46,74 @@ describe('channel-inclusive timeline cache version', () => {
 		await Promise.resolve();
 		expect(redis.lindex).toHaveBeenCalledWith(key, -1);
 		expect(redis.lpush).toHaveBeenCalledWith(key, 'old-note');
+	});
+});
+
+describe('channel edit timeline membership', () => {
+	function setup() {
+		const pipeline = { exec: vi.fn().mockResolvedValue([]) };
+		const updateFiles = vi.fn();
+		const service = Object.assign(Object.create(NoteCreateService.prototype), {
+			meta: { enableFanoutTimeline: true, perUserHomeTimelineCacheMax: 100, perUserListTimelineCacheMax: 100, perLocalUserUserTimelineCacheMax: 100 },
+			config: { perChannelMaxNoteCacheCount: 100 },
+			redisForTimelines: { pipeline: () => pipeline },
+			fanoutTimelineService: { updateFiles },
+			followingsRepository: { find: vi.fn().mockResolvedValue([{ followerId: 'follower', withReplies: false }]) },
+			channelFollowingsRepository: { find: vi.fn(async ({ where }) => [{ followerId: `${where.followeeId}-follower` }]) },
+			userListMembershipsRepository: { find: vi.fn().mockResolvedValue([{ userListId: 'list', userListUserId: 'follower', withReplies: false }]) },
+		}) as NoteCreateService;
+		const make = (channelId: string | null, fileIds: string[] = []) => new MiNote({
+			id: 'note', userId: 'author', userHost: null, replyId: null, renoteId: null, visibility: 'home', localOnly: false, channelId, fileIds,
+		});
+		return { service, pipeline, updateFiles, make };
+	}
+
+	test('moves only the affected membership and keeps the original home visibility', async () => {
+		const { service, pipeline, updateFiles, make } = setup();
+		await service.updateChannelTimelines(make(null), make('destination'));
+		const membership = new Map(updateFiles.mock.calls.map(([timeline, _id, included]) => [timeline, included]));
+		expect(membership.get('userTimeline:author')).toBe(false);
+		expect(membership.get('userListTimeline:list')).toBe(false);
+		expect(membership.get('channelTimeline:destination')).toBe(true);
+		expect(membership.get('homeTimeline:destination-follower')).toBe(true);
+		expect(membership.get('homeTimeline:follower')).toBe(true);
+		expect(membership.get('homeTimelineWithFiles:follower')).toBe(false);
+		expect(membership.has('localTimeline')).toBe(false);
+		expect(pipeline.exec).toHaveBeenCalledOnce();
+	});
+
+	test('removes old-channel followers while retaining author followers', async () => {
+		const { service, updateFiles, make } = setup();
+		await service.updateChannelTimelines(make('source', ['file']), make('destination', ['file']));
+		const membership = new Map(updateFiles.mock.calls.map(([timeline, _id, included]) => [timeline, included]));
+		expect(membership.get('channelTimeline:source')).toBe(false);
+		expect(membership.get('homeTimeline:source-follower')).toBe(false);
+		expect(membership.get('homeTimelineWithFiles:source-follower')).toBe(false);
+		expect(membership.get('homeTimeline:follower')).toBe(true);
+		expect(membership.get('homeTimelineWithFiles:destination-follower')).toBe(true);
+	});
+
+	test('restores ordinary user/list membership when clearing a channel', async () => {
+		const { service, updateFiles, make } = setup();
+		await service.updateChannelTimelines(make('source'), make(null));
+		const membership = new Map(updateFiles.mock.calls.map(([timeline, _id, included]) => [timeline, included]));
+		expect(membership.get('channelTimeline:source')).toBe(false);
+		expect(membership.get('userTimelineWithChannel:author')).toBe(false);
+		expect(membership.get('userTimeline:author')).toBe(true);
+		expect(membership.get('userListTimeline:list')).toBe(true);
+	});
+
+	test('uses the existing transaction connection for membership reads', async () => {
+		const { service, make } = setup();
+		const transaction = { getRepository: vi.fn(() => ({ find: vi.fn().mockResolvedValue([]) })) };
+		const original = service as unknown as Record<string, { find: ReturnType<typeof vi.fn> }>;
+		for (const key of ['followingsRepository', 'channelFollowingsRepository', 'userListMembershipsRepository']) {
+			original[key].find.mockRejectedValue(new Error('Must not acquire a second connection'));
+		}
+		await service.updateChannelTimelines(make('source'), make(null), transaction as unknown as EntityManager);
+		expect(transaction.getRepository).toHaveBeenCalled();
+		for (const key of ['followingsRepository', 'channelFollowingsRepository', 'userListMembershipsRepository']) {
+			expect(original[key].find).not.toHaveBeenCalled();
+		}
 	});
 });

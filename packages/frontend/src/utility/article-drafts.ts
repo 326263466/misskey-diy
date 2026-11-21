@@ -4,7 +4,10 @@
  */
 
 import type { entities } from 'misskey-js';
+import type { ArticleCoverSource } from '@/utility/article-cover.js';
 import { genId } from '@/utility/id.js';
+
+export type GeneratedArticleCover = ArticleCoverSource & { kind: 'generated' };
 
 export type ArticleDraft = {
 	version: 1;
@@ -14,7 +17,7 @@ export type ArticleDraft = {
 	name: string;
 	articleCategoryId: string | null;
 	articleTags?: string[];
-	cover: entities.DriveFile | null;
+	cover: entities.DriveFile | GeneratedArticleCover | null;
 	sessionId?: string;
 	updatedAt: string;
 	articleId?: string;
@@ -53,7 +56,14 @@ function imageUrl(value: unknown): string | null {
 	}
 }
 
-function restoreCover(value: unknown): entities.DriveFile | null {
+function restoreCover(value: unknown): ArticleDraft['cover'] {
+	if (isRecord(value) && value.kind === 'generated') {
+		if (typeof value.title !== 'string' || Array.from(value.title).length > 256 ||
+			typeof value.createdAt !== 'string' || value.createdAt.length > 100 || Number.isNaN(Date.parse(value.createdAt)) ||
+			typeof value.name !== 'string' || !value.name || value.name.length > 356 ||
+			typeof value.userId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(value.userId)) return null;
+		return { kind: 'generated', title: value.title, createdAt: value.createdAt, name: value.name, userId: value.userId };
+	}
 	if (!isRecord(value) || typeof value.id !== 'string' || !value.id ||
 		typeof value.type !== 'string' || !value.type.startsWith('image/') || (value.isSensitive != null && value.isSensitive !== false)) return null;
 	const url = imageUrl(value.url);

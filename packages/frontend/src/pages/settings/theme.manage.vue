@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkTextarea>
 		<MkTextarea readonly tall :modelValue="selectedThemeCode">
 			<template #label>{{ i18n.ts._theme.code }}</template>
-			<template #caption><button class="_textButton" @click="copyThemeCode()">{{ i18n.ts.copy }}</button></template>
+			<template #caption><MkCopyButton class="_textButton" :text="selectedThemeCode" textOnly/></template>
 		</MkTextarea>
 		<MkButton v-if="!builtinThemes.some(t => t.id == selectedTheme!.id)" danger @click="uninstall()"><i class="ti ti-trash"></i> {{ i18n.ts.uninstall }}</MkButton>
 	</template>
@@ -32,9 +32,9 @@ import MkTextarea from '@/components/MkTextarea.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkButton from '@/components/MkButton.vue';
+import MkCopyButton from '@/components/MkCopyButton.vue';
 import { removeTheme } from '@/theme.js';
 import { getBuiltinThemes } from '@@/js/theme.js';
-import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
@@ -75,10 +75,6 @@ const selectedThemeCode = computed(() => {
 	if (selectedTheme.value == null) return null;
 	return JSON5.stringify(selectedTheme.value, null, '\t');
 });
-
-function copyThemeCode() {
-	copyToClipboard(selectedThemeCode.value);
-}
 
 function uninstall() {
 	removeTheme(selectedTheme.value as Theme);

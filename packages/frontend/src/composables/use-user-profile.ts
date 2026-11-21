@@ -10,7 +10,7 @@ import type * as Misskey from 'misskey-js';
 const publicProfileFields = [
 	'name', 'description', 'location', 'birthday', 'lang', 'company', 'jobTitle',
 	'fields', 'verifiedLinks', 'avatarUrl', 'avatarBlurhash', 'avatarDecorations',
-	'bannerUrl', 'bannerBlurhash', 'isBot', 'isCat', 'emojis',
+	'bannerUrl', 'bannerBlurhash', 'isBot', 'isCat', 'emojis', 'badgeRoles', 'selectedBadgeRoleId', 'staffRole',
 ] as const satisfies readonly (keyof Misskey.entities.UserDetailed)[];
 
 type UserProfilePatch = Partial<Pick<Misskey.entities.UserDetailed, typeof publicProfileFields[number]>>;
@@ -49,6 +49,9 @@ export function publishUserProfileUpdate(userId: string, accountData: Partial<Mi
 	if (patch.fields) patch.fields = patch.fields.map(({ name, value }) => ({ name, value }));
 	if (patch.verifiedLinks) patch.verifiedLinks = [...patch.verifiedLinks];
 	if (patch.emojis) patch.emojis = { ...patch.emojis };
+	if (patch.badgeRoles) {
+		patch.badgeRoles = patch.badgeRoles.map(({ id, name, color, iconUrl, description, isPublic, displayOrder, isAdministrator, isModerator }) => ({ id, name, color, iconUrl, description, isPublic, displayOrder, isAdministrator, isModerator }));
+	}
 	if (patch.avatarDecorations) {
 		patch.avatarDecorations = patch.avatarDecorations.map(({ id, url, angle, flipH, offsetX, offsetY, scale }) => ({ id, url, angle, flipH, offsetX, offsetY, scale }));
 	}

@@ -180,6 +180,14 @@ describe('chat message editing', () => {
 		expect(withText.status).toBe(200);
 		expect(withText.body.text).toBe('caption');
 
+		const missingText = await api('chat/messages/update', { messageId } as never, alice);
+		expect(missingText.status).toBe(400);
+		expect(castAsError(missingText.body).error.code).toBe('INVALID_PARAM');
+		const unchanged = await api('chat/messages/show', { messageId }, bob);
+		expect(unchanged.status).toBe(200);
+		expect(unchanged.body.text).toBe('caption');
+		expect(unchanged.body.file).not.toBeNull();
+
 		const cleared = await api('chat/messages/update', { messageId, text: null }, alice);
 		expect(cleared.status).toBe(200);
 		expect(cleared.body.text).toBeNull();
@@ -467,7 +475,7 @@ describe('chat message editing', () => {
 	});
 
 	test('只有收件人的聊天批准可放行邀请，批准不能绕过屏蔽或群禁止加入', async () => {
-		const owner = await signup({ username: 'chatapprovalowner' });
+		const owner = await signup({ username: 'chatinviteowner' });
 		const invitee = await signup({ username: 'chatapprovalinvitee' });
 		for (const user of [owner, invitee]) await api('i/update', { chatScope: 'everyone' }, user);
 		const room = await api('chat/rooms/create', { joinPolicy: 'invitation' }, owner);

@@ -13,8 +13,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@esc="close"
 	@closed="emit('closed')"
 >
-	<section :class="$style.root" class="_panel" role="dialog" aria-modal="true" :aria-labelledby="titleId">
-		<div :class="$style.hero" :style="background">
+	<section :class="$style.root" class="_panel _dialogSurface" role="dialog" aria-modal="true" :aria-labelledby="titleId">
+		<div :class="$style.hero">
 			<MkAchievementBadge :class="[$style.badge, { [$style.spinning]: prefer.s.animation }]" :name="name"/>
 			<button type="button" class="_button" :class="$style.close" :aria-label="i18n.ts.close" @click="close">
 				<i class="ti ti-x" aria-hidden="true"></i>
@@ -40,7 +40,7 @@ import MkAchievementBadge from '@/components/MkAchievementBadge.vue';
 import MkModal from '@/components/MkModal.vue';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
-import { ACHIEVEMENT_BADGES, ACHIEVEMENT_TYPES } from '@/utility/achievements.js';
+import { ACHIEVEMENT_TYPES } from '@/utility/achievements.js';
 
 const props = withDefaults(defineProps<{
 	name: typeof ACHIEVEMENT_TYPES[number];
@@ -62,10 +62,6 @@ const definition = computed(() => i18n.ts._achievements._types[`_${props.name}`]
 const title = computed(() => definition.value.title);
 const description = computed(() => definition.value.description);
 const flavor = computed<string | null>(() => 'flavor' in definition.value ? definition.value.flavor : null);
-const background = computed(() => {
-	const value = ACHIEVEMENT_BADGES[props.name].bg;
-	return value == null ? undefined : { background: value };
-});
 
 function close(): void {
 	modal.value?.close();
@@ -73,16 +69,16 @@ function close(): void {
 </script>
 
 <style lang="scss" module>
+@use '@/styles/dialog.scss' as dialog;
+
 .root {
+	@include dialog.surface;
 	flex: none;
 	box-sizing: border-box;
 	width: 400px;
 	max-width: calc(100vw - 32px);
 	margin: auto;
 	overflow: clip;
-	border-radius: 16px;
-	background: var(--MI_THEME-panel);
-	box-shadow: 0 12px 40px color-mix(in srgb, var(--MI_THEME-fg) 20%, transparent);
 }
 
 .hero {
@@ -91,7 +87,7 @@ function close(): void {
 	min-height: 184px;
 	place-items: center;
 	perspective: 600px;
-	background: linear-gradient(135deg, var(--MI_THEME-accentedBg), color-mix(in srgb, var(--MI_THEME-accent) 45%, var(--MI_THEME-panel)));
+	background: linear-gradient(135deg, color-mix(in srgb, var(--MI-dialogTone) 6%, var(--MI_THEME-panel)), color-mix(in srgb, var(--MI-dialogTone) 18%, var(--MI_THEME-panel)));
 }
 
 .badge {
@@ -123,7 +119,7 @@ function close(): void {
 }
 
 .body {
-	padding: 20px var(--MI-cardPadding, 18px) 22px;
+	padding: var(--MI-cardPadding, 18px);
 }
 
 .title {
@@ -140,7 +136,7 @@ function close(): void {
 .flavor {
 	margin: 10px 0 0;
 	padding-left: 12px;
-	border-left: 3px solid var(--MI_THEME-accent);
+	border-left: 3px solid var(--MI-dialogTone);
 	color: var(--MI_THEME-fgTransparentWeak);
 	font-style: italic;
 }
@@ -157,7 +153,7 @@ function close(): void {
 	font-size: 0.9em;
 
 	> i {
-		color: var(--MI_THEME-accent);
+		color: var(--MI-dialogInk);
 	}
 }
 

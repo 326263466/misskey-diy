@@ -93,7 +93,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					}"
 				>{{ i18n.ts._moderationLogTypes[log.type] }}</b>
 			</div>
-			<div class="_adminTableSecondary" :class="$style.target">
+		</td>
+		<td>
+			<div class="_adminTableText" @mouseenter="setTargetTitle">
 				<span v-if="log.type === 'updateUserNote'">@{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
 				<span v-else-if="log.type === 'suspend'">@{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
 				<span v-else-if="log.type === 'unsuspend'">@{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
@@ -144,7 +146,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<td><MkTime :time="log.createdAt" mode="absolute"/></td>
 		<td class="_adminTableActions">
 			<button type="button" class="_button _textButton" @click="showDetails($event)">
-				<i class="ti ti-info-circle" aria-hidden="true"></i> {{ i18n.ts.details }}
+				 {{ i18n.ts.details }}
 			</button>
 		</td>
 	</tr>
@@ -279,6 +281,10 @@ const pageActive = inject(DI.pageActive, ref(true));
 const componentActive = ref(true);
 let detailsFocusTarget: HTMLElement | null = null;
 
+function setTargetTitle(event: MouseEvent) {
+	if (event.currentTarget instanceof HTMLElement) event.currentTarget.title = event.currentTarget.textContent?.trim() ?? '';
+}
+
 function showDetails(event: PointerEvent) {
 	if (!pageActive.value || !componentActive.value) return;
 	detailsFocusTarget = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
@@ -313,10 +319,6 @@ onDeactivated(() => {
 <style lang="scss" module>
 .typeIcon {
 	flex-shrink: 0;
-}
-
-.target {
-	overflow-wrap: anywhere;
 }
 
 .details {

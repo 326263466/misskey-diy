@@ -39,7 +39,7 @@
 		console.error('invalid lang value detected!!!', typeof lang, lang);
 		lang = 'zh-CN';
 	}
-	document.documentElement.lang = 'zh-CN';
+document.documentElement.lang = lang;
 
 	async function importAppScript() {
 		await import(CLIENT_ENTRY ? `/embed_vite/${CLIENT_ENTRY.replace('scripts', lang)}` : '/embed_vite/src/boot.ts')

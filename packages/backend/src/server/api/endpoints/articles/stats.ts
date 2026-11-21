@@ -52,6 +52,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.andWhere('jsonb_array_length(page.content) = 1')
 				.andWhere("jsonb_typeof(page.content->0->'text') = 'string'")
 				.andWhere('page.content @> :article', { article: JSON.stringify([{ type: 'markdown' }]) });
+			if (!me) query.andWhere('user.requireSigninToViewContents = false');
 			if (me) {
 				this.queryService.generateBlockQueryForUsers(query, me);
 				this.queryService.generateMutedUserQueryForUsers(query, me);

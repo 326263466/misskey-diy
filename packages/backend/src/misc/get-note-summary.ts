@@ -21,11 +21,7 @@ export const getNoteSummary = (note: Packed<'Note'>): string => {
 	let summary = '';
 
 	// 本文
-	if (note.cw != null) {
-		summary += note.cw;
-	} else {
-		summary += note.text ? note.text : '';
-	}
+	summary += note.text ?? '';
 
 	// ファイルが添付されているとき
 	if ((note.files ?? []).length !== 0) {

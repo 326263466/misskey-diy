@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	appear
 	@afterLeave="onAfterLeave"
 >
-	<div v-show="showing" ref="rootEl" v-hotkey.global="keymap" :class="$style.root" :style="{ zIndex }">
+	<div v-show="showing" ref="rootEl" v-hotkey.global="keymap" :class="$style.root" :style="{ zIndex }" tabindex="-1">
 		<div :class="[$style.bg]" class="_modalBg"></div>
 		<div ref="mainEl" :class="$style.main">
 			<div
@@ -40,8 +40,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 
-			<button v-if="!isTouchUsing && currentIndex > 0" class="_button" :class="[$style.prevButton]" @click="onPrev"><div :class="$style.buttonIcon"><i class="ti ti-arrow-left"></i></div></button>
-			<button v-if="!isTouchUsing && currentIndex < contents.length - 1" class="_button" :class="[$style.nextButton]" @click="onNext"><div :class="$style.buttonIcon"><i class="ti ti-arrow-right"></i></div></button>
+			<button v-if="!isTouchUsing && contents.length > 1" ref="prevButton" type="button" class="_button" :class="[$style.prevButton, { [$style.pressed]: pressedDirection === 'prev', [$style.feedback]: feedbackDirection === 'prev' }]" :disabled="currentIndex === 0" :aria-label="i18n.ts.scrollLeft" @click="onPrev">
+				<div :class="$style.buttonIcon">
+					<i class="ti ti-arrow-left" aria-hidden="true"></i>
+				</div>
+			</button>
+			<button v-if="!isTouchUsing && contents.length > 1" ref="nextButton" type="button" class="_button" :class="[$style.nextButton, { [$style.pressed]: pressedDirection === 'next', [$style.feedback]: feedbackDirection === 'next' }]" :disabled="currentIndex === contents.length - 1" :aria-label="i18n.ts.scrollRight" @click="onNext">
+				<div :class="$style.buttonIcon">
+					<i class="ti ti-arrow-right" aria-hidden="true"></i>
+				</div>
+			</button>
 		</div>
 	</div>
 </Transition>
@@ -58,6 +66,7 @@ import { prefer } from '@/preferences.js';
 import { isTouchUsing } from '@/utility/touch.js';
 import { focusTrap } from '@/utility/focus-trap.js';
 import { usePopupDismissal } from '@/composables/use-popup-dismissal.js';
+import { i18n } from '@/i18n.js';
 
 const props = withDefaults(defineProps<{
 	defaultIndex?: number;
@@ -72,6 +81,14 @@ const emit = defineEmits<{
 }>();
 
 const rootEl = useTemplateRef('rootEl');
+const prevButton = useTemplateRef('prevButton');
+const nextButton = useTemplateRef('nextButton');
+const pressedDirection = ref<'prev' | 'next' | null>(null);
+const feedbackDirection = ref<'prev' | 'next' | null>(null);
+const pressDuration = 120;
+const releaseDuration = 220;
+let pressTimer: number | null = null;
+let releaseTimer: number | null = null;
 const activatedIndexes = ref(new Set<number>());
 const items = new Map<number, InstanceType<typeof XItem> | null>();
 const currentIndex = ref(props.defaultIndex ?? 0);
@@ -143,6 +160,7 @@ function scrollToCurrentIndex() {
 
 /** ギャラリーそのものを閉じるための内部処理（閉じる処理を書く場合は `close` か、item内では `closeThis` を使う） */
 function closeGallery() {
+	clearNavigationPress();
 	showing.value = false;
 }
 
@@ -170,18 +188,51 @@ function onCancelHorizontalSwipe() {
 	scrollToCurrentIndex();
 }
 
-function onNext() {
-	if (currentIndex.value < props.contents.length - 1) {
-		currentIndex.value++;
+function clearNavigationPress() {
+	if (pressTimer !== null) window.clearTimeout(pressTimer);
+	if (releaseTimer !== null) window.clearTimeout(releaseTimer);
+	pressTimer = null;
+	releaseTimer = null;
+	pressedDirection.value = null;
+	feedbackDirection.value = null;
+}
+
+function showNavigationPress(direction: 'prev' | 'next') {
+	clearNavigationPress();
+	pressedDirection.value = direction;
+	feedbackDirection.value = direction;
+	pressTimer = window.setTimeout(() => {
+		pressTimer = null;
+		pressedDirection.value = null;
+		// 首尾按钮在回弹完成后再隐藏，保留最后一次切换的反馈。
+		releaseTimer = window.setTimeout(() => {
+			releaseTimer = null;
+			feedbackDirection.value = null;
+		}, releaseDuration + 50);
+	}, pressDuration);
+}
+
+function navigate(direction: 'prev' | 'next') {
+	if (!showing.value || !rootEl.value?.isConnected || rootEl.value.closest('[inert]')) return;
+	const targetIndex = currentIndex.value + (direction === 'prev' ? -1 : 1);
+	if (targetIndex >= 0 && targetIndex < props.contents.length) {
+		if (!isTouchUsing) showNavigationPress(direction);
+		// 到边界后按钮会禁用并隐藏，将焦点留在灯箱内。
+		if ((targetIndex === 0 && window.document.activeElement === prevButton.value)
+			|| (targetIndex === props.contents.length - 1 && window.document.activeElement === nextButton.value)) {
+			rootEl.value.focus({ preventScroll: true });
+		}
+		currentIndex.value = targetIndex;
 	}
 	scrollToCurrentIndex();
 }
 
+function onNext() {
+	navigate('next');
+}
+
 function onPrev() {
-	if (currentIndex.value > 0) {
-		currentIndex.value--;
-	}
-	scrollToCurrentIndex();
+	navigate('prev');
 }
 
 function onItemClose() {
@@ -222,15 +273,16 @@ onMounted(() => {
 const keymap = {
 	'arrowleft': {
 		allowRepeat: true,
-		callback: () => onPrev(),
+		callback: (event) => { if (!event.isComposing && event.keyCode !== 229) onPrev(); },
 	},
 	'arrowright': {
 		allowRepeat: true,
-		callback: () => onNext(),
+		callback: (event) => { if (!event.isComposing && event.keyCode !== 229) onNext(); },
 	},
 } as const satisfies Keymap;
 
 onBeforeUnmount(() => {
+	clearNavigationPress();
 	releaseFocusTrap?.();
 	releaseFocusTrap = null;
 	restoreSourceElements();
@@ -307,10 +359,35 @@ defineExpose({
 	place-items: center;
 }
 .prevButton {
+	--arrowShift: -3px;
 	left: 0;
 }
 .nextButton {
+	--arrowShift: 3px;
 	right: 0;
+}
+
+.prevButton,
+.nextButton {
+	&:disabled:not(.feedback) { visibility: hidden; }
+
+	&:not(:disabled):active .buttonIcon,
+	&.pressed .buttonIcon {
+		scale: .95;
+		transition-duration: 90ms;
+	}
+}
+
+// 仅切换箭头在悬停时循环轻移，圆形按钮和命中区域保持固定。
+@keyframes arrowHover {
+	0%, 100% { translate: 0 0; }
+	50% { translate: var(--arrowShift) 0; }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+	:global(html[data-animation='on']) :is(.prevButton, .nextButton):not(:disabled):hover .buttonIcon > i {
+		animation: arrowHover 800ms ease-in-out infinite;
+	}
 }
 
 .buttonIcon {
@@ -321,5 +398,9 @@ defineExpose({
 	background-color: rgba(0, 0, 0, 0.3);
 	border-radius: 100%;
 	color: #fff;
+	transition: scale v-bind("releaseDuration + 'ms'") cubic-bezier(0.2, 0.8, 0.2, 1);
+
+	:global(html[data-animation='off']) & { transition: none; }
+	@media (prefers-reduced-motion: reduce) { transition: none; }
 }
 </style>

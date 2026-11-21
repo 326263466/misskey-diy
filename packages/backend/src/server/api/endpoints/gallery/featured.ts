@@ -9,13 +9,15 @@ import type { GalleryPostsRepository } from '@/models/_.js';
 import { GalleryPostEntityService } from '@/core/entities/GalleryPostEntityService.js';
 import { DI } from '@/di-symbols.js';
 import { FeaturedService } from '@/core/FeaturedService.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { paginateQuery } from '@/server/api/pagination-query.js';
 
 export const meta = {
 	tags: ['gallery'],
 
 	requireCredential: false,
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -23,14 +25,13 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'GalleryPost',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		untilId: { type: 'string', format: 'misskey:id' },
+		...paginationParams,
 	},
 	required: [],
 } as const;
@@ -57,22 +58,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				this.galleryPostsRankingCacheLastFetchedAt = Date.now();
 			}
 
-			postIds.sort((a, b) => a > b ? -1 : 1);
-			if (ps.untilId) {
-				postIds = postIds.filter(id => id < ps.untilId!);
-			}
-			postIds = postIds.slice(0, ps.limit);
-
 			if (postIds.length === 0) {
-				return [];
+				return { items: [], total: 0, page: 1, pageSize: ps.pageSize };
 			}
 
 			const query = this.galleryPostsRepository.createQueryBuilder('post')
-				.where('post.id IN (:...postIds)', { postIds: postIds });
+				.where('post.id IN (:...postIds)', { postIds })
+				.orderBy('post.id', 'DESC');
 
-			const posts = await query.getMany();
-
-			return await this.galleryPostEntityService.packMany(posts, me);
+			const result = await paginateQuery(query, ps);
+			return { ...result, items: await this.galleryPostEntityService.packMany(result.items, me) };
 		});
 	}
 }

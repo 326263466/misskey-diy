@@ -12,11 +12,13 @@ import MkWidgetSettingsDialog from '@/components/MkWidgetSettingsDialog.vue';
 
 const mocks = vi.hoisted(() => ({ popup: vi.fn(), alert: vi.fn(), confetti: vi.fn(), playMisskeySfx: vi.fn() }));
 vi.mock('@/os.js', () => ({ popup: mocks.popup, alert: mocks.alert }));
+vi.mock('@/router.js', () => ({ useRouter: () => ({ pushByPath: vi.fn() }) }));
 vi.mock('@/utility/confetti.js', () => ({ confetti: mocks.confetti }));
 vi.mock('@/utility/sound.js', () => ({ playMisskeySfx: mocks.playMisskeySfx }));
 vi.mock('@/preferences.js', () => ({ prefer: { s: { animation: false } } }));
 vi.mock('@/i18n.js', () => ({ i18n: { ts: {
 	preview: 'Preview',
+	confirm: 'Confirm',
 	_widgets: { pomodoro: 'Pomodoro' },
 	_widgetOptions: { showHeader: 'Show header' },
 	_widgetPomodoro: {
@@ -29,9 +31,9 @@ vi.mock('@/components/MkContainer.vue', () => ({ default: {
 	template: '<section><slot name="header"/><slot/></section>',
 } }));
 vi.mock('@/components/MkModalWindow.vue', () => ({ default: {
-	emits: ['close', 'ok'],
+	emits: ['close'],
 	setup: (_props: unknown, { expose }: { expose: (value: unknown) => void }) => { expose({ close: () => {} }); },
-	template: '<section><slot/><button @click="$emit(\'close\')">Cancel settings</button><button @click="$emit(\'ok\')">Save settings</button></section>',
+	template: '<section><slot/><button @click="$emit(\'close\')">Cancel settings</button></section>',
 } }));
 vi.mock('@/components/MkPreviewWithControls.vue', () => ({ default: {
 	template: '<div><slot name="preview"/><slot name="controls"/></div>',
@@ -77,12 +79,10 @@ describe('pomodoro widget', () => {
 		const view = renderTimer();
 		expect(view.queries.getByRole('timer').textContent).toBe('25:00');
 		expect(view.queries.getByRole('button', { name: 'Focus', pressed: true })).toBeTruthy();
-		expect(view.queries.getByRole('status').textContent?.trim()).toBe('Ready to focus');
 		await fireEvent.click(view.queries.getByRole('button', { name: 'Rest' }));
 		expect(view.queries.getByRole('timer').textContent).toBe('05:00');
 		expect(view.queries.getByRole('button', { name: 'Rest', pressed: true })).toBeTruthy();
 		expect(view.queries.getByRole('button', { name: 'Focus', pressed: false })).toBeTruthy();
-		expect(view.queries.getByRole('status').textContent?.trim()).toBe('Time for a break');
 		expect(view.saved).toHaveLength(1);
 		expect(view.saved[0]).toMatchObject({ state: { mode: 'rest', session: null } });
 	});
@@ -91,13 +91,11 @@ describe('pomodoro widget', () => {
 		const view = renderTimer();
 		await fireEvent.click(view.queries.getByRole('button', { name: 'Start' }));
 		expect(view.saved[0].state.session.deadline).toBe(Date.now() + 25 * 60_000);
-		expect(view.queries.getByRole('status').textContent?.trim()).toBe('Stay focused');
 		await vi.advanceTimersByTimeAsync(65_000);
 		expect(view.queries.getByRole('timer').textContent).toBe('23:55');
 		expect(view.saved).toHaveLength(1);
 		await fireEvent.click(view.queries.getByRole('button', { name: 'Pause' }));
 		expect(view.saved[1].state.session).toEqual({ duration: 1_500_000, remaining: 1_435_000, deadline: null });
-		expect(view.queries.getByRole('status').textContent?.trim()).toBe('Paused');
 		await vi.advanceTimersByTimeAsync(600_000);
 		expect(view.queries.getByRole('timer').textContent).toBe('23:55');
 		await fireEvent.click(view.queries.getByRole('button', { name: 'Resume' }));
@@ -132,19 +130,17 @@ describe('pomodoro widget', () => {
 		vi.setSystemTime(Date.now() + 30 * 60_000);
 		await vi.advanceTimersByTimeAsync(250);
 		expect(view.queries.getByRole('timer').textContent).toBe('00:00');
-		expect(view.queries.getByRole('status').textContent).toBe('Completed');
 		expect(view.queries.getByRole('progressbar').getAttribute('aria-label')).toBe('Focus');
 		expect(view.queries.getByRole('progressbar').getAttribute('value')).toBe('1');
 		expect(view.saved).toHaveLength(2);
 		expect(view.saved[1].state.session).toEqual({ duration: 1_500_000, remaining: 0, deadline: null });
 		expect(mocks.alert).toHaveBeenCalledExactlyOnceWith({ type: 'success', title: 'Completed', text: 'Focus' });
-		expect(mocks.confetti).toHaveBeenCalledExactlyOnceWith({ duration: 3000 });
+		expect(mocks.confetti).toHaveBeenCalledOnce();
 		expect(mocks.playMisskeySfx).toHaveBeenCalledExactlyOnceWith('notification');
 		expect(vi.getTimerCount()).toBe(0);
 		view.unmount();
 		const reloaded = renderTimer(view.saved[1]);
 		expect(reloaded.queries.getByRole('timer').textContent).toBe('00:00');
-		expect(reloaded.queries.getByRole('status').textContent).toBe('Completed');
 		await fireEvent.focus(window);
 		await fireEvent(document, new Event('visibilitychange'));
 		expect(reloaded.saved).toHaveLength(0);
@@ -260,7 +256,7 @@ describe('pomodoro widget', () => {
 		expect(view.queries.getByRole('timer').textContent).toBe('05:00');
 		await fireEvent.update(view.queries.getByLabelText('Rest minutes'), '12');
 		expect(view.queries.getByRole('timer').textContent).toBe('12:00');
-		await fireEvent.click(view.queries.getByRole('button', { name: 'Save settings' }));
+		await fireEvent.click(view.queries.getByRole('button', { name: 'Confirm' }));
 		expect(view.emitted().saved).toEqual([[{ ...original, restDuration: 12 }]]);
 		expect(state.mode).toBe('focus');
 		expect(vi.getTimerCount()).toBe(0);

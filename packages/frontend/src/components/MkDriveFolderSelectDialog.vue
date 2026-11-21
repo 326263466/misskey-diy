@@ -8,30 +8,35 @@ SPDX-License-Identifier: AGPL-3.0-only
 	ref="dialog"
 	:width="800"
 	:height="500"
-	:withOkButton="true"
-	:okButtonDisabled="selected.length === 0"
+	autoHeight
 	@close="cancel()"
-	@ok="ok()"
 	@closed="emit('closed')"
 >
 	<template #header>
-		{{ multiple ? i18n.ts.selectFolders : i18n.ts.selectFolder }}
+		{{ title ?? (multiple ? i18n.ts.selectFolders : i18n.ts.selectFolder) }}
 		<span v-if="multiple && selected.length > 0" style="margin-left: 8px; opacity: 0.5;">({{ selected.length }})</span>
 	</template>
-	<MkDrive :multiple="multiple" select="folder" :initialFolder="initialFolder" @changeSelectedFolders="onChangeSelection"/>
+	<template #headerActions>
+		<MkButton primary small rounded :disabled="!canConfirm" @click="ok()">{{ okText ?? i18n.ts.done }}</MkButton>
+	</template>
+	<MkDrive :multiple="multiple" select="folder" :initialFolder="initialFolder" autoHeight @changeSelectedFolders="onChangeSelection"/>
 </MkModalWindow>
 </template>
 
 <script lang="ts" setup>
-import { ref, useTemplateRef } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
+import MkButton from '@/components/MkButton.vue';
 import MkDrive from '@/components/MkDrive.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import { i18n } from '@/i18n.js';
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
 	initialFolder?: Misskey.entities.DriveFolder['id'] | null;
 	multiple?: boolean;
+	title?: string;
+	okText?: string;
+	canSelectFolder?: (folder: Misskey.entities.DriveFolder | null) => boolean;
 }>(), {
 	initialFolder: null,
 	multiple: false,
@@ -45,9 +50,11 @@ const emit = defineEmits<{
 const dialog = useTemplateRef('dialog');
 
 const selected = ref<(Misskey.entities.DriveFolder | null)[]>([]);
+const canConfirm = computed(() => selected.value.length > 0 && selected.value.every(folder => props.canSelectFolder?.(folder) ?? true));
 
 function ok() {
-	emit('done', selected.value);
+	if (!canConfirm.value) return;
+	emit('done', [...selected.value]);
 	dialog.value?.close();
 }
 

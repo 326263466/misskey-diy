@@ -284,7 +284,7 @@ describe('Account Move', () => {
 				}, alice);
 				assert.strictEqual(aliceFollowings.status, 200);
 				assert.ok(aliceFollowings);
-				assert.strictEqual(aliceFollowings.body.length, 3);
+				assert.strictEqual(aliceFollowings.body.items.length, 3);
 			}, waitForMoveJobOptions);
 
 			await vi.waitFor(async () => {
@@ -293,46 +293,46 @@ describe('Account Move', () => {
 				}, carol);
 				assert.strictEqual(carolFollowings.status, 200);
 				assert.ok(carolFollowings);
-				assert.strictEqual(carolFollowings.body.length, 2);
-				assert.strictEqual(carolFollowings.body[0].followeeId, bob.id);
-				assert.strictEqual(carolFollowings.body[1].followeeId, alice.id);
+				assert.strictEqual(carolFollowings.body.items.length, 2);
+				assert.strictEqual(carolFollowings.body.items[0].followeeId, bob.id);
+				assert.strictEqual(carolFollowings.body.items[1].followeeId, alice.id);
 			}, waitForMoveJobOptions);
 
 			await vi.waitFor(async () => {
 				const blockings = await api('blocking/list', {}, dave);
 				assert.strictEqual(blockings.status, 200);
 				assert.ok(blockings);
-				assert.strictEqual(blockings.body.length, 2);
-				assert.strictEqual(blockings.body[0].blockeeId, bob.id);
-				assert.strictEqual(blockings.body[1].blockeeId, alice.id);
+				assert.strictEqual(blockings.body.items.length, 2);
+				assert.strictEqual(blockings.body.items[0].blockeeId, bob.id);
+				assert.strictEqual(blockings.body.items[1].blockeeId, alice.id);
 			}, waitForMoveJobOptions);
 
 			await vi.waitFor(async () => {
 				const mutings = await api('mute/list', {}, dave);
 				assert.strictEqual(mutings.status, 200);
 				assert.ok(mutings);
-				assert.strictEqual(mutings.body.length, 2);
-				assert.strictEqual(mutings.body[0].muteeId, bob.id);
-				assert.strictEqual(mutings.body[1].muteeId, alice.id);
+				assert.strictEqual(mutings.body.items.length, 2);
+				assert.strictEqual(mutings.body.items[0].muteeId, bob.id);
+				assert.strictEqual(mutings.body.items[1].muteeId, alice.id);
 			}, waitForMoveJobOptions);
 
 			await vi.waitFor(async () => {
 				const rootLists = await api('users/lists/list', {}, root);
 				assert.strictEqual(rootLists.status, 200);
 				assert.ok(rootLists);
-				assert.ok(rootLists.body[0].userIds);
-				assert.strictEqual(rootLists.body[0].userIds.length, 2);
-				assert.ok(rootLists.body[0].userIds.find((id: string) => id === bob.id));
-				assert.ok(rootLists.body[0].userIds.find((id: string) => id === alice.id));
+				assert.ok(rootLists.body.items[0].userIds);
+				assert.strictEqual(rootLists.body.items[0].userIds.length, 2);
+				assert.ok(rootLists.body.items[0].userIds.find((id: string) => id === bob.id));
+				assert.ok(rootLists.body.items[0].userIds.find((id: string) => id === alice.id));
 			}, waitForMoveJobOptions);
 
 			await vi.waitFor(async () => {
 				const eveLists = await api('users/lists/list', {}, eve);
 				assert.strictEqual(eveLists.status, 200);
 				assert.ok(eveLists);
-				assert.ok(eveLists.body[0].userIds);
-				assert.strictEqual(eveLists.body[0].userIds.length, 1);
-				assert.ok(eveLists.body[0].userIds.find((id: string) => id === bob.id));
+				assert.ok(eveLists.body.items[0].userIds);
+				assert.strictEqual(eveLists.body.items[0].userIds.length, 1);
+				assert.ok(eveLists.body.items[0].userIds.find((id: string) => id === bob.id));
 			}, waitForMoveJobOptions);
 		});
 
@@ -349,8 +349,8 @@ describe('Account Move', () => {
 			}, frank);
 
 			assert.strictEqual(followers.status, 200);
-			assert.strictEqual(followers.body.length, 2);
-			assert.strictEqual(followers.body[0].followerId, bob.id);
+			assert.strictEqual(followers.body.items.length, 2);
+			assert.strictEqual(followers.body.items[0].followerId, bob.id);
 		});
 
 		test('Unfollowed after 10 sec (24 hours in production).', async () => {
@@ -360,7 +360,7 @@ describe('Account Move', () => {
 				}, alice);
 
 				assert.strictEqual(following.status, 200);
-				assert.strictEqual(following.body.length, 0);
+				assert.strictEqual(following.body.items.length, 0);
 			}, waitForDelayedUnfollowJobOptions);
 		});
 

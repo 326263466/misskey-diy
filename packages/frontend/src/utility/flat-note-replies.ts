@@ -3,74 +3,216 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-type ReplyNote = {
-	id: string;
-	repliesCount: number;
-};
+import { ref, shallowRef } from 'vue';
+import type { Ref } from 'vue';
+import type { IPagedPaginator } from '@/utility/paged-paginator.js';
 
 export type FlatNoteRepliesRequest = {
 	noteId: string;
-	limit: number;
-	untilId?: string;
-	sinceId?: string;
+	page: number;
+	pageSize: number;
+	recursive: boolean;
+	sort: 'newest' | 'oldest';
+	anchorId?: string;
 };
 
-type PendingReplies = {
-	noteId: string;
-	cursor?: string;
-	cursors: Set<string>;
+export type FlatNoteRepliesPage<T> = {
+	items: T[];
+	total: number;
+	page: number;
+	pageSize: number;
 };
 
-export function createFlatNoteRepliesLoader<T extends ReplyNote>(
-	rootNote: ReplyNote,
-	fetchPage: (request: FlatNoteRepliesRequest) => Promise<readonly T[]>,
-	// ascending 时按时间正序，用 sinceId 游标从最早的回复开始。
+export function createFlatNoteRepliesLoader<T>(
+	rootNote: { id: string },
+	fetchPage: (request: FlatNoteRepliesRequest, signal: AbortSignal) => Promise<FlatNoteRepliesPage<T>>,
 	options: { recursive?: boolean; ascending?: boolean } = {},
 ) {
-	const requestBudget = 5;
-	const pending: PendingReplies[] = rootNote.repliesCount > 0 ? [{ noteId: rootNote.id, cursors: new Set() }] : [];
-	const seen = new Set([rootNote.id]);
-	const buffered: T[] = [];
-	let loading: Promise<{ notes: T[]; hasMore: boolean }> | null = null;
-
-	async function loadPage(pageSize: number) {
-		for (let requests = 0; requests < requestBudget && buffered.length < pageSize && pending.length > 0; requests++) {
-			const task = pending[0];
-			// Commit queue progress only after success, so failed pages remain retryable.
-			const cursor = options.ascending ? { sinceId: task.cursor ?? '0' } : task.cursor ? { untilId: task.cursor } : {};
-			const notes = await fetchPage({ noteId: task.noteId, limit: pageSize, ...cursor });
-			const nextCursor = notes.at(-1)?.id;
-			if (notes.length >= pageSize && nextCursor != null && !task.cursors.has(nextCursor)) {
-				task.cursor = nextCursor;
-				task.cursors.add(nextCursor);
-			} else {
-				pending.shift();
-			}
-
-			for (const note of notes) {
-				if (seen.has(note.id)) continue;
-				seen.add(note.id);
-				buffered.push(note);
-				if (options.recursive !== false && note.repliesCount > 0) pending.push({ noteId: note.id, cursors: new Set() });
-			}
-		}
-
-		return {
-			notes: buffered.splice(0, pageSize),
-			hasMore: buffered.length > 0 || pending.length > 0,
-		};
-	}
+	let controller: AbortController | null = null;
+	let pending: { key: string; promise: Promise<FlatNoteRepliesPage<T>> } | null = null;
 
 	return {
-		get hasMore() {
-			return buffered.length > 0 || pending.length > 0;
-		},
-		loadMore(limit = 5) {
-			if (loading != null) return loading;
-			loading = loadPage(Math.max(1, Math.min(100, Math.floor(limit)))).finally(() => {
-				loading = null;
+		loadPage(page = 1, pageSize = 5, anchorId?: string): Promise<FlatNoteRepliesPage<T>> {
+			const key = `${page}:${pageSize}:${anchorId ?? ''}`;
+			if (pending?.key === key) return pending.promise;
+			controller?.abort();
+			const requestController = new AbortController();
+			controller = requestController;
+			const promise = fetchPage({
+				noteId: rootNote.id,
+				page,
+				pageSize,
+				recursive: options.recursive !== false,
+				sort: options.ascending ? 'oldest' : 'newest',
+				...(anchorId ? { anchorId } : {}),
+			}, requestController.signal).then(result => {
+				if (requestController.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+				return result;
+			}).finally(() => {
+				if (controller === requestController) pending = null;
 			});
-			return loading;
+			pending = { key, promise };
+			return promise;
+		},
+		invalidate() {
+			controller?.abort();
+			controller = null;
+			pending = null;
 		},
 	};
+}
+
+export interface CommentPaginator<T> extends Omit<IPagedPaginator<T>, 'loadMoreError'> {
+	hasMore: Ref<boolean>;
+	hasPrevious: Ref<boolean>;
+	loadMore(): Promise<void>;
+	loadPrevious(): Promise<void>;
+	collapse(): Promise<void>;
+	retry(): Promise<void>;
+	filterItems(predicate: (item: T) => boolean): void;
+	locate(anchorId: string, signal?: AbortSignal): Promise<void>;
+}
+
+export function createCommentPaginator<T extends { id: string }>(
+	rootNote: { id: string },
+	fetchPage: (request: FlatNoteRepliesRequest, signal: AbortSignal) => Promise<FlatNoteRepliesPage<T>>,
+	options: { pageSize: number; recursive?: boolean; ascending?: boolean; append?: boolean; active?: () => boolean },
+): CommentPaginator<T> {
+	const loader = createFlatNoteRepliesLoader(rootNote, fetchPage, options);
+	const pageMode = options.append === false ? 'replace' : 'merge';
+	let revision = 0;
+	const pages = new Map<number, T[]>();
+	const visiblePages = new Set<number>();
+	let nextPage = 1;
+	let previousPage = 0;
+	let pending: Promise<void> | null = null;
+	type LoadMode = 'replace' | 'merge' | 'collapse';
+	let lastRequest: { page: number; mode: LoadMode; anchorId?: string } = { page: 1, mode: 'replace' };
+	const paginator: CommentPaginator<T> = {
+		kind: 'page',
+		controls: null,
+		computedParams: null,
+		items: shallowRef<T[]>([]),
+		total: ref<number | null>(null),
+		page: ref(1),
+		pageSize: ref(options.pageSize),
+		fetching: ref(false),
+		error: ref(false),
+		hasMore: ref(true),
+		hasPrevious: ref(false),
+		reload: () => load(options.append === false ? paginator.page.value : 1, 'replace'),
+		reset() {
+			paginator.invalidate();
+			paginator.items.value = [];
+			paginator.total.value = null;
+			paginator.hasMore.value = true;
+			paginator.hasPrevious.value = false;
+			pages.clear();
+			visiblePages.clear();
+			nextPage = 1;
+			previousPage = 0;
+			return load(1, 'replace');
+		},
+		setPage(page) { return load(page, 'replace'); },
+		setPageSize(pageSize) {
+			paginator.pageSize.value = pageSize;
+			return paginator.reset();
+		},
+		loadMore() {
+			if (!paginator.hasMore.value) return Promise.resolve();
+			if (pending) return pending;
+			return load(nextPage, pageMode);
+		},
+		loadPrevious() {
+			if (!paginator.hasPrevious.value) return Promise.resolve();
+			if (pending) return pending;
+			return load(previousPage, pageMode);
+		},
+		collapse() { return load(1, 'collapse'); },
+		locate(anchorId, signal) { return load(1, pageMode, anchorId, signal); },
+		retry() { return load(lastRequest.page, lastRequest.mode, lastRequest.anchorId); },
+		filterItems(predicate) {
+			for (const [number, items] of pages) pages.set(number, items.filter(predicate));
+			paginator.items.value = paginator.items.value.filter(predicate);
+		},
+		invalidate() {
+			revision++;
+			loader.invalidate();
+			paginator.fetching.value = false;
+			pending = null;
+		},
+	};
+
+	function publish(page: number, mode: LoadMode): void {
+		const pageCount = Math.max(1, Math.ceil((paginator.total.value ?? 0) / paginator.pageSize.value));
+		for (const number of pages.keys()) {
+			if (number > pageCount) {
+				pages.delete(number);
+				visiblePages.delete(number);
+			}
+		}
+		if (mode !== 'merge') visiblePages.clear();
+		if (pages.has(page)) visiblePages.add(page);
+		const numbers = [...visiblePages].sort((a, b) => a - b);
+		const items: T[] = [];
+		const indexes = new Map<string, number>();
+		for (const number of numbers) {
+			for (const item of pages.get(number) ?? []) {
+				const index = indexes.get(item.id);
+				if (index == null) {
+					indexes.set(item.id, items.length);
+					items.push(item);
+				} else items[index] = item;
+			}
+		}
+		paginator.items.value = items;
+		paginator.page.value = page;
+		const first = numbers[0] ?? 1;
+		previousPage = first - 1;
+		nextPage = first;
+		while (visiblePages.has(nextPage)) nextPage++;
+		paginator.hasPrevious.value = first > 1;
+		paginator.hasMore.value = nextPage <= pageCount;
+	}
+
+	function load(page: number, mode: LoadMode, anchorId?: string, signal?: AbortSignal): Promise<void> {
+		if (signal?.aborted || (options.active && !options.active())) return Promise.resolve();
+		const request = ++revision;
+		lastRequest = { page, mode, anchorId };
+		paginator.error.value = false;
+		// 收起只改变显示范围，再展开优先恢复原数据，不重建首批评论。
+		if (mode !== 'replace' && anchorId == null && pages.has(page)) {
+			loader.invalidate();
+			pending = null;
+			paginator.fetching.value = false;
+			publish(page, mode);
+			return Promise.resolve();
+		}
+		const abort = () => {
+			// 定位取消只作废自己的请求，不中断后来发起的翻页或刷新。
+			if (request === revision) paginator.invalidate();
+		};
+		signal?.addEventListener('abort', abort, { once: true });
+		paginator.fetching.value = true;
+		const work = loader.loadPage(page, paginator.pageSize.value, anchorId).then(result => {
+			if (request !== revision) return;
+			if (mode === 'replace') pages.clear();
+			pages.set(result.page, result.items);
+			paginator.total.value = result.total;
+			paginator.pageSize.value = result.pageSize;
+			publish(result.page, mode);
+		}).catch(() => {
+			if (request === revision) paginator.error.value = true;
+		}).finally(() => {
+			signal?.removeEventListener('abort', abort);
+			if (request === revision) {
+				paginator.fetching.value = false;
+				pending = null;
+			}
+		});
+		if (request === revision) pending = work;
+		return work;
+	}
+
+	return paginator;
 }

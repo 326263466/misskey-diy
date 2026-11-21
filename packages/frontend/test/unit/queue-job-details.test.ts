@@ -5,15 +5,17 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
-import { ref } from 'vue';
+import { h, ref } from 'vue';
 import locales from 'i18n';
 import type * as Misskey from 'misskey-js';
 import JobDetails from '@/pages/admin/job-queue.job-details.vue';
 import JobQueue from '@/pages/admin/job-queue.vue';
 import { i18n, updateI18n } from '@/i18n.js';
 import { DI } from '@/di.js';
+import { Nirax } from '@/lib/nirax.js';
 
-const mocks = vi.hoisted(() => ({ api: vi.fn(), confirm: vi.fn(), toast: vi.fn(), apiWithDialog: vi.fn() }));
+const mocks = vi.hoisted(() => ({ api: vi.fn(), confirm: vi.fn(), toast: vi.fn(), apiWithDialog: vi.fn(), router: vi.fn() }));
+vi.mock('@/router.js', () => ({ useRouter: mocks.router }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: mocks.api }));
 vi.mock('@/os.js', () => ({ confirm: mocks.confirm, toast: mocks.toast, apiWithDialog: mocks.apiWithDialog }));
 vi.mock('@/components/MkButton.vue', () => ({ default: { props: ['disabled', 'wait'], template: '<button type="button" :disabled="disabled || wait"><slot/></button>' } }));
@@ -107,7 +109,7 @@ describe('queue job details', () => {
 		await fireEvent.click(view.getByRole('tab', { name: i18n.ts._queue.logs }));
 		await waitFor(() => expect(view.getByText('old log')).toBeTruthy());
 		mocks.api.mockResolvedValueOnce(refreshed).mockResolvedValueOnce(['new log']);
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts._queue.refreshView }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._queue.refreshJob }));
 		await waitFor(() => expect(view.getByRole('status').textContent).toBe(i18n.ts._queue.refreshed));
 		expect(view.updated).toHaveBeenCalledWith(refreshed);
 		expect(view.getByText('Refreshed job')).toBeTruthy();
@@ -117,7 +119,7 @@ describe('queue job details', () => {
 		]);
 
 		mocks.api.mockRejectedValueOnce(new Error('Refresh failed'));
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts._queue.refreshView }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._queue.refreshJob }));
 		await waitFor(() => expect(view.getByRole('alert').textContent).toBe(i18n.ts._queue.refreshFailed));
 		expect(view.updated).toHaveBeenCalledOnce();
 		expect(view.getByText('Refreshed job')).toBeTruthy();
@@ -132,7 +134,7 @@ describe('queue job details', () => {
 		mocks.confirm.mockReturnValueOnce(confirmed.promise);
 		mocks.api.mockReturnValueOnce(mutation.promise).mockResolvedValueOnce(waiting);
 		const view = details(current);
-		const button = view.getByRole('button', { name: state === 'finished' ? i18n.ts.retry : i18n.ts._queue.promoteJob });
+		const button = view.getByRole('button', { name: state === 'finished' ? i18n.ts._queue.retryJob : i18n.ts._queue.promoteJob });
 		await fireEvent.click(button);
 		await fireEvent.click(button);
 		expect(mocks.confirm).toHaveBeenCalledOnce();
@@ -158,12 +160,12 @@ describe('queue job details', () => {
 		if (failure === 'mutation') mocks.api.mockRejectedValueOnce(new Error('Retry rejected'));
 		else mocks.api.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Refresh rejected'));
 		const view = details();
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts.retry }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._queue.retryJob }));
 		await waitFor(() => expect(view.getByRole('alert').textContent).toBe(failure === 'mutation' ? i18n.ts._queue.operationFailed : i18n.ts._queue.operationRefreshFailed));
 		expect(view.updated).not.toHaveBeenCalled();
 		expect(view.getByText('Original job')).toBeTruthy();
 		expect(view.queryByRole('status')).toBeNull();
-		expect((view.getByRole('button', { name: i18n.ts.retry }) as HTMLButtonElement).disabled).toBe(failure === 'refresh');
+		expect((view.getByRole('button', { name: i18n.ts._queue.retryJob }) as HTMLButtonElement).disabled).toBe(failure === 'refresh');
 	});
 
 	test.each([undefined, 2000])('does not allow waiting or active jobs to retry even with an earlier failure (%s)', async processedOn => {
@@ -179,8 +181,8 @@ describe('queue job details', () => {
 	test('canceling a retry never mutates or refreshes the job', async () => {
 		mocks.confirm.mockResolvedValueOnce({ canceled: true });
 		const view = details();
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts.retry }));
-		await waitFor(() => expect((view.getByRole('button', { name: i18n.ts.retry }) as HTMLButtonElement).disabled).toBe(false));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._queue.retryJob }));
+		await waitFor(() => expect((view.getByRole('button', { name: i18n.ts._queue.retryJob }) as HTMLButtonElement).disabled).toBe(false));
 		expect(mocks.confirm).toHaveBeenCalledOnce();
 		expect(mocks.api).not.toHaveBeenCalled();
 		expect(view.updated).not.toHaveBeenCalled();
@@ -240,7 +242,7 @@ describe('queue job details', () => {
 		const pending = deferred<Misskey.entities.QueueJob>();
 		mocks.api.mockReturnValueOnce(pending.promise);
 		const view = details(job(), { pageActive: active });
-		const refreshButton = view.getByRole('button', { name: i18n.ts._queue.refreshView });
+		const refreshButton = view.getByRole('button', { name: i18n.ts._queue.refreshJob });
 		await fireEvent.click(refreshButton);
 		expect(mocks.api).toHaveBeenCalledWith('admin/queue/show-job', { queue: 'db', jobId: 'job-1' });
 		if (change === 'visibility') await view.rerender({ visible: false });
@@ -260,7 +262,7 @@ describe('queue job details', () => {
 		const confirmation = deferred<{ canceled: boolean }>();
 		mocks.confirm.mockReturnValueOnce(confirmation.promise);
 		const view = details();
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts.retry }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._queue.retryJob }));
 		await view.rerender(change === 'target' ? { job: job({ id: 'job-2' }), queueType: 'inbox' } : { visible: false });
 		confirmation.resolve({ canceled: false });
 		await waitFor(() => expect(view.busyChanged.mock.lastCall).toEqual([false]));
@@ -272,11 +274,11 @@ async function queuePage() {
 	let jobs = [job()];
 	const stats = {
 		name: 'db', isPaused: false, qualifiedName: 'db',
-		counts: { active: 0, delayed: 0, wait: 0 }, metrics: { completed: { data: [] }, failed: { data: [] } },
+		counts: { active: 0, delayed: 0, waiting: 0, failed: 0 }, metrics: { completed: { data: [], meta: { count: 12 } }, failed: { data: [] } },
 		db: { processId: 1, port: 6379, runId: 'redis', clients: { connected: 1, blocked: 0 }, memory: { peak: 0, total: 0, used: 0 }, uptime: 1 },
 	};
 	mocks.api.mockImplementation((endpoint: string) => {
-		if (endpoint === 'admin/queue/queues') return Promise.resolve([]);
+		if (endpoint === 'admin/queue/queues') return Promise.resolve([stats]);
 		if (endpoint === 'admin/queue/queue-stats') return Promise.resolve(stats);
 		if (endpoint === 'admin/queue/jobs') return Promise.resolve([...jobs]);
 		if (endpoint === 'admin/queue/show-job') return Promise.resolve(jobs[0]);
@@ -284,7 +286,13 @@ async function queuePage() {
 		return Promise.resolve([]);
 	});
 	mocks.apiWithDialog.mockImplementation(async () => { jobs = []; });
-	const view = render(JobQueue, {
+	const router = new Nirax([{
+		path: '/admin/job-queue', query: { queue: 'queue' }, component: JobQueue,
+	}], '/admin/job-queue', true, JobQueue);
+	mocks.router.mockReturnValue(router);
+	const view = render({
+		setup: () => () => h(JobQueue, { queue: router.currentRef.value.props.get('queue') as string | undefined }),
+	}, {
 		global: { stubs: {
 			PageWithHeader: {
 				props: ['tab', 'tabs'], emits: ['update:tab'],
@@ -295,7 +303,7 @@ async function queuePage() {
 			MkError: { template: '<p>error</p>' },
 		} },
 	});
-	await fireEvent.click(view.getByRole('button', { name: i18n.ts._queue._types.db }));
+	await fireEvent.click(await view.findByRole('button', { name: i18n.ts.details }));
 	await waitFor(() => expect(view.getByRole('button', { name: /#job-1/ })).toBeTruthy());
 	return { view, setJobs: (items: Misskey.entities.QueueJob[]) => { jobs = items; } };
 }
@@ -346,7 +354,7 @@ describe('actual queue page wiring', () => {
 		await fireEvent.click(view.getByRole('button', { name: /#job-1/ }));
 		expect(view.queryByRole('tab', { name: i18n.ts._queue.dataEdit })).toBeNull();
 		setJobs([job({ name: 'Updated job' })]);
-		await fireEvent.click(view.getAllByRole('button', { name: i18n.ts._queue.refreshView })[0]);
+		await fireEvent.click(view.getAllByRole('button', { name: i18n.ts._queue.refreshJob })[0]);
 		await waitFor(() => expect(view.getByRole('button', { name: /#job-1 Updated job/ })).toBeTruthy());
 		const deletion = view.getAllByRole('button', { name: i18n.ts._queue.removeJobs }).at(-1)!;
 		const pending = deferred<{ canceled: boolean }>();

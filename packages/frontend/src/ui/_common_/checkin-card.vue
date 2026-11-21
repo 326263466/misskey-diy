@@ -9,21 +9,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<strong :class="$style.greeting">{{ greeting }}</strong>
 		<p :class="$style.description">{{ description }}</p>
 	</div>
-	<MkA v-if="!checkedInToday" to="/my/checkin" :class="$style.action">{{ i18n.ts._checkin.goCheckin }}</MkA>
+	<MkA v-if="!checkedInToday" to="/checkin" :class="$style.action">{{ i18n.ts._checkin.goCheckin }}</MkA>
 	<button v-else ref="actionButton" type="button" class="_button" :class="[$style.action, $style.checkedIn]" @click="showReward">{{ i18n.ts._checkin.checkedIn }}</button>
 </section>
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
+import { computed, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import { useInterval } from '@@/js/use-interval.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { useCheckinStatus } from '@/composables/use-checkin-status.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import MkCheckinSuccessDialog from '@/components/MkCheckinSuccessDialog.vue';
 import * as os from '@/os.js';
-
-const MkCheckinSuccessDialog = defineAsyncComponent(() => import('@/components/MkCheckinSuccessDialog.vue'));
 
 const { checkedInToday, consecutiveDays } = useCheckinStatus();
 const actionButton = useTemplateRef<HTMLButtonElement>('actionButton');
@@ -37,7 +36,6 @@ const description = computed(() => {
 	return i18n.ts._checkin.startDescription;
 });
 
-// 已签到时再点击：与签到页同样弹出奖励信息（当天奖励以 +1 / 0 补签卡的形式复述）
 async function showReward() {
 	if (successDialog) return;
 	try {
@@ -46,7 +44,7 @@ async function showReward() {
 		successDialog = os.popup(MkCheckinSuccessDialog, {
 			points: 1,
 			consecutiveDays: result.consecutiveDays,
-			earnedMakeupCards: 0,
+			earnedMakeupCards: result.rewardDates.includes(result.today) ? 1 : 0,
 			returnFocusTo: actionButton.value ?? undefined,
 		}, {
 			closed: () => { successDialog?.dispose(); successDialog = undefined; },
@@ -71,6 +69,7 @@ onMounted(() => {
 	window.document.addEventListener('visibilitychange', updateHour);
 });
 onUnmounted(() => {
+	successDialog?.dispose();
 	window.removeEventListener('focus', updateHour);
 	window.document.removeEventListener('visibilitychange', updateHour);
 });

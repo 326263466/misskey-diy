@@ -5,6 +5,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader v-model:tab="tab" contentCard :actions="headerActions" :tabs="headerTabs">
+	<template v-if="file && tab === 'usage' && info" #header-after>
+		<div :class="$style.usageTabs">
+			<MkTabs
+				v-model:tab="usageTab"
+				:tabs="[{
+					key: 'note',
+					title: i18n.ts.note,
+				}, {
+					key: 'chat',
+					title: i18n.ts.chat,
+				}]"
+			/>
+		</div>
+	</template>
 	<div v-if="file" class="_pageBody">
 		<div v-if="tab === 'overview'" class="cxqhhsmd _gaps_m">
 			<a class="thumbnail" :href="file.url" target="_blank">
@@ -45,16 +59,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 		<div v-else-if="tab === 'usage' && info" class="_gaps_m">
-			<MkTabs
-				v-model:tab="usageTab"
-				:tabs="[{
-					key: 'note',
-					title: i18n.ts.note,
-				}, {
-					key: 'chat',
-					title: i18n.ts.chat,
-				}]"
-			/>
 			<XNotes v-if="usageTab === 'note'" :fileId="props.file.id"/>
 			<XChat v-else-if="usageTab === 'chat'" :fileId="props.file.id"/>
 		</div>
@@ -167,6 +171,13 @@ const headerTabs = computed(() => [{
 	icon: 'ti ti-code',
 }].filter(x => x != null));
 </script>
+
+<style lang="scss" module>
+.usageTabs {
+	padding: var(--MI-pageContentPadding, var(--MI-cardPadding)) var(--MI-pageContentPadding, var(--MI-cardPadding)) 0;
+	background: var(--MI_THEME-panel);
+}
+</style>
 
 <style lang="scss" scoped>
 .cxqhhsmd {

@@ -26,9 +26,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<p v-if="request.requestMessage" :class="$style.requestMessage">{{ request.requestMessage }}</p>
 		</div>
-		<div v-if="pageActive && requestsMore && !loading && !loadingMore && !failed && !failedMore && answeringId == null" v-appear="loadMoreRequests" :class="$style.sentinel" aria-hidden="true"></div>
+		<div v-if="pageActive && requestsMore && !loading && !loadingMore && !failed && !failedMore && answeringId == null" v-appear.scroll="loadMoreRequests" :class="$style.sentinel" aria-hidden="true"></div>
 		<MkLoading v-if="loadingMore"/>
-		<MkButton v-else-if="failedMore" small :disabled="answeringId != null" @click="loadMoreRequests">{{ i18n.ts.retry }}</MkButton>
+		<MkButton v-else-if="requestsMore" small :disabled="!pageActive || answeringId != null" @click="loadMoreRequests">{{ failedMore ? i18n.ts.retry : i18n.ts.loadMore }}</MkButton>
 	</section>
 </div>
 </template>
@@ -102,7 +102,7 @@ async function loadMoreRequests() {
 }
 
 async function answer(request: Misskey.entities.ChatRoomInvitation, approve: boolean) {
-	if (disposed || loading.value || loadingMore.value || !canManage.value || answeringId.value != null || (approve && props.room.joinPolicy === 'closed')) return;
+	if (disposed || !pageActive.value || loading.value || loadingMore.value || !canManage.value || answeringId.value != null || (approve && props.room.joinPolicy === 'closed')) return;
 	const current = generation;
 	answeringId.value = request.id;
 	try {
@@ -118,6 +118,7 @@ async function answer(request: Misskey.entities.ChatRoomInvitation, approve: boo
 }
 
 watch([() => props.room.id, canManage], () => {
+	generation++;
 	requests.value = [];
 	requestsCursor = undefined;
 	requestsMore.value = false;

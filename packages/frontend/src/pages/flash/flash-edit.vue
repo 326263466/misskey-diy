@@ -39,7 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { inject, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { AISCRIPT_VERSION } from '@syuilo/aiscript';
 import MkButton from '@/components/MkButton.vue';
@@ -54,6 +54,8 @@ import MkSelect from '@/components/MkSelect.vue';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import { useRouter } from '@/router.js';
 import { globalEvents } from '@/events.js';
+import { openFlash } from '@/utility/flash-dialog.js';
+import { DI } from '@/di.js';
 
 const PRESET_DEFAULT = `/// @ ${AISCRIPT_VERSION}
 
@@ -88,7 +90,7 @@ let choices = [
 	"大凶"
 ]
 
-// 以“小程序 ID + 用户 ID + 当天日期”作为随机数种子
+// 以“微应用 ID + 用户 ID + 当天日期”作为随机数种子
 let random = Math:gen_rng(\`{THIS_ID}{USER_ID}{Date:year()}{Date:month()}{Date:day()}\`)
 
 // 随机选取一个结果
@@ -369,6 +371,25 @@ fetch()
 `;
 
 const router = useRouter();
+const pageActive = inject(DI.pageActive, ref(true));
+const activated = ref(true);
+let previewDialog: ReturnType<typeof openFlash> | null = null;
+let previewRevision = 0;
+
+function disposePreview() {
+	previewRevision++;
+	const dialog = previewDialog;
+	previewDialog = null;
+	dialog?.dispose();
+}
+
+watch(pageActive, active => { if (!active) disposePreview(); }, { flush: 'sync' });
+onActivated(() => { activated.value = true; });
+onDeactivated(() => {
+	activated.value = false;
+	disposePreview();
+});
+onBeforeUnmount(disposePreview);
 
 const props = defineProps<{
 	id?: string;
@@ -449,13 +470,25 @@ async function save() {
 	}
 }
 
-function show() {
+function show(event: PointerEvent) {
+	if (!pageActive.value || !activated.value) return;
 	if (flash.value == null) {
 		os.alert({
 			text: i18n.ts._play.saveBeforePreview,
 		});
 	} else {
-		os.pageWindow(`/play/${flash.value.id}`);
+		disposePreview();
+		const revision = previewRevision;
+		const dialog = openFlash(flash.value.id, {
+			returnFocusTo: event.currentTarget instanceof HTMLElement ? event.currentTarget : null,
+			onClosed: () => {
+				if (revision !== previewRevision) return;
+				previewDialog = null;
+				previewRevision++;
+			},
+		});
+		if (revision === previewRevision) previewDialog = dialog;
+		else dialog.dispose();
 	}
 }
 

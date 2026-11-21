@@ -1,7 +1,5 @@
-# **DO NOT edit locale files** except `zh-CN.yml`.
+# 语言文件
 
-简中（`zh-CN.yml`）是本 fork 的源语言：新增界面文案一律写入 `zh-CN.yml`，通过 Crowdin 同步到其他语言文件（配置见根目录 `crowdin.yml`）。
+上游 Misskey 以日语为翻译源。本分支的 [Crowdin 配置](../crowdin.yml) 以 `zh-CN.yml` 为翻译源，主站首次访问默认使用简体中文。
 
-其余语言文件均为 Crowdin 管理的自动分发目标，手动编辑会在下次同步时丢失。fork 新功能的非中文翻译放在 `packages/i18n/src/index.ts` 的补充层，不要直改 yml。
-
-Please see [Contribution guide](../CONTRIBUTING.md) for more information.
+仓库对手动编辑 locale YAML 的限制见 [AGENTS.md](../AGENTS.md)。本分支需要补充或调整简中文案时，可在 [简中文案覆盖](../packages/i18n/src/zh-cn.ts) 中维护。生成类型与运行时都会读取这些文案。各语言缺词时的查找顺序见 [i18n 说明](../packages/i18n/README.md)。

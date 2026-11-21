@@ -5,6 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 import type { InstancesRepository } from '@/models/_.js';
 import { InstanceEntityService } from '@/core/entities/InstanceEntityService.js';
 import { MetaService } from '@/core/MetaService.js';
@@ -18,7 +19,7 @@ export const meta = {
 	allowGet: true,
 	cacheSec: 3600,
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -26,12 +27,13 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'FederationInstance',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
+		...paginationParams,
 		host: { type: 'string', nullable: true, description: 'Omit or use `null` to not filter by host.' },
 		blocked: { type: 'boolean', nullable: true },
 		notResponding: { type: 'boolean', nullable: true },
@@ -40,8 +42,6 @@ export const paramDef = {
 		federating: { type: 'boolean', nullable: true },
 		subscribing: { type: 'boolean', nullable: true },
 		publishing: { type: 'boolean', nullable: true },
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 30 },
-		offset: { type: 'integer', default: 0 },
 		sort: {
 			type: 'string',
 			nullable: true,
@@ -80,8 +80,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const query = this.instancesRepository.createQueryBuilder('instance');
 
 			switch (ps.sort) {
-				case '+pubSub': query.orderBy('instance.followingCount', 'DESC').orderBy('instance.followersCount', 'DESC'); break;
-				case '-pubSub': query.orderBy('instance.followingCount', 'ASC').orderBy('instance.followersCount', 'ASC'); break;
+				case '+pubSub': query.orderBy('instance.followingCount', 'DESC').addOrderBy('instance.followersCount', 'DESC'); break;
+				case '-pubSub': query.orderBy('instance.followingCount', 'ASC').addOrderBy('instance.followersCount', 'ASC'); break;
 				case '+notes': query.orderBy('instance.notesCount', 'DESC'); break;
 				case '-notes': query.orderBy('instance.notesCount', 'ASC'); break;
 				case '+users': query.orderBy('instance.usersCount', 'DESC'); break;
@@ -97,6 +97,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 				default: query.orderBy('instance.id', 'DESC'); break;
 			}
+			query.addOrderBy('instance.id', 'DESC');
 
 			if (typeof ps.blocked === 'boolean') {
 				const meta = await this.metaService.fetch(true);
@@ -128,7 +129,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 				if (ps.silenced) {
 					if (meta.silencedHosts.length === 0) {
-						return [];
+						return { items: [], total: 0, page: 1, pageSize: ps.pageSize };
 					}
 					query.andWhere('instance.host IN (:...silences)', {
 						silences: meta.silencedHosts,
@@ -168,9 +169,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				query.andWhere('instance.host like :host', { host: '%' + sqlLikeEscape(ps.host.toLowerCase()) + '%' });
 			}
 
-			const instances = await query.limit(ps.limit).offset(ps.offset).getMany();
+			const total = await query.clone().getCount();
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
+			const instances = await query.skip((page - 1) * ps.pageSize).take(ps.pageSize).getMany();
 
-			return await this.instanceEntityService.packMany(instances, me);
+			const items = await this.instanceEntityService.packMany(instances, me);
+			return { items, total, page, pageSize: ps.pageSize };
 		});
 	}
 }

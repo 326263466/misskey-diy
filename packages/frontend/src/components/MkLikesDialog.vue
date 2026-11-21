@@ -7,13 +7,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkModalWindow ref="dialogEl" :width="400" :height="480" :autoHeight="true" @close="close" @esc="close" @closed="emit('closed')">
 	<template #header>{{ count == null ? i18n.ts._likes.title : i18n.tsx._likes.titleWithCount({ n: count }) }}</template>
 	<div :class="$style.content">
-		<MkPagination :paginator="paginator" :pullToRefresh="false">
-			<template #empty><MkResult type="empty" :text="i18n.ts.noUsers"/></template>
+		<MkPagination :paginator="paginator" :pullToRefresh="false" :paged="false" compactLoadMore>
+			<template #loading><MkLoading style="padding: 0;"/></template>
+			<template #empty><MkResult type="empty" :text="i18n.ts.noUsers" :class="$style.empty"/></template>
 			<template #default="{ items }">
 				<div :class="$style.users">
 					<div v-for="like in items" :key="like.id" :class="$style.user">
 						<MkA :to="userPage(like.user)" :class="$style.identity" @click="close">
-							<MkAvatar :user="like.user" :class="$style.avatar" indicator/>
+							<MkAvatar :user="like.user" :class="$style.avatar" imageOnly/>
 							<div :class="$style.names">
 								<MkUserName :user="like.user" :class="$style.name"/>
 								<div :class="$style.sub">
@@ -37,7 +38,7 @@ import type * as Misskey from 'misskey-js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { userPage } from '@@/js/user.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkFollowButton from '@/components/MkFollowButton.vue';
@@ -48,7 +49,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ (event: 'closed'): void }>();
 const dialogEl = useTemplateRef('dialogEl');
-const paginator = markRaw(new Paginator('notes/likes', { limit: 20, params: { noteId: props.noteId } }));
+const paginator = markRaw(new PagedPaginator('notes/likes', { params: { noteId: props.noteId } }));
 
 // 副标题显示个人简介首行，空的才退回 @handle
 function descriptionOf(user: Misskey.entities.UserDetailed): string {
@@ -60,6 +61,7 @@ function close(): void { dialogEl.value?.close(); }
 
 <style lang="scss" module>
 .content { padding: var(--MI-cardPadding, 18px); }
+.empty { padding: 0; }
 .users { display: flex; flex-direction: column; }
 .user {
 	display: flex;
@@ -68,8 +70,8 @@ function close(): void { dialogEl.value?.close(); }
 	min-width: 0;
 	padding: 12px 0;
 	border-bottom: var(--MI-divider);
-	&:last-child { border-bottom: 0; }
-	&:hover .name { color: var(--MI_THEME-link); }
+	&:first-child { padding-top: 0; }
+	&:last-child { padding-bottom: 0; border-bottom: 0; }
 }
 .identity {
 	display: flex;
@@ -78,6 +80,7 @@ function close(): void { dialogEl.value?.close(); }
 	flex: 1;
 	min-width: 0;
 	text-decoration: none;
+	&:hover .name { color: var(--MI_THEME-link); }
 }
 .avatar { flex-shrink: 0; width: 44px; height: 44px; }
 .names { display: flex; flex-direction: column; min-width: 0; gap: 2px; }

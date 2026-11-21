@@ -201,7 +201,6 @@ export class ExportClipsProcessorService {
 				replyId: clip.note.replyId,
 				renoteId: clip.note.renoteId,
 				poll: poll,
-				cw: clip.note.cw,
 				visibility: clip.note.visibility,
 				visibleUserIds: clip.note.visibleUserIds,
 				localOnly: clip.note.localOnly,

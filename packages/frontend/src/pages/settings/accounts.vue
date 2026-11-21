@@ -84,47 +84,4 @@ definePage(() => ({
 .user {
 	cursor: pointer;
 }
-
-.unknownUser {
-	display: flex;
-	align-items: center;
-	text-align: start;
-	padding: var(--MI-cardPadding);
-	background: var(--MI_THEME-panel);
-	border-radius: 8px;
-	font-size: 0.9em;
-}
-
-.unknownUserAvatarMock {
-	display: block;
-	width: 34px;
-	height: 34px;
-	line-height: 34px;
-	text-align: center;
-	font-size: 16px;
-	margin-right: 12px;
-	background-color: color-mix(in srgb, var(--MI_THEME-fg), transparent 85%);
-	color: var(--MI_THEME-fgTransparentWeak);
-	border-radius: 50%;
-}
-
-.unknownUserTitle {
-	display: block;
-	width: 100%;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	line-height: 18px;
-}
-
-.unknownUserSub {
-	display: block;
-	width: 100%;
-	font-size: 95%;
-	color: var(--MI_THEME-fgTransparentWeak);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	line-height: 16px;
-}
 </style>

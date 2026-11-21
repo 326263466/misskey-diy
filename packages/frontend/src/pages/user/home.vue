@@ -7,14 +7,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 <component :is="prefer.s.enablePullToRefresh ? MkPullToRefresh : 'div'" :refresher="() => reload()">
 	<div class="_pageBody">
 		<div ref="rootEl" class="ftskorzw" :class="{ wide: !narrow }" style="container-type: inline-size;">
-			<div class="main _gaps">
-				<div class="profile _gaps">
+			<div class="main _gaps _cardStack">
+				<div class="profile _gaps _cardStack">
 					<MkAccountMoved v-if="user.movedTo" :movedTo="user.movedTo"/>
 					<MkRemoteCaution v-if="user.host != null" :href="user.url ?? user.uri!"/>
 					<MkInfo v-if="user.host == null && user.username.includes('.')">{{ i18n.ts.isSystemAccount }}</MkInfo>
 
 					<div :key="user.id" class="main _panel">
-						<div ref="bannerEl" class="banner-container">
+						<div class="banner-container">
 							<div class="banner">
 								<div v-if="bannerUrl" class="banner-image" :style="{ backgroundImage: `url(${JSON.stringify(bannerUrl)})` }">
 									<img data-image-fade-background :src="bannerUrl" alt="" style="display: none;"/>
@@ -23,13 +23,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div class="fade"></div>
 							<div class="title">
 								<div class="name" :class="$style.nameRow">
-									<MkUserName :class="$style.displayName" :user="user" :nowrap="true"/>
-									<button v-if="$i" v-tooltip="memo || null" type="button" class="_button" :class="$style.memoButton" :aria-label="memo ? `${i18n.ts.editMemo}: ${memo}` : i18n.ts.addMemo" :disabled="isMemoBusy" @click="editMemo"><i class="ti ti-pencil" aria-hidden="true"></i><span :class="$style.memoText">{{ memo || i18n.ts.addMemo }}</span></button>
+									<MkUserNameGroup :user="user" :class="$style.profileName">
+										<button v-if="remarkName" type="button" class="_button" :class="[$style.displayName, $style.remark]" :disabled="remarkLoading || remarkSaving" :title="`${i18n.ts.name}: ${user.name ?? user.username}`" :aria-label="`${i18n.ts._userIdentity.editRemarkName}: ${remarkName}`" @click="editRemarkName">{{ remarkName }}</button>
+										<MkUserName v-else :class="$style.displayName" :user="user" :nowrap="true"/>
+									</MkUserNameGroup>
+									<MkUserRoles :user="user"/>
 								</div>
 								<div class="bottom" :class="$style.bannerUserInfo">
 									<span class="username" :class="$style.bannerUsername"><MkAcct :user="user" :detail="true"/></span>
 									<span v-if="user.isLocked"><i class="ti ti-lock"></i></span>
-									<span v-if="user.isBot"><i class="ti ti-robot"></i></span>
 								</div>
 							</div>
 							<span v-if="blockLabel" class="followed">{{ blockLabel }}</span>
@@ -42,13 +44,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkAvatar class="avatar" :user="user" indicator/>
 						<div class="title">
 							<div class="name" :class="[$style.nameRow, $style.centeredNameRow]">
-								<MkUserName :class="$style.displayName" :user="user" :nowrap="true"/>
-								<button v-if="$i" v-tooltip="memo || null" type="button" class="_button" :class="$style.memoButton" :aria-label="memo ? `${i18n.ts.editMemo}: ${memo}` : i18n.ts.addMemo" :disabled="isMemoBusy" @click="editMemo"><i class="ti ti-pencil" aria-hidden="true"></i><span :class="$style.memoText">{{ memo || i18n.ts.addMemo }}</span></button>
+								<MkUserNameGroup :user="user" :class="$style.profileName">
+									<button v-if="remarkName" type="button" class="_button" :class="[$style.displayName, $style.remark]" :disabled="remarkLoading || remarkSaving" :title="`${i18n.ts.name}: ${user.name ?? user.username}`" :aria-label="`${i18n.ts._userIdentity.editRemarkName}: ${remarkName}`" @click="editRemarkName">{{ remarkName }}</button>
+									<MkUserName v-else :class="$style.displayName" :user="user" :nowrap="true"/>
+								</MkUserNameGroup>
+								<MkUserRoles :user="user"/>
 							</div>
 							<div class="bottom">
 								<span class="username"><MkAcct :user="user" :detail="true"/></span>
 								<span v-if="user.isLocked"><i class="ti ti-lock"></i></span>
-								<span v-if="user.isBot"><i class="ti ti-robot"></i></span>
 							</div>
 						</div>
 						<div v-if="user.followedMessage != null" class="followedMessage">
@@ -56,17 +60,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<div class="messageHeader">{{ i18n.ts.messageToFollower }}</div>
 								<div><MkSparkle><Mfm :plain="true" :text="user.followedMessage" :author="user" class="_selectable"/></MkSparkle></div>
 							</MkFukidashi>
-						</div>
-						<div v-if="user.roles.length > 0" class="roles">
-							<span v-for="role in user.roles" :key="role.id" v-tooltip="role.description" class="role" :style="{ '--color': role.color ?? '' }">
-								<MkA v-adaptive-bg :to="`/roles/${role.id}`">
-									<img v-if="role.iconUrl" style="height: 1.3em; vertical-align: -0.275em;" :src="role.iconUrl"/>
-									<Mfm :text="role.name" :plain="true" :nowrap="true"/>
-								</MkA>
-							</span>
-						</div>
-						<div v-if="iAmModerator" class="moderationNote">
-							<MkModerationNote v-model="moderationNote" :save="saveModerationNote"/>
 						</div>
 						<div class="description">
 							<MkOmit>
@@ -128,15 +121,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 
 				<MkInfo v-if="blockLabel">{{ i18n.ts.blockedContent }}</MkInfo>
-				<div v-else class="contents _gaps">
-					<div v-if="user.pinnedNotes.length > 0" class="_gaps">
+				<div v-else class="contents _gaps _cardStack">
+					<div v-if="user.pinnedNotes.length > 0" class="_gaps _cardStack">
 						<MkNote v-for="note in user.pinnedNotes" :key="note.id" class="note _panel" :note="note" :pinned="true"/>
 					</div>
-					<MkInfo v-else-if="$i && $i.id === user.id">{{ i18n.ts.userPagePinTip }}</MkInfo>
 					<template v-if="narrow">
-						<MkLazy>
-							<XFiles :key="user.id" :user="user" @showMore="emit('showMoreFiles')"/>
-						</MkLazy>
 						<MkLazy>
 							<XActivity :key="user.id" :user="user"/>
 						</MkLazy>
@@ -148,8 +137,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 			</div>
-			<div v-if="!narrow && !blockLabel" class="sub _gaps" style="container-type: inline-size;">
-				<XFiles :key="user.id" :user="user" @showMore="emit('showMoreFiles')"/>
+			<div v-if="!narrow && !blockLabel" class="sub _gaps _cardStack" style="container-type: inline-size;">
 				<XActivity :key="user.id" :user="user"/>
 			</div>
 		</div>
@@ -158,23 +146,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, computed, onMounted, onUnmounted, onActivated, onDeactivated, nextTick, watch, ref, useTemplateRef } from 'vue';
+import { defineAsyncComponent, computed, inject, onActivated, onDeactivated, onMounted, watch, ref, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
-import { getScrollContainer } from '@@/js/scroll.js';
 import MkNote from '@/components/MkNote.vue';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import MkAccountMoved from '@/components/MkAccountMoved.vue';
 import MkFukidashi from '@/components/MkFukidashi.vue';
 import MkRemoteCaution from '@/components/MkRemoteCaution.vue';
-import MkModerationNote from '@/components/MkModerationNote.vue';
 import MkOmit from '@/components/MkOmit.vue';
 import MkInfo from '@/components/MkInfo.vue';
+import MkUserRoles from '@/components/MkUserRoles.vue';
+import MkUserNameGroup from '@/components/MkUserNameGroup.vue';
 import { getUserMenu } from '@/utility/get-user-menu.js';
 import number from '@/filters/number.js';
 import { userPage } from '@@/js/user.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
-import { $i, iAmModerator } from '@/i.js';
+import { $i } from '@/i.js';
 import { dateString } from '@/filters/date.js';
 import { confetti } from '@/utility/confetti.js';
 import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
@@ -185,9 +173,10 @@ import { prefer } from '@/preferences.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import { isBirthday } from '@/utility/is-birthday.js';
 import { getUserBlockingState } from '@/utility/user-blocking.js';
-import { editUserMemo } from '@/utility/user-memo.js';
 import { useUserStatistics } from '@/composables/use-user-statistics.js';
 import { useUserStatisticsVisibility } from '@/composables/use-user-statistics-visibility.js';
+import { useUserRemarkEditor } from '@/composables/use-user-remark-editor.js';
+import { DI } from '@/di.js';
 import type XTimeline_TypeReferenceOnly from './index.timeline.vue';
 
 function calcAge(birthdate: string): number {
@@ -205,7 +194,6 @@ function calcAge(birthdate: string): number {
 	return yearDiff;
 }
 
-const XFiles = defineAsyncComponent(() => import('./index.files.vue'));
 const XActivity = defineAsyncComponent(() => import('./index.activity.vue'));
 const XTimeline = defineAsyncComponent(() => import('./index.timeline.vue'));
 
@@ -222,13 +210,15 @@ const props = withDefaults(defineProps<{
 	disableNotes: false,
 });
 
-const emit = defineEmits<{
-	(ev: 'showMoreFiles'): void;
-}>();
-
 const router = useRouter();
 
 const user = ref(props.user);
+const pageActive = inject(DI.pageActive, ref(true));
+const activated = ref(true);
+onActivated(() => { activated.value = true; });
+onDeactivated(() => { activated.value = false; });
+const remarkEditor = useUserRemarkEditor(() => user.value.id, () => activated.value && pageActive.value);
+const { name: remarkName, loading: remarkLoading, failed: remarkFailed, saving: remarkSaving, edit: editRemarkName } = remarkEditor;
 watch(() => props.user, value => {
 	user.value = value;
 });
@@ -241,19 +231,7 @@ const blockLabel = computed(() => {
 const narrow = ref<null | boolean>(props.singleColumn ? true : null);
 const rootEl = useTemplateRef('rootEl');
 useUserStatistics(user, { active: useUserStatisticsVisibility(rootEl) });
-const bannerEl = useTemplateRef('bannerEl');
-const memo = ref(props.user.memo ?? '');
-const isMemoBusy = ref(false);
 const timelineEl = useTemplateRef<InstanceType<typeof XTimeline_TypeReferenceOnly>>('timelineEl');
-const moderationNote = ref(props.user.moderationNote ?? '');
-watch([() => props.user.id, () => props.user.moderationNote], () => {
-	moderationNote.value = props.user.moderationNote ?? '';
-});
-
-async function saveModerationNote(value: string) {
-	await os.apiWithDialog('admin/update-user-note', { userId: props.user.id, text: value });
-}
-
 const bannerUrl = computed(() => props.user.bannerUrl == null ? null
 	: prefer.s.disableShowingAnimatedImages ? getStaticImageUrl(props.user.bannerUrl) : props.user.bannerUrl);
 
@@ -262,25 +240,18 @@ const age = computed(() => {
 });
 
 function menu(ev: PointerEvent) {
-	const { menu, cleanup } = getUserMenu(user.value, router);
+	const actions = remarkEditor.captureActions();
+	const { menu, cleanup } = getUserMenu(user.value, router, {
+		profileRemark: {
+			name: remarkName.value,
+			busy: remarkLoading.value || remarkSaving.value,
+			failed: remarkFailed.value,
+			edit: actions.edit,
+			retry: actions.retry,
+		},
+	});
 	os.popupMenu(menu, ev.currentTarget ?? ev.target).finally(cleanup);
 }
-
-async function editMemo() {
-	if (isMemoBusy.value) return;
-	isMemoBusy.value = true;
-	const userId = props.user.id;
-	try {
-		const result = await editUserMemo(userId, memo.value);
-		if (result != null && userId === props.user.id) memo.value = result;
-	} finally {
-		isMemoBusy.value = false;
-	}
-}
-
-watch([() => props.user.id, () => props.user.memo], () => {
-	memo.value = props.user.memo ?? '';
-});
 
 // ここでは失敗は握りつぶす（Pull to Refreshがもどらなくなるので）
 async function reload() {
@@ -288,37 +259,6 @@ async function reload() {
 		props.refreshUser?.(),
 		timelineEl.value?.reload(),
 	]);
-}
-
-let bannerParallaxResizeObserver: ResizeObserver | null = null;
-
-function calcBannerParallax() {
-	if (!bannerEl.value || !CSS.supports('view-timeline-inset', 'auto 100px')) return;
-	const elRect = bannerEl.value.getBoundingClientRect();
-	const scrollEl = getScrollContainer(bannerEl.value);
-	const scrollPosition = scrollEl?.scrollTop ?? window.scrollY;
-	const scrollContainerHeight = scrollEl?.clientHeight ?? window.innerHeight;
-	const scrollContainerTop = scrollEl?.getBoundingClientRect().top ?? 0;
-	const top = scrollPosition + elRect.top - scrollContainerTop;
-	const bottom = scrollContainerHeight - top;
-	bannerEl.value.style.setProperty('--bannerParallaxInset', `auto ${bottom}px`);
-}
-
-function initCalcBannerParallax() {
-	const scrollEl = bannerEl.value ? getScrollContainer(bannerEl.value) : null;
-	if (scrollEl != null && CSS.supports('view-timeline-inset', 'auto 100px')) {
-		bannerParallaxResizeObserver = new ResizeObserver(() => {
-			calcBannerParallax();
-		});
-		bannerParallaxResizeObserver.observe(scrollEl);
-	}
-}
-
-function disposeBannerParallaxResizeObserver() {
-	if (bannerParallaxResizeObserver) {
-		bannerParallaxResizeObserver.disconnect();
-		bannerParallaxResizeObserver = null;
-	}
 }
 
 onMounted(() => {
@@ -329,21 +269,7 @@ onMounted(() => {
 			duration: 1000 * 4,
 		});
 	}
-
-	nextTick(calcBannerParallax);
-
-	initCalcBannerParallax();
 });
-
-onActivated(() => {
-	if (bannerEl.value) {
-		calcBannerParallax();
-		initCalcBannerParallax();
-	}
-});
-
-onUnmounted(disposeBannerParallaxResizeObserver);
-onDeactivated(disposeBannerParallaxResizeObserver);
 </script>
 
 <style lang="scss" scoped>
@@ -353,7 +279,7 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 
 		> .punished {
 			font-size: 0.8em;
-			padding: 16px;
+			padding: var(--MI-cardPadding);
 		}
 
 		> .profile {
@@ -378,9 +304,8 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 							width: 100%;
 							height: 100%;
 							background-size: cover;
-							background-repeat: repeat-y;
+							background-repeat: no-repeat;
 							background-position: center;
-							will-change: background-position-y;
 						}
 					}
 
@@ -446,13 +371,14 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 							line-height: 32px;
 							font-weight: bold;
 							font-size: 1.8em;
-							filter: drop-shadow(0 0 4px #000);
 						}
 
 						> .bottom {
+							display: flex;
+							align-items: center;
+							gap: var(--MI-userIdentityGap);
 							> * {
 								display: inline-block;
-								margin-right: 16px;
 								line-height: 20px;
 								opacity: 0.8;
 
@@ -467,15 +393,18 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 				> .title {
 					display: none;
 					text-align: center;
-					padding: 50px 8px 16px 8px;
+					padding: 50px var(--MI-cardPadding) var(--MI-cardPadding);
 					font-weight: bold;
 					border-bottom: var(--MI-divider);
 
 					> .bottom {
+						display: flex;
+						align-items: center;
+						justify-content: center;
+						gap: var(--MI-userIdentityGap);
 						color: var(--MI_THEME-fgTransparentWeak);
 						> * {
 							display: inline-block;
-							margin-right: 8px;
 						}
 					}
 				}
@@ -492,7 +421,7 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 				}
 
 				> .followedMessage {
-					padding: 24px 24px 0 154px;
+					padding: var(--MI-cardPadding) var(--MI-cardPadding) 0 154px;
 
 					> .fukidashi {
 						display: block;
@@ -507,27 +436,8 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 					}
 				}
 
-				> .roles {
-					padding: 24px 24px 0 154px;
-					font-size: 0.95em;
-					display: flex;
-					flex-wrap: wrap;
-					gap: 8px;
-
-					> .role {
-						border: var(--MI-dividerWidth) solid var(--color, var(--MI-dividerColor));
-						border-radius: 999px;
-						margin-right: 4px;
-						padding: 3px 8px;
-					}
-				}
-
-				> .moderationNote {
-					margin: 12px 24px 0 154px;
-				}
-
 				> .description {
-					padding: 16px 24px 16px 154px;
+					padding: var(--MI-cardPadding) var(--MI-cardPadding) var(--MI-cardPadding) 154px;
 					font-size: 0.95em;
 
 					.empty {
@@ -537,7 +447,7 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 				}
 
 				> .fields {
-					padding: 8px 24px;
+					padding: 8px var(--MI-cardPadding);
 					font-size: 0.9em;
 					border-top: var(--MI-divider);
 
@@ -573,10 +483,10 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 
 				> .status {
 					display: flex;
-					padding: 16px 24px;
+					padding: var(--MI-cardPadding);
 					border-top: var(--MI-divider);
 
-					> a {
+					> a, > div {
 						flex: 1;
 						min-width: 0;
 						text-align: center;
@@ -658,29 +568,20 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 				}
 
 				> .followedMessage {
-					padding: 16px 16px 0 16px;
-				}
-
-				> .roles {
-					padding: 16px 16px 0 16px;
-					justify-content: center;
-				}
-
-				> .moderationNote {
-					margin: 16px 16px 0 16px;
+					padding: var(--MI-cardPadding) var(--MI-cardPadding) 0;
 				}
 
 				> .description {
-					padding: 16px;
+					padding: var(--MI-cardPadding);
 					text-align: center;
 				}
 
 				> .fields {
-					padding: 16px;
+					padding: 16px var(--MI-cardPadding);
 				}
 
 				> .status {
-					padding: 16px;
+					padding: var(--MI-cardPadding);
 				}
 			}
 
@@ -690,35 +591,6 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 				}
 			}
 		}
-	}
-}
-
-@supports (view-timeline-name: --name) {
-	.ftskorzw {
-		> .main {
-			> .profile > .main {
-				> .banner-container {
-					view-timeline-name: --bannerParallax;
-					view-timeline-inset: var(--bannerParallaxInset, auto);
-					view-timeline-axis: block;
-
-					> .banner > .banner-image {
-						animation: bannerParallaxKeyframes linear both;
-						animation-timeline: --bannerParallax;
-						animation-range: cover;
-					}
-				}
-			}
-		}
-	}
-}
-
-@keyframes bannerParallaxKeyframes {
-	from {
-		background-position-y: 50%;
-	}
-	to {
-		background-position-y: calc(50% + var(--bannerHeight, 250px) / 3);
 	}
 }
 </style>
@@ -744,8 +616,9 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 
 .nameRow {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px;
+	gap: var(--MI-userIdentityGap);
 	line-height: 1.5;
 }
 
@@ -754,35 +627,27 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 }
 
 .displayName {
+	flex: 0 1 auto;
 	min-width: 0;
+	max-width: 100%;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
-.memoButton {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
+.profileName > .remark {
+	display: block;
+	flex: 0 1 auto;
 	min-width: 0;
-	font-size: 14px;
-	font-weight: normal;
-	line-height: 1;
+	max-width: 100%;
 	color: inherit;
-	opacity: 0.8;
-
-	&:hover { opacity: 1; }
-}
-
-.centeredNameRow .memoButton {
-	color: var(--MI_THEME-fgTransparentWeak);
-}
-
-.memoText {
-	display: inline-block;
-	max-width: 16em;
+	font: inherit;
+	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	white-space: nowrap;
+}
+
+:global(.banner-container) .displayName {
+	text-shadow: 0 1px 4px var(--MI_THEME-shadow);
 }
 
 .tl {
@@ -795,4 +660,5 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 	margin-left: 4px;
 	color: var(--MI_THEME-success);
 }
+
 </style>

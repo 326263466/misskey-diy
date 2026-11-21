@@ -53,22 +53,27 @@ function createRender(params: {
 						const body = await new Response(bodyStream).json() as entities.V2AdminEmojiListRequest;
 
 						const emojis = storedEmojis;
-						const limit = body.limit ?? 10;
-						const page = body.page ?? 1;
-						const result = emojis.slice((page - 1) * limit, page * limit);
+						const pageSize = body.pageSize ?? 20;
+						const page = Math.min(body.page ?? 1, Math.max(1, Math.ceil(emojis.length / pageSize)));
+						const result = emojis.slice((page - 1) * pageSize, page * pageSize);
 
 						return HttpResponse.json({
-							emojis: result,
-							count: Math.min(emojis.length, limit),
-							allCount: emojis.length,
-							allPages: Math.ceil(emojis.length / limit),
+							items: result,
+							total: emojis.length,
+							page,
+							pageSize,
 						});
 					}),
-					http.post('/api/drive/folders', () => {
-						return HttpResponse.json([]);
+					http.post('/api/drive/folders', async ({ request }) => {
+						const req = await request.json() as entities.DriveFoldersRequest;
+						return HttpResponse.json({ items: [], total: 0, page: 1, pageSize: req.pageSize ?? 20 });
 					}),
-					http.post('/api/drive/files', () => {
-						return HttpResponse.json(storedDriveFiles);
+					http.post('/api/drive/files', async ({ request }) => {
+						const req = await request.json() as entities.DriveFilesRequest;
+						const files = storedDriveFiles.filter(file => file.folderId === (req.folderId ?? null));
+						const pageSize = req.pageSize ?? 20;
+						const page = Math.min(req.page ?? 1, Math.max(1, Math.ceil(files.length / pageSize)));
+						return HttpResponse.json({ items: files.slice((page - 1) * pageSize, page * pageSize), total: files.length, page, pageSize });
 					}),
 					http.post('/api/drive/files/create', async ({ request }) => {
 						const data = await request.formData();

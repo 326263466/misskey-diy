@@ -73,6 +73,15 @@ describe('群专属红包展示与类型切换', () => {
 			setup: () => ({ draft }),
 			template: '<MkRedPacketEditor v-model="draft" simple fixedAudience allowPassword allowExclusive roomId="room"/>',
 		}, { global: { stubs } });
+		const amount = view.getByRole('spinbutton', { name: i18n.ts._redPacket.totalAmount });
+		expect((amount as HTMLInputElement).value).toBe('');
+		expect((view.getByRole('spinbutton', { name: i18n.ts._redPacket.count }) as HTMLInputElement).value).toBe('');
+		await fireEvent.update(amount, '1.50');
+		await fireEvent.keyDown(amount, { key: 'ArrowUp' });
+		expect(draft.value.totalCoins).toBe(2.5);
+		await fireEvent.keyDown(amount, { key: 'ArrowDown' });
+		expect(draft.value.totalCoins).toBe(1.5);
+		Object.assign(draft.value, { totalCoins: 10, count: 5 });
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts._redPacket.exclusivePacket }));
 		expect(draft.value).toMatchObject({ kind: 'direct', audience: 'room', recipientIds: [], count: 1, mode: 'equal' });
 		expect(redPacketValidation(draft.value)).not.toBeNull();

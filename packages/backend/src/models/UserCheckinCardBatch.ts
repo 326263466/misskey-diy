@@ -22,7 +22,7 @@ export class MiUserCheckinCardBatch {
 	public user: MiUser | null;
 
 	@Column('varchar', { length: 16 })
-	public source: 'exchange' | 'reward' | 'legacy' | 'redemption';
+	public source: 'reward' | 'legacy' | 'redemption';
 
 	@Column('timestamp with time zone')
 	public createdAt: Date;

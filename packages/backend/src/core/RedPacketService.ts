@@ -260,7 +260,7 @@ export class RedPacketService implements OnApplicationBootstrap, OnApplicationSh
 	}
 
 	@bindThis
-	public async list(me: Viewer, limit: number, untilId?: string, scope: 'sent' | 'received' | 'claimable' = 'sent'): Promise<RedPacketSummary[]> {
+	public async list(me: Viewer, requestedPage: number, pageSize: number, scope: 'sent' | 'received' | 'claimable' = 'sent') {
 		const query = this.db.getRepository(MiRedPacket).createQueryBuilder('packet');
 		if (scope === 'sent') query.where('packet.userId = :userId', { userId: me.id });
 		else {
@@ -279,11 +279,12 @@ export class RedPacketService implements OnApplicationBootstrap, OnApplicationSh
 			.andWhere('NOT EXISTS (SELECT 1 FROM red_packet_claim claim WHERE claim."redPacketId" = packet.id AND claim."userId" = :userId)')
 			.andWhere('(packet."startsAt" IS NULL OR packet."startsAt" <= CURRENT_TIMESTAMP)')
 			.andWhere(`(packet.kind <> 'direct' OR packet.audience <> 'room' OR EXISTS (SELECT 1 FROM chat_room room WHERE room.id = packet."roomId" AND room."isArchived" = false AND (room."ownerId" = :userId OR EXISTS (SELECT 1 FROM chat_room_membership member WHERE member."roomId" = room.id AND member."userId" = :userId))))`);
-		if (untilId) query.andWhere('packet.id < :untilId', { untilId });
-		const packets = await query.orderBy('packet.id', 'DESC').take(limit).getMany();
+		const total = await query.clone().getCount();
+		const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)));
+		const packets = await query.orderBy('packet.id', 'DESC').skip((page - 1) * pageSize).take(pageSize).getMany();
 		const claims = packets.length ? await this.db.getRepository(MiRedPacketClaim).findBy({ redPacketId: In(packets.map(packet => packet.id)), userId: me.id }) : [];
 		const claimed = new Map(claims.map(claim => [claim.redPacketId, claim.coins]));
-		return this.summarizeMany(packets, claimed, me);
+		return { items: await this.summarizeMany(packets, claimed, me), total, page, pageSize };
 	}
 
 	@bindThis

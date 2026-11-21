@@ -30,7 +30,7 @@ export type RedPacketDraft = {
 
 export function createRedPacketDraft(kind: RedPacketDraft['kind'] = 'group', recipientIds: string[] = [], roomId?: string): RedPacketDraft {
 	const recipients = [...new Set(recipientIds)];
-	return { kind, roomId, audience: roomId ? 'room' : recipients.length > 0 || kind !== 'group' ? 'recipients' : 'public', recipientIds: recipients, coverId: 'classic', mode: kind === 'group' ? 'random' : 'equal', totalCoins: 10, count: kind === 'group' ? Math.min(5, recipients.length || 5) : 1, message: '', expiresInHours: 24, requestId: crypto.randomUUID() };
+	return { kind, roomId, audience: roomId ? 'room' : recipients.length > 0 || kind !== 'group' ? 'recipients' : 'public', recipientIds: recipients, coverId: 'classic', mode: kind === 'group' ? 'random' : 'equal', totalCoins: 0, count: kind === 'group' ? 0 : 1, message: '', expiresInHours: 24, requestId: crypto.randomUUID() };
 }
 
 export function redPacketValidation(draft: RedPacketDraft, balance?: number | null, options: { recovering?: boolean } = {}): string | null {
@@ -61,8 +61,7 @@ export function redPacketError(error: unknown, fallback: string = i18n.ts._redPa
 		case 'RED_PACKET_PASSWORD_REQUIRED': return i18n.ts._redPacket.passwordRequired;
 		case 'RED_PACKET_NOT_STARTED': return i18n.ts._redPacket.scheduled;
 		case 'INSUFFICIENT_WALLET_BALANCE':
-		case 'INSUFFICIENT_BALANCE':
-		case 'INSUFFICIENT_COINS': return i18n.ts._redPacket.insufficientCoins;
+		case 'INSUFFICIENT_BALANCE': return i18n.ts._redPacket.insufficientCoins;
 		case 'RED_PACKET_EXPIRED': return i18n.ts._redPacket.expired;
 		case 'RED_PACKET_EXHAUSTED': return i18n.ts._redPacket.exhausted;
 		case 'RED_PACKET_CANCELLED': return i18n.ts._redPacket.cancelled;
@@ -71,15 +70,13 @@ export function redPacketError(error: unknown, fallback: string = i18n.ts._redPa
 		case 'NO_SUCH_RED_PACKET': return i18n.ts._redPacket.unavailable;
 		case 'WALLET_BALANCE_LIMIT': return i18n.ts._wallet.balanceLimit;
 		case 'RED_PACKET_REQUEST_CONFLICT':
-		case 'REQUEST_CONFLICT':
-		case 'REQUEST_ID_CONFLICT': return i18n.ts._redPacket.requestConflict;
+		case 'REQUEST_CONFLICT': return i18n.ts._redPacket.requestConflict;
 		case 'INVALID_RED_PACKET': return i18n.ts._redPacket.invalidDraft;
 		case 'BLOCKED':
 		case 'BLOCKING':
 		case 'FORBIDDEN':
 		case 'RED_PACKET_NOT_ALLOWED':
-		case 'RED_PACKET_ACCESS_DENIED':
-		case 'ACCOUNT_SUSPENDED': return i18n.ts._redPacket.notAllowed;
+		case 'RED_PACKET_ACCESS_DENIED': return i18n.ts._redPacket.notAllowed;
 		default: return fallback;
 	}
 }
@@ -87,11 +84,11 @@ export function redPacketError(error: unknown, fallback: string = i18n.ts._redPa
 export function redPacketRequestRejected(error: unknown): boolean {
 	const code = (error as { code?: string } | null)?.code ?? '';
 	return [
-		'INSUFFICIENT_COINS', 'INSUFFICIENT_WALLET_BALANCE', 'INSUFFICIENT_BALANCE', 'INVALID_RED_PACKET', 'RED_PACKET_NOT_ALLOWED', 'INVALID_PARAM',
+		'INSUFFICIENT_WALLET_BALANCE', 'INSUFFICIENT_BALANCE', 'INVALID_RED_PACKET', 'RED_PACKET_NOT_ALLOWED', 'INVALID_PARAM',
 		'NO_SUCH_RENOTE_TARGET', 'CANNOT_RENOTE_TO_A_PURE_RENOTE', 'CANNOT_RENOTE_DUE_TO_VISIBILITY',
 		'NO_SUCH_REPLY_TARGET', 'CANNOT_REPLY_TO_AN_INVISIBLE_NOTE', 'CANNOT_REPLY_TO_A_PURE_RENOTE',
 		'CANNOT_REPLY_TO_SPECIFIED_VISIBILITY_NOTE_WITH_EXTENDED_VISIBILITY', 'CANNOT_CREATE_ALREADY_EXPIRED_POLL',
 		'NO_SUCH_CHANNEL', 'YOU_HAVE_BEEN_BLOCKED', 'NO_SUCH_FILE', 'CANNOT_RENOTE_OUTSIDE_OF_CHANNEL',
-		'CONTAINS_PROHIBITED_WORDS', 'CONTAINS_TOO_MANY_MENTIONS', 'RATE_LIMIT_EXCEEDED', 'ACCOUNT_SUSPENDED',
+		'CONTAINS_PROHIBITED_WORDS', 'CONTAINS_TOO_MANY_MENTIONS', 'RATE_LIMIT_EXCEEDED',
 	].includes(code);
 }

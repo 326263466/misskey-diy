@@ -4,17 +4,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard :tabs="headerTabs">
+<PageWithHeader contentCard>
 	<div class="_pageBody">
 		<SearchMarker path="/admin/moderation" :label="i18n.ts.moderationSettings" :keywords="['moderation']" icon="ti ti-shield" :inlining="['serverRules']">
 			<div class="_gaps_m">
 				<SearchMarker :keywords="['open', 'registration']">
 					<MkSwitch :modelValue="enableRegistration" :disabled="registrationSaving" @update:modelValue="onChange_enableRegistration">
 						<template #label><SearchLabel>{{ i18n.ts._serverSettings.openRegistration }}</SearchLabel></template>
-						<template #caption>
-							<div><SearchText>{{ i18n.ts._serverSettings.thisSettingWillAutomaticallyOffWhenModeratorsInactive }}</SearchText></div>
-							<div><i class="ti ti-alert-triangle" style="color: var(--MI_THEME-warn);"></i> <SearchText>{{ i18n.ts._serverSettings.openRegistrationWarning }}</SearchText></div>
-						</template>
 					</MkSwitch>
 				</SearchMarker>
 
@@ -24,20 +20,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkSwitch>
 				</SearchMarker>
 
-				<SearchMarker :keywords="['open', 'access', 'visitor', 'guest']">
-					<MkSwitch :modelValue="openGuestAccess" data-testid="open-guest-access" @update:modelValue="onChange_openGuestAccess">
-						<template #label><SearchLabel>{{ i18n.ts._serverSettings.openGuestAccess }}</SearchLabel></template>
-						<template #caption><SearchText>{{ i18n.ts._serverSettings.openGuestAccessDescription }}</SearchText></template>
-					</MkSwitch>
-				</SearchMarker>
-
-				<SearchMarker v-if="!openGuestAccess" :keywords="['ugc', 'content', 'visibility', 'visitor', 'guest']">
-					<MkSelect v-model="ugcVisibilityForVisitor" :items="ugcVisibilityForVisitorDef" @update:modelValue="onChange_ugcVisibilityForVisitor">
-						<template #label><SearchLabel>{{ i18n.ts._serverSettings.userGeneratedContentsVisibilityForVisitor }}</SearchLabel></template>
-						<template #caption>
-							<div><SearchText>{{ i18n.ts._serverSettings.userGeneratedContentsVisibilityForVisitor_description }}</SearchText></div>
-							<div><i class="ti ti-alert-triangle" style="color: var(--MI_THEME-warn);"></i> <SearchText>{{ i18n.ts._serverSettings.userGeneratedContentsVisibilityForVisitor_description2 }}</SearchText></div>
-						</template>
+				<SearchMarker :keywords="['login', 'visibility', 'visitor', 'guest']">
+					<MkSelect v-model="siteAccess" :items="siteAccessDef" :disabled="siteAccessSaving" @update:modelValue="onChange_siteAccess">
+						<template #label><SearchLabel>{{ i18n.ts._serverSettings.siteAccess }}</SearchLabel></template>
 					</MkSelect>
 				</SearchMarker>
 
@@ -161,12 +146,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
 import XServerRules from './server-rules.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { misskeyApiWithToast } from '@/utility/misskey-api-with-toast.js';
 import { fetchInstance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
@@ -181,17 +167,15 @@ const enableRegistration = ref(!meta.disableRegistration);
 const registrationSaving = ref(false);
 const emailRequiredForSignup = ref(meta.emailRequiredForSignup);
 const {
-	model: ugcVisibilityForVisitor,
-	def: ugcVisibilityForVisitorDef,
+	model: siteAccess,
+	def: siteAccessDef,
 } = useMkSelect({
 	items: [
-		{ label: i18n.ts._serverSettings._userGeneratedContentsVisibilityForVisitor.all, value: 'all' },
-		{ label: i18n.ts._serverSettings._userGeneratedContentsVisibilityForVisitor.localOnly, value: 'local' },
-		{ label: i18n.ts._serverSettings._userGeneratedContentsVisibilityForVisitor.none, value: 'none' },
+		{ label: i18n.ts._serverSettings.publicAccess, value: 'public' },
+		{ label: i18n.ts._serverSettings.loginRequired, value: 'login' },
 	],
-	initialValue: meta.ugcVisibilityForVisitor,
+	initialValue: meta.loginRequired ? 'login' : 'public',
 });
-const openGuestAccess = ref(meta.clientOptions.openGuestAccess === true);
 const sensitiveWords = ref(meta.sensitiveWords.join('\n'));
 const prohibitedWords = ref(meta.prohibitedWords.join('\n'));
 const prohibitedWordsForNameOfUser = ref(meta.prohibitedWordsForNameOfUser.join('\n'));
@@ -203,23 +187,15 @@ const mediaSilencedHosts = ref(meta.mediaSilencedHosts.join('\n'));
 
 async function onChange_enableRegistration(value: boolean) {
 	if (registrationSaving.value || value === enableRegistration.value) return;
-	// 同源码：开启注册前先确认说明。
-	if (value) {
-		const { canceled } = await os.confirm({
-			type: 'warning',
-			text: i18n.ts.acknowledgeNotesAndEnable,
-		});
-		if (canceled || registrationSaving.value) return;
-	}
 	const previousValue = enableRegistration.value;
 	registrationSaving.value = true;
 	enableRegistration.value = value;
 	let saved = false;
 
 	try {
-		await os.apiWithDialog('admin/update-meta', {
+		await misskeyApiWithToast('admin/update-meta', {
 			disableRegistration: !value,
-		}, undefined, undefined, { toastOnInternalError: true });
+		}, null);
 		saved = true;
 		const updatedMeta = await fetchInstance(true);
 		enableRegistration.value = !updatedMeta.disableRegistration;
@@ -233,37 +209,30 @@ async function onChange_enableRegistration(value: boolean) {
 
 function onChange_emailRequiredForSignup(value: boolean) {
 	// 成功不提示；失败原因由公共流程提示，并还原开关。
-	os.apiWithDialog('admin/update-meta', {
+	misskeyApiWithToast('admin/update-meta', {
 		emailRequiredForSignup: value,
-	}, undefined, undefined, { toastOnInternalError: true }).then(() => {
+	}, null).then(() => {
 		fetchInstance(true);
 	}, () => {
 		emailRequiredForSignup.value = !value;
 	});
 }
 
-async function onChange_openGuestAccess(value: boolean) {
+let savedSiteAccess = siteAccess.value;
+const siteAccessSaving = ref(false);
+
+async function onChange_siteAccess(value: typeof siteAccess.value) {
+	if (siteAccessSaving.value) return;
+	siteAccessSaving.value = true;
 	try {
-		await os.apiWithDialog('admin/update-meta', { clientOptions: { openGuestAccess: value } }, undefined, undefined, { toastOnInternalError: true });
-		openGuestAccess.value = value;
+		await misskeyApiWithToast('admin/update-meta', { loginRequired: value === 'login' }, null);
+		savedSiteAccess = value;
 		await fetchInstance(true);
 	} catch {
-		// 保存失败时值尚未更新；公共流程已提示原因。
+		siteAccess.value = savedSiteAccess;
+	} finally {
+		siteAccessSaving.value = false;
 	}
-}
-
-let savedUgcVisibilityForVisitor = ugcVisibilityForVisitor.value;
-
-function onChange_ugcVisibilityForVisitor(value: typeof ugcVisibilityForVisitor.value) {
-	// 选择成功不提示；失败提示由 apiWithDialog 处理，并还原选择
-	os.apiWithDialog('admin/update-meta', {
-		ugcVisibilityForVisitor: value,
-	}).then(() => {
-		savedUgcVisibilityForVisitor = value;
-		fetchInstance(true);
-	}, () => {
-		ugcVisibilityForVisitor.value = savedUgcVisibilityForVisitor;
-	});
 }
 
 function save_preservedUsernames() {
@@ -337,8 +306,6 @@ function save_mediaSilencedHosts() {
 		os.toast(i18n.ts.saved, 'success');
 	}, () => {}); // 失败提示由 apiWithDialog 处理
 }
-
-const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: i18n.ts.moderationSettings,

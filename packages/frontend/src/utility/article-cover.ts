@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+export type ArticleCoverSource = { title: string; createdAt: string; name: string; userId: string };
+
 const palettes = [
 	{ paper: '#091B43', ink: '#F6EED7', accent: '#164CF0', accentInk: '#F6EED7' },
 	{ paper: '#F5EEDF', ink: '#191E18', accent: '#DE460B', accentInk: '#FFF3DA' },
@@ -27,7 +29,7 @@ function escapeXml(value: string): string {
 	}).join('').replace(/&/gu, '&amp;').replace(/</gu, '&lt;').replace(/>/gu, '&gt;').replace(/"/gu, '&quot;').replace(/'/gu, '&apos;');
 }
 
-export function generateArticleCover(source: { title: string; createdAt: string; name: string; userId: string }): string {
+export function generateArticleCover(source: ArticleCoverSource): string {
 	// 草稿和发布后都保留 name；标题或日期变化不会重新分配颜色。
 	let hash = 2166136261;
 	for (const character of `${source.userId}:${source.name}`) hash = Math.imul(hash ^ character.codePointAt(0)!, 16777619);
@@ -83,7 +85,7 @@ export function generateArticleCover(source: { title: string; createdAt: string;
 	return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
 }
 
-export async function createArticleCoverFile(source: Parameters<typeof generateArticleCover>[0]): Promise<File> {
+export async function createArticleCoverFile(source: ArticleCoverSource): Promise<File> {
 	const image = new Image();
 	image.src = generateArticleCover(source);
 	await image.decode();
@@ -93,7 +95,7 @@ export async function createArticleCoverFile(source: Parameters<typeof generateA
 	const context = canvas.getContext('2d');
 	if (!context) throw new Error('Canvas is unavailable');
 	context.drawImage(image, 0, 0, canvas.width, canvas.height);
-	// 保存为普通图片，上传、草稿恢复和封面替换沿用已有附件流程。
+	// 发布时才转为普通图片；编辑和本地草稿只保存生成参数。
 	const blob = await new Promise<Blob>((resolve, reject) => {
 		canvas.toBlob(result => result ? resolve(result) : reject(new Error('Failed to render article cover')), 'image/png');
 	});

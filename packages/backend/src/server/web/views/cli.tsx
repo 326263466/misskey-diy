@@ -3,7 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { formatPageTitle } from 'i18n/const';
 export function CliPage(props: {
+	instanceName: string;
 	version: string;
 }) {
 	return (
@@ -12,7 +14,7 @@ export function CliPage(props: {
 			<html lang="zh-CN">
 				<head>
 					<meta charset="UTF-8" />
-					<title>CLI Tool</title>
+					<title safe>{formatPageTitle('命令行工具', props.instanceName)}</title>
 
 					<link rel="stylesheet" href="/static-assets/misc/cli.css" />
 				</head>

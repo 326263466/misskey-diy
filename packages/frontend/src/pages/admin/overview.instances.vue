@@ -38,10 +38,10 @@ const fetch = async () => {
 	try {
 		const result = await misskeyApi('federation/instances', {
 			sort: '+latestRequestReceivedAt',
-			limit: 6,
+			pageSize: 6,
 		}, undefined, AbortSignal.any([current.signal, AbortSignal.timeout(20_000)]));
 		if (current.signal.aborted) return;
-		instances.value = result;
+		instances.value = result.items;
 		failed.value = false;
 	} catch {
 		if (!current.signal.aborted) failed.value = true;

@@ -4,11 +4,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="layoutEl" class="_pageLayout" :class="[$style.layout, { _pageLayoutWithSidebar: !narrow }]">
-	<PageWithHeader class="_pageContent" :class="$style.main" hideHeader>
+<div ref="layoutEl" class="_pageBody" :class="[$style.layout, { [$style.withSidebar]: !narrow }]">
+	<div :class="$style.main">
 		<MkError v-if="error" @retry="fetchPost()"/>
-		<MkLoading v-else-if="!post"/>
-		<div v-else class="_gaps">
+		<MkLoading v-else-if="!post" page fillHeight data-content-loading/>
+		<div v-else class="_gaps _cardStack">
 			<section class="_panel" :class="$style.hero">
 				<div :class="$style.heroMain">
 					<div :class="$style.heroBody">
@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</div>
 					<div :class="$style.heroActions">
-						<button v-tooltip="post.isLiked ? i18n.ts._gallery.unlike : i18n.ts._gallery.like" type="button" class="_button" :class="[$style.iconButton, { [$style.iconButtonActive]: post.isLiked }]" :aria-label="post.isLiked ? i18n.ts._gallery.unlike : i18n.ts._gallery.like" :aria-pressed="post.isLiked ?? false" @click="post.isLiked ? unlike() : like()"><i :class="post.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'" aria-hidden="true"></i></button>
+						<button v-tooltip="post.isLiked ? i18n.ts._gallery.unlike : i18n.ts._gallery.like" type="button" class="_button" :class="[$style.iconButton, { [$style.iconButtonActive]: post.isLiked }]" :aria-label="post.isLiked ? i18n.ts._gallery.unlike : i18n.ts._gallery.like" :aria-pressed="post.isLiked ?? false" @click="post.isLiked ? unlike() : like($event)"><i :class="post.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'" aria-hidden="true"></i></button>
 						<button v-tooltip="i18n.ts.more" type="button" class="_button" :class="$style.iconButton" :aria-label="i18n.ts.more" aria-haspopup="menu" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 					</div>
 				</div>
@@ -57,10 +57,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</MkPagination>
 			</MkContainer>
-			<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
+			<MkAd/>
 		</div>
-	</PageWithHeader>
-	<div v-show="!narrow" ref="sidebarEl" class="_pageNavigation" :class="$style.sidebar"></div>
+	</div>
+	<div v-show="!narrow" ref="sidebarEl" :class="$style.sidebar"></div>
 </div>
 </template>
 
@@ -82,8 +82,9 @@ import { openShareDialog } from '@/utility/share-dialog.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { getAbuseReportMenu } from '@/utility/abuse-report.js';
 import { useRouter } from '@/router.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { usePageNavigationNarrow } from '@/composables/use-page-navigation-narrow.js';
+import { likeBurst } from '@/utility/confetti.js';
 
 const router = useRouter();
 
@@ -97,11 +98,8 @@ const narrow = usePageNavigationNarrow(layoutEl);
 const post = ref<Misskey.entities.GalleryPost | null>(null);
 const error = ref<any>(null);
 const isOwner = computed(() => $i != null && post.value != null && $i.id === post.value.userId);
-const otherPostsPaginator = markRaw(new Paginator('users/gallery/posts', {
-	limit: 6,
-	computedParams: computed(() => ({
-		userId: post.value!.user.id,
-	})),
+const otherPostsPaginator = markRaw(new PagedPaginator('users/gallery/posts', {
+	computedParams: computed(() => post.value ? { userId: post.value.user.id } : undefined),
 }));
 
 function fetchPost() {
@@ -138,13 +136,15 @@ function shareWithNote() {
 	});
 }
 
-function like() {
+function like(event: MouseEvent) {
 	if (!post.value) return;
+	const target = event.currentTarget;
 	os.apiWithDialog('gallery/posts/like', {
 		postId: props.postId,
 	}).then(() => {
 		post.value!.isLiked = true;
 		post.value!.likedCount++;
+		likeBurst(target);
 	});
 }
 
@@ -225,19 +225,26 @@ definePage(() => ({
 <style lang="scss" module>
 @use '../../styles/layout.scss' as layout;
 
-.layout:global(._pageLayoutWithSidebar) {
-	// 与频道详情一致：主列与信息栏各自滚动，列宽在资料加载前就确定。
-	grid-template-columns: minmax(0, 1fr) layout.$sidebarWidth;
+.layout {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: var(--MI-pageGap);
+}
 
-	> .main {
-		grid-column: 1;
-	}
+.withSidebar {
+	grid-template-columns: minmax(0, 1fr) layout.$sidebarWidth;
+}
+
+.main {
+	min-width: 0;
+	container-type: inline-size;
 }
 
 .sidebar {
+	@include layout.pageColumnScroll;
 	grid-column: 2;
-	padding: 0;
-	background: none;
+	min-width: 0;
 }
 
 .hero {
@@ -343,7 +350,7 @@ definePage(() => ({
 .posts {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-	gap: 12px;
+	gap: var(--MI-cardGap);
 	padding: var(--MI-cardPadding);
 }
 
@@ -352,7 +359,7 @@ definePage(() => ({
 }
 
 .sideCard + .sideCard {
-	margin-top: var(--MI-margin);
+	margin-top: var(--MI-cardGap);
 }
 
 .sideBody {
@@ -360,7 +367,7 @@ definePage(() => ({
 	flex-direction: column;
 	gap: 10px;
 	// 标题栏已有下分割线，这里不再画上边框，否则两条线叠在一起。
-	padding: 14px var(--MI-cardPadding);
+	padding: var(--MI-cardPadding);
 	line-height: 1.7;
 	overflow-wrap: anywhere;
 }

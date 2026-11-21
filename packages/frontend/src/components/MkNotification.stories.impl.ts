@@ -7,6 +7,7 @@
 /* eslint-disable import/no-default-export */
 import type { StoryObj } from '@storybook/vue3';
 import MkNotification from './MkNotification.vue';
+import NotificationToast from '@/ui/_common_/notification.vue';
 
 export const SystemWelcome = {
 	render(args) {
@@ -32,6 +33,13 @@ export const SystemWelcome = {
 } satisfies StoryObj<typeof MkNotification>;
 
 export const SystemWelcomeToast = {
-	...SystemWelcome,
-	args: { ...SystemWelcome.args, full: false, withTime: false },
-} satisfies StoryObj<typeof MkNotification>;
+	render(args) {
+		return {
+			components: { NotificationToast },
+			setup: () => ({ args }),
+			template: '<NotificationToast :notification="args.notification"/>',
+		};
+	},
+	args: { notification: SystemWelcome.args.notification },
+	parameters: SystemWelcome.parameters,
+} satisfies StoryObj<typeof NotificationToast>;

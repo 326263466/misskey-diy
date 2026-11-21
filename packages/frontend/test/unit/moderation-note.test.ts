@@ -27,7 +27,7 @@ describe('moderation note dialog', () => {
 	});
 	afterEach(cleanup);
 
-	test('opens a multiline dialog once without expanding an inline editor', async () => {
+	test('opens a multiline dialog once while confirmation is pending', async () => {
 		let cancel: () => void = () => {};
 		mocks.form.mockImplementation(() => new Promise(resolve => { cancel = () => resolve({ canceled: true }); }));
 		const view = renderNote();
@@ -40,7 +40,6 @@ describe('moderation note dialog', () => {
 				description: i18n.ts.moderationNoteDescription, default: 'Saved note',
 			},
 		});
-		expect(view.queryByRole('textbox')).toBeNull();
 		expect(button).toHaveProperty('disabled', true);
 		expect(mocks.save).not.toHaveBeenCalled();
 		cancel();

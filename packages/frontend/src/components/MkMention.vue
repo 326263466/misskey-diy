@@ -28,9 +28,9 @@ const props = defineProps<{
 	navigationBehavior?: MkABehavior;
 }>();
 
-const canonical = props.host === localHost ? `@${props.username}` : `@${props.username}@${toUnicode(props.host)}`;
+const canonical = computed(() => (props.host === localHost ? `@${props.username}` : `@${props.username}@${toUnicode(props.host)}`));
 
-const url = `/${canonical}`;
+const url = computed(() => `/${canonical.value}`);
 
 const isMe = computed(() => $i != null && (
 	`@${props.username}@${toUnicode(props.host)}`.toLowerCase() === `@${$i.username}@${toUnicode(localHost)}`.toLowerCase()
@@ -44,22 +44,28 @@ const avatarUrl = computed(() => {
 
 <style lang="scss" module>
 .root {
-	--mention-color: var(--MI_THEME-mention);
+	--mention-color: var(--MI_THEME-fgTransparent);
 
 	// 保持普通行内文本，提及文字与前后文字共用同一行盒和基线。
 	display: inline;
 	white-space: nowrap;
-	padding: 0 2px;
-	border-radius: 4px;
+	padding: 1px 6px;
+	border-radius: 999px;
 	box-decoration-break: clone;
 	font: inherit;
 	color: var(--mention-color);
-	background: transparent;
+	background: color(from var(--MI_THEME-fg) srgb r g b / 0.06);
+	text-decoration: none;
 
 	&:hover,
 	&:focus-visible {
-		background: color(from var(--mention-color) srgb r g b / 0.1);
-		text-decoration: underline;
+		background: color(from var(--MI_THEME-fg) srgb r g b / 0.1);
+		text-decoration: none;
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 2px;
 	}
 
 	&.isMe {

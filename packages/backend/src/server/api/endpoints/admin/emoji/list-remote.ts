@@ -6,11 +6,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { EmojisRepository } from '@/models/_.js';
-import { QueryService } from '@/core/QueryService.js';
+import { IdService } from '@/core/IdService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { EmojiEntityService } from '@/core/entities/EmojiEntityService.js';
 import { DI } from '@/di-symbols.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { paginationControlParams, applyPaginationControls, paginateQuery } from '@/server/api/pagination-query.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -19,14 +21,15 @@ export const meta = {
 	requiredRolePolicy: 'canManageCustomEmojis',
 	kind: 'read:admin:emoji',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
 			type: 'object',
+			optional: false, nullable: false,
 			ref: 'EmojiDetailed',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
@@ -39,11 +42,8 @@ export const paramDef = {
 			default: null,
 			description: 'Use `null` to represent the local host.',
 		},
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
+		...paginationParams,
+		...paginationControlParams,
 	},
 	required: [],
 } as const;
@@ -55,11 +55,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private emojisRepository: EmojisRepository,
 
 		private utilityService: UtilityService,
-		private queryService: QueryService,
+		private idService: IdService,
 		private emojiEntityService: EmojiEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const q = this.queryService.makePaginationQuery(this.emojisRepository.createQueryBuilder('emoji'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate);
+			const q = this.emojisRepository.createQueryBuilder('emoji');
 
 			if (ps.host == null) {
 				q.andWhere('emoji.host IS NOT NULL');
@@ -71,12 +71,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				q.andWhere('emoji.name like :query', { query: '%' + sqlLikeEscape(ps.query) + '%' });
 			}
 
-			const emojis = await q
-				.orderBy('emoji.id', 'DESC')
-				.limit(ps.limit)
-				.getMany();
-
-			return this.emojiEntityService.packDetailedMany(emojis);
+			applyPaginationControls(q, ps, this.idService);
+			const result = await paginateQuery(q, ps);
+			return { ...result, items: await this.emojiEntityService.packDetailedMany(result.items) };
 		});
 	}
 }

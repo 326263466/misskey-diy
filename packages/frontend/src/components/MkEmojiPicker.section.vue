@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button
 			v-for="item in visibleEmojis"
 			:key="item.emoji"
-			v-tooltip.emoji="item.emoji"
+			v-tooltip.emoji.compact="item.emoji"
 			:data-emoji="item.emoji"
 			class="_button item"
 			:style="continuous ? { gridRowStart: Math.floor(item.index / columns) + 1, gridColumnStart: item.index % columns + 1 } : undefined"

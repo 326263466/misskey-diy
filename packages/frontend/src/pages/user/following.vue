@@ -4,9 +4,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader class="_standalonePage" :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader contentCard class="_standalonePage" :actions="headerActions" :tabs="headerTabs">
 	<template v-if="followList" #header-actions>
-		<MkPaginationControl :paginator="followList.paginator" compact/>
+		<MkPaginationControl :paginator="followList.paginator" compact inHeader/>
 	</template>
 	<div class="_pageBody">
 		<Transition name="fade" mode="out-in">

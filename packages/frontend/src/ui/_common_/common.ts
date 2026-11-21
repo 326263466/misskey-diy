@@ -26,7 +26,7 @@ export function toggleRealtimeMode(ev: PointerEvent) {
 }
 
 function toolsMenuItems(): MenuItem[] {
-	const items: MenuItem[] = [{
+	return [{
 		type: 'link',
 		to: '/scratchpad',
 		text: i18n.ts.scratchpad,
@@ -42,26 +42,6 @@ function toolsMenuItems(): MenuItem[] {
 		text: i18n.ts.cookieClicker,
 		icon: 'ti ti-cookie',
 	}];
-
-	if ($i && ($i.isAdmin || $i.policies.canManageCustomEmojis)) {
-		items.push({
-			type: 'link',
-			to: '/custom-emojis-manager',
-			text: i18n.ts.manageCustomEmojis,
-			icon: 'ti ti-icons',
-		});
-	}
-
-	if ($i && ($i.isAdmin || $i.policies.canManageAvatarDecorations)) {
-		items.push({
-			type: 'link' as const,
-			to: '/avatar-decorations',
-			text: i18n.ts.manageAvatarDecorations,
-			icon: 'ti ti-sparkles',
-		});
-	}
-
-	return items;
 }
 
 export function openInstanceMenu(ev: PointerEvent) {
@@ -71,33 +51,9 @@ export function openInstanceMenu(ev: PointerEvent) {
 		// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- 空字符串的实例名也需要回退到 host
 		text: instance.name || host,
 		type: 'label',
-	}, {
-		type: 'link',
-		text: i18n.ts.instanceInfo,
-		icon: 'ti ti-info-circle',
-		to: '/about',
-	}, {
-		type: 'link',
-		text: i18n.ts.customEmojis,
-		icon: 'ti ti-icons',
-		to: '/about#emojis',
 	});
 
-	if (instance.federation !== 'none') {
-		menuItems.push({
-			type: 'link',
-			text: i18n.ts.federation,
-			icon: 'ti ti-whirl',
-			to: '/about#federation',
-		});
-	}
-
-	menuItems.push({
-		type: 'link',
-		text: i18n.ts.charts,
-		icon: 'ti ti-chart-line',
-		to: '/about#charts',
-	}, { type: 'divider' }, {
+	menuItems.push({ type: 'divider' }, {
 		type: 'link',
 		text: i18n.ts.ads,
 		icon: 'ti ti-ad',
@@ -135,29 +91,9 @@ export function openInstanceMenu(ev: PointerEvent) {
 		});
 	}
 
-	if (instance.tosUrl) {
-		menuItems.push({
-			type: 'a',
-			text: i18n.ts.termsOfService,
-			icon: 'ti ti-notebook',
-			href: instance.tosUrl,
-			target: '_blank',
-		});
-	}
-
-	if (instance.privacyPolicyUrl) {
-		menuItems.push({
-			type: 'a',
-			text: i18n.ts.privacyPolicy,
-			icon: 'ti ti-shield-lock',
-			href: instance.privacyPolicyUrl,
-			target: '_blank',
-		});
-	}
-
-	if (instance.impressumUrl != null || instance.tosUrl != null || instance.privacyPolicyUrl != null) {
-		menuItems.push({ type: 'divider' });
-	}
+	menuItems.push({ type: 'link', text: i18n.ts.termsOfService, icon: 'ti ti-notebook', to: '/terms-of-service' }, {
+		type: 'link', text: i18n.ts.privacyPolicy, icon: 'ti ti-shield-lock', to: '/privacy-policy',
+	}, { type: 'divider' });
 
 	menuItems.push({
 		type: 'a',
@@ -179,10 +115,11 @@ export function openInstanceMenu(ev: PointerEvent) {
 		});
 	}
 
-	menuItems.push({
+	menuItems.push({ type: 'divider' }, {
 		type: 'link',
-		text: i18n.ts.aboutMisskey,
-		to: '/about-misskey',
+		text: i18n.ts.about,
+		icon: 'ti ti-info-circle',
+		to: '/about',
 	});
 
 	os.popupMenu(menuItems, ev.currentTarget ?? ev.target, {

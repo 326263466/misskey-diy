@@ -5,7 +5,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { QUEUE_TYPES, QueueService } from '@/core/QueueService.js';
+import { QUEUE_TYPES, QueueService, queueErrors } from '@/core/QueueService.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -13,6 +13,7 @@ export const meta = {
 	requireCredential: true,
 	requireModerator: true,
 	kind: 'read:admin:queue',
+	errors: queueErrors,
 
 	res: {
 		type: 'array',

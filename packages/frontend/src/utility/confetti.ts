@@ -7,6 +7,29 @@ import _confetti from 'canvas-confetti';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 
+export function likeBurst(target: EventTarget | null | undefined): void {
+	if (!prefer.s.animation || !(target instanceof HTMLElement) || !target.isConnected) return;
+	const rect = (target.querySelector('i') ?? target).getBoundingClientRect();
+	const x = (rect.left + rect.width / 2) / window.innerWidth;
+	const y = (rect.top + rect.height / 2) / window.innerHeight;
+	if (rect.width === 0 || rect.height === 0 || x < 0 || x > 1 || y < 0 || y > 1) return;
+
+	void _confetti({
+		particleCount: 16,
+		spread: 360,
+		startVelocity: 4,
+		decay: 0.82,
+		gravity: 0.15,
+		ticks: 28,
+		scalar: 0.65,
+		shapes: ['circle'],
+		colors: ['#ff4d79', '#ff93ab', '#ffd166'],
+		origin: { x, y },
+		zIndex: os.claimZIndex('high'),
+		disableForReducedMotion: true,
+	});
+}
+
 export function confetti(options: { duration?: number; } = {}) {
 	if (!prefer.s.animation) return;
 

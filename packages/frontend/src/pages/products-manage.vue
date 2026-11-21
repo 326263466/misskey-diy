@@ -6,8 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader contentCard>
 	<template #header-actions>
-		<MkButton type="routerLink" to="/my/products/new" primary small :class="$style.publish" :aria-label="i18n.ts._marketplace.publishProduct"><i class="ti ti-plus" aria-hidden="true"></i> <span :class="$style.publishLabel">{{ i18n.ts._marketplace.publishProduct }}</span></MkButton>
-		<MkButton small transparent iconOnly :disabled="loading" :wait="loading" :aria-label="i18n.ts.reload" @click="load"><i class="ti ti-refresh" aria-hidden="true"></i></MkButton>
+		<MkButton type="routerLink" to="/my/products/new" small :class="$style.publish" :aria-label="i18n.ts._marketplace.publishProduct"><i class="ti ti-plus" aria-hidden="true"></i> <span :class="$style.publishLabel">{{ i18n.ts._marketplace.publishProduct }}</span></MkButton>
 	</template>
 	<div class="_pageBody _gaps_m" :class="$style.root" :aria-busy="loading">
 		<p v-if="loading && !products.length" role="status">{{ i18n.ts.loading }}</p>
@@ -100,6 +99,7 @@ definePage(() => ({ title: i18n.ts._marketplace.myProducts, icon: 'ti ti-package
 .products { margin: 0; padding: 0; list-style: none; }
 .product { display: flex; align-items: center; gap: 12px; padding-block: 20px; border-top: var(--MI-divider); }
 .product:first-child { padding-top: 0; border-top: 0; }
+.product:last-child { padding-bottom: 0; }
 .product > a { flex-shrink: 0; }
 .image { display: grid; place-items: center; flex-shrink: 0; width: 80px; height: 64px; border-radius: var(--MI-radius); overflow: hidden; background: var(--MI_THEME-panelHighlight); }
 .image img { width: 100%; height: 100%; object-fit: cover; }

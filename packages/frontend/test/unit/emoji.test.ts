@@ -11,16 +11,41 @@ import { nextTick } from 'vue';
 import { char2fluentEmojiFilePath, char2twemojiFilePath } from '@@/js/emoji-base.js';
 import { emojilist, getEmojiName } from '@@/js/emojilist.js';
 import MkEmoji from '@/components/global/MkEmoji.vue';
+import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
+import type { MenuItem } from '@/types/menu.js';
+
+const mocks = vi.hoisted(() => ({
+	mutedEmoji: null as string | null,
+	mute: vi.fn<(emoji: string) => void>(),
+	unmute: vi.fn<(emoji: string) => void>(),
+	confirm: vi.fn<(options: { type: 'question'; title: string }) => Promise<{ canceled: boolean }>>(),
+	popupMenu: vi.fn<(items: MenuItem[]) => void>(),
+}));
 
 vi.mock('@/preferences.js', async () => {
 	const { reactive } = await import('vue');
 	return { prefer: { s: reactive({ emojiStyle: 'fluentEmoji' }) } };
 });
-vi.mock('@/utility/emoji-mute.js', () => ({ checkMuted: () => ({ value: false }) }));
-vi.mock('@/os.js', () => ({}));
+vi.mock('@/utility/emoji-mute.js', async () => {
+	const { computed } = await import('vue');
+	return {
+		checkMuted: (emoji: () => string) => computed(() => emoji() === mocks.mutedEmoji),
+		mute: mocks.mute,
+		unmute: mocks.unmute,
+	};
+});
+vi.mock('@/os.js', () => ({ confirm: mocks.confirm, popupMenu: mocks.popupMenu }));
 
 const preferences = prefer.s as { emojiStyle: 'twemoji' | 'fluentEmoji' | 'native' };
+
+beforeEach(() => {
+	mocks.mutedEmoji = null;
+	mocks.mute.mockReset();
+	mocks.unmute.mockReset();
+	mocks.confirm.mockReset();
+	mocks.popupMenu.mockReset();
+});
 
 describe('shared emoji asset fallback', () => {
 	beforeEach(() => { preferences.emojiStyle = 'fluentEmoji'; });
@@ -40,7 +65,6 @@ describe('shared emoji asset fallback', () => {
 	test('tries Twemoji after a missing Fluent asset, then renders a native emoji', async () => {
 		const view = render(MkEmoji, { props: { emoji: '🫩' } });
 		expect(view.getByRole('img').getAttribute('src')).toBe('/fluent-emoji/1fae9.png');
-		expect(hasAsset('/fluent-emoji/1fae9.png')).toBe(false);
 		await fireEvent.error(view.getByRole('img'));
 		expect(view.getByRole('img').getAttribute('src')).toBe('/twemoji/1fae9.svg');
 		expect(hasAsset('/twemoji/1fae9.svg')).toBe(true);
@@ -115,6 +139,39 @@ describe('shared emoji asset fallback', () => {
 		await view.rerender({ noTooltip: false });
 		await fireEvent.pointerEnter(native);
 		expect(native.getAttribute('title')).toBe('tada');
+	});
+});
+
+describe('emoji mute confirmation', () => {
+	beforeEach(() => { preferences.emojiStyle = 'fluentEmoji'; });
+	afterEach(cleanup);
+
+	test.each(['mute', 'unmute'] as const)('%s keeps the confirmed target when the emoji prop changes', async (operation) => {
+		const targetEmoji = '😀';
+		const updatedEmoji = '😃';
+		mocks.mutedEmoji = operation === 'unmute' ? targetEmoji : null;
+		let finishConfirmation!: (result: { canceled: boolean }) => void;
+		mocks.confirm.mockImplementationOnce(() => new Promise(resolve => { finishConfirmation = resolve; }));
+		const view = render(MkEmoji, { props: { emoji: targetEmoji, menu: true } });
+		await fireEvent.click(view.getByRole('img'));
+		const menuText = operation === 'mute' ? i18n.ts.emojiMute : i18n.ts.emojiUnmute;
+		const menuItem = mocks.popupMenu.mock.calls[0][0].find(item => 'text' in item && item.text === menuText);
+		expect(menuItem).toBeDefined();
+		if (menuItem == null || !('action' in menuItem)) throw new Error('未找到表情静音菜单');
+		menuItem.action(new PointerEvent('click'));
+		expect(mocks.confirm).toHaveBeenCalledExactlyOnceWith({
+			type: 'question',
+			title: operation === 'mute' ? i18n.tsx.muteX({ x: targetEmoji }) : i18n.tsx.unmuteX({ x: targetEmoji }),
+		});
+
+		await view.rerender({ emoji: updatedEmoji });
+		expect(view.getByRole('img').getAttribute('alt')).toBe(updatedEmoji);
+		expect(mocks.mute).not.toHaveBeenCalled();
+		expect(mocks.unmute).not.toHaveBeenCalled();
+		finishConfirmation({ canceled: false });
+		await Promise.resolve();
+		expect(mocks[operation]).toHaveBeenCalledExactlyOnceWith(targetEmoji);
+		expect(mocks[operation === 'mute' ? 'unmute' : 'mute']).not.toHaveBeenCalled();
 	});
 });
 

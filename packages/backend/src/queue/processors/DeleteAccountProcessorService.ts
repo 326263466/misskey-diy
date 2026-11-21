@@ -14,6 +14,7 @@ import type { MiNote } from '@/models/Note.js';
 import { EmailService } from '@/core/EmailService.js';
 import { bindThis } from '@/decorators.js';
 import { PageService } from '@/core/PageService.js';
+import { NoteDeleteService } from '@/core/NoteDeleteService.js';
 import { RedPacketService } from '@/core/RedPacketService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { MiChatRoom } from '@/models/ChatRoom.js';
@@ -44,6 +45,7 @@ export class DeleteAccountProcessorService {
 
 		private driveService: DriveService,
 		private pageService: PageService,
+		private noteDeleteService: NoteDeleteService,
 		private emailService: EmailService,
 		private queueLoggerService: QueueLoggerService,
 		private redPacketService: RedPacketService,
@@ -81,10 +83,7 @@ export class DeleteAccountProcessorService {
 				}
 
 				cursor = notes.at(-1)?.id ?? null;
-				await this.notesRepository.delete(notes.map(note => note.id));
-
-				for (const note of notes) {
-				}
+				for (const note of notes) await this.noteDeleteService.delete(user, note, true);
 			}
 
 			this.logger.succ('All of notes deleted');

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="rootEl" class="_gaps" :class="$style.root">
+<div v-if="!instance.loginRequired" ref="rootEl" class="_gaps" :class="$style.root">
 	<div
 		v-for="copy in (items.length ? (isScrolling ? 2 : 1) : 0)"
 		:key="copy"
@@ -70,14 +70,15 @@ function changeScrollState() {
 }
 
 function canShowContent(): boolean {
-	return instance.ugcVisibilityForVisitor !== 'none';
+	return !instance.loginRequired;
 }
 
 async function loadItems() {
+	if (!canShowContent()) return;
 	try {
 		// 保留原欢迎页的默认热门算法；有结果时不混入其他来源。
 		const featured = await misskeyApiGet('notes/featured', {}, controller.signal);
-		if (controller.signal.aborted || instance.ugcVisibilityForVisitor === 'none') return;
+		if (controller.signal.aborted || !canShowContent()) return;
 		if (featured.length > 0) {
 			items.value = featured.map(note => ({ type: 'note', content: note }));
 		} else {
@@ -87,7 +88,7 @@ async function loadItems() {
 			]);
 			if (controller.signal.aborted || !canShowContent()) return;
 			const notes = [...new Map(recent.filter(note => note.visibility === 'public' && !note.isHidden).map(note => [note.id, note])).values()];
-			const publicArticles = instance.ugcVisibilityForVisitor === 'local' ? articles.filter(article => article.user.host == null) : articles;
+			const publicArticles = articles;
 			items.value = Array.from({ length: Math.max(publicArticles.length, notes.length) }, (_, i) => [
 				...(publicArticles[i] ? [{ type: 'article' as const, content: publicArticles[i] }] : []),
 				...(notes[i] ? [{ type: 'note' as const, content: notes[i] }] : []),

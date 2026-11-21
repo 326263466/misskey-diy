@@ -15,14 +15,16 @@ import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { getAbuseReportMenu } from '@/utility/abuse-report.js';
 import { globalEvents } from '@/events.js';
+import { likeBurst } from '@/utility/confetti.js';
 
-// 列表弹窗和详情页共用同一套操作；传入响应式对象，点赞状态直接写回，两处显示一致。
+// 运行弹窗与列表共用同一份对象，点赞状态直接写回卡片。
 
 export function getFlashUrl(flash: Misskey.entities.Flash): string {
 	return `${url}/play/${flash.id}`;
 }
 
-export async function toggleFlashLike(flash: Misskey.entities.Flash): Promise<void> {
+export async function toggleFlashLike(flash: Misskey.entities.Flash, event: MouseEvent): Promise<void> {
+	const target = event.currentTarget;
 	const isLoggedIn = await pleaseLogin();
 	if (!isLoggedIn) return;
 
@@ -43,6 +45,7 @@ export async function toggleFlashLike(flash: Misskey.entities.Flash): Promise<vo
 	}
 	flash.isLiked = liked;
 	flash.likedCount += liked ? 1 : -1;
+	if (liked) likeBurst(target);
 }
 
 export function shareFlash(flash: Misskey.entities.Flash): void {
@@ -61,24 +64,11 @@ export function shareFlash(flash: Misskey.entities.Flash): void {
 }
 
 export function getFlashMenu(flash: Misskey.entities.Flash, router: Router, options: {
-	/** 弹窗中提供“在主页面打开”，详情页本身不需要 */
-	showInPage?: boolean;
 	/** 跳转或删除前先关闭弹窗 */
 	beforeLeave?: () => void;
 	onDeleted?: () => void;
 } = {}): MenuItem[] {
 	const menu: MenuItem[] = [];
-
-	if (options.showInPage) {
-		menu.push({
-			icon: 'ti ti-player-eject',
-			text: i18n.ts.showInPage,
-			action: () => {
-				options.beforeLeave?.();
-				router.push('/play/:id', { params: { id: flash.id } });
-			},
-		});
-	}
 
 	menu.push({
 		icon: 'ti ti-link',

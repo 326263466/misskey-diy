@@ -12,5 +12,5 @@ import MkRedPacketDialog from './MkRedPacketDialog.vue';
 
 export const Default = {
 	render() { return { components: { MkRedPacketDialog }, template: '<MkRedPacketDialog/>' }; },
-	parameters: { layout: 'fullscreen', msw: { handlers: [...commonHandlers, http.post('/api/i/wallet', () => HttpResponse.json({ balance: 1000, points: 100, reservedBalance: 0, exchangeEnabled: true, exchangeRate: 1 }))] } },
+	parameters: { layout: 'fullscreen', msw: { handlers: [...commonHandlers, http.post('/api/i/wallet', () => HttpResponse.json({ balance: 1000, reservedBalance: 0 }))] } },
 } satisfies StoryObj<typeof MkRedPacketDialog>;

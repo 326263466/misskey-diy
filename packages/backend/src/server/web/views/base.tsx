@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { formatPageTitle } from 'i18n/const';
 import { defaultDescription } from '@/server/web/views/_.js';
 import { Splash } from '@/server/web/views/_splash.js';
 import type { CommonProps } from '@/server/web/views/_.js';
@@ -19,7 +20,6 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 	metaJson?: string;
 	clientCtxJson?: string;
 
-	titleSlot?: Children;
 	descSlot?: Children;
 	metaSlot?: Children;
 	ogSlot?: Children;
@@ -47,7 +47,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 					<link rel="icon" href={props.icon || '/favicon.ico'} />
 					<link rel="apple-touch-icon" href={props.appleTouchIcon || '/apple-touch-icon.png'} />
 					<link rel="manifest" href="/manifest.json" />
-					<link rel="search" type="application/opensearchdescription+xml" title={props.title || props.instanceName} href={`${props.config.url}/opensearch.xml`} />
+					<link rel="search" type="application/opensearchdescription+xml" title={props.instanceName} href={`${props.config.url}/opensearch.xml`} />
 					{props.serverErrorImageUrl != null ? <link rel="prefetch" as="image" href={props.serverErrorImageUrl} /> : null}
 					{props.infoImageUrl != null ? <link rel="prefetch" as="image" href={props.infoImageUrl} /> : null}
 					{props.notFoundImageUrl != null ? <link rel="prefetch" as="image" href={props.notFoundImageUrl} /> : null}
@@ -58,7 +58,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 						<link rel="stylesheet" href={`/vite/${href}`} />
 					))}
 
-					{props.titleSlot ?? <title safe>{props.title || props.instanceName}</title>}
+					<title safe>{formatPageTitle(props.title, props.instanceName)}</title>
 
 					{props.noindex ? <meta name="robots" content="noindex" /> : null}
 
@@ -68,7 +68,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 
 					{props.ogSlot ?? (
 						<>
-							<meta property="og:title" content={props.title || props.instanceName} />
+							<meta property="og:title" content={props.instanceName} />
 							<meta property="og:description" content={props.desc || defaultDescription} />
 							{props.img != null ? <meta property="og:image" content={props.img} /> : null}
 							<meta property="twitter:card" content="summary" />

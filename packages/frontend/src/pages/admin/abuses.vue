@@ -4,7 +4,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader contentCard paginationFooter>
+	<template #header-actions>
+		<div class="_adminToolbar _adminHeaderToolbar">
+			<MkSelect v-model="state" :items="stateDef" class="_adminToolbarField" style="--admin-fieldWidth: 120px;">
+				<template #label>{{ i18n.ts.state }}</template>
+			</MkSelect>
+			<MkSelect v-model="targetUserOrigin" :items="targetUserOriginDef" class="_adminToolbarField" style="--admin-fieldWidth: 120px;">
+				<template #label>{{ i18n.ts.reporteeOrigin }}</template>
+			</MkSelect>
+			<MkSelect v-model="reporterOrigin" :items="reporterOriginDef" class="_adminToolbarField" style="--admin-fieldWidth: 120px;">
+				<template #label>{{ i18n.ts.reporterOrigin }}</template>
+			</MkSelect>
+			<div class="_adminToolbarActions">
+				<MkButton small type="routerLink" to="/admin/abuse-report-notification-recipient">{{ i18n.ts.abuseReportNotificationSettings }}</MkButton>
+			</div>
+		</div>
+	</template>
 	<div class="_pageBody">
 		<div :class="$style.root" class="_gaps">
 			<MkTip k="abuses">
@@ -12,31 +28,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkTip>
 
 			<div class="_adminPanel">
-				<div class="_adminToolbar">
-					<MkSelect v-model="state" :items="stateDef" class="_adminToolbarField" style="--admin-fieldWidth: 120px;">
-						<template #label>{{ i18n.ts.state }}</template>
-					</MkSelect>
-					<MkSelect v-model="targetUserOrigin" :items="targetUserOriginDef" class="_adminToolbarField" style="--admin-fieldWidth: 120px;">
-						<template #label>{{ i18n.ts.reporteeOrigin }}</template>
-					</MkSelect>
-					<MkSelect v-model="reporterOrigin" :items="reporterOriginDef" class="_adminToolbarField" style="--admin-fieldWidth: 120px;">
-						<template #label>{{ i18n.ts.reporterOrigin }}</template>
-					</MkSelect>
-					<div class="_adminToolbarActions">
-						<MkButton small type="routerLink" to="/admin/abuse-report-notification-recipient">{{ i18n.ts.abuseReportNotificationSettings }}</MkButton>
-					</div>
-				</div>
-
-				<MkPagination v-slot="{items}" :paginator="paginator" pageEmpty>
+				<MkPagination v-slot="{items}" :paginator="paginator" pageEmpty inPageFooter>
 					<div class="_adminTableContainer">
-						<table class="_adminTable">
+						<table class="_adminTable" :class="$style.table">
+							<colgroup>
+								<col :class="$style.userColumn"/>
+								<col :class="$style.statusColumn"/>
+								<col/>
+								<col :class="$style.reporterColumn"/>
+								<col :class="$style.dateColumn"/>
+								<col :class="$style.actionsColumn"/>
+							</colgroup>
 							<thead>
 								<tr>
 									<th scope="col">{{ i18n.ts._abuseUserReport.reportedUser }}</th>
-									<th scope="col">{{ i18n.ts._abuseReport.selectReason }}</th>
-									<th scope="col">{{ i18n.ts.reporter }}</th>
 									<th scope="col">{{ i18n.ts.state }}</th>
-									<th scope="col">{{ i18n.ts.createdAt }}</th>
+									<th scope="col">{{ i18n.ts._adminTable.reason }}</th>
+									<th scope="col">{{ i18n.ts.reporter }}</th>
+									<th scope="col">{{ i18n.ts._adminTable.createdAt }}</th>
 									<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
 								</tr>
 							</thead>
@@ -59,7 +68,8 @@ import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import MkButton from '@/components/MkButton.vue';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
+import { ABUSE_REPORT_ICON } from '@/utility/abuse-report.js';
 
 const {
 	model: state,
@@ -94,8 +104,8 @@ const {
 	],
 	initialValue: 'combined',
 });
-const paginator = markRaw(new Paginator('admin/abuse-user-reports', {
-	limit: 10,
+const paginator = markRaw(new PagedPaginator('admin/abuse-user-reports', {
+	pageSize: 20,
 	computedParams: computed(() => ({
 		state: state.value,
 		reporterOrigin: reporterOrigin.value,
@@ -103,21 +113,28 @@ const paginator = markRaw(new Paginator('admin/abuse-user-reports', {
 	})),
 }));
 
-function resolved(reportId: string) {
-	paginator.removeItem(reportId);
+function resolved() {
+	void paginator.reload();
 }
-
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: i18n.ts.abuseReports,
-	icon: 'ti ti-flag',
+	icon: ABUSE_REPORT_ICON,
 }));
 </script>
 
-<style module lang="scss">
+<style lang="scss" module>
+.table {
+	table-layout: fixed;
+	min-width: 1040px;
+}
+
+.userColumn { width: 180px; }
+.statusColumn { width: 128px; }
+.reporterColumn { width: 140px; }
+.dateColumn { width: 184px; }
+.actionsColumn { width: 216px; }
+
 .root {
 	display: flex;
 	flex-direction: column;

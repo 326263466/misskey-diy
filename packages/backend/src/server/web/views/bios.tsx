@@ -3,7 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { formatPageTitle } from 'i18n/const';
 export function BiosPage(props: {
+	instanceName: string;
 	version: string;
 }) {
 	return (
@@ -12,7 +14,7 @@ export function BiosPage(props: {
 			<html lang="zh-CN">
 				<head>
 					<meta charset="UTF-8" />
-					<title>Repair Tool</title>
+					<title safe>{formatPageTitle('修复工具', props.instanceName)}</title>
 					<link rel="stylesheet" href="/static-assets/misc/bios.css" />
 				</head>
 

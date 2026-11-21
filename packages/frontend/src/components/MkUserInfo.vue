@@ -12,7 +12,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkAvatar :class="$style.avatar" :user="user" indicator/>
 	</MkA>
 	<div :class="$style.title" data-search-highlight>
-		<MkA :class="$style.name" :to="userPage(user)"><MkUserName :user="user" :nowrap="false"/></MkA>
+		<div :class="$style.nameRow">
+			<MkUserNameGroup :user="user">
+				<MkA :class="$style.name" :to="userPage(user)"><span v-if="remarkName" :title="`${i18n.ts.name}: ${user.name ?? user.username}`">{{ remarkName }}</span><MkUserName v-else :user="user" :nowrap="true"/></MkA>
+			</MkUserNameGroup>
+			<MkUserRoles :user="user" compact/>
+		</div>
 		<p :class="$style.username"><MkAcct :user="user"/></p>
 	</div>
 	<span v-if="$i && $i.id !== user.id && user.isFollowed" :class="$style.followed">{{ i18n.ts.followsYou }}</span>
@@ -48,9 +53,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, useTemplateRef, watch } from 'vue';
+import { ref, unref, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkFollowButton from '@/components/MkFollowButton.vue';
+import MkUserNameGroup from '@/components/MkUserNameGroup.vue';
+import MkUserRoles from '@/components/MkUserRoles.vue';
 import number from '@/filters/number.js';
 import { userPage } from '@@/js/user.js';
 import { i18n } from '@/i18n.js';
@@ -61,6 +68,7 @@ import { prefer } from '@/preferences.js';
 import { useUserStatistics } from '@/composables/use-user-statistics.js';
 import { useUserStatisticsVisibility } from '@/composables/use-user-statistics-visibility.js';
 import { useUserProfile } from '@/composables/use-user-profile.js';
+import { useUserRemark } from '@/composables/use-user-remark.js';
 
 const props = defineProps<{
 	user: Misskey.entities.UserDetailed;
@@ -69,7 +77,9 @@ const props = defineProps<{
 const sourceUser = ref(props.user);
 const user = useUserProfile(sourceUser);
 const rootEl = useTemplateRef('rootEl');
-useUserStatistics(sourceUser, { active: useUserStatisticsVisibility(rootEl) });
+const cardVisible = useUserStatisticsVisibility(rootEl);
+useUserStatistics(sourceUser, { active: cardVisible });
+const remarkName = useUserRemark(() => unref(cardVisible) ? user.value.id : null);
 watch(() => props.user, value => {
 	sourceUser.value = value;
 });
@@ -98,15 +108,28 @@ watch(() => props.user, value => {
 
 .title {
 	display: block;
-	padding: 10px 0 10px 88px;
+	padding: 10px 12px 10px 88px;
+}
+
+.nameRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--MI-userIdentityGap);
+	min-width: 0;
 }
 
 .name {
 	display: inline-block;
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 100%;
 	margin: 0;
 	font-weight: bold;
 	line-height: 16px;
-	word-break: break-all;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .username {

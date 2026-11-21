@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkModal ref="modal" :zPriority="'middle'" :preferType="'dialog'" :closeOnBackdrop="hasReachedBottom && !announcement.needConfirmationToRead && !reading" @click="ok" @esc="close" @closed="emit('closed')">
-	<div ref="rootEl" :class="$style.root" @scroll.passive="checkReachedBottom">
+	<div ref="rootEl" class="_dialogSurface" :class="$style.root" @scroll.passive="checkReachedBottom">
 		<div :class="$style.header">
 			<i v-if="announcement.icon === 'info'" :class="$style.icon" class="ti ti-info-circle" aria-hidden="true"></i>
 			<i v-else-if="announcement.icon === 'warning'" :class="$style.icon" class="ti ti-alert-triangle" style="color: var(--MI_THEME-warn);" aria-hidden="true"></i>
@@ -108,8 +108,10 @@ onUnmounted(() => resizeObserver.disconnect());
 
 <style lang="scss" module>
 @use '@/styles/window-header.scss' as window-header;
+@use '@/styles/dialog.scss' as dialog;
 
 .root {
+	@include dialog.surface;
 	margin: auto;
 	position: relative;
 	padding: var(--MI-cardPadding) var(--MI-cardPadding) 0;
@@ -119,8 +121,6 @@ onUnmounted(() => resizeObserver.disconnect());
 	overflow-y: auto;
 	overflow-x: hidden;
 	box-sizing: border-box;
-	background: var(--MI_THEME-panel);
-	border-radius: var(--MI-radius);
 }
 
 .header {
@@ -147,8 +147,8 @@ onUnmounted(() => resizeObserver.disconnect());
 	bottom: 0;
 	left: 0;
 	backdrop-filter: var(--MI-blur, blur(15px));
-	background: var(--MI_THEME-panel);
-	border-top: var(--MI-divider);
+	background: color-mix(in srgb, var(--MI_THEME-panel) 84%, transparent);
+	box-shadow: 0 -8px 24px color-mix(in srgb, var(--MI_THEME-shadow) 5%, transparent);
 	margin: 0 calc(-1 * var(--MI-cardPadding));
 	padding: var(--MI-cardPadding);
 }

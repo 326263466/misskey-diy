@@ -73,13 +73,12 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 
 const isDesktop = ref(window.innerWidth >= 1100);
 
-const paginator = markRaw(new Paginator('i/webhooks/list', {
-	limit: 100,
-	noPaging: true,
+const paginator = markRaw(new PagedPaginator('i/webhooks/list', {
+	withControl: true,
 }));
 
 async function generateToken() {

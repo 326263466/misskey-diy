@@ -4,12 +4,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader contentCard :actions="headerActions" :tabs="headerTabs">
 	<div class="_pageBody">
 		<MkPostForm
 			v-if="state === 'writing'"
 			fixed
-			:initialRows="3"
 			:instant="true"
 			:initialText="initialText"
 			:initialVisibility="visibility"
@@ -18,7 +17,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:reply="reply"
 			:renote="renote"
 			:initialVisibleUsers="visibleUsers"
-			class="_panel"
 			@posted="onPosted"
 		/>
 		<div v-else-if="state === 'posted'" class="_buttonsCenter">

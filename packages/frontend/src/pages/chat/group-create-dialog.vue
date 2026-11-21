@@ -11,11 +11,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<img v-if="avatarUrl" :src="avatarUrl" :alt="i18n.ts.avatar" :class="$style.avatar"/>
 			<MkAvatar v-else :user="$i" :link="false" :preview="false" :class="$style.avatar"/>
 			<div :class="$style.avatarActions">
-				<MkButton small :disabled="saving || selectingAvatar || createdRoom != null" @click="selectAvatar">{{ i18n.ts._profile.changeAvatar }}</MkButton>
+				<MkButton small :disabled="saving || createdRoom != null" @click="selectAvatar">{{ i18n.ts._profile.changeAvatar }}</MkButton>
 				<MkButton v-if="avatarId" small :disabled="saving || selectingAvatar || createdRoom != null" @click="resetAvatar">{{ i18n.ts.resetToDefaultValue }}</MkButton>
 			</div>
 		</div>
-		<MkInput v-model="name" :placeholder="defaultName" :counterMaxLength="CONTENT_LIMITS.chatRoomName" :autofocus="true" :disabled="saving || createdRoom != null">
+		<MkInput v-model="name" :placeholder="defaultName" :counterMaxLength="CONTENT_LIMITS.chatRoomName" :disabled="saving || createdRoom != null">
 			<template #label>{{ i18n.ts.name }}</template>
 		</MkInput>
 		<MkTextarea v-model="description" :rows="2" :counterMaxLength="CONTENT_LIMITS.chatRoomDescription" :disabled="saving || createdRoom != null">
@@ -50,7 +50,7 @@ import * as os from '@/os.js';
 import { misskeyApiWithErrorToast } from '@/utility/misskey-api-with-toast.js';
 import { i18n } from '@/i18n.js';
 import { ensureSignin } from '@/i.js';
-import { chooseDriveFile } from '@/utility/drive.js';
+import { selectFile } from '@/utility/drive.js';
 import MkAvatar from '@/components/global/MkAvatar.vue';
 
 const emit = defineEmits<{
@@ -86,11 +86,16 @@ function close() {
 	dialogEl.value?.close();
 }
 
-async function selectAvatar() {
+async function selectAvatar(ev: PointerEvent) {
 	if (saving.value || selectingAvatar.value) return;
 	selectingAvatar.value = true;
 	try {
-		const [file] = await chooseDriveFile({ multiple: false, resolveOnCancel: true });
+		const file = await selectFile({
+			anchorElement: ev.currentTarget,
+			multiple: false,
+			label: i18n.ts.avatar,
+			includeUrl: false,
+		});
 		if (disposed || !file) return;
 		if (!file.type.startsWith('image/')) {
 			os.toast(i18n.ts._chat.avatarImageOnly, 'error');

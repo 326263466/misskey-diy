@@ -4,22 +4,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<!-- 已关注时悬停切换为取消文案，提示再次点击的结果；样式与用户关注按钮（MkFollowButton）一致。 -->
 <button
+	type="button"
 	class="_button"
 	:class="$style.root"
 	:data-state="isFollowing ? 'following' : 'follow'"
 	:aria-label="isFollowing ? i18n.ts.unfollow : i18n.ts.follow"
 	:aria-busy="wait"
 	:disabled="wait"
-	@click="onClick"
+	@click.stop="onClick"
 >
-	<span :class="$style.labels" :data-hover-label="isFollowing ? i18n.ts.unfollow : undefined"><span :class="$style.label">{{ label }}</span></span>
+	<span :class="$style.labels">
+		<span :class="[$style.label, { [$style.hidden]: isFollowing }]" :aria-hidden="isFollowing"><i class="ti ti-plus" aria-hidden="true"></i>{{ i18n.ts.follow }}</span>
+		<span :class="[$style.label, { [$style.hidden]: !isFollowing }]" :aria-hidden="!isFollowing">{{ i18n.ts.youFollowing }}</span>
+	</span>
 </button>
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
@@ -32,7 +35,6 @@ const props = defineProps<{
 
 const isFollowing = ref(props.channel.isFollowing);
 const wait = ref(false);
-const label = computed(() => isFollowing.value ? i18n.ts.youFollowing : i18n.ts.follow);
 
 async function onClick() {
 	if (wait.value) return;
@@ -62,10 +64,11 @@ async function onClick() {
 </script>
 
 <style lang="scss" module>
-// 关注为主题色实心按钮；已关注为灰底，悬停变为警示色并显示取消文案。
+// 使用淡色区分关注状态，悬停时保持状态文案。
 .root {
 	position: relative;
 	display: inline-flex;
+	flex-shrink: 0;
 	align-items: center;
 	justify-content: center;
 	min-width: 64px;
@@ -75,12 +78,12 @@ async function onClick() {
 	border-radius: 999px;
 	font-size: 13px;
 	white-space: nowrap;
-	color: var(--MI_THEME-fgOnAccent);
-	background: var(--MI_THEME-accent);
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-accentedBg);
 	transition: background-color .15s ease, color .15s ease;
 
 	&:not(:disabled):hover {
-		background: hsl(from var(--MI_THEME-accent) h s calc(l + 6));
+		background: color-mix(in srgb, var(--MI_THEME-accent) 16%, var(--MI_THEME-panel));
 	}
 
 	&:focus-visible {
@@ -97,33 +100,23 @@ async function onClick() {
 		color: var(--MI_THEME-fg);
 		background: var(--MI_THEME-buttonBg);
 
-		&:not(:disabled):is(:hover, :focus-visible) {
-			color: var(--MI_THEME-error);
-			background: color-mix(in srgb, var(--MI_THEME-error) 10%, var(--MI_THEME-buttonBg));
+		&:not(:disabled):hover {
+			background: var(--MI_THEME-buttonHoverBg);
 		}
 	}
-
-	&:not(:disabled):is(:hover, :focus-visible) > .labels[data-hover-label] {
-		> .label { visibility: hidden; }
-		&::after { visibility: visible; }
-	}
 }
 
-// 两种文案叠在同一格内，按钮宽度取较宽者，悬停切换时不跳动。
-.labels {
-	display: inline-grid;
-	place-items: center;
+.labels { display: grid; }
 
-	> .label,
-	&::after {
-		grid-area: 1 / 1;
-	}
-
-	&::after {
-		content: attr(data-hover-label);
-		visibility: hidden;
-	}
+.label {
+	grid-area: 1 / 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
 }
+
+.hidden { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
 	.root { transition: none; }

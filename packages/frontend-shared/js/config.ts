@@ -17,7 +17,7 @@ const savedLang = localStorage.getItem('lang');
 export const lang = savedLang != null && _LANGS_.some(([code]) => code === savedLang) ? savedLang : 'zh-CN';
 export const langs = _LANGS_;
 export const version = _VERSION_;
-export const instanceName = (siteName === 'Misskey' || siteName == null) ? host : siteName;
+export const instanceName = siteName ?? host;
 export const ui = localStorage.getItem('ui');
 export const debug = localStorage.getItem('debug') === 'true';
 export const isSafeMode = localStorage.getItem('isSafeMode') === 'true';

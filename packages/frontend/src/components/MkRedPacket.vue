@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <section :class="$style.root" @click.stop @contextmenu.stop>
 	<button type="button" class="_button" :class="$style.card" :data-cover="packet.coverId" :aria-haspopup="canViewDetails ? 'dialog' : undefined" :disabled="loading || !canViewDetails" @click="open">
-		<MkRedPacketCover :imageUrl="packet.coverUrl" :message="packet.password || packet.message"><span :class="$style.coverStatus">{{ packet.password ? i18n.ts._redPacket.passwordPacket : packet.kind === 'direct' && packet.audience === 'room' ? i18n.ts._redPacket.exclusivePacket : '' }} {{ packet.claimedCoins != null ? i18n.ts._redPacket.claimedShort : stateLabel }} <i v-if="canViewDetails" class="ti ti-chevron-right" aria-hidden="true"></i></span></MkRedPacketCover>
+		<MkRedPacketCover :imageUrl="packet.coverUrl" :message="packet.password || packet.message"><span :class="$style.coverStatus"><span :class="$style.statusText">{{ packet.password ? i18n.ts._redPacket.passwordPacket : packet.kind === 'direct' && packet.audience === 'room' ? i18n.ts._redPacket.exclusivePacket : '' }} {{ packet.claimedCoins != null ? i18n.ts._redPacket.claimedShort : stateLabel }}</span><i v-if="canViewDetails" class="ti ti-chevron-right" aria-hidden="true"></i></span></MkRedPacketCover>
 	</button>
 </section>
 </template>
@@ -73,7 +73,28 @@ onUnmounted(() => { window.clearTimeout(timer); active = false; });
 </script>
 
 <style lang="scss" module>
-.card { width: 100%; display: block; padding: 0; text-align: start; }
-.coverStatus { font-size: .8em; }
+.root {
+	min-width: 0;
+	container-type: inline-size;
+	// 聊天气泡按内容收缩时保留自然宽度，仍可跟随父容器变窄。
+	contain-intrinsic-inline-size: 320px;
+}
+.root > .card {
+	--MI-redPacketCoverHeight: min(112px, 35cqi);
+	--MI-redPacketCoverPadding: min(20px, 6.25cqi);
+	--MI-redPacketCoverGap: min(18px, 5.625cqi);
+	--MI-redPacketContentGap: min(6px, 1.875cqi);
+	--MI-redPacketSealSize: min(54px, 16.875cqi);
+	--MI-redPacketSealFontSize: min(26px, 8.125cqi);
+	width: 100%;
+	display: block;
+	padding: 0;
+	text-align: start;
+	font-size: clamp(.85rem, 4.375cqi, 1rem);
+	line-height: 1.2;
+}
+.coverStatus { display: flex; align-items: center; gap: var(--MI-iconTextGap); min-width: 0; font-size: max(.8em, .8rem); }
+.statusText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.coverStatus > i { flex-shrink: 0; }
 .card:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -3px; }
 </style>

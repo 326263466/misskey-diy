@@ -8,14 +8,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="szkkfdyq _popup _shadow" :class="{ asDrawer: type === 'drawer' }" :style="{ maxHeight: maxHeight ? Math.min(maxHeight, 560) + 'px' : '' }">
 		<div class="main">
 			<template v-for="item in items" :key="item.text">
-				<button v-if="item.action != null" v-click-anime class="_button item" @click="$event => { item.action!($event); close(); }">
-					<i class="icon" :class="item.icon"></i>
+				<button v-if="item.action != null" v-click-anime type="button" class="_button item" @click="$event => { item.action!($event); close(); }">
+					<i class="icon" :class="item.icon" aria-hidden="true"></i>
 					<div class="text">{{ item.text }}</div>
 					<span v-if="item.indicate && item.indicateValue" class="_indicateCounter indicatorWithValue">{{ item.indicateValue }}</span>
 					<span v-else-if="item.indicate" class="indicator _blink"><i class="_indicatorCircle"></i></span>
 				</button>
-				<MkA v-else-if="item.to != null" v-click-anime :to="item.to" class="item" @click.passive="close()">
-					<i class="icon" :class="item.icon"></i>
+				<MkA v-else-if="item.to != null" v-click-anime :to="item.to" class="item" activeClass="active" @click.passive="close()">
+					<i class="icon" :class="item.icon" aria-hidden="true"></i>
 					<div class="text">{{ item.text }}</div>
 					<span v-if="item.indicate && item.indicateValue" class="_indicateCounter indicatorWithValue">{{ item.indicateValue }}</span>
 					<span v-else-if="item.indicate" class="indicator _blink"><i class="_indicatorCircle"></i></span>
@@ -38,11 +38,13 @@ const props = withDefaults(defineProps<{
 	anchor?: { x: string; y: string; };
 	excludedItems?: readonly string[];
 	includeMenuItems?: boolean;
+	preferredOrder?: readonly string[];
 }>(), {
 	anchorElement: null,
 	anchor: () => ({ x: 'right', y: 'center' }),
 	excludedItems: () => [],
 	includeMenuItems: false,
+	preferredOrder: () => [],
 });
 
 const emit = defineEmits<{
@@ -57,7 +59,8 @@ const modal = useTemplateRef('modal');
 
 const menu = prefer.s.menu;
 
-const items = Object.keys(navbarItemDef).filter(k => (props.includeMenuItems || !menu.includes(k)) && !props.excludedItems.includes(k)).map(k => navbarItemDef[k]).filter(def => def.show == null ? true : def.show).map(def => ({
+const orderRanks = new Map(props.preferredOrder.map((key, index) => [key, index]));
+const items = Object.keys(navbarItemDef).sort((first, second) => (orderRanks.get(first) ?? orderRanks.size) - (orderRanks.get(second) ?? orderRanks.size)).filter(key => (props.includeMenuItems || !menu.includes(key)) && !props.excludedItems.includes(key)).map(key => navbarItemDef[key]).filter(def => def.show == null ? true : def.show).map(def => ({
 	type: def.to ? 'link' : 'button',
 	text: def.title,
 	icon: def.icon,
@@ -73,16 +76,18 @@ function close() {
 </script>
 
 <style lang="scss" scoped>
+@use '../styles/navigation-item.scss' as navigation-item;
+
 .szkkfdyq {
 	max-height: min(560px, calc(100dvh - var(--MI-pageGap) * 2));
-	width: min(460px, 100vw);
+	width: min(230px, calc(100vw - 32px));
 	margin: auto;
-	padding: var(--MI-cardPadding);
+	padding: 8px;
 	box-sizing: border-box;
 	overflow: auto;
 	overscroll-behavior: contain;
 	text-align: left;
-	border-radius: 16px;
+	border-radius: var(--MI-radius);
 
 	&.asDrawer {
 		width: 100%;
@@ -91,66 +96,50 @@ function close() {
 		border-bottom-right-radius: 0;
 		border-bottom-left-radius: 0;
 		text-align: center;
+
+		> .main > .item {
+			min-height: var(--MI-mobileTouchTarget);
+		}
 	}
 
 	> .main {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100px, 100%), 1fr));
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
 
 		> .item {
-			position: relative;
-			display: flex;
-			flex-direction: column;
-			align-items: center;
-			justify-content: center;
-			vertical-align: bottom;
-			min-height: 80px;
-			border-radius: 10px;
-			padding: 10px;
-			box-sizing: border-box;
-			color: var(--MI_THEME-fgTransparentWeak);
+			@include navigation-item.item;
+			justify-content: flex-start;
 
-			&:hover {
-				color: var(--MI_THEME-accent);
-				background: var(--MI_THEME-accentedBg);
-				text-decoration: none;
+			&.active {
+				@include navigation-item.active;
 			}
 
 			> .icon {
-				font-size: 24px;
-				height: 24px;
-				flex-shrink: 0;
+				@include navigation-item.icon;
 			}
 
 			> .text {
-				margin-top: 6px;
+				min-width: 0;
 				font-size: 1em;
 				line-height: 1.5;
-				text-align: center;
+				overflow-wrap: anywhere;
+				white-space: normal;
+				text-align: left;
 			}
 
 			> .indicatorWithValue {
-				position: absolute;
-				top: 32px;
-				left: 16px;
-
-				@media (max-width: 500px) {
-					top: 16px;
-					left: 8px;
-				}
+				flex-shrink: 0;
+				margin-inline-start: auto;
+				font-size: 10px;
 			}
 
 			> .indicator {
 				position: absolute;
-				top: 32px;
-				left: 32px;
+				top: 4px;
+				right: 6px;
 				color: var(--MI_THEME-indicator);
 				font-size: 8px;
-
-				@media (max-width: 500px) {
-					top: 16px;
-					left: 16px;
-				}
 			}
 		}
 	}

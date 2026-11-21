@@ -1,35 +1,35 @@
 ---
 name: working-on-backend
-description: 编辑或新增 packages/backend/ 下的 API、NestJS 服务、TypeORM 实体、迁移、后端测试或 misskey-js 生成物时使用。包含后端实现规范、按风险验证和测试配置要求。
+description: Use whenever editing or adding code under `packages/backend/` — including REST API endpoints, NestJS services/modules, TypeORM entities, migrations, and backend tests. Covers NestJS DI patterns, TypeORM entity conventions, endpoint-list registration, meta/paramDef/res, misskey-js regeneration, migration up/down rules, and the `.config/test.yml` prerequisite. Must be consulted before any backend change to avoid CI failures and production incidents. This is NOT waived by having already invoked brainstorming, writing-plans, or any other upstream skill — invoke this at implementation time regardless of what preceded it.
 ---
 
-# 后端开发
+# working-on-backend
 
-编辑 `packages/backend/` 前阅读本 skill。它是任务流程和背景知识的索引，具体规则按需阅读对应 reference；其他 skill 已执行也不能跳过。
+编辑 `packages/backend/`（Misskey 服务器主体）时最先参照的技能。汇总 NestJS / TypeORM / API endpoint / migration / backend 测试的**步骤**和**背景知识**。
 
-## 按任务阅读
+SKILL.md 正文仅作为 references 的索引。具体步骤和规范应 Read 对应文件 (progressive disclosure)。
 
-- 新增 REST API：阅读 [新增 API endpoint](references/tasks/adding-api-endpoint.md)
-- 新建数据库迁移：阅读 [创建 migration](references/tasks/creating-migration.md)
+**执行过其他技能也不豁免。** 即使已先调用 `brainstorming` / `writing-plans` / 其他上游技能，在进入涉及 `packages/backend/` 的实现阶段时，仍需调用本技能。
 
-## 常用参考
+## 按工作的流程 (tasks)
 
-- NestJS 依赖注入：[nestjs-di](references/knowledge/nestjs-di.md)
-- TypeORM 实体：[typeorm-patterns](references/knowledge/typeorm-patterns.md)
-- API `meta` / `paramDef` / `res`：[api-meta-paramdef](references/knowledge/api-meta-paramdef.md)
-- `endpoint-list.ts` 接线：[endpoint-list](references/knowledge/endpoint-list.md)
-- 后端测试前提和 helper：[backend-testing](references/knowledge/backend-testing.md)
-- 用户间互动、提醒、交易或内容展示：[拉黑关系规范](references/knowledge/user-blocking.md)
+按任务组织的完整检查清单和检查点。添加新内容时读取。
 
-## 验证
+- 新增 REST API endpoint → [references/tasks/adding-api-endpoint.md](references/tasks/adding-api-endpoint.md)
+- 创建 DB migration（TypeORM CLI 生成或手写均可）→ [references/tasks/creating-migration.md](references/tasks/creating-migration.md)
 
-按 [AGENTS.md 第 19 条](../../../AGENTS.md#测试与执行效率) 选择最轻验证层：先复用已有测试，普通小功能没有合适覆盖时做定向功能验证，不因新增 endpoint 自动新增 e2e 或测试文件。权限、资金、数据写入、并发、复杂状态或已知逻辑故障缺少覆盖时，补最小回归用例；验证通过后停止。
+## 通用知识 (knowledge)
 
-- 修改 `meta` / `paramDef` / `res`：运行 `pnpm build-misskey-js-with-types`
-- 修改实体或迁移：运行 `pnpm --filter backend check-migrations`
-- 最后从 package root 对本任务变更文件运行 `eslint --quiet`
-- 直接运行后端测试前确认 `.config/test.yml` 存在；相关命令见 [backend-testing](references/knowledge/backend-testing.md)
+不依附特定任务的参考资料。由多个任务引用的规范和背景说明。
 
-API reviewer 也按风险选择：新增 endpoint，或修改 API 元数据、认证权限、错误定义、`endpoint-list.ts` 接线时，启动 [misskey-api-reviewer](../../agents/misskey-api-reviewer.md)。服务内部委托、只改测试或机械型修正不启动专用 reviewer。
+- NestJS DI / module 注册 / `@Injectable` 模式 → [references/knowledge/nestjs-di.md](references/knowledge/nestjs-di.md)
+- TypeORM entity / `@Column` / `@Index` 模式（含复杂情况）→ [references/knowledge/typeorm-patterns.md](references/knowledge/typeorm-patterns.md)
+- API endpoint 的 `meta` / `paramDef` / `res` 完整速查表和常见陷阱 → [references/knowledge/api-meta-paramdef.md](references/knowledge/api-meta-paramdef.md)
+- `endpoint-list.ts` 的注册方法（★ 遗漏会导致 404）→ [references/knowledge/endpoint-list.md](references/knowledge/endpoint-list.md)
+- backend 测试的前提（`.config/test.yml`）、写法 / e2e 辅助函数列表 → [references/knowledge/backend-testing.md](references/knowledge/backend-testing.md)
 
-交付前必须阅读 [shipping-misskey-change](../shipping-misskey-change/SKILL.md)。
+## 交付前
+
+在将 backend 变更用于 commit / PR 前，必须遵循 [shipping-misskey-change](../shipping-misskey-change/SKILL.md) 的最终检查清单。
+
+新增或修改 API endpoint 后，在交付时通过 Task 启动 [misskey-api-reviewer](../../agents/misskey-api-reviewer.md) agent（在 review-mode 中机械检查本 skill 规范的专用 reviewer），可以减少 endpoint-list 注册和 misskey-js 重新生成的遗漏。

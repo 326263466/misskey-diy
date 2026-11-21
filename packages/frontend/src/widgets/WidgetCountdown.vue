@@ -194,7 +194,6 @@ defineExpose<WidgetComponentExpose>({ name, configure, id: props.widget?.id ?? n
 }
 
 .value {
-	font-family: 'SFMono-Regular', Consolas, monospace;
 	font-size: clamp(1.3em, 10cqw, 1.95em);
 	font-variant-numeric: tabular-nums;
 	font-weight: 500;

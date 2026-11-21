@@ -38,19 +38,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<td class="_adminTableMain">
 			<div class="_adminTableIdentity">
 				<MkAvatar v-if="report.targetUser" :user="report.targetUser" :link="false" class="_adminTableAvatar"/>
-				<span>{{ targetAccount }}</span>
+				<span class="_adminTableText" :title="targetAccount">{{ targetAccount }}</span>
 			</div>
 		</td>
-		<td class="_adminTableMain"><div :class="$style.tableSummary">{{ summary || i18n.ts._abuseUserReport.noDescription }}</div></td>
-		<td><MkAcct v-if="report.reporter" :user="report.reporter"/><template v-else>#{{ report.reporterId }}</template></td>
 		<td><span class="_adminTableStatus" :style="{ '--admin-statusColor': resolved ? 'var(--MI_THEME-fgTransparentWeak)' : 'var(--MI_THEME-warn)' }">{{ statusLabel }}</span></td>
+		<td class="_adminTableMain"><span class="_adminTableText" :title="summary">{{ summary || i18n.ts._abuseUserReport.noDescription }}</span></td>
+		<td><span class="_adminTableText" :title="report.reporter ? `@${report.reporter.username}${report.reporter.host ? '@' + report.reporter.host : ''}` : report.reporterId"><MkAcct v-if="report.reporter" :user="report.reporter"/><template v-else>#{{ report.reporterId }}</template></span></td>
 		<td><MkTime :time="report.createdAt" mode="absolute"/></td>
 		<td class="_adminTableActions">
 			<div class="_adminTableTools">
 				<button type="button" class="_button _textButton" @click="showDetails($event)">
-					<i class="ti ti-info-circle" aria-hidden="true"></i> {{ i18n.ts.details }}
+					 {{ i18n.ts.details }}
 				</button>
-				<button type="button" class="_button _iconButton" :aria-label="i18n.ts.more" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+				<button type="button" class="_button _textButton" @click="copyToClipboard(report.id)">{{ i18n.ts.copy }} ID</button>
+				<button type="button" class="_button _textButton" @click="copyReport">{{ i18n.ts.copy }} JSON</button>
 			</div>
 		</td>
 	</tr>
@@ -61,7 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:height="table ? 700 : undefined"
 			:autoHeight="table || undefined"
 			:closeOnBackdrop="table ? false : undefined"
-			:headerIcon="table ? 'ti ti-flag' : undefined"
+			:headerIcon="table ? ABUSE_REPORT_ICON : undefined"
 			:role="table ? 'dialog' : undefined"
 			:tabindex="table ? -1 : undefined"
 			:aria-modal="table || undefined"
@@ -158,9 +159,10 @@ import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import bytes from '@/filters/bytes.js';
 import { $i } from '@/i.js';
 import { DI } from '@/di.js';
+import { ABUSE_REPORT_ICON } from '@/utility/abuse-report.js';
 
 const props = defineProps<{
-	report: Misskey.entities.AdminAbuseUserReportsResponse[number];
+	report: Misskey.entities.AdminAbuseUserReportsResponse['items'][number];
 	table?: boolean;
 }>();
 
@@ -315,6 +317,10 @@ async function forward() {
 	}
 }
 
+function copyReport() {
+	copyToClipboard(JSON.stringify({ ...props.report, resolved: resolved.value, resolvedAs: resolvedAs.value, forwarded: forwarded.value }, null, '\t'));
+}
+
 function showMenu(ev: PointerEvent) {
 	os.popupMenu([{
 		icon: 'ti ti-hash',
@@ -325,9 +331,7 @@ function showMenu(ev: PointerEvent) {
 	}, {
 		icon: 'ti ti-json',
 		text: `${i18n.ts.copy}: JSON`,
-		action: () => {
-			copyToClipboard(JSON.stringify({ ...props.report, resolved: resolved.value, resolvedAs: resolvedAs.value, forwarded: forwarded.value }, null, '\t'));
-		},
+		action: copyReport,
 	}], ev.currentTarget ?? ev.target);
 }
 </script>
@@ -341,13 +345,6 @@ function showMenu(ev: PointerEvent) {
 	.reason {
 		font-size: 1em;
 	}
-}
-
-.tableSummary {
-	display: -webkit-box;
-	overflow: hidden;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
 }
 
 .reportLabel {

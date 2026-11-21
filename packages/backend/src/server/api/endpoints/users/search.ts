@@ -3,10 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
-import { DI } from '@/di-symbols.js';
-import type { MiMeta } from '@/models/Meta.js';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { UserSearchService } from '@/core/UserSearchService.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -32,7 +31,7 @@ export const meta = {
 		},
 	},
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -40,15 +39,14 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'User',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
+		...paginationParams,
 		query: { type: 'string', minLength: 1, maxLength: 512 },
-		offset: { type: 'integer', minimum: 0, default: 0 },
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
 		origin: { type: 'string', enum: ['local', 'remote', 'combined'], default: 'combined' },
 		detail: { type: 'boolean', default: true },
 	},
@@ -61,23 +59,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private userEntityService: UserEntityService,
 		private userSearchService: UserSearchService,
 		private roleService: RoleService,
-		@Inject(DI.meta)
-		private serverSettings: MiMeta,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (me || this.serverSettings.clientOptions.openGuestAccess !== true) {
-				const policies = await this.roleService.getUserPolicies(me?.id ?? null);
-				if (!policies.canSearchUsers && !(me && await this.roleService.isAdministrator(me))) {
-					throw new ApiError(meta.errors.permissionDenied);
-				}
+			const policies = await this.roleService.getUserPolicies(me?.id ?? null);
+			if (!policies.canSearchUsers && !(me && await this.roleService.isAdministrator(me))) {
+				throw new ApiError(meta.errors.permissionDenied);
 			}
-			const users = await this.userSearchService.search(ps.query.trim(), me?.id ?? null, {
-				offset: ps.offset,
-				limit: ps.limit,
+			const result = await this.userSearchService.search(ps.query.trim(), me?.id ?? null, {
+				page: ps.page,
+				pageSize: ps.pageSize,
 				origin: ps.origin,
 			});
 
-			return await this.userEntityService.packMany(users, me, { schema: ps.detail ? 'UserDetailed' : 'UserLite' });
+			const items = await this.userEntityService.packMany(result.items, me, { schema: ps.detail ? 'UserDetailed' : 'UserLite' });
+			return { ...result, items };
 		});
 	}
 }

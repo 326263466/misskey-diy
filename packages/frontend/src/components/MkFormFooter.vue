@@ -4,21 +4,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="form.modified.value" :class="$style.root">
-	<div :class="$style.text">{{ i18n.tsx.thereAreNChanges({ n: form.modifiedCount.value }) }}</div>
+<div v-if="form.modified.value || confirming || saved" :class="$style.root">
+	<div v-if="form.modified.value" :class="[$style.text, { [$style.animated]: prefer.r.animation.value }]">{{ i18n.tsx.thereAreNChanges({ n: form.modifiedCount.value }) }}</div>
 	<div style="margin-left: auto;" class="_buttons">
-		<MkButton danger rounded @click="form.discard"><i class="ti ti-x"></i> {{ i18n.ts.discard }}</MkButton>
-		<MkButton primary rounded :disabled="!canSaving" @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
+		<MkButton danger :disabled="confirming || form.saving.value || !form.modified.value" @click="form.discard"><i class="ti ti-x" aria-hidden="true"></i> {{ i18n.ts.discard }}</MkButton>
+		<MkButton primary :disabled="!canSaving || !form.modified.value" :wait="confirming || form.saving.value" :success="saved" @click="save">
+			<i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts.save }}
+			<template #success><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts.saved }}</template>
+		</MkButton>
 	</div>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { } from 'vue';
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import MkButton from './MkButton.vue';
 import type { useForm } from '@/composables/use-form.js';
 import { i18n } from '@/i18n.js';
-import * as os from '@/os.js';
+import { prefer } from '@/preferences.js';
 
 const props = withDefaults(defineProps<{
 	form: ReturnType<typeof useForm>;
@@ -27,11 +30,45 @@ const props = withDefaults(defineProps<{
 	canSaving: true,
 });
 
-// 保存后底栏会直接消失，补充成功提示；失败提示由各表单的保存函数（apiWithDialog）处理
-function save() {
-	props.form.save().then(() => {
-		os.toast(i18n.ts.saved, 'success');
-	}, () => {});
+const saved = ref(false);
+const confirming = ref(false);
+let active = true;
+let version = 0;
+let timer: number | undefined;
+
+function reset() {
+	window.clearTimeout(timer);
+	saved.value = false;
+}
+
+watch(() => props.form.modified.value, reset, { flush: 'sync' });
+watch(() => props.form, () => {
+	version++;
+	confirming.value = false;
+	reset();
+}, { flush: 'sync' });
+onBeforeUnmount(() => {
+	active = false;
+	window.clearTimeout(timer);
+});
+
+async function save() {
+	const form = props.form;
+	if (confirming.value || form.saving.value || !form.modified.value || !props.canSaving) return;
+	reset();
+	const currentVersion = ++version;
+	confirming.value = true;
+	try {
+		await form.save();
+		await nextTick();
+		if (!active || currentVersion !== version || form.modified.value) return;
+		saved.value = true;
+		timer = window.setTimeout(reset, 1500);
+	} catch {
+		// 保存函数负责错误提示，底栏保留修改和重试入口。
+	} finally {
+		if (active && currentVersion === version) confirming.value = false;
+	}
 }
 </script>
 
@@ -44,7 +81,10 @@ function save() {
 .text {
 	color: var(--MI_THEME-warn);
 	font-size: 90%;
-	animation: modified-blink 2s infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.animated { animation: modified-blink 2s infinite; }
 }
 
 @keyframes modified-blink {

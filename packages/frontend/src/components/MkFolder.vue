@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div ref="rootEl" :class="[$style.root, { [$style.plainCanvas]: plainCanvas }]" role="group" :aria-expanded="opened">
 	<MkStickyContainer>
 		<template #header>
-			<button :class="[$style.header, { [$style.opened]: opened }]" class="_button" role="button" data-testid="folder-header" data-target-highlight-surface @click="toggle">
+			<button :class="[$style.header, { [$style.opened]: opened, [$style.divided]: opened && !asPage }]" class="_button" role="button" data-testid="folder-header" data-target-highlight-surface @click="toggle">
 				<div :class="$style.headerIcon"><slot name="icon"></slot></div>
 				<div :class="$style.headerText">
 					<div :class="$style.headerTextMain">
@@ -208,6 +208,10 @@ watch(opened, (isOpened) => {
 	backdrop-filter: var(--MI-blur, blur(15px));
 	border-radius: var(--MI-formGroupRadius, var(--MI-cardRadius));
 	transition: border-radius 0.3s;
+
+	&:not(.divided) {
+		border-bottom-color: transparent;
+	}
 
 	&:hover {
 		text-decoration: none;

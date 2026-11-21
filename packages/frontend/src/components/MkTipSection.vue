@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<section v-if="recipient.host == null && ($i?.id !== recipient.id || items.length > 0 || failed)" :class="$style.root" :aria-label="i18n.ts._tip.title">
+<section v-if="recipient.host == null && (canTip || items.length > 0 || failed)" :class="$style.root" :aria-label="i18n.ts._tip.title">
 	<div ref="barrageSlot" :class="[$style.barrageSlot, { [$style.collapsed]: barrageHidden }]">
 		<div v-if="showBarrage && items.length > 0" :class="[$style.barrage, { [$style.still]: !canAnimate }]" :style="{ '--tipWidth': `${tipWidth}px` }" :aria-label="i18n.ts._tip.barrage" :tabindex="canAnimate ? undefined : 0">
 			<ul v-for="(lane, index) in lanes" :key="index" :class="$style.lane">
@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</ul>
 		</div>
 	</div>
-	<div v-if="$i?.id !== recipient.id" :class="$style.actions">
+	<div v-if="canTip" :class="$style.actions">
 		<p :class="$style.prompt">{{ i18n.ts._tip.prompt }}</p>
 		<button type="button" class="_button" :class="$style.tipButton" :disabled="opening" :aria-busy="opening" @click="openTip">{{ i18n.ts._tip.title }}</button>
 	</div>
@@ -33,7 +33,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button type="button" class="_button" :class="$style.summary" @click="openList">{{ i18n.tsx._tip.summary({ count: totalCount, coins: totalAmount.toLocaleString() }) }}<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 		<button v-if="items.length > 0" type="button" class="_button" :class="$style.toggle" :aria-pressed="showBarrage" @click="toggleBarrage">{{ showBarrage ? i18n.ts._tip.hideBarrage : i18n.ts._tip.showBarrage }}</button>
 	</div>
-	<div v-else-if="loading" :class="$style.supporters"><span :class="$style.summary">{{ i18n.ts.loading }}</span></div>
 	<div v-if="failed" :class="$style.error"><span>{{ i18n.ts._tip.historyFailed }}</span><MkButton type="button" small :disabled="loading" @click="load()">{{ i18n.ts.retry }}</MkButton></div>
 </section>
 </template>
@@ -56,6 +55,7 @@ import { tipTone } from '@/utility/tip.js';
 import { useGlobalEvent } from '@/events.js';
 
 const props = defineProps<{ recipient: entities.UserLite; targetType: 'note' | 'page'; targetId: string }>();
+const canTip = computed(() => props.recipient.enableTipping && $i?.id !== props.recipient.id);
 const items = ref<entities.TipsListResponse['items']>([]);
 const totalCount = ref(0);
 const totalAmount = ref(0);
@@ -271,7 +271,7 @@ async function load() {
 	loading.value = true;
 	failed.value = false;
 	try {
-		const result = await misskeyApi('tips/list', { targetType: props.targetType, targetId: props.targetId, limit: 30 }, undefined, controller.signal);
+		const result = await misskeyApi('tips/list', { targetType: props.targetType, targetId: props.targetId, page: 1, pageSize: 30 }, undefined, controller.signal);
 		if (!active || sequence !== request) return;
 		const previous = new Map(items.value.map(item => [item.id, item]));
 		const latest = [...new Map(result.items.map(item => [item.id, item])).values()].sort((a, b) => a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
@@ -280,7 +280,7 @@ async function load() {
 			const existing = previous.get(item.id);
 			return existing ? Object.assign(existing, item) : item;
 		});
-		totalCount.value = result.totalCount;
+		totalCount.value = result.total;
 		totalAmount.value = result.totalAmount;
 		if (animatedLanes.value.length > 0 && added.length > 0) {
 			incomingTips = [...incomingTips, ...added.reverse()].slice(-30);
@@ -340,15 +340,15 @@ async function openUserPanel(user: entities.UserLite, event: MouseEvent) {
 }
 
 async function openTip() {
-	if (opening.value || props.recipient.host != null || $i?.id === props.recipient.id) return;
+	if (opening.value || props.recipient.host != null || !canTip.value) return;
 	const key = targetKey.value;
 	const recipient = props.recipient;
 	const target = { type: props.targetType, id: props.targetId };
 	opening.value = true;
 	try {
-		if (!await pleaseLogin() || !active || key !== targetKey.value) return;
+		if (!await pleaseLogin() || !active || key !== targetKey.value || !canTip.value) return;
 		const component = await import('@/components/MkTipDialog.vue');
-		if (!active || key !== targetKey.value) return;
+		if (!active || key !== targetKey.value || !canTip.value) return;
 		const { dispose } = os.popup(component.default, { recipient, target }, { closed: () => dispose() });
 	} catch {
 		if (active && key === targetKey.value) os.toast(i18n.ts.somethingHappened, 'error');
@@ -385,11 +385,11 @@ onBeforeUnmount(() => {
 .actions { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .prompt { margin: 0; color: var(--MI_THEME-fgTransparent); font-size: .9em; line-height: 1.5; }
 .tipButton {
-	min-width: 112px;
-	min-height: 40px;
-	padding: 0 28px;
+	min-width: 88px;
+	min-height: 34px;
+	padding: 0 20px;
 	color: #fff;
-	font-size: 15px;
+	font-size: 14px;
 	font-weight: 600;
 	background: var(--MI-tipButton);
 	border-radius: 999px;

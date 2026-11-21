@@ -120,7 +120,7 @@ describe('[シナリオ] ユーザ通報', () => {
 			const comment = randomString();
 			expect((await api('users/report-abuse', { ...request, comment }, bob)).status).toBe(204);
 			const reports = await api('admin/abuse-user-reports', {}, admin);
-			const saved = reports.body.find(report => report.comment === comment)!;
+			const saved = reports.body.items.find(report => report.comment === comment)!;
 			const decisions = await Promise.all([
 				api('admin/resolve-abuse-user-report', { reportId: saved.id, resolvedAs: 'accept' }, admin),
 				api('admin/resolve-abuse-user-report', { reportId: saved.id, resolvedAs: 'reject' }, admin),
@@ -129,7 +129,7 @@ describe('[シナリオ] ユーザ通報', () => {
 			const winningDecision = decisions[0].status === 204 ? 'accept' : 'reject';
 			expect((await api('admin/resolve-abuse-user-report', { reportId: saved.id, resolvedAs: winningDecision }, admin)).status).toBe(204);
 			const after = await api('admin/abuse-user-reports', {}, admin);
-			expect(after.body.find(report => report.id === saved.id)).toMatchObject({ resolved: true, resolvedAs: winningDecision, snapshot: saved.snapshot });
+			expect(after.body.items.find(report => report.id === saved.id)).toMatchObject({ resolved: true, resolvedAs: winningDecision, snapshot: saved.snapshot });
 		});
 
 		test('keeps private archived attachment bytes after the original file is deleted', async () => {
@@ -143,7 +143,7 @@ describe('[シナリオ] ユーザ通報', () => {
 				userId: alice.id, comment, reason: 'spam', reportType: 'note', targetId: note.id, requestId: randomUUID(),
 			}, bob)).status).toBe(204);
 			const reports = await api('admin/abuse-user-reports', {}, admin);
-			const saved = reports.body.find(report => report.comment === comment)!;
+			const saved = reports.body.items.find(report => report.comment === comment)!;
 			expect(saved.snapshot?.files[0]).toMatchObject({ id: file.id, sha256: createHash('sha256').update(original).digest('hex') });
 			expect(saved.snapshot?.files[0]).not.toHaveProperty('archive');
 			expect(JSON.stringify(saved)).not.toContain('encryptionKey');
@@ -165,7 +165,7 @@ describe('[シナリオ] ユーザ通報', () => {
 		});
 
 		test('retains the reported note after its author edits and deletes it', async () => {
-			const note = await post(alice, { text: 'Original reported text', cw: 'Original warning' });
+			const note = await post(alice, { text: 'Original reported text' });
 			const comment = randomString();
 			const request: entities.UsersReportAbuseRequest = {
 				userId: alice.id, comment, reason: 'other', reportType: 'note', targetId: note.id,
@@ -174,19 +174,19 @@ describe('[シナリオ] ユーザ通報', () => {
 			const reported = await Promise.all([api('users/report-abuse', request, bob), api('users/report-abuse', request, bob)]);
 			expect(reported.map(response => response.status)).toEqual([204, 204]);
 			const reports = await api('admin/abuse-user-reports', {}, admin);
-			expect(reports.body.filter(report => report.comment === comment)).toHaveLength(1);
-			const saved = reports.body.find(report => report.comment === comment)!;
+			expect(reports.body.items.filter(report => report.comment === comment)).toHaveLength(1);
+			const saved = reports.body.items.find(report => report.comment === comment)!;
 			expect(saved.snapshot).toMatchObject({
-				type: 'note', content: 'Original warning\n\nOriginal reported text',
+				type: 'note', content: 'Original reported text',
 				user: { id: alice.id, username: alice.username },
 			});
-			expect((await api('notes/update', { noteId: note.id, text: 'Edited text', cw: null }, alice)).status).toBe(200);
+			expect((await api('notes/update', { noteId: note.id, text: 'Edited text' }, alice)).status).toBe(200);
 			expect((await api('notes/delete', { noteId: note.id }, alice)).status).toBe(204);
 			expect((await api('users/report-abuse', request, bob)).status).toBe(204);
 			expect((await api('users/report-abuse', { ...request, comment: 'Different report' }, bob)).status).toBe(400);
 			const after = await api('admin/abuse-user-reports', {}, admin);
-			expect(after.body.filter(report => report.comment === comment)).toHaveLength(1);
-			expect(after.body.find(report => report.id === saved.id)?.snapshot).toEqual(saved.snapshot);
+			expect(after.body.items.filter(report => report.comment === comment)).toHaveLength(1);
+			expect(after.body.items.find(report => report.id === saved.id)?.snapshot).toEqual(saved.snapshot);
 			expect((await api('admin/abuse-user-reports', {}, bob)).status).toBe(403);
 		});
 	});
@@ -303,7 +303,7 @@ describe('[シナリオ] ユーザ通報', () => {
 
 			expect(webhookBody1).toBe('timeout');
 
-			const abuseReportId = (await api('admin/abuse-user-reports', {}, admin)).body[0].id;
+			const abuseReportId = (await api('admin/abuse-user-reports', {}, admin)).body.items[0].id;
 
 			// 解決
 			const webhookBody2 = await captureWebhook(async () => {
@@ -375,7 +375,7 @@ describe('[シナリオ] ユーザ通報', () => {
 
 			expect(webhookBody1).toBe('timeout');
 
-			const abuseReportId = (await api('admin/abuse-user-reports', {}, admin)).body[0].id;
+			const abuseReportId = (await api('admin/abuse-user-reports', {}, admin)).body.items[0].id;
 
 			// 解決
 			const webhookBody2 = await captureWebhook(async () => {
@@ -405,7 +405,7 @@ describe('[シナリオ] ユーザ通報', () => {
 
 			expect(webhookBody1).toBe('timeout');
 
-			const abuseReportId = (await api('admin/abuse-user-reports', {}, admin)).body[0].id;
+			const abuseReportId = (await api('admin/abuse-user-reports', {}, admin)).body.items[0].id;
 
 			// 解決
 			const webhookBody2 = await captureWebhook(async () => {
@@ -435,7 +435,7 @@ describe('[シナリオ] ユーザ通報', () => {
 
 			expect(webhookBody1).toBe('timeout');
 
-			const abuseReportId = (await api('admin/abuse-user-reports', {}, admin)).body[0].id;
+			const abuseReportId = (await api('admin/abuse-user-reports', {}, admin)).body.items[0].id;
 
 			// 解決
 			const webhookBody2 = await captureWebhook(async () => {

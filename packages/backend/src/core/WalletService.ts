@@ -8,7 +8,6 @@ import { DataSource, In, LessThan, MoreThan, Not, type EntityManager, type FindO
 import { DI } from '@/di-symbols.js';
 import { MiUser } from '@/models/User.js';
 import { MiWallet } from '@/models/Wallet.js';
-import { MiWalletSettings } from '@/models/WalletSettings.js';
 import { MiWalletTransaction, type WalletTransactionType } from '@/models/WalletTransaction.js';
 import { MiTip } from '@/models/Tip.js';
 import { MiTransfer } from '@/models/Transfer.js';
@@ -21,13 +20,12 @@ import { bindThis } from '@/decorators.js';
 import { isCoinAmount, toCoinUnits } from '@/misc/coins.js';
 
 export const WALLET_MAX_BALANCE = 2_000_000_000;
-export const WALLET_MAX_EXCHANGE_RATE = 1_000_000;
 
 // 社区划转：社区系统或管理员对积分的操作。
 export const WALLET_COMMUNITY_TYPES = ['checkinReward', 'checkinAdminGrant', 'checkinAdminRevoke', 'redemptionReward', 'adminAdjustment', 'pointsOpeningBalance'] as const satisfies readonly WalletTransactionType[];
 // 在线流转：用户发起的购买、出售，以及用户之间的转账、打赏和红包。
 export const WALLET_ONLINE_TYPES = [
-	'orderPayment', 'orderIncome', 'exchange', 'checkinMakeupExchange',
+	'orderPayment', 'orderIncome', 'exchange',
 	'transferSend', 'transferReceive', 'transferRefund', 'transferReservationRelease',
 	'tipSend', 'tipReceive',
 	'redPacketSend', 'redPacketClaim', 'redPacketRefund', 'redPacketReservationRelease',
@@ -74,11 +72,9 @@ export class WalletService {
 	public static InsufficientBalanceError = class extends Error {};
 	public static BalanceLimitError = class extends Error {};
 	public static InsufficientPointsError = class extends Error {};
-	public static ExchangeDisabledError = class extends Error {};
 	public static RequestConflictError = class extends Error {};
 	public static NoSuchUserError = class extends Error {};
 	public static NotAllowedError = class extends Error {};
-	public static InvalidSettingsError = class extends Error {};
 	public static InsufficientReservationError = class extends Error {};
 
 	constructor(
@@ -89,32 +85,8 @@ export class WalletService {
 
 	@bindThis
 	public async show(userId: string) {
-		return this.db.transaction('REPEATABLE READ', async manager => {
-			const wallet = await manager.findOneBy(MiWallet, { userId });
-			const settings = await this.getSettings(manager);
-			const balance = wallet?.balance ?? 0;
-			return { balance, reservedBalance: wallet?.reservedBalance ?? 0, points: balance, ...settings };
-		});
-	}
-
-	@bindThis
-	public async getSettings(manager: EntityManager = this.db.manager) {
-		const settings = await manager.findOneBy(MiWalletSettings, { id: 'default' });
-		const pointsPerCoin = settings == null ? 1 : settings.pointsPerCoin;
-		// The legacy coins exchange is permanently disabled after points unification.
-		return { exchangeEnabled: false, exchangeRate: pointsPerCoin == null ? settings?.exchangeRate ?? 1 : 1 / pointsPerCoin, pointsPerCoin };
-	}
-
-	@bindThis
-	public async updateSettings(settings: { exchangeEnabled: boolean; exchangeRate?: number; pointsPerCoin?: number }) {
-		const rate = settings.pointsPerCoin ?? settings.exchangeRate;
-		if (typeof settings.exchangeEnabled !== 'boolean' || (settings.pointsPerCoin != null) === (settings.exchangeRate != null) ||
-			!Number.isSafeInteger(rate) || rate == null || rate < 1 || rate > WALLET_MAX_EXCHANGE_RATE) {
-			throw new WalletService.InvalidSettingsError();
-		}
-		const values = { exchangeEnabled: false, exchangeRate: settings.exchangeRate ?? 1, pointsPerCoin: settings.pointsPerCoin ?? null };
-		await this.db.getRepository(MiWalletSettings).upsert({ id: 'default', ...values }, ['id']);
-		return { exchangeEnabled: values.exchangeEnabled, exchangeRate: values.pointsPerCoin == null ? values.exchangeRate : 1 / values.pointsPerCoin, pointsPerCoin: values.pointsPerCoin };
+		const wallet = await this.db.getRepository(MiWallet).findOneBy({ userId });
+		return { balance: wallet?.balance ?? 0, reservedBalance: wallet?.reservedBalance ?? 0 };
 	}
 
 	/**
@@ -122,11 +94,16 @@ export class WalletService {
 	 * API endpoint resolves the returned participant IDs through UserEntityService.
 	 */
 	@bindThis
-	public async transactionsWithFlow(userId: string, limit: number, untilId?: string, category: 'all' | 'income' | 'expense' | 'transfer' | 'online' = 'all'): Promise<WalletTransactionWithFlow[]> {
-		const rows = await this.findTransactions(userId, limit, untilId, category);
+	public async transactionsWithFlow(userId: string, pageSize: number, offset: number, category: 'all' | 'income' | 'expense' | 'transfer' | 'online' = 'all'): Promise<WalletTransactionWithFlow[]> {
+		const rows = await this.findTransactions(userId, pageSize, offset, category);
 		if (rows.length === 0) return [];
 		const details = await this.resolveDetails(userId, rows);
 		return rows.map((row, index) => ({ ...packTransaction(row), ...details[index] }));
+	}
+
+	@bindThis
+	public async countTransactions(userId: string, category: 'all' | 'income' | 'expense' | 'transfer' | 'online' = 'all') {
+		return this.transactionsQuery(userId, category).getCount();
 	}
 
 	/**
@@ -192,16 +169,21 @@ export class WalletService {
 		};
 	}
 
-	private async findTransactions(userId: string, limit: number, untilId: string | undefined, category: 'all' | 'income' | 'expense' | 'transfer' | 'online') {
+	private transactionsQuery(userId: string, category: 'all' | 'income' | 'expense' | 'transfer' | 'online') {
 		// 用户列表只分页积分增减；零金额的冻结释放仍保留在底层账本中。
-		const where: FindOptionsWhere<MiWalletTransaction> = { userId, type: Not('pointsUnification'), amount: Not(0), ...(untilId ? { id: LessThan(untilId) } : {}) };
+		const where: FindOptionsWhere<MiWalletTransaction> = { userId, type: Not('pointsUnification'), amount: Not(0) };
 		if (category === 'income') where.amount = MoreThan(0);
 		if (category === 'expense') where.amount = LessThan(0);
 		if (category === 'transfer') where.type = In(WALLET_COMMUNITY_TYPES);
 		if (category === 'online') where.type = In(WALLET_ONLINE_TYPES);
-		// 全局 int8 parser 会转 Number；在 SQL 中先转文本，避免凭证编号丢精度。
 		return this.db.getRepository(MiWalletTransaction).createQueryBuilder('transaction')
-			.setFindOptions({ where, order: { id: 'DESC' }, take: limit })
+			.setFindOptions({ where });
+	}
+
+	private async findTransactions(userId: string, pageSize: number, offset: number, category: 'all' | 'income' | 'expense' | 'transfer' | 'online') {
+		const query = this.transactionsQuery(userId, category);
+		// 全局 int8 parser 会转 Number；在 SQL 中先转文本，避免凭证编号丢精度。
+		return query.orderBy('transaction.id', 'DESC').skip(offset).take(pageSize)
 			.addSelect('transaction.number::text', 'transaction_number')
 			.getMany();
 	}
@@ -293,7 +275,7 @@ export class WalletService {
 		}
 		if (row.type === 'orderPayment' && row.amount < 0) return user(userId, row.actorId);
 		if (row.type === 'orderIncome' && row.amount > 0) return user(row.actorId, userId);
-		if (row.type === 'adminAdjustment' || row.type === 'checkinReward' || row.type === 'checkinAdminGrant' || row.type === 'exchange' || row.type === 'pointsOpeningBalance' || row.type === 'checkinMakeupExchange' || row.type === 'checkinAdminRevoke' || row.type === 'redemptionReward') return system(row.amount > 0);
+		if (row.type === 'adminAdjustment' || row.type === 'checkinReward' || row.type === 'checkinAdminGrant' || row.type === 'exchange' || row.type === 'pointsOpeningBalance' || row.type === 'checkinAdminRevoke' || row.type === 'redemptionReward') return system(row.amount > 0);
 		return unknown();
 	}
 
@@ -409,13 +391,6 @@ export class WalletService {
 			}
 			throw error;
 		}
-	}
-
-	@bindThis
-	public async exchange(userId: string, points: number, requestId: string): Promise<never> {
-		if (!Number.isSafeInteger(points) || points <= 0 || points > WALLET_MAX_BALANCE) throw new WalletService.InvalidAmountError();
-		this.validateRequestId(requestId);
-		throw new WalletService.ExchangeDisabledError();
 	}
 
 	@bindThis

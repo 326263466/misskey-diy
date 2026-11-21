@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :class="$style.root" :width="420" :height="520" autoHeight :closeOnBackdrop="false" @close="close" @esc="close" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :width="420" :height="520" autoHeight :closeOnBackdrop="!saving" @close="close" @esc="close" @closed="emit('closed')">
 	<template #header>{{ i18n.ts._onlineStatus.customStatus }}</template>
 	<form :class="$style.content" @submit.prevent>
 		<div :class="$style.preview" :aria-label="i18n.ts.preview">
@@ -43,8 +43,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</fieldset>
 	</form>
 	<template #footer>
-		<div :class="$style.actions">
-			<MkButton v-if="initialStatus" danger :class="$style.remove" :disabled="saving" @click="saveValue(null)">{{ i18n.ts.remove }}</MkButton>
+		<div class="_dialogActions">
+			<MkButton v-if="initialStatus" danger :disabled="saving" @click="saveValue(null)">{{ i18n.ts.remove }}</MkButton>
 			<MkButton primary :disabled="!valid || saving" :wait="saving" @click="submit">{{ i18n.ts._onlineStatus.useStatus }}</MkButton>
 		</div>
 	</template>
@@ -183,15 +183,11 @@ async function saveValue(value: CustomStatus | null): Promise<void> {
 </script>
 
 <style lang="scss" module>
-.root {
-	--MI-cardPadding: 12px;
-}
-
 .content {
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
-	padding: 12px 12px 8px;
+	padding: var(--MI-cardPadding);
 }
 
 .preview {
@@ -330,18 +326,4 @@ async function saveValue(value: CustomStatus | null): Promise<void> {
 	}
 }
 
-.actions {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: flex-end;
-	gap: 8px;
-
-	> button {
-		min-width: 0;
-	}
-}
-
-.remove {
-	margin-right: auto;
-}
 </style>

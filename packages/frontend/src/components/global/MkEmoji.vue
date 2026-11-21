@@ -44,7 +44,7 @@ const url = computed(() => {
 	return candidates.find(candidate => !failedUrls.value.has(candidate)) ?? null;
 });
 const colorizedNativeEmoji = computed(() => colorizeEmoji(props.emoji));
-const isMuted = checkMutedEmoji(props.emoji);
+const isMuted = checkMutedEmoji(() => props.emoji);
 const shouldMute = computed(() => isMuted.value && !props.ignoreMuted);
 
 watch([() => props.emoji, () => prefer.s.emojiStyle], () => {
@@ -70,26 +70,28 @@ function computeTitle(event: PointerEvent): void {
 }
 
 function mute() {
+	const targetEmoji = props.emoji;
 	os.confirm({
 		type: 'question',
-		title: i18n.tsx.muteX({ x: props.emoji }),
+		title: i18n.tsx.muteX({ x: targetEmoji }),
 	}).then(({ canceled }) => {
 		if (canceled) {
 			return;
 		}
-		muteEmoji(props.emoji);
+		muteEmoji(targetEmoji);
 	});
 }
 
 function unmute() {
+	const targetEmoji = props.emoji;
 	os.confirm({
 		type: 'question',
-		title: i18n.tsx.unmuteX({ x: props.emoji }),
+		title: i18n.tsx.unmuteX({ x: targetEmoji }),
 	}).then(({ canceled }) => {
 		if (canceled) {
 			return;
 		}
-		unmuteEmoji(props.emoji);
+		unmuteEmoji(targetEmoji);
 	});
 }
 

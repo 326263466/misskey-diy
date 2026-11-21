@@ -17,7 +17,6 @@ const base: MiNote = {
 	deletedBy: null,
 	text: null,
 	name: null,
-	cw: null,
 	userId: 'some-user-id',
 	user: null,
 	localOnly: false,
@@ -65,12 +64,6 @@ describe('misc:is-renote', () => {
 
 	test('note with renoteId and text should be Quote', () => {
 		const note: MiNote = { ...base, renoteId: 'some-renote-id', text: 'some-text' };
-		expect(isRenote(note)).toBe(true);
-		expect(isQuote(note as any)).toBe(true);
-	});
-
-	test('note with renoteId and cw should be Quote', () => {
-		const note: MiNote = { ...base, renoteId: 'some-renote-id', cw: 'some-cw' };
 		expect(isRenote(note)).toBe(true);
 		expect(isQuote(note as any)).toBe(true);
 	});

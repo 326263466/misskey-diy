@@ -10,7 +10,6 @@ import { Layout } from '@/server/web/views/base.js';
 export function ChannelPage(props: CommonProps<{
 	channel: Packed<'Channel'>;
 }>) {
-
 	function ogBlock() {
 		return (
 			<>
@@ -31,7 +30,7 @@ export function ChannelPage(props: CommonProps<{
 	return (
 		<Layout
 			{...props}
-			title={`${props.channel.name} - ${props.instanceName}`}
+			title={props.channel.name}
 			desc={props.channel.description ?? undefined}
 			ogSlot={ogBlock()}
 		>

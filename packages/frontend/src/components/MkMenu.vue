@@ -124,7 +124,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<button
 				v-else-if="item.type === 'switch'"
-				v-tooltip="unref(item.tooltip)"
 				role="menuitemcheckbox"
 				tabindex="0"
 				:class="['_button', $style.item]"
@@ -725,14 +724,13 @@ defineExpose({
 
 	&:not(.asDrawer):not(.widthSpecified) {
 		> .menu {
-			max-width: 400px;
+			width: max-content;
+			max-width: min(400px, calc(100vw - 32px));
 		}
 	}
 
 	&.big:not(.asDrawer) {
 		> .menu {
-			min-width: 230px;
-
 			> .item {
 				padding: 4px 20px;
 				font-size: 1em;
@@ -791,7 +789,7 @@ defineExpose({
 	padding: 8px 0;
 	box-sizing: border-box;
 	max-width: 100vw;
-	min-width: 200px;
+	min-width: 0;
 	overflow: auto;
 	overscroll-behavior: contain;
 

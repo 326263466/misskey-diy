@@ -162,9 +162,6 @@ import type {
 	AdminUpdateUserNoteRequest,
 	AdminWalletAdjustRequest,
 	AdminWalletAdjustResponse,
-	AdminWalletShowSettingsResponse,
-	AdminWalletUpdateSettingsRequest,
-	AdminWalletUpdateSettingsResponse,
 	AnnouncementsRequest,
 	AnnouncementsResponse,
 	AnnouncementsShowRequest,
@@ -215,6 +212,7 @@ import type {
 	ArticlesStatsResponse,
 	ArticlesTagsRequest,
 	ArticlesTagsResponse,
+	ArticlesTrackRequest,
 	AuthAcceptRequest,
 	AuthSessionGenerateRequest,
 	AuthSessionGenerateResponse,
@@ -234,6 +232,7 @@ import type {
 	ChannelsCreateRequest,
 	ChannelsCreateResponse,
 	ChannelsFavoriteRequest,
+	ChannelsFeaturedRequest,
 	ChannelsFeaturedResponse,
 	ChannelsFollowRequest,
 	ChannelsFollowedRequest,
@@ -241,11 +240,14 @@ import type {
 	ChannelsMuteCreateRequest,
 	ChannelsMuteDeleteRequest,
 	ChannelsMuteListResponse,
+	ChannelsMyFavoritesRequest,
 	ChannelsMyFavoritesResponse,
 	ChannelsOwnedRequest,
 	ChannelsOwnedResponse,
 	ChannelsParticipantsRequest,
 	ChannelsParticipantsResponse,
+	ChannelsRecentNotesRequest,
+	ChannelsRecentNotesResponse,
 	ChannelsSearchRequest,
 	ChannelsSearchResponse,
 	ChannelsShowRequest,
@@ -344,6 +346,7 @@ import type {
 	ClipsFavoriteRequest,
 	ClipsListRequest,
 	ClipsListResponse,
+	ClipsMyFavoritesRequest,
 	ClipsMyFavoritesResponse,
 	ClipsNotesRequest,
 	ClipsNotesResponse,
@@ -428,6 +431,8 @@ import type {
 	FlashFeaturedRequest,
 	FlashFeaturedResponse,
 	FlashLikeRequest,
+	FlashListRequest,
+	FlashListResponse,
 	FlashMyRequest,
 	FlashMyResponse,
 	FlashMyLikesRequest,
@@ -507,8 +512,6 @@ import type {
 	IBenefitsRedeemResponse,
 	IChangePasswordRequest,
 	ICheckinResponse,
-	ICheckinExchangeRequest,
-	ICheckinExchangeResponse,
 	ICheckinHistoryRequest,
 	ICheckinHistoryResponse,
 	ICheckinMakeupRequest,
@@ -566,8 +569,6 @@ import type {
 	IUpdateEmailRequest,
 	IUpdateEmailResponse,
 	IWalletResponse,
-	IWalletExchangeRequest,
-	IWalletExchangeResponse,
 	IWalletStatsRequest,
 	IWalletStatsResponse,
 	IWalletTipRequest,
@@ -577,6 +578,7 @@ import type {
 	IWebhooksCreateRequest,
 	IWebhooksCreateResponse,
 	IWebhooksDeleteRequest,
+	IWebhooksListRequest,
 	IWebhooksListResponse,
 	IWebhooksShowRequest,
 	IWebhooksShowResponse,
@@ -642,6 +644,8 @@ import type {
 	NotesReactionsCreateRequest,
 	NotesReactionsCreateResponse,
 	NotesReactionsDeleteRequest,
+	NotesRecommendedRequest,
+	NotesRecommendedResponse,
 	NotesRenotesRequest,
 	NotesRenotesResponse,
 	NotesRepliesRequest,
@@ -679,6 +683,7 @@ import type {
 	PagesCreateRequest,
 	PagesCreateResponse,
 	PagesDeleteRequest,
+	PagesFeaturedRequest,
 	PagesFeaturedResponse,
 	PagesLikeRequest,
 	PagesShowRequest,
@@ -816,18 +821,26 @@ import type {
 	UsersRecommendationResponse,
 	UsersRelationRequest,
 	UsersRelationResponse,
+	UsersRemarksRequest,
+	UsersRemarksResponse,
 	UsersReportAbuseRequest,
 	UsersSearchRequest,
 	UsersSearchResponse,
 	UsersSearchByUsernameAndHostRequest,
 	UsersSearchByUsernameAndHostResponse,
+	UsersSearchSuggestionsRequest,
+	UsersSearchSuggestionsResponse,
 	UsersShowRequest,
 	UsersShowResponse,
 	UsersShowPartialBulkRequest,
 	UsersShowPartialBulkResponse,
 	UsersUpdateMemoRequest,
+	UsersUpdateRemarkRequest,
+	UsersUpdateRemarkResponse,
 	V2AdminEmojiListRequest,
 	V2AdminEmojiListResponse,
+	V2INotificationsRequest,
+	V2INotificationsResponse,
 	VerifyEmailRequest,
 } from './entities.js';
 
@@ -946,8 +959,6 @@ export type Endpoints = {
 	'admin/update-proxy-account': { req: AdminUpdateProxyAccountRequest; res: AdminUpdateProxyAccountResponse };
 	'admin/update-user-note': { req: AdminUpdateUserNoteRequest; res: EmptyResponse };
 	'admin/wallet/adjust': { req: AdminWalletAdjustRequest; res: AdminWalletAdjustResponse };
-	'admin/wallet/show-settings': { req: EmptyRequest; res: AdminWalletShowSettingsResponse };
-	'admin/wallet/update-settings': { req: AdminWalletUpdateSettingsRequest; res: AdminWalletUpdateSettingsResponse };
 	'announcements': { req: AnnouncementsRequest; res: AnnouncementsResponse };
 	'announcements/show': { req: AnnouncementsShowRequest; res: AnnouncementsShowResponse };
 	'antennas/create': { req: AntennasCreateRequest; res: AntennasCreateResponse };
@@ -975,6 +986,7 @@ export type Endpoints = {
 	'articles/show': { req: ArticlesShowRequest; res: ArticlesShowResponse };
 	'articles/stats': { req: ArticlesStatsRequest; res: ArticlesStatsResponse };
 	'articles/tags': { req: ArticlesTagsRequest; res: ArticlesTagsResponse };
+	'articles/track': { req: ArticlesTrackRequest; res: EmptyResponse };
 	'auth/accept': { req: AuthAcceptRequest; res: EmptyResponse };
 	'auth/session/generate': { req: AuthSessionGenerateRequest; res: AuthSessionGenerateResponse };
 	'auth/session/show': { req: AuthSessionShowRequest; res: AuthSessionShowResponse };
@@ -986,15 +998,16 @@ export type Endpoints = {
 	'bubble-game/register': { req: BubbleGameRegisterRequest; res: EmptyResponse };
 	'channels/create': { req: ChannelsCreateRequest; res: ChannelsCreateResponse };
 	'channels/favorite': { req: ChannelsFavoriteRequest; res: EmptyResponse };
-	'channels/featured': { req: EmptyRequest; res: ChannelsFeaturedResponse };
+	'channels/featured': { req: ChannelsFeaturedRequest; res: ChannelsFeaturedResponse };
 	'channels/follow': { req: ChannelsFollowRequest; res: EmptyResponse };
 	'channels/followed': { req: ChannelsFollowedRequest; res: ChannelsFollowedResponse };
 	'channels/mute/create': { req: ChannelsMuteCreateRequest; res: EmptyResponse };
 	'channels/mute/delete': { req: ChannelsMuteDeleteRequest; res: EmptyResponse };
 	'channels/mute/list': { req: EmptyRequest; res: ChannelsMuteListResponse };
-	'channels/my-favorites': { req: EmptyRequest; res: ChannelsMyFavoritesResponse };
+	'channels/my-favorites': { req: ChannelsMyFavoritesRequest; res: ChannelsMyFavoritesResponse };
 	'channels/owned': { req: ChannelsOwnedRequest; res: ChannelsOwnedResponse };
 	'channels/participants': { req: ChannelsParticipantsRequest; res: ChannelsParticipantsResponse };
+	'channels/recent-notes': { req: ChannelsRecentNotesRequest; res: ChannelsRecentNotesResponse };
 	'channels/search': { req: ChannelsSearchRequest; res: ChannelsSearchResponse };
 	'channels/show': { req: ChannelsShowRequest; res: ChannelsShowResponse };
 	'channels/timeline': { req: ChannelsTimelineRequest; res: ChannelsTimelineResponse };
@@ -1053,7 +1066,7 @@ export type Endpoints = {
 	'clips/delete': { req: ClipsDeleteRequest; res: EmptyResponse };
 	'clips/favorite': { req: ClipsFavoriteRequest; res: EmptyResponse };
 	'clips/list': { req: ClipsListRequest; res: ClipsListResponse };
-	'clips/my-favorites': { req: EmptyRequest; res: ClipsMyFavoritesResponse };
+	'clips/my-favorites': { req: ClipsMyFavoritesRequest; res: ClipsMyFavoritesResponse };
 	'clips/notes': { req: ClipsNotesRequest; res: ClipsNotesResponse };
 	'clips/remove-note': { req: ClipsRemoveNoteRequest; res: EmptyResponse };
 	'clips/show': { req: ClipsShowRequest; res: ClipsShowResponse };
@@ -1103,6 +1116,7 @@ export type Endpoints = {
 	'flash/delete': { req: FlashDeleteRequest; res: EmptyResponse };
 	'flash/featured': { req: FlashFeaturedRequest; res: FlashFeaturedResponse };
 	'flash/like': { req: FlashLikeRequest; res: EmptyResponse };
+	'flash/list': { req: FlashListRequest; res: FlashListResponse };
 	'flash/my': { req: FlashMyRequest; res: FlashMyResponse };
 	'flash/my-likes': { req: FlashMyLikesRequest; res: FlashMyLikesResponse };
 	'flash/search': { req: FlashSearchRequest; res: FlashSearchResponse };
@@ -1152,7 +1166,6 @@ export type Endpoints = {
 	'i/benefits/redeem': { req: IBenefitsRedeemRequest; res: IBenefitsRedeemResponse };
 	'i/change-password': { req: IChangePasswordRequest; res: EmptyResponse };
 	'i/checkin': { req: EmptyRequest; res: ICheckinResponse };
-	'i/checkin-exchange': { req: ICheckinExchangeRequest; res: ICheckinExchangeResponse };
 	'i/checkin-history': { req: ICheckinHistoryRequest; res: ICheckinHistoryResponse };
 	'i/checkin-makeup': { req: ICheckinMakeupRequest; res: ICheckinMakeupResponse };
 	'i/checkin-status': { req: ICheckinStatusRequest; res: ICheckinStatusResponse };
@@ -1196,13 +1209,12 @@ export type Endpoints = {
 	'i/update': { req: IUpdateRequest; res: IUpdateResponse };
 	'i/update-email': { req: IUpdateEmailRequest; res: IUpdateEmailResponse };
 	'i/wallet': { req: EmptyRequest; res: IWalletResponse };
-	'i/wallet/exchange': { req: IWalletExchangeRequest; res: IWalletExchangeResponse };
 	'i/wallet/stats': { req: IWalletStatsRequest; res: IWalletStatsResponse };
 	'i/wallet/tip': { req: IWalletTipRequest; res: IWalletTipResponse };
 	'i/wallet/transactions': { req: IWalletTransactionsRequest; res: IWalletTransactionsResponse };
 	'i/webhooks/create': { req: IWebhooksCreateRequest; res: IWebhooksCreateResponse };
 	'i/webhooks/delete': { req: IWebhooksDeleteRequest; res: EmptyResponse };
-	'i/webhooks/list': { req: EmptyRequest; res: IWebhooksListResponse };
+	'i/webhooks/list': { req: IWebhooksListRequest; res: IWebhooksListResponse };
 	'i/webhooks/show': { req: IWebhooksShowRequest; res: IWebhooksShowResponse };
 	'i/webhooks/test': { req: IWebhooksTestRequest; res: EmptyResponse };
 	'i/webhooks/update': { req: IWebhooksUpdateRequest; res: EmptyResponse };
@@ -1242,6 +1254,7 @@ export type Endpoints = {
 	'notes/reactions': { req: NotesReactionsRequest; res: NotesReactionsResponse };
 	'notes/reactions/create': { req: NotesReactionsCreateRequest; res: NotesReactionsCreateResponse };
 	'notes/reactions/delete': { req: NotesReactionsDeleteRequest; res: EmptyResponse };
+	'notes/recommended': { req: NotesRecommendedRequest; res: NotesRecommendedResponse };
 	'notes/renotes': { req: NotesRenotesRequest; res: NotesRenotesResponse };
 	'notes/replies': { req: NotesRepliesRequest; res: NotesRepliesResponse };
 	'notes/search': { req: NotesSearchRequest; res: NotesSearchResponse };
@@ -1267,7 +1280,7 @@ export type Endpoints = {
 	'page-push': { req: PagePushRequest; res: EmptyResponse };
 	'pages/create': { req: PagesCreateRequest; res: PagesCreateResponse };
 	'pages/delete': { req: PagesDeleteRequest; res: EmptyResponse };
-	'pages/featured': { req: EmptyRequest; res: PagesFeaturedResponse };
+	'pages/featured': { req: PagesFeaturedRequest; res: PagesFeaturedResponse };
 	'pages/like': { req: PagesLikeRequest; res: EmptyResponse };
 	'pages/show': { req: PagesShowRequest; res: PagesShowResponse };
 	'pages/unlike': { req: PagesUnlikeRequest; res: EmptyResponse };
@@ -1350,13 +1363,17 @@ export type Endpoints = {
 	'users/reactions': { req: UsersReactionsRequest; res: UsersReactionsResponse };
 	'users/recommendation': { req: UsersRecommendationRequest; res: UsersRecommendationResponse };
 	'users/relation': { req: UsersRelationRequest; res: UsersRelationResponse };
+	'users/remarks': { req: UsersRemarksRequest; res: UsersRemarksResponse };
 	'users/report-abuse': { req: UsersReportAbuseRequest; res: EmptyResponse };
 	'users/search': { req: UsersSearchRequest; res: UsersSearchResponse };
 	'users/search-by-username-and-host': { req: UsersSearchByUsernameAndHostRequest; res: UsersSearchByUsernameAndHostResponse };
+	'users/search-suggestions': { req: UsersSearchSuggestionsRequest; res: UsersSearchSuggestionsResponse };
 	'users/show': { req: UsersShowRequest; res: UsersShowResponse };
 	'users/show-partial-bulk': { req: UsersShowPartialBulkRequest; res: UsersShowPartialBulkResponse };
 	'users/update-memo': { req: UsersUpdateMemoRequest; res: EmptyResponse };
+	'users/update-remark': { req: UsersUpdateRemarkRequest; res: UsersUpdateRemarkResponse };
 	'v2/admin/emoji/list': { req: V2AdminEmojiListRequest; res: V2AdminEmojiListResponse };
+	'v2/i/notifications': { req: V2INotificationsRequest; res: V2INotificationsResponse };
 	'verify-email': { req: VerifyEmailRequest; res: EmptyResponse };
 };
 

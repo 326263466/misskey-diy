@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		{{ i18n.ts._customEmojisManager._gridCommon.registrationLogs }}
 	</template>
 	<div class="_spacer _spacerCard">
-		<XRegisterLogs :logs="logs"/>
+		<XRegisterLogs :logs="logs" inModal/>
 	</div>
 </MkWindow>
 </template>

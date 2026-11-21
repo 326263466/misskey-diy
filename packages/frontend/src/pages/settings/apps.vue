@@ -57,11 +57,9 @@ import { definePage } from '@/page.js';
 import MkKeyValue from '@/components/MkKeyValue.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 
-const paginator = markRaw(new Paginator('i/apps', {
-	limit: 100,
-	noPaging: true,
+const paginator = markRaw(new PagedPaginator('i/apps', {
 	params: {
 		sort: '+lastUsedAt',
 	},
@@ -69,7 +67,7 @@ const paginator = markRaw(new Paginator('i/apps', {
 
 const revoking = ref(new Set<string>());
 
-async function revoke(token: Misskey.entities.IAppsResponse[number]) {
+async function revoke(token: Misskey.entities.IAppsResponse['items'][number]) {
 	if (revoking.value.has(token.id)) return;
 	const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts.deleteConfirm });
 	if (canceled || revoking.value.has(token.id)) return;

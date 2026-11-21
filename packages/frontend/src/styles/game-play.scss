@@ -1,0 +1,35 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+@mixin page {
+	width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+	container-type: inline-size;
+	background: none;
+}
+
+@mixin layout {
+	display: grid;
+	grid-template-columns: minmax(0, var(--MI-gameBoardWidth, 540px)) minmax(296px, 1fr);
+	align-items: start;
+	justify-content: center;
+	gap: var(--MI-margin);
+	width: 100%;
+	max-width: calc(var(--MI-gameBoardWidth, 540px) + 320px + var(--MI-margin));
+	margin-inline: auto;
+	min-width: 0;
+	box-sizing: border-box;
+
+	@container (max-width: 820px) {
+		grid-template-columns: minmax(0, 1fr);
+		max-width: var(--MI-gameBoardWidth, 540px);
+		gap: var(--MI-margin);
+	}
+
+	@container (max-width: 620px) {
+		padding: var(--MI-margin) var(--MI-margin) 0;
+	}
+}

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkSuspense v-slot="{ result }" :p="_fetch_">
+<MkSuspense v-slot="{ result }" :p="_fetch_" page>
 	<XRoot :post="result"/>
 </MkSuspense>
 </template>

@@ -39,9 +39,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #controls>
 			<div class="_spacer _spacerCard _gaps_m">
 				<MkForm :key="formKey" v-model="settings" :form="form" @canSaveStateChange="onCanSaveStateChanged"/>
-				<div :class="$style.footer">
-					<MkButton v-if="canReset" :class="$style.footerButton" @click="resetToDefault"><i class="ti ti-restore" aria-hidden="true"></i> {{ i18n.ts.resetToDefaultValue }}</MkButton>
-					<MkButton primary :class="$style.footerButton" :disabled="!canSave" @click="save()">{{ i18n.ts.confirm }} <i class="ti ti-check" aria-hidden="true"></i></MkButton>
+				<div class="_dialogActions">
+					<MkButton v-if="canReset" @click="resetToDefault"><i class="ti ti-restore" aria-hidden="true"></i> {{ i18n.ts.resetToDefaultValue }}</MkButton>
+					<MkButton primary :disabled="!canSave" @click="save()">{{ i18n.ts.confirm }} <i class="ti ti-check" aria-hidden="true"></i></MkButton>
 				</div>
 			</div>
 		</template>
@@ -196,13 +196,4 @@ onBeforeUnmount(() => {
 	width: 280px;
 }
 
-.footer {
-	display: flex;
-	gap: 8px;
-}
-
-.footerButton {
-	flex: 1;
-	margin: 0;
-}
 </style>

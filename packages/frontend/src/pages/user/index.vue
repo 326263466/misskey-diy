@@ -4,17 +4,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="layoutEl" class="_pageLayout" :class="{ _pageLayoutWithSidebar: !narrow }">
-	<nav v-if="user" v-show="!narrow" class="_pageNavigation" :aria-label="i18n.ts.profilePage">
-		<MkSuperMenu :def="menuDef" :searchIndex="searchIndex"/>
-	</nav>
-	<PageWithHeader v-model:tab="tab" class="_pageContent" :tabs="narrow ? profileTabs : []" :actions="headerActions" :swipable="narrow" :hideTitle="true" :displayBackButton="narrow">
-		<div v-if="user" :id="`profile-${tab}`" data-profile-content>
+<div ref="layoutEl" class="_pageLayout" :class="{ _pageLayoutWithSidebar: !narrow }" :data-content-loading="!user && !error ? '' : undefined">
+	<div v-if="user" v-show="!narrow" class="_pageNavigationViewport">
+		<nav class="_pageNavigation" :aria-label="i18n.ts.profilePage">
+			<MkSuperMenu :def="menuDef" :searchIndex="searchIndex"/>
+		</nav>
+	</div>
+	<PageWithHeader v-model:tab="tab" class="_pageContent" :embedded="false" :hideHeader="tab === 'home' && !narrow" :tabs="narrow ? [...profileTabs] : []" :overridePageMetadata="headerMetadata" :swipable="narrow" :hideTitle="narrow || tab === 'home' || tab === 'notes'" :displayBackButton="narrow">
+		<template v-if="hasHeaderControls && !contentBlocked" #header-actions><div ref="toolbarTarget"></div></template>
+		<div v-if="user" :id="`profile-${tab}`" :class="['activity', 'achievements'].includes(tab) ? ['_panel', $style.contentPanel] : undefined" data-profile-content>
 			<MkInfo v-if="contentBlocked && socialTabs.has(tab)">{{ i18n.ts.blockedContent }}</MkInfo>
 			<NestedRouterView v-else :initialRoute="initialRoute" :hideLoading="tab === 'home'"/>
 		</div>
 		<MkError v-else-if="error" page @retry="fetchUser()"/>
-		<MkLoading v-else-if="tab !== 'home'" page/>
+		<MkLoading v-else-if="tab !== 'home'" page fillHeight/>
 	</PageWithHeader>
 </div>
 </template>
@@ -22,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, inject, watch, ref, shallowRef, provide, useTemplateRef, onBeforeUnmount } from 'vue';
 import * as Misskey from 'misskey-js';
-import { userPageContext } from './context.js';
+import { normalizeUserPage, userPageContext } from './context.js';
 import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
 import type { SearchIndexItem } from '@/utility/inapp-search.js';
 import { acct as getAcct } from '@@/js/user.js';
@@ -58,9 +61,7 @@ const currentRoute = shallowRef(initialRoute);
 const ownsCurrentRoute = computed(() => router.currentRef.value.route.path === initialRoute.route.path && router.currentRef.value.props.get('acct') === props.acct);
 provide(DI.pageActive, computed(() => parentPageActive.value && ownsCurrentRoute.value));
 
-// Unknown child pages keep the existing fallback to the profile overview.
-const PROFILE_PAGES = ['home', 'notes', 'pages', 'files', 'gallery', 'clips', 'reactions', 'lists', 'flashs', 'activity', 'achievements', 'raw'] as const;
-const socialTabs = new Set(['notes', 'files', 'reactions', 'activity']);
+const socialTabs = new Set(['notes', 'reactions', 'activity']);
 
 function pathForTab(key: string): string {
 	// トップは /@acct を正規のURLとして扱う (/@acct/home は別パスになってしまう)
@@ -68,10 +69,7 @@ function pathForTab(key: string): string {
 }
 
 const tab = computed<string>({
-	get: () => {
-		const page = currentRoute.value.child?.props.get('page');
-		return typeof page === 'string' && (PROFILE_PAGES as readonly string[]).includes(page) ? page : 'home';
-	},
+	get: () => normalizeUserPage(currentRoute.value.child?.props.get('page')),
 	set: (key) => {
 		if (key === tab.value || !parentPageActive.value || !ownsCurrentRoute.value) return;
 		router.pushByPath(pathForTab(key));
@@ -79,6 +77,8 @@ const tab = computed<string>({
 });
 
 const layoutEl = useTemplateRef('layoutEl');
+const toolbarTarget = useTemplateRef<HTMLElement>('toolbarTarget');
+const hasHeaderControls = computed(() => ['notes', 'pages', 'gallery', 'clips', 'lists', 'flashs', 'achievements'].includes(tab.value));
 const narrow = ref(window.innerWidth < 800);
 
 watch(layoutEl, (el, _previous, onCleanup) => {
@@ -94,7 +94,7 @@ watch(layoutEl, (el, _previous, onCleanup) => {
 
 const sourceUser = ref<null | Misskey.entities.UserDetailed>(CTX_USER);
 const user = useUserProfile(sourceUser);
-provide(userPageContext, { user, refreshUser, showMoreFiles: () => { tab.value = 'files'; } });
+provide(userPageContext, { user, refreshUser, toolbarTarget });
 const contentBlocked = computed(() => user.value != null && $i?.id !== user.value.id
 	&& ((getUserBlockingState(user.value.id) ?? user.value.isBlocking) || user.value.isBlocked));
 useUserStatistics(sourceUser, { active: computed(() => false) });
@@ -160,9 +160,7 @@ useGlobalEvent('userBlockingChanged', userId => {
 	if (user.value?.id === userId) void refreshUser().catch(console.error);
 });
 
-const headerActions = computed(() => []);
-
-const profileTabs = computed(() => user.value ? [{
+const profileTabs = computed(() => user.value ? ([{
 	key: 'home',
 	title: i18n.ts.overview,
 	icon: 'ti ti-home',
@@ -175,10 +173,6 @@ const profileTabs = computed(() => user.value ? [{
 	// 此标签页同时列出文章和自定义页面。
 	title: i18n.ts.articlesAndPages,
 	icon: 'ti ti-file-description',
-}, {
-	key: 'files',
-	title: i18n.ts.withFiles,
-	icon: 'ti ti-paperclip',
 }, {
 	key: 'gallery',
 	title: i18n.ts.gallery,
@@ -207,11 +201,12 @@ const profileTabs = computed(() => user.value ? [{
 	key: 'achievements',
 	title: i18n.ts.achievements,
 	icon: 'ti ti-medal',
-}] : []), {
-	key: 'raw',
-	title: i18n.ts.rawData,
-	icon: 'ti ti-code',
-}] : []);
+}] : [])] as const) : []);
+
+const headerMetadata = computed(() => {
+	const item = profileTabs.value.find(item => item.key === tab.value);
+	return item == null ? undefined : { title: item.title, icon: item.icon };
+});
 
 // 搜索范围与当前可见菜单一致，结果跳转到当前用户的对应页面。
 const searchIndex = computed<SearchIndexItem[]>(() => profileTabs.value.map(item => ({
@@ -249,3 +244,15 @@ definePage(() => ({
 	} : {},
 }));
 </script>
+
+<style lang="scss" module>
+.contentPanel {
+	--MI-pageStatePadding: 0px;
+	padding: var(--MI-pageContentPadding, var(--MI-cardPadding));
+	box-sizing: border-box;
+
+	:global(._pageBody) {
+		padding: 0;
+	}
+}
+</style>

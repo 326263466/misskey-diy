@@ -5,11 +5,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div data-testid="mkw-onlineUsers" :class="[$style.root, { _panel: !widgetProps.transparent, [$style.pad]: !widgetProps.transparent }]">
-	<span :class="$style.text">
-		<I18n v-if="onlineUsersCount" :src="i18n.ts.onlineUsersCount" textTag="span">
+	<span v-if="onlineUsersCount !== null" :class="$style.text">
+		<I18n :src="i18n.ts.onlineUsersCount" textTag="span">
 			<template #n><b style="color: #41b781;">{{ number(onlineUsersCount) }}</b></template>
 		</I18n>
 	</span>
+	<MkLoading v-else-if="fetching" mini/>
+	<MkError v-else-if="loadFailed" @retry="tick"/>
+	<MkResult v-else type="empty"/>
 </div>
 </template>
 
@@ -44,13 +47,26 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 	emit,
 );
 
-const onlineUsersCount = ref(0);
+const onlineUsersCount = ref<number | null>(null);
+const fetching = ref(true);
+const loadFailed = ref(false);
+let requestInProgress = false;
 
-const tick = () => {
-	misskeyApiGet('get-online-users-count').then(res => {
+async function tick() {
+	if (requestInProgress) return;
+	requestInProgress = true;
+	fetching.value = onlineUsersCount.value === null;
+	loadFailed.value = false;
+	try {
+		const res = await misskeyApiGet('get-online-users-count');
 		onlineUsersCount.value = res.count;
-	});
-};
+	} catch {
+		loadFailed.value = true;
+	} finally {
+		fetching.value = false;
+		requestInProgress = false;
+	}
+}
 
 useInterval(tick, 1000 * 15, {
 	immediate: true,

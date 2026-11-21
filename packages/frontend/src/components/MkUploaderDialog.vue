@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:closeOnBackdrop="false"
 	:width="800"
 	:height="500"
+	autoHeight
 	@close="cancel()"
 	@closed="emit('closed')"
 >
@@ -37,12 +38,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 
 	<template #footer>
-		<div class="_buttonsCenter">
-			<MkButton v-if="uploader.uploading.value" rounded @click="abortWithConfirm()"><i class="ti ti-x"></i> {{ i18n.ts.abort }}</MkButton>
-			<MkButton v-else-if="!firstUploadAttempted" primary rounded :disabled="!uploader.readyForUpload.value" @click="upload()"><i class="ti ti-upload"></i> {{ i18n.ts.upload }}</MkButton>
+		<div class="_dialogActions">
+			<MkButton v-if="uploader.uploading.value" rounded @click="abortWithConfirm()">{{ i18n.ts.abort }}</MkButton>
+			<MkButton v-else-if="!firstUploadAttempted" primary rounded :disabled="!uploader.readyForUpload.value" @click="upload()">{{ i18n.ts.upload }}</MkButton>
 
-				<MkButton v-if="canRetry" rounded @click="upload()"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
-			<MkButton v-if="canDone" rounded @click="done()"><i class="ti ti-arrow-right"></i> {{ i18n.ts.done }}</MkButton>
+			<MkButton v-if="canRetry" rounded @click="upload()">{{ i18n.ts.retry }}</MkButton>
+			<MkButton v-if="canDone" rounded @click="done()">{{ i18n.ts.done }}</MkButton>
 		</div>
 	</template>
 </MkModalWindow>
@@ -121,9 +122,10 @@ watch(items, () => {
 async function cancel() {
 	const { canceled } = await os.confirm({
 		type: 'question',
-		text: i18n.ts._uploader.abortConfirm,
-		okText: i18n.ts.yes,
-		cancelText: i18n.ts.no,
+		title: i18n.ts._uploader.closeConfirm,
+		text: i18n.ts._uploader.closeConfirmDescription,
+		okText: i18n.ts.close,
+		cancelText: i18n.ts._uploader.returnToUpload,
 	});
 	if (canceled) return;
 
@@ -140,9 +142,10 @@ function upload() {
 async function abortWithConfirm() {
 	const { canceled } = await os.confirm({
 		type: 'question',
-		text: i18n.ts._uploader.abortConfirm,
-		okText: i18n.ts.yes,
-		cancelText: i18n.ts.no,
+		title: i18n.ts._uploader.abortConfirm,
+		text: i18n.ts._uploader.abortConfirmDescription,
+		okText: i18n.ts._uploader.stopUpload,
+		cancelText: i18n.ts._uploader.continueUpload,
 	});
 	if (canceled) return;
 
@@ -153,9 +156,9 @@ async function done() {
 	if (!uploader.allItemsUploaded.value) {
 		const { canceled } = await os.confirm({
 			type: 'question',
-			text: i18n.ts._uploader.doneConfirm,
-			okText: i18n.ts.yes,
-			cancelText: i18n.ts.no,
+			title: i18n.ts._uploader.doneConfirm,
+			okText: i18n.ts._uploader.useUploaded,
+			cancelText: i18n.ts._uploader.returnToUpload,
 		});
 		if (canceled) return;
 	}

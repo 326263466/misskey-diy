@@ -246,7 +246,6 @@ export function note(id = 'somenoteid'): entities.Note {
 		createdAt: '2016-12-28T22:49:51.000Z',
 		deletedAt: null,
 		text: 'some note',
-		cw: null,
 		userId: 'someuserid',
 		user: userLite(),
 		visibility: 'public',

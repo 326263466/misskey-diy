@@ -40,7 +40,7 @@ function validateConfiguration(params: CodeConfiguration, previousExpiry?: Date 
 
 function packCode(code: MiBenefitRedemptionCode) {
 	return {
-		id: code.id, name: code.name, code: code.code, rewardType: code.rewardType, amount: code.amount, maxRedemptions: code.maxRedemptions,
+		id: code.id, name: code.name, code: code.code.toUpperCase(), rewardType: code.rewardType, amount: code.amount, maxRedemptions: code.maxRedemptions,
 		redemptions: code.redemptions, expiresAt: code.expiresAt?.toISOString() ?? null, enabled: code.enabled, createdAt: code.createdAt.toISOString(),
 	};
 }
@@ -78,12 +78,13 @@ export class BenefitRedemptionService {
 	}
 
 	@bindThis
-	public async list(offset: number, limit: number) {
+	public async list(requestedPage: number, pageSize: number) {
 		return this.db.transaction('REPEATABLE READ', async manager => {
 			const repository = manager.getRepository(MiBenefitRedemptionCode);
 			const total = await repository.countBy({ deletedAt: IsNull() });
-			const codes = await repository.find({ where: { deletedAt: IsNull() }, order: { createdAt: 'DESC', id: 'DESC' }, skip: offset, take: limit });
-			return { total, items: codes.map(packCode) };
+			const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)));
+			const codes = await repository.find({ where: { deletedAt: IsNull() }, order: { createdAt: 'DESC', id: 'DESC' }, skip: (page - 1) * pageSize, take: pageSize });
+			return { items: codes.map(packCode), total, page, pageSize };
 		});
 	}
 
@@ -110,29 +111,36 @@ export class BenefitRedemptionService {
 	}
 
 	@bindThis
-	public async claims(codeId: string, offset: number, limit: number, me: MiUser) {
+	public async claims(codeId: string, requestedPage: number, pageSize: number, me: MiUser) {
 		const result = await this.db.transaction('REPEATABLE READ', async manager => {
 			const repository = manager.getRepository(MiBenefitRedemptionClaim);
 			const total = await repository.countBy({ codeId });
-			const rows = await repository.find({ where: { codeId }, order: { createdAt: 'DESC', id: 'DESC' }, skip: offset, take: limit });
-			return { total, rows };
+			const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)));
+			const rows = await repository.find({ where: { codeId }, order: { createdAt: 'DESC', id: 'DESC' }, skip: (page - 1) * pageSize, take: pageSize });
+			return { total, rows, page, pageSize };
 		});
 		const userIds = [...new Set(result.rows.map(row => row.userId))];
 		const users = userIds.length > 0 ? await this.db.getRepository(MiUser).findBy({ id: In(userIds) }) : [];
 		const packed = await this.userEntityService.packMany(users, me, { schema: 'UserLite' });
 		const byId = new Map(packed.map(user => [user.id, user]));
-		return { total: result.total, items: result.rows.map(row => ({ id: row.id, createdAt: row.createdAt.toISOString(), userId: row.userId, user: byId.get(row.userId) ?? null, rewardType: row.rewardType, amount: row.amount })) };
+		return {
+			items: result.rows.map(row => ({ id: row.id, createdAt: row.createdAt.toISOString(), userId: row.userId, user: byId.get(row.userId) ?? null, rewardType: row.rewardType, amount: row.amount })),
+			total: result.total, page: result.page, pageSize: result.pageSize,
+		};
 	}
 
 	@bindThis
-	public async history(userId: string, offset: number, limit: number) {
+	public async history(userId: string, requestedPage: number, pageSize: number) {
 		return this.db.transaction('REPEATABLE READ', async manager => {
-			const [rows, total] = await manager.getRepository(MiBenefitRedemptionClaim).findAndCount({
-				where: { userId }, order: { createdAt: 'DESC', id: 'DESC' }, skip: offset, take: limit,
+			const repository = manager.getRepository(MiBenefitRedemptionClaim);
+			const total = await repository.countBy({ userId });
+			const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)));
+			const rows = await repository.find({
+				where: { userId }, order: { createdAt: 'DESC', id: 'DESC' }, skip: (page - 1) * pageSize, take: pageSize,
 			});
-			return { total, items: rows.map(row => ({
+			return { items: rows.map(row => ({
 				id: row.id, rewardType: row.rewardType, amount: row.amount, createdAt: row.createdAt.toISOString(),
-			})) };
+			})), total, page, pageSize };
 		});
 	}
 

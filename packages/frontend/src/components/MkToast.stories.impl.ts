@@ -4,28 +4,30 @@
  */
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
-import { ref } from 'vue';
-import { action } from 'storybook/actions';
+import { onBeforeUnmount, onMounted } from 'vue';
 import type { StoryObj } from '@storybook/vue3';
 import MkToast from './MkToast.vue';
 import MkButton from './MkButton.vue';
 import { i18n } from '@/i18n.js';
+import { toast } from '@/os.js';
 
 export const Default = {
 	render(args) {
 		return {
-			components: { MkToast, MkButton },
+			components: { MkButton },
 			setup() {
-				const showing = ref(true);
+				let currentToast: ReturnType<typeof toast> | undefined;
 
-				function onClosed() {
-					showing.value = false;
-					action('closed')();
+				function showToast() {
+					currentToast = toast(args.message, args.status);
 				}
 
-				return { args, showing, onClosed };
+				onMounted(showToast);
+				onBeforeUnmount(() => currentToast?.dispose());
+
+				return { args, showToast };
 			},
-			template: '<MkButton @click="showing = true">{{ args.message }}</MkButton><MkToast v-if="showing" v-bind="args" @closed="onClosed" />',
+			template: '<MkButton @click="showToast">{{ args.message }}</MkButton>',
 		};
 	},
 	args: {

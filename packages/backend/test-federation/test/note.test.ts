@@ -176,7 +176,7 @@ describe('Note', () => {
 					await alice.client.request('notes/create', { renoteId: noteInA.id });
 					await vi.waitFor(async () => {
 						const renotes = await bob.client.request('notes/renotes', { noteId: note.id });
-						strictEqual(renotes.length, 1);
+						strictEqual(renotes.items.length, 1);
 					}, WAIT_FOR_FEDERATION);
 
 					await bob.client.request('notes/delete', { noteId: note.id });
@@ -198,7 +198,7 @@ describe('Note', () => {
 					await alice.client.request('notes/create', { text: 'Hello Bob!', replyId: noteInA.id });
 					await vi.waitFor(async () => {
 						const replies = await bob.client.request('notes/replies', { noteId: note.id });
-						strictEqual(replies.length, 1);
+						strictEqual(replies.items.length, 1);
 					}, WAIT_FOR_FEDERATION);
 
 					await bob.client.request('notes/delete', { noteId: note.id });
@@ -272,11 +272,11 @@ describe('Note', () => {
 	});
 
 	describe('Reaction', () => {
-		async function waitForReactions(noteId: string, count: number): Promise<Misskey.entities.NotesReactionsResponse> {
+		async function waitForReactions(noteId: string, count: number): Promise<Misskey.entities.NotesReactionsResponse['items']> {
 			return await vi.waitFor(async () => {
 				const reactions = await alice.client.request('notes/reactions', { noteId });
-				strictEqual(reactions.length, count);
-				return reactions;
+				strictEqual(reactions.items.length, count);
+				return reactions.items;
 			}, WAIT_FOR_FEDERATION);
 		}
 

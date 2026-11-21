@@ -18,6 +18,7 @@ import { bindThis } from '@/decorators.js';
 import { RoleService } from '@/core/RoleService.js';
 import { TelemetryService } from '@/core/telemetry/TelemetryService.js';
 import type { Config } from '@/config.js';
+import { SITE_LOGIN_REQUIRED_ERROR } from '@/server/site-access.js';
 import { ApiError } from './error.js';
 import { RateLimiterService } from './RateLimiterService.js';
 import { ApiLoggerService } from './ApiLoggerService.js';
@@ -32,6 +33,16 @@ const accessDenied = {
 	code: 'ACCESS_DENIED',
 	id: '56f35758-7dd5-468b-8439-5d6fb8ec9b8e',
 };
+
+// 登录页和认证流程必须可用，其余 API 统一受站点访问设置约束。
+const anonymousSiteEndpoints = new Set([
+	'meta', 'ping', 'emoji', 'emojis',
+	'username/available', 'email-address/available',
+	'request-reset-password', 'reset-password', 'verify-email',
+	'app/create', 'app/show',
+	'auth/session/generate', 'auth/session/show', 'auth/session/userkey',
+	'admin/accounts/create', // 端点自身验证初始化密码或管理员身份。
+]);
 
 /**
  * multipartのpartを一時ファイルへ書き出す。
@@ -211,7 +222,8 @@ export class ApiCallService implements OnApplicationShutdown {
 
 		return this.telemetryService.startSpan('API: ' + endpoint.name, () => this.authenticateService.authenticate(token).then(([user, app]) => {
 			const call = this.call(endpoint, user, app, body, null, request).then((res) => {
-				if (request.method === 'GET' && endpoint.meta.cacheSec && !token && !user) {
+				this.assertSiteAccess(endpoint, user);
+				if (!this.meta.loginRequired && request.method === 'GET' && endpoint.meta.cacheSec && !token && !user) {
 					reply.header('Cache-Control', `public, max-age=${endpoint.meta.cacheSec}`);
 				}
 				this.sendResponse(reply, res, endpoint.meta);
@@ -284,6 +296,7 @@ export class ApiCallService implements OnApplicationShutdown {
 					name: multipartData.filename,
 					path: path,
 				}, request).then((res) => {
+					this.assertSiteAccess(endpoint, user);
 					this.sendResponse(reply, res, endpoint.meta);
 				}).catch((err: ApiError) => {
 					this.#sendApiError(reply, err);
@@ -315,6 +328,7 @@ export class ApiCallService implements OnApplicationShutdown {
 
 	@bindThis
 	private send(reply: FastifyReply, x?: any, y?: ApiError) {
+		if (this.meta.loginRequired) reply.header('Cache-Control', 'private, no-store');
 		if (x == null) {
 			reply.code(204);
 			reply.send();
@@ -332,6 +346,13 @@ export class ApiCallService implements OnApplicationShutdown {
 		} else {
 			// 文字列を返す場合は、JSON.stringify通さないとJSONと認識されない
 			reply.send(typeof x === 'string' ? JSON.stringify(x) : x);
+		}
+	}
+
+	private assertSiteAccess(endpoint: IEndpoint, user: MiLocalUser | null | undefined): void {
+		if (this.meta.loginRequired && !anonymousSiteEndpoints.has(endpoint.name)
+			&& (!user || user.host != null || user.isSuspended || user.isDeleted)) {
+			throw new ApiError({ ...SITE_LOGIN_REQUIRED_ERROR, httpStatusCode: 401 });
 		}
 	}
 
@@ -370,6 +391,7 @@ export class ApiCallService implements OnApplicationShutdown {
 		} | null,
 		request: FastifyRequest<{ Body: Record<string, unknown> | undefined, Querystring: Record<string, unknown> }>,
 	) {
+		this.assertSiteAccess(ep, user);
 		const isSecure = user != null && token == null;
 
 		if (ep.meta.secure && !isSecure) {

@@ -65,8 +65,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkFolder>
 
 			<div class="_buttons" :aria-busy="saving">
-				<MkButton primary :disabled="saving || !validContent" @click="save()"><i :class="pendingAction === 'save' ? 'ti ti-loader-2 ti-spin' : 'ti ti-device-floppy'"></i> {{ pendingAction === 'save' ? i18n.ts.processing : channelId ? i18n.ts.save : i18n.ts.create }}</MkButton>
-				<MkButton v-if="channelId" :danger="!channel?.isArchived" :disabled="saving" @click="archive()"><i :class="pendingAction === 'archive' ? 'ti ti-loader-2 ti-spin' : channel?.isArchived ? 'ti ti-archive-off' : 'ti ti-archive'"></i> {{ pendingAction === 'archive' ? i18n.ts.processing : channel?.isArchived ? i18n.ts.unarchive : i18n.ts.archive }}</MkButton>
+				<MkButton primary :disabled="saving || !validContent" :wait="pendingAction === 'save'" :minWait="400" @click="save()"><i class="ti ti-device-floppy"></i> {{ editingChannelId ? i18n.ts.save : i18n.ts.create }}</MkButton>
+				<MkButton v-if="editingChannelId" :danger="!channel?.isArchived" :disabled="saving" :wait="pendingAction === 'archive'" :minWait="400" @click="archive()"><i :class="channel?.isArchived ? 'ti ti-archive-off' : 'ti ti-archive'"></i> {{ channel?.isArchived ? i18n.ts.unarchive : i18n.ts.archive }}</MkButton>
 			</div>
 			<div v-if="actionStatus" role="status" :class="[$style.actionStatus, { [$style.actionError]: actionStatus === 'error' }]"><i :class="actionStatus === 'error' ? 'ti ti-alert-circle' : 'ti ti-check'"></i> {{ actionStatus === 'error' ? i18n.ts.error : actionStatus === 'archived' ? i18n.ts.archived : i18n.ts.saved }}</div>
 		</div>
@@ -75,7 +75,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue';
+import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import lightTheme from '@@/themes/_light.json5';
 import { CONTENT_LIMITS } from 'misskey-js';
 import type * as Misskey from 'misskey-js';
@@ -88,6 +88,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import * as os from '@/os.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import MkFolder from '@/components/MkFolder.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
@@ -95,6 +96,8 @@ import MkDraggable from '@/components/MkDraggable.vue';
 import MkUserName from '@/components/global/MkUserName.vue';
 import MkTime from '@/components/global/MkTime.vue';
 import { useRouter } from '@/router.js';
+import { deepEqual } from '@/utility/deep-equal.js';
+import { DI } from '@/di.js';
 
 const router = useRouter();
 
@@ -103,6 +106,9 @@ const props = defineProps<{
 }>();
 
 const channel = ref<Misskey.entities.Channel | null>(null);
+const editingChannelId = computed(() => props.channelId ?? channel.value?.id);
+const pageActive = inject(DI.pageActive, ref(true));
+let active = true;
 const name = ref<string>('');
 const description = ref<string | null>(null);
 const bannerUrl = ref<string | null>(null);
@@ -128,6 +134,47 @@ const saving = computed(() => pendingAction.value !== null);
 const actionStatus = ref<'saved' | 'archived' | 'error' | null>(null);
 let channelGeneration = 0;
 
+watch(pageActive, value => { if (!value) channelGeneration++; }, { flush: 'sync' });
+onActivated(() => {
+	if (active) return;
+	active = true;
+	void fetchPinnedNotes();
+});
+onDeactivated(() => { active = false; channelGeneration++; });
+onBeforeUnmount(() => { active = false; channelGeneration++; });
+
+function getDraft() {
+	return {
+		name: name.value,
+		description: description.value,
+		bannerId: bannerId.value,
+		color: color.value,
+		isSensitive: isSensitive.value,
+		allowRenoteToExternal: allowRenoteToExternal.value,
+		pinnedNoteIds: [...pinnedNoteIds.value],
+	};
+}
+
+function applySavedChannel(result: Misskey.entities.Channel, submitted: ReturnType<typeof getDraft>) {
+	if (name.value === submitted.name) name.value = result.name;
+	if (description.value === submitted.description) description.value = result.description;
+	if (bannerId.value === submitted.bannerId) {
+		bannerId.value = result.bannerId;
+		bannerUrl.value = result.bannerUrl;
+	}
+	if (color.value === submitted.color) color.value = result.color ?? defaultAccent();
+	if (isSensitive.value === submitted.isSensitive) isSensitive.value = result.isSensitive;
+	if (allowRenoteToExternal.value === submitted.allowRenoteToExternal) allowRenoteToExternal.value = result.allowRenoteToExternal;
+	if (deepEqual(pinnedNoteIds.value, submitted.pinnedNoteIds)) pinnedNoteIds.value = [...result.pinnedNoteIds];
+	channel.value = result;
+	void fetchPinnedNotes();
+	return !deepEqual(getDraft(), {
+		name: result.name, description: result.description, bannerId: result.bannerId,
+		color: result.color ?? defaultAccent(), isSensitive: result.isSensitive,
+		allowRenoteToExternal: result.allowRenoteToExternal, pinnedNoteIds: result.pinnedNoteIds,
+	});
+}
+
 watch([name, description, color, bannerId, isSensitive, allowRenoteToExternal, pinnedNoteIds], () => {
 	actionStatus.value = null;
 }, { flush: 'sync', deep: true });
@@ -138,7 +185,8 @@ function applyChannel(result: Misskey.entities.Channel) {
 	bannerId.value = result.bannerId;
 	bannerUrl.value = result.bannerUrl;
 	isSensitive.value = result.isSensitive;
-	pinnedNoteIds.value = result.pinnedNoteIds;
+	pinnedNoteIds.value = [...result.pinnedNoteIds];
+	pinnedNotes.value = new Map();
 	color.value = result.color ?? defaultAccent();
 	allowRenoteToExternal.value = result.allowRenoteToExternal;
 	fetchPinnedNotes();
@@ -173,16 +221,20 @@ watch(() => props.channelId, async (channelId, _, onCleanup) => {
 }, { immediate: true });
 
 async function addPinnedNote() {
+	const generation = channelGeneration;
 	const { canceled, result: value } = await os.inputText({
 		title: i18n.ts.noteIdOrUrl,
 	});
-	if (canceled || value == null) return;
+	if (canceled || value == null || generation !== channelGeneration || !active || !pageActive.value) return;
 	const fromUrl = value.includes('/') ? value.split('/').pop() : null;
-	const note = await os.apiWithDialog('notes/show', {
-		noteId: fromUrl ?? value,
-	});
-	pinnedNoteIds.value.unshift(note.id);
-	setPinnedNote(note);
+	try {
+		const note = await os.apiWithDialog('notes/show', { noteId: fromUrl ?? value });
+		if (generation !== channelGeneration || !active || !pageActive.value) return;
+		if (!pinnedNoteIds.value.includes(note.id)) pinnedNoteIds.value.unshift(note.id);
+		setPinnedNote(note);
+	} catch {
+		// apiWithDialog 已提示错误，保留置顶列表。
+	}
 }
 
 function setPinnedNote(note: Misskey.entities.Note): void {
@@ -191,11 +243,13 @@ function setPinnedNote(note: Misskey.entities.Note): void {
 
 // 置顶列表只保存 ID；预览需要单独拉取帖子详情，失效时保留 ID 便于管理员确认和修正。
 async function fetchPinnedNotes(): Promise<void> {
+	const generation = channelGeneration;
 	const ids = [...pinnedNoteIds.value];
 	const missing = ids.filter(id => !pinnedNotes.value.has(id));
 	if (missing.length === 0) return;
 
 	const notes = await Promise.allSettled(missing.map(id => misskeyApi('notes/show', { noteId: id })));
+	if (generation !== channelGeneration) return;
 	for (const [index, result] of notes.entries()) {
 		const id = missing[index];
 		if (result.status === 'fulfilled' && pinnedNoteIds.value.includes(id)) setPinnedNote(result.value);
@@ -205,7 +259,6 @@ async function fetchPinnedNotes(): Promise<void> {
 function pinnedNoteSummary(id: string): string {
 	const note = pinnedNotes.value.get(id);
 	if (note == null) return i18n.ts.loading;
-	if (note.cw != null) return note.cw;
 	if (note.text != null) return note.text.replace(/\s+/g, ' ').trim();
 	if ((note.files?.length ?? 0) > 0) return i18n.ts.withFiles;
 	if (note.poll != null) return i18n.ts.poll;
@@ -217,35 +270,42 @@ function removePinnedNote(id: string) {
 }
 
 async function save() {
-	if (saving.value || !validContent.value) return;
-	const channelId = props.channelId;
+	if (saving.value || !validContent.value || !active || !pageActive.value) return;
+	const channelId = editingChannelId.value;
+	const propChannelId = props.channelId;
 	const generation = channelGeneration;
 	pendingAction.value = 'save';
 	actionStatus.value = null;
-	const params = {
-		name: name.value,
-		description: description.value,
-		bannerId: bannerId.value,
-		color: color.value,
-		isSensitive: isSensitive.value,
-		allowRenoteToExternal: allowRenoteToExternal.value,
-	} satisfies Misskey.entities.ChannelsCreateRequest;
+	const submitted = getDraft();
+	const { pinnedNoteIds: pins, ...params } = submitted;
 
 	try {
 		if (channelId != null) {
 			const updated = await os.apiWithDialog('channels/update', {
 				...params,
 				channelId,
-				pinnedNoteIds: pinnedNoteIds.value,
+				pinnedNoteIds: pins,
 			});
-			if (generation !== channelGeneration || channelId !== props.channelId) return;
-			applyChannel(updated);
-			actionStatus.value = 'saved';
+			if (propChannelId !== props.channelId) return;
+			if (generation !== channelGeneration || !active || !pageActive.value) {
+				channel.value = updated;
+				return;
+			}
+			const changed = applySavedChannel(updated, submitted);
+			actionStatus.value = changed ? null : 'saved';
 			os.success(i18n.ts.saved);
 		} else {
 			const created = await os.apiWithDialog('channels/create', params);
-			if (generation !== channelGeneration || channelId !== props.channelId) return;
+			if (propChannelId !== props.channelId) return;
+			// 创建结果保留为后续更新目标，稍后草稿不能再次创建频道。
+			if (generation !== channelGeneration || !active || !pageActive.value) {
+				channel.value = created;
+				return;
+			}
+			// 创建接口不接收置顶 ID，留在当前稿中由后续保存提交。
+			const changed = applySavedChannel(created, { ...submitted, pinnedNoteIds: [] });
 			os.success(i18n.ts.saved);
+			if (changed) return;
 			router.push('/channels/:channelId', {
 				params: {
 					channelId: created.id,
@@ -254,15 +314,15 @@ async function save() {
 		}
 	} catch {
 		// apiWithDialog displays the failure; preserve the user's edits for retry.
-		if (generation === channelGeneration && channelId === props.channelId) actionStatus.value = 'error';
+		if (generation === channelGeneration && propChannelId === props.channelId && active && pageActive.value) actionStatus.value = 'error';
 	} finally {
 		pendingAction.value = null;
 	}
 }
 
 async function archive() {
-	if (props.channelId == null || saving.value) return;
-	const channelId = props.channelId;
+	if (editingChannelId.value == null || saving.value || !active || !pageActive.value) return;
+	const channelId = editingChannelId.value;
 	const generation = channelGeneration;
 	const isArchived = !channel.value?.isArchived;
 
@@ -274,7 +334,7 @@ async function archive() {
 	});
 	if (canceled) return;
 
-	if (saving.value || generation !== channelGeneration || channelId !== props.channelId) return;
+	if (saving.value || generation !== channelGeneration || channelId !== editingChannelId.value || !active || !pageActive.value) return;
 	pendingAction.value = 'archive';
 	actionStatus.value = null;
 	try {
@@ -282,18 +342,27 @@ async function archive() {
 			channelId,
 			isArchived,
 		});
-		if (generation !== channelGeneration || channelId !== props.channelId) return;
-		applyChannel(updated);
+		if (channelId !== editingChannelId.value) return;
+		if (generation !== channelGeneration || !active || !pageActive.value) {
+			channel.value = updated;
+			return;
+		}
+		channel.value = updated;
 		actionStatus.value = isArchived ? 'archived' : 'saved';
 		if (isArchived) {
 			os.toast(i18n.ts.archived, 'success');
 		} else {
 			os.success(i18n.ts.saved);
 		}
-		router.push('/channels/:channelId', { params: { channelId: updated.id } });
+		const savedDraft = {
+			name: updated.name, description: updated.description, bannerId: updated.bannerId,
+			color: updated.color ?? defaultAccent(), isSensitive: updated.isSensitive,
+			allowRenoteToExternal: updated.allowRenoteToExternal, pinnedNoteIds: updated.pinnedNoteIds,
+		};
+		if (deepEqual(getDraft(), savedDraft)) router.push('/channels/:channelId', { params: { channelId: updated.id } });
 	} catch {
 		// apiWithDialog displays the failure.
-		if (generation === channelGeneration && channelId === props.channelId) actionStatus.value = 'error';
+		if (generation === channelGeneration && channelId === editingChannelId.value && active && pageActive.value) actionStatus.value = 'error';
 	} finally {
 		pendingAction.value = null;
 	}
@@ -305,7 +374,7 @@ function setBannerImage(evt: PointerEvent) {
 		anchorElement: evt.currentTarget ?? evt.target,
 		multiple: false,
 	}).then(file => {
-		if (generation !== channelGeneration) return;
+		if (!file || generation !== channelGeneration || !active || !pageActive.value) return;
 		bannerId.value = file.id;
 		bannerUrl.value = file.url;
 	});
@@ -319,8 +388,8 @@ function removeBannerImage() {
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: props.channelId ? i18n.ts._channel.edit : i18n.ts._channel.create,
-	icon: 'ti ti-broadcast',
+	title: editingChannelId.value ? i18n.ts._channel.edit : i18n.ts._channel.create,
+	icon: navigationIcons.channels,
 }));
 </script>
 

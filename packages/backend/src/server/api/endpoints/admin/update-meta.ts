@@ -30,6 +30,12 @@ export const meta = {
 			code: 'INVALID_ARTICLE_CATEGORIES',
 			id: '1da48937-bd7c-481c-8c25-2b81506994a5',
 		},
+		articleCategoriesConflict: {
+			message: 'Article categories have changed since this snapshot was read. Reload the current list before applying your changes.',
+			code: 'ARTICLE_CATEGORIES_CONFLICT',
+			id: '227671fa-db1b-418e-ac85-558be568b51e',
+			httpStatusCode: 409,
+		},
 	},
 } as const;
 
@@ -46,6 +52,15 @@ export const paramDef = {
 					name: { type: 'string', description: 'New or renamed categories are limited to 10 characters. Existing longer names may be preserved unchanged.', minLength: 1, maxLength: 40, pattern: '^(?=[\\s\\S]*\\S)[^\\u0000]*$' },
 				},
 				required: ['id', 'name'],
+			},
+		},
+		expectedArticleCategories: {
+			type: 'array', description: 'The exact category identifiers, names and order read before editing. Required when updating articleCategories.',
+			items: {
+				type: 'object',
+				properties: { id: { type: 'string' }, name: { type: 'string' } },
+				required: ['id', 'name'],
+				additionalProperties: false,
 			},
 		},
 		disableRegistration: { type: 'boolean', nullable: true },
@@ -98,7 +113,6 @@ export const paramDef = {
 		clientOptions: {
 			type: 'object', nullable: false,
 			properties: {
-				openGuestAccess: { type: 'boolean', nullable: false },
 				entrancePageStyle: { type: 'string', nullable: false, enum: ['classic', 'simple'] },
 				showTimelineForVisitor: { type: 'boolean', nullable: false },
 				showActivitiesForVisitor: { type: 'boolean', nullable: false },
@@ -245,10 +259,7 @@ export const paramDef = {
 			},
 		},
 		singleUserMode: { type: 'boolean' },
-		ugcVisibilityForVisitor: {
-			type: 'string',
-			enum: ['all', 'local', 'none'],
-		},
+		loginRequired: { type: 'boolean' },
 		proxyRemoteFiles: { type: 'boolean' },
 		signToActivityPubGet: { type: 'boolean' },
 		allowExternalApRedirect: { type: 'boolean' },
@@ -258,6 +269,7 @@ export const paramDef = {
 		showRoleBadgesOfRemoteUsers: { type: 'boolean' },
 	},
 	required: [],
+	dependencies: { articleCategories: ['expectedArticleCategories'] },
 } as const;
 
 @Injectable()
@@ -803,8 +815,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				set.singleUserMode = ps.singleUserMode;
 			}
 
-			if (ps.ugcVisibilityForVisitor !== undefined) {
-				set.ugcVisibilityForVisitor = ps.ugcVisibilityForVisitor;
+			if (ps.loginRequired !== undefined) {
+				set.loginRequired = ps.loginRequired;
 			}
 
 			if (ps.proxyRemoteFiles !== undefined) {
@@ -838,8 +850,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const before = await this.metaService.fetch(true);
 
 			try {
-				await this.metaService.update(set);
+				await this.metaService.update(set, ps.expectedArticleCategories);
 			} catch (error) {
+				if (error instanceof MetaService.ArticleCategoriesConflictError) throw new ApiError(meta.errors.articleCategoriesConflict);
 				if (error instanceof MetaService.InvalidArticleCategoriesError) throw new ApiError(meta.errors.invalidArticleCategories);
 				if (error instanceof MetaService.InvalidArticleTagsError) throw new ApiError(meta.errors.invalidArticleTags);
 				throw error;

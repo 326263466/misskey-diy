@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:width="460"
 	:height="720"
 	autoHeight
-	headerIcon="ti ti-flag"
+	:headerIcon="ABUSE_REPORT_ICON"
 	role="dialog"
 	tabindex="-1"
 	aria-modal="true"
@@ -47,7 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</template>
 			</div>
 			<p :class="$style.hint">
-				<i class="ti ti-shield-check" aria-hidden="true"></i>
+				<i :class="ABUSE_REPORT_ICON" aria-hidden="true"></i>
 				<span>{{ reportTarget.reportType === 'user' ? i18n.ts._abuseUserReport.accountReportHint : i18n.ts._abuseUserReport.contentReportHint }}</span>
 			</p>
 		</section>
@@ -85,7 +85,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</section>
 	</div>
 	<template #footer>
-		<div :class="$style.footerActions">
+		<div class="_dialogActions">
 			<MkButton :disabled="locked" @click="close">{{ i18n.ts.cancel }}</MkButton>
 			<MkButton primary :disabled="!canSubmit" :wait="sending" @click="send">{{ sending ? i18n.ts.processing : i18n.ts._abuseReport.submit }}</MkButton>
 		</div>
@@ -101,6 +101,7 @@ import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
+import { ABUSE_REPORT_ICON } from '@/utility/abuse-report.js';
 
 const props = defineProps<{
 	user: Misskey.entities.UserLite;
@@ -177,7 +178,7 @@ async function send() {
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
-	padding: 8px 14px 12px;
+	padding: var(--MI-cardPadding);
 }
 
 // 把举报对象和存证说明收进一张摘要卡，避免顶部信息散落。
@@ -439,18 +440,7 @@ async function send() {
 	color: var(--MI_THEME-fg);
 	resize: none;
 }
-
-.footerActions {
-	display: flex;
-	justify-content: flex-end;
-	gap: 8px;
-}
-
 @media (max-width: 420px) {
-	.body {
-		padding: 8px 12px 12px;
-	}
-
 	.summary {
 		gap: 6px 8px;
 		padding: 8px;

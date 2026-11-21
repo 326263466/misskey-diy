@@ -157,7 +157,6 @@ export class ExportFavoritesProcessorService {
 				replyId: favorite.note.replyId,
 				renoteId: favorite.note.renoteId,
 				poll: poll,
-				cw: favorite.note.cw,
 				visibility: favorite.note.visibility,
 				visibleUserIds: favorite.note.visibleUserIds,
 				localOnly: favorite.note.localOnly,

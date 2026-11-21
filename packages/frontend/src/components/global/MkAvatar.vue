@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <component :is="link ? MkA : 'span'" ref="root" v-user-preview="preview ? user.id : undefined" v-bind="bound" class="_noSelect" :class="[$style.root, { [$style.animation]: animation, [$style.cat]: isCat, [$style.square]: squareAvatars }]" :style="{ color }" :title="preview ? '' : acct(user)" :aria-label="link ? acct(user) : undefined" :data-avatar-user-id="user.id" @click="onClick">
 	<MkImgWithBlurhash :class="$style.inner" :src="url" :hash="avatar.avatarBlurhash" :useBlurhash="prefer.s.enableHighQualityImagePlaceholders" :cover="true" :onlyAvgColor="true"/>
-	<MkUserOnlineIndicator v-if="indicator && !imageOnly" :class="$style.indicator" :user="user" :tooltip="indicatorTooltip" title=""/>
+	<MkUserOnlineIndicator v-if="indicator && !imageOnly && !inOverlay" :class="$style.indicator" :user="user" :tooltip="indicatorTooltip" title=""/>
 	<div v-if="isCat" :class="[$style.ears]">
 		<div :class="$style.earLeft">
 
@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { watch, ref, computed, useTemplateRef } from 'vue';
+import { watch, ref, computed, inject, useTemplateRef } from 'vue';
 import type * as Misskey from 'misskey-js';
 import { extractAvgColorFromBlurhash } from '@@/js/extract-avg-color-from-blurhash.js';
 import MkImgWithBlurhash from '../MkImgWithBlurhash.vue';
@@ -46,6 +46,7 @@ import MkUserOnlineIndicator from '@/components/MkUserOnlineIndicator.vue';
 import { prefer } from '@/preferences.js';
 import { getUserAvatar } from '@/utility/get-user-avatar.js';
 import { useImagePreload } from '@/composables/use-image-preload.js';
+import { DI } from '@/di.js';
 
 const animation = ref(prefer.s.animation);
 const squareAvatars = ref(prefer.s.squareAvatars);
@@ -79,12 +80,13 @@ const emit = defineEmits<{
 	(ev: 'click', v: PointerEvent): void;
 }>();
 
-const showDecoration = !props.imageOnly && (props.forceShowDecoration || prefer.s.showAvatarDecorations);
+const inOverlay = inject(DI.inModal, false) || inject('inWindow', false);
+const showDecoration = computed(() => !props.imageOnly && (!inOverlay || props.forceShowDecoration) && (props.forceShowDecoration || prefer.s.showAvatarDecorations));
 const avatar = computed(() => getUserAvatar(props.user));
-const isCat = computed(() => !props.imageOnly && avatar.value.isCat);
+const isCat = computed(() => !props.imageOnly && (!inOverlay || props.forceShowDecoration) && avatar.value.isCat);
 const root = useTemplateRef<HTMLElement | { $el: HTMLElement }>('root');
 const decorationRoot = computed(() => {
-	if (root.value == null || !showDecoration || (props.decorations ?? avatar.value.avatarDecorations).length === 0) return null;
+	if (root.value == null || !showDecoration.value || (props.decorations ?? avatar.value.avatarDecorations).length === 0) return null;
 	return root.value instanceof HTMLElement ? root.value : root.value.$el;
 });
 const preloadDecorations = useImagePreload(decorationRoot, () => false);

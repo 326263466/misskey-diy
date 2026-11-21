@@ -7,20 +7,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 <Transition
 	:enterActiveClass="prefer.s.animation ? $style.transition_window_enterActive : ''"
 	:leaveActiveClass="prefer.s.animation ? $style.transition_window_leaveActive : ''"
-	:enterFromClass="prefer.s.animation ? $style.transition_window_enterFrom : ''"
-	:leaveToClass="prefer.s.animation ? $style.transition_window_leaveTo : ''"
+	:enterFromClass="prefer.s.animation && !modal ? $style.transition_window_enterFrom : ''"
+	:leaveToClass="prefer.s.animation && !modal ? $style.transition_window_leaveTo : ''"
 	appear
 	@afterLeave="emit('closed')"
 >
-	<div v-if="showing" ref="rootEl" :class="[$style.root, { [$style.maximized]: maximized }]">
-		<div :class="$style.body" class="_shadow" data-popup-boundary @pointerdown="onBodyPointerDown">
-			<div :class="[$style.header, { [$style.mini]: mini }]" @contextmenu.prevent.stop="onContextmenu">
+	<div v-if="showing" ref="rootEl" :class="[$style.root, { [$style.maximized]: maximized, [$style.modal]: modal }]" :role="modal ? 'dialog' : undefined" :aria-modal="modal ? true : undefined" :aria-labelledby="modal ? titleId : undefined" :tabindex="modal ? -1 : undefined">
+		<div v-show="modal" class="_modalBg" :class="$style.backdrop" data-testid="window-backdrop" @click="onBackdropClick" @contextmenu.prevent.stop></div>
+		<div :class="[$style.body, { _dialogSurface: modal }]" class="_shadow" data-popup-boundary @pointerdown="onBodyPointerDown">
+			<div ref="headerEl" :class="[$style.header, { [$style.mini]: mini }]" @contextmenu.prevent.stop="onContextmenu">
 				<span :class="$style.headerLeft">
 					<template v-if="!minimized">
 						<button v-for="button in buttonsLeft" v-tooltip="button.title" class="_button" :class="[$style.headerButton, { [$style.highlighted]: button.highlighted }]" :aria-label="button.title" @click="button.onClick"><i :class="button.icon"></i></button>
 					</template>
 				</span>
-				<span :class="$style.headerTitle" data-testid="window-title" @pointerdown.prevent="onHeaderPointerdown">
+				<span :id="titleId" :class="$style.headerTitle" data-testid="window-title" @pointerdown.prevent="onHeaderPointerdown">
 					<i v-if="headerIcon" :class="[$style.titleIcon, headerIcon]" aria-hidden="true"></i>
 					<span :class="$style.titleLabel"><slot name="header"></slot></span>
 				</span>
@@ -28,10 +29,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template v-if="!minimized">
 						<button v-for="button in buttonsRight" v-tooltip="button.title" class="_button" :class="[$style.headerButton, { [$style.highlighted]: button.highlighted }]" :aria-label="button.title" @click="button.onClick"><i :class="button.icon"></i></button>
 					</template>
-					<button v-if="canResize && minimized" v-tooltip="i18n.ts.windowRestore" class="_button" :class="$style.headerButton" :aria-label="i18n.ts.windowRestore" @click="unMinimize()"><i class="ti ti-maximize"></i></button>
-					<button v-else-if="canResize && !maximized" v-tooltip="i18n.ts.windowMinimize" class="_button" :class="$style.headerButton" :aria-label="i18n.ts.windowMinimize" @click="minimize()"><i class="ti ti-minimize"></i></button>
-					<button v-if="canResize && maximized" v-tooltip="i18n.ts.windowRestore" class="_button" :class="$style.headerButton" :aria-label="i18n.ts.windowRestore" @click="unMaximize()"><i class="ti ti-picture-in-picture"></i></button>
-					<button v-else-if="canResize && !maximized && !minimized" v-tooltip="i18n.ts.windowMaximize" class="_button" :class="$style.headerButton" :aria-label="i18n.ts.windowMaximize" @click="maximize()"><i class="ti ti-rectangle"></i></button>
+					<button v-if="canResize && !modal && minimized" v-tooltip="i18n.ts.windowRestore" class="_button" :class="$style.headerButton" :aria-label="i18n.ts.windowRestore" @click="unMinimize()"><i class="ti ti-maximize"></i></button>
+					<button v-else-if="canResize && !modal && !maximized" v-tooltip="i18n.ts.windowMinimize" class="_button" :class="$style.headerButton" :aria-label="i18n.ts.windowMinimize" @click="minimize()"><i class="ti ti-minimize"></i></button>
+					<button v-if="canResize && !modal && maximized" v-tooltip="i18n.ts.windowRestore" class="_button" :class="$style.headerButton" :aria-label="i18n.ts.windowRestore" @click="unMaximize()"><i class="ti ti-picture-in-picture"></i></button>
+					<button v-else-if="canResize && !modal && !maximized && !minimized" v-tooltip="i18n.ts.windowMaximize" class="_button" :class="$style.headerButton" :aria-label="i18n.ts.windowMaximize" @click="maximize()"><i class="ti ti-rectangle"></i></button>
 					<button v-if="closeButton" v-tooltip="i18n.ts.close" class="_button" :class="$style.headerButton" :aria-label="i18n.ts.close" @click="close()"><i class="ti ti-x"></i></button>
 				</span>
 			</div>
@@ -39,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<slot></slot>
 			</div>
 		</div>
-		<template v-if="canResize && !minimized">
+		<template v-if="canResize && !modal && !minimized">
 			<div :class="$style.handleTop" @pointerdown.prevent="onTopHandlePointerdown"></div>
 			<div :class="$style.handleRight" @pointerdown.prevent="onRightHandlePointerdown"></div>
 			<div :class="$style.handleBottom" @pointerdown.prevent="onBottomHandlePointerdown"></div>
@@ -54,10 +55,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onBeforeUnmount, onMounted, provide, useTemplateRef, ref } from 'vue';
+import { onBeforeUnmount, onMounted, provide, useId, useTemplateRef, ref, watch } from 'vue';
 import { usePopupDismissal } from '@/composables/use-popup-dismissal.js';
 import type { MenuItem } from '@/types/menu.js';
 import { elementContains } from '@/utility/element-contains.js';
+import { focusTrap } from '@/utility/focus-trap.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
@@ -111,6 +113,10 @@ const props = withDefaults(defineProps<{
 	headerIcon?: string;
 	initialWidth?: number | null;
 	initialHeight?: number | null;
+	/** 视口变化时，按内容比例缩放窗口，并为标题栏保留高度。 */
+	contentAspectRatio?: number;
+	/** 保留内容实例，以带遮罩的居中弹窗呈现。 */
+	modal?: boolean;
 	canResize?: boolean;
 	closeButton?: boolean;
 	/** 是否允许点击空白关闭，不影响 Esc 和关闭按钮。 */
@@ -123,6 +129,7 @@ const props = withDefaults(defineProps<{
 }>(), {
 	initialWidth: null,
 	initialHeight: null,
+	modal: false,
 	canResize: false,
 	closeButton: true,
 	closeOnBackdrop: true,
@@ -146,7 +153,12 @@ const INITIAL_WINDOW_HEIGHT_MIN = 500; // スクリーンの最小幅に合わ�
 provide('inWindow', true);
 
 const rootEl = useTemplateRef('rootEl');
+const headerEl = useTemplateRef('headerEl');
+const titleId = useId();
 const showing = ref(true);
+let releaseFocusTrap: (() => void) | null = null;
+let focusBeforeModal: HTMLElement | null = null;
+let hasBeenDragged = false;
 let beforeClickedAt = 0;
 const maximized = ref(false);
 const minimized = ref(false);
@@ -159,7 +171,7 @@ function close() {
 	showing.value = false;
 }
 
-usePopupDismissal({
+const { isTopmost } = usePopupDismissal({
 	element: () => rootEl.value,
 	isShowing: () => showing.value,
 	onEscape: close,
@@ -167,6 +179,10 @@ usePopupDismissal({
 		if (props.closeOnBackdrop) close();
 	},
 });
+
+function onBackdropClick() {
+	if (props.closeOnBackdrop && isTopmost()) close();
+}
 
 function onContextmenu(ev: PointerEvent) {
 	if (props.contextmenu) {
@@ -256,13 +272,13 @@ function onHeaderPointerdown(evt: PointerEvent) {
 	}
 
 	// ダブルクリック判定
-	if (Date.now() - beforeClickedAt < 300) {
+	if (!props.modal && Date.now() - beforeClickedAt < 300) {
 		beforeClickedAt = Date.now();
 		onDblClick();
 		return;
 	}
 
-	beforeClickedAt = Date.now();
+	beforeClickedAt = props.modal ? 0 : Date.now();
 
 	const main = rootEl.value;
 	if (main == null) return;
@@ -297,6 +313,7 @@ function onHeaderPointerdown(evt: PointerEvent) {
 		if (moveLeft + windowWidth > browserWidth) moveLeft = browserWidth - windowWidth;
 
 		if (rootEl.value) {
+			hasBeenDragged = true;
 			rootEl.value.style.left = moveLeft + 'px';
 			rootEl.value.style.top = moveTop + 'px';
 		}
@@ -482,8 +499,33 @@ function onBrowserResize() {
 	const main = rootEl.value;
 	if (main == null || maximized.value) return;
 
-	applyTransformWidth(main.offsetWidth);
-	applyTransformHeight(main.offsetHeight);
+	const ratio = props.contentAspectRatio;
+	if (props.modal) {
+		const margin = window.innerWidth <= 500 ? 16 : 32;
+		const headerHeight = headerEl.value?.offsetHeight || (props.mini ? 32 : 39);
+		const availableWidth = Math.max(1, window.innerWidth - margin * 2);
+		const availableHeight = Math.max(1, window.innerHeight - margin * 2 - headerHeight);
+		let width = Math.min(props.initialWidth ?? main.offsetWidth, availableWidth);
+		if (ratio != null && Number.isFinite(ratio) && ratio > 0) {
+			width = Math.min(width, availableHeight * ratio);
+			applyTransformWidth(width);
+			applyTransformHeight(width / ratio + headerHeight);
+		} else {
+			applyTransformWidth(width);
+			applyTransformHeight(Math.min(props.initialHeight ?? main.offsetHeight, availableHeight + headerHeight));
+		}
+		if (!hasBeenDragged) {
+			applyTransformLeft((window.innerWidth - main.offsetWidth) / 2);
+			applyTransformTop((window.innerHeight - main.offsetHeight) / 2);
+		}
+	} else if (ratio != null && Number.isFinite(ratio) && ratio > 0 && !minimized.value) {
+		const headerHeight = headerEl.value?.offsetHeight || (props.mini ? 32 : 39);
+		applyTransformWidth(Math.min(main.offsetWidth, Math.max(1, window.innerHeight - headerHeight) * ratio));
+		applyTransformHeight(main.offsetWidth / ratio + headerHeight);
+	} else {
+		applyTransformWidth(main.offsetWidth);
+		applyTransformHeight(main.offsetHeight);
+	}
 
 	const position = window.getComputedStyle(main);
 	const browserWidth = window.innerWidth;
@@ -494,6 +536,15 @@ function onBrowserResize() {
 	main.style.top = Math.max(0, Math.min(Number.parseFloat(position.top), browserHeight - windowHeight)) + 'px';
 }
 
+watch(() => props.contentAspectRatio, onBrowserResize, { flush: 'post' });
+watch(() => props.modal, modal => {
+	if (modal) {
+		if (minimized.value) unMinimize();
+		if (maximized.value) unMaximize();
+	}
+	onBrowserResize();
+}, { flush: 'post' });
+
 onMounted(() => {
 	let initialWidth = props.initialWidth;
 	let initialHeight = props.initialHeight;
@@ -503,6 +554,7 @@ onMounted(() => {
 
 	applyTransformWidth(initialWidth);
 	applyTransformHeight(initialHeight);
+	if (props.contentAspectRatio != null || props.modal) onBrowserResize();
 
 	if (rootEl.value) {
 		applyTransformTop((window.innerHeight / 2) - (rootEl.value.offsetHeight / 2));
@@ -511,11 +563,24 @@ onMounted(() => {
 
 	// 他のウィンドウ内のボタンなどを押してこのウィンドウが開かれた場合、親が最前面になろうとするのでそれに隠されないようにする
 	top();
+	watch([() => props.modal, showing], ([modal, showing]) => {
+		if (modal && showing && rootEl.value != null) {
+			if (releaseFocusTrap != null) return;
+			focusBeforeModal = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null;
+			releaseFocusTrap = focusTrap(rootEl.value).release;
+			if (!rootEl.value.contains(window.document.activeElement)) rootEl.value.focus({ preventScroll: true });
+		} else {
+			releaseFocusTrap?.();
+			releaseFocusTrap = null;
+			if (!showing && focusBeforeModal?.isConnected) focusBeforeModal.focus({ preventScroll: true });
+		}
+	}, { immediate: true, flush: 'post' });
 
 	window.addEventListener('resize', onBrowserResize);
 });
 
 onBeforeUnmount(() => {
+	releaseFocusTrap?.();
 	window.removeEventListener('resize', onBrowserResize);
 });
 
@@ -526,6 +591,7 @@ defineExpose({
 
 <style lang="scss" module>
 @use '@/styles/window-header.scss' as window-header;
+@use '@/styles/dialog.scss' as dialog;
 
 .transition_window_enterActive,
 .transition_window_leaveActive {
@@ -552,6 +618,21 @@ defineExpose({
 			border-radius: 0;
 		}
 	}
+
+	&.modal {
+		> .body {
+			@include dialog.surface;
+			position: relative;
+			z-index: 1;
+		}
+
+		.header, .content { background: transparent; }
+
+	}
+}
+
+.backdrop {
+	z-index: 0;
 }
 
 .body {

@@ -68,7 +68,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="$style.qrBody">
 							<div v-show="!qrFailed" :class="$style.qrVisual">
 							<div v-if="qrBusy" :class="$style.qrLoading" role="status" aria-busy="true"><MkLoading inline em/></div>
-								<div v-show="qrCode" ref="qrEl" :class="$style.qr" role="img" :aria-label="i18n.ts._share.qrCode"></div>
+								<div v-show="qrCode" ref="qrEl" :class="$style.qr" role="img" :aria-label="i18n.ts._share.qrCode" v-html="qrCode"></div>
 							</div>
 							<div v-if="qrFailed" :class="$style.qrError">
 								<MkInfo warn>{{ i18n.ts._share.qrCodeFailed }}</MkInfo>
@@ -90,7 +90,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
-import QRCodeStyling from 'qr-code-styling';
+import type { QRCodeOptions, QRCodeSVGOptions } from 'etiket/qr';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -99,6 +99,7 @@ import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { canShareWithSystem, copyShareLink, copyShareText, getShareText, getShareUrl, shareWithSystem } from '@/utility/share.js';
+import { qrcodeImageBitmap } from '@/utility/qr-code.js';
 
 const props = defineProps<{
 	title: string;
@@ -122,7 +123,15 @@ const qrSectionEl = useTemplateRef('qrSectionEl');
 const qrId = useId();
 const showQr = ref(false);
 const qrMode = ref<'qr' | 'wechat'>('qr');
-const qrCode = shallowRef<QRCodeStyling | null>(null);
+const qrCode = shallowRef<string | null>(null);
+const shareQrOptions: QRCodeOptions & QRCodeSVGOptions & { size: number } = {
+	size: 768,
+	// etiket measures the quiet zone in modules rather than pixels.
+	margin: 4,
+	ecLevel: 'M',
+	color: '#000000',
+	background: '#ffffff',
+};
 const qrBusy = ref(false);
 const qrFailed = ref(false);
 const savingQr = ref(false);
@@ -188,7 +197,6 @@ watch(() => props.url, () => {
 	qrFailed.value = false;
 	resetCopyState();
 	status.value = '';
-	qrEl.value?.replaceChildren();
 	releaseDownloadUrl();
 	if (showQr.value) void generateQr();
 });
@@ -277,22 +285,13 @@ async function openQr(mode: 'qr' | 'wechat', event: MouseEvent): Promise<void> {
 async function generateQr(): Promise<void> {
 	if (qrCode.value || qrBusy.value || qrEl.value == null) return;
 	const generation = ++qrGeneration;
+	const text = props.url;
 	qrBusy.value = true;
 	qrFailed.value = false;
 	try {
-		const code = new QRCodeStyling({
-			width: 768,
-			height: 768,
-			margin: 96,
-			type: 'svg',
-			data: props.url,
-			qrOptions: { errorCorrectionLevel: 'M' },
-		});
-		const image = await code.getRawData('svg');
+		const { qrcode } = await import('etiket/qr');
 		if (generation !== qrGeneration) return;
-		if (image == null) throw new Error('QR image unavailable');
-		code.append(qrEl.value);
-		qrCode.value = code;
+		qrCode.value = qrcode(text, shareQrOptions);
 	} catch {
 		if (generation === qrGeneration) qrFailed.value = true;
 	} finally {
@@ -305,10 +304,16 @@ async function saveQr(): Promise<void> {
 	savingQr.value = true;
 	status.value = '';
 	const generation = qrGeneration;
+	let image: ImageBitmap | null = null;
 	try {
-		const blob = await qrCode.value.getRawData('png');
+		image = await qrcodeImageBitmap(props.url, shareQrOptions);
 		if (generation !== qrGeneration) return;
-		if (!(blob instanceof Blob)) throw new Error('QR image unavailable');
+		const canvas = new OffscreenCanvas(shareQrOptions.size, shareQrOptions.size);
+		const context = canvas.getContext('2d');
+		if (context == null) throw new Error('QR canvas unavailable');
+		context.drawImage(image, 0, 0);
+		const blob = await canvas.convertToBlob({ type: 'image/png' });
+		if (generation !== qrGeneration) return;
 		releaseDownloadUrl();
 		downloadUrl = URL.createObjectURL(blob);
 		const link = window.document.createElement('a');
@@ -320,6 +325,7 @@ async function saveQr(): Promise<void> {
 	} catch {
 		if (generation === qrGeneration) status.value = i18n.ts._share.saveQrCodeFailed;
 	} finally {
+		image?.close();
 		savingQr.value = false;
 	}
 }
@@ -327,8 +333,6 @@ async function saveQr(): Promise<void> {
 
 <style lang="scss" module>
 .content {
-	--MI-cardPadding: 16px;
-
 	display: flex;
 	flex-direction: column;
 	gap: 16px;

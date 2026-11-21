@@ -8,25 +8,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-if="adminTableMode" #header-actions>
 		<div class="_adminToolbar _adminHeaderToolbar">
 			<template v-if="tab === 'local'">
-				<MkInput v-model="query" type="search" autocapitalize="off" class="_adminToolbarField">
+				<MkInput v-model="query" type="search" :placeholder="i18n.ts.search" autocapitalize="off" class="_adminToolbarField" @compositionstart="searchComposing = true" @compositionend="searchComposing = false">
 					<template #prefix><i class="ti ti-search"></i></template>
-					<template #label>{{ i18n.ts.search }}</template>
 				</MkInput>
 				<MkSwitch v-model="selectMode">
 					<template #label>{{ i18n.ts._customEmojisManager.selectMode }}</template>
 				</MkSwitch>
 			</template>
 			<template v-else>
-				<MkInput v-model="queryRemote" type="search" autocapitalize="off" class="_adminToolbarField">
+				<MkInput v-model="queryRemote" type="search" :placeholder="i18n.ts.search" autocapitalize="off" class="_adminToolbarField" @compositionstart="searchComposing = true" @compositionend="searchComposing = false">
 					<template #prefix><i class="ti ti-search"></i></template>
-					<template #label>{{ i18n.ts.search }}</template>
 				</MkInput>
-				<MkInput v-model="host" type="search" class="_adminToolbarField">
+				<MkInput v-model="host" type="search" class="_adminToolbarField" @compositionstart="searchComposing = true" @compositionend="searchComposing = false">
 					<template #label>{{ i18n.ts.host }}</template>
 				</MkInput>
 			</template>
 			<div class="_adminToolbarActions">
-				<MkButton small primary @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.addEmoji }}</MkButton>
+				<MkButton small @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.addEmoji }}</MkButton>
 				<MkButton small @click="menu"><i class="ti ti-dots" aria-hidden="true"></i> {{ i18n.ts.more }}</MkButton>
 			</div>
 		</div>
@@ -35,9 +33,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div class="ogwlenmc">
 			<div v-if="tab === 'local'" class="local" :class="{ _adminPanel: adminTableMode }">
 				<div v-if="!adminTableMode">
-					<MkInput v-model="query" type="search" autocapitalize="off">
+					<MkInput v-model="query" type="search" :placeholder="i18n.ts.search" autocapitalize="off" @compositionstart="searchComposing = true" @compositionend="searchComposing = false">
 						<template #prefix><i class="ti ti-search"></i></template>
-						<template #label>{{ i18n.ts.search }}</template>
 					</MkInput>
 					<MkSwitch v-model="selectMode" style="margin: 8px 0;">
 						<template #label>{{ i18n.ts._customEmojisManager.selectMode }}</template>
@@ -52,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkButton inline @click="setLicenseBulk">{{ i18n.ts._customEmojisManager.setLicense }}</MkButton>
 					<MkButton inline danger @click="delBulk">{{ i18n.ts.delete }}</MkButton>
 				</div>
-				<MkPagination ref="emojisPaginationComponent" :paginator="paginator" pageEmpty :class="{ _adminPanelInset: adminTableMode }">
+				<MkPagination ref="emojisPaginationComponent" :paginator="paginator" pageEmpty inPageFooter>
 					<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts.noCustomEmojis" page :loading="fetching"/></template>
 					<template #default="{items}">
 						<div class="ldhfsamy">
@@ -79,15 +76,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<div v-else-if="tab === 'remote'" class="remote" :class="{ _adminPanel: adminTableMode }">
 				<FormSplit v-if="!adminTableMode">
-					<MkInput v-model="queryRemote" type="search" autocapitalize="off">
+					<MkInput v-model="queryRemote" type="search" :placeholder="i18n.ts.search" autocapitalize="off" @compositionstart="searchComposing = true" @compositionend="searchComposing = false">
 						<template #prefix><i class="ti ti-search"></i></template>
-						<template #label>{{ i18n.ts.search }}</template>
 					</MkInput>
-					<MkInput v-model="host" type="search">
+					<MkInput v-model="host" type="search" @compositionstart="searchComposing = true" @compositionend="searchComposing = false">
 						<template #label>{{ i18n.ts.host }}</template>
 					</MkInput>
 				</FormSplit>
-				<MkPagination :paginator="remotePaginator" pageEmpty :class="{ _adminPanelInset: adminTableMode }">
+				<MkPagination :paginator="remotePaginator" pageEmpty inPageFooter>
 					<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts.noCustomEmojis" page :loading="fetching"/></template>
 					<template #default="{items}">
 						<div class="ldhfsamy">
@@ -129,7 +125,7 @@ import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 import { i18n } from '@/i18n.js';
 import { iAmAdmin } from '@/i.js';
 import { definePage } from '@/page.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { useSearchQuery } from '@/composables/use-search-query.js';
 
 const adminTableMode = inject('adminTableMode', false);
@@ -137,23 +133,22 @@ const tab = ref('local');
 const query = ref<string | null>(null);
 const queryRemote = ref<string | null>(null);
 const host = ref<string | null>(null);
-const localQuery = useSearchQuery(query);
-const remoteQuery = useSearchQuery(queryRemote);
-const remoteHost = useSearchQuery(host);
+const searchComposing = ref(false);
+const localQuery = useSearchQuery(query, undefined, searchComposing);
+const remoteQuery = useSearchQuery(queryRemote, undefined, searchComposing);
+const remoteHost = useSearchQuery(host, undefined, searchComposing);
 const selectMode = ref(false);
 const selectedEmojis = ref<string[]>([]);
 
-type RemoteEmoji = Misskey.entities.AdminEmojiListRemoteResponse[number] & { host: string };
+type RemoteEmoji = Misskey.entities.AdminEmojiListRemoteResponse['items'][number] & { host: string };
 
-const paginator = markRaw(new Paginator('admin/emoji/list', {
-	limit: 30,
+const paginator = markRaw(new PagedPaginator('admin/emoji/list', {
 	computedParams: computed(() => ({
 		query: localQuery.value || null,
 	})),
 }));
 
-const remotePaginator = markRaw(new Paginator('admin/emoji/list-remote', {
-	limit: 30,
+const remotePaginator = markRaw(new PagedPaginator('admin/emoji/list-remote', {
 	computedParams: computed(() => ({
 		query: remoteQuery.value || null,
 		host: remoteHost.value || null,
@@ -181,11 +176,7 @@ const add = async () => {
 	}, {
 		done: result => {
 			if (result.created) {
-				const nowIso = (new Date()).toISOString();
-				paginator.prepend({
-					...result.created,
-					createdAt: nowIso,
-				});
+				void paginator.reset();
 			}
 		},
 		closed: () => dispose(),
@@ -197,14 +188,7 @@ const edit = async (emoji: Misskey.entities.EmojiDetailed) => {
 		emoji: emoji,
 	}, {
 		done: result => {
-			if (result.updated) {
-				paginator.updateItem(result.updated.id, (oldEmoji) => ({
-					...oldEmoji,
-					...result.updated,
-				}));
-			} else if (result.deleted) {
-				paginator.removeItem(emoji.id);
-			}
+			if (result.updated || result.deleted) void paginator.reload();
 		},
 		closed: () => dispose(),
 	});
@@ -283,6 +267,7 @@ const menu = (ev: PointerEvent) => {
 				anchorElement: ev.currentTarget ?? ev.target,
 				multiple: false,
 			});
+			if (!file) return;
 			misskeyApi('admin/emoji/import-zip', {
 				fileId: file.id,
 			})

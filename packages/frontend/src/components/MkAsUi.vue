@@ -42,7 +42,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			fixed
 			:instant="true"
 			:initialText="c.form?.text"
-			:initialCw="c.form?.cw"
 			:initialVisibility="c.form?.visibility"
 			:initialLocalOnly="c.form?.localOnly"
 		/>
@@ -157,7 +156,6 @@ function openPostForm() {
 
 	os.post({
 		initialText: form.text,
-		initialCw: form.cw,
 		initialVisibility: form.visibility,
 		initialLocalOnly: form.localOnly,
 		instant: true,

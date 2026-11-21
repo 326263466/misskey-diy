@@ -4,18 +4,19 @@
  */
 
 import { toUnicode } from 'punycode.js';
-import { defineAsyncComponent, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, ref, unref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
+import type { Ref } from 'vue';
 import { host, url } from '@@/js/config.js';
 import type { Router } from '@/router.js';
-import type { MenuItem } from '@/types/menu.js';
+import type { MenuItem, MenuSwitch } from '@/types/menu.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
 import { $i, iAmAdmin, iAmModerator } from '@/i.js';
-import { notesSearchAvailable, canSearchNonLocalNotes } from '@/utility/check-permissions.js';
 import { antennasCache, userListsCache } from '@/cache.js';
 import { mainRouter } from '@/router.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
@@ -26,12 +27,75 @@ import { globalEvents } from '@/events.js';
 import { getUserBlockingState, updateUserBlocking } from '@/utility/user-blocking.js';
 import { getAbuseReportMenu } from '@/utility/abuse-report.js';
 import { editUserMemo } from '@/utility/user-memo.js';
+import { captureUserRemarkAccount, isUserRemarkAccountCurrent } from '@/composables/use-user-remark.js';
 
-export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router = mainRouter) {
+type UserMenuOptions = {
+	profileRemark?: {
+		name: string | null;
+		busy: boolean;
+		failed: boolean;
+		edit: () => void | Promise<void>;
+		retry: () => void | Promise<void>;
+	};
+};
+
+export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router = mainRouter, options: UserMenuOptions = {}) {
 	const meId = $i ? $i.id : null;
 	user.isBlocking = getUserBlockingState(user.id) ?? user.isBlocking;
 
 	const cleanups = [] as (() => void)[];
+	const token = $i?.token ?? null;
+	const privateAccount = captureUserRemarkAccount();
+	let closed = false;
+	let switchRevision = 0;
+	let moderationNoteDraft: string | null = null;
+	type SwitchState = { item: MenuSwitch; sync: (value: boolean, revision: number) => void; confirmed: () => boolean };
+	const listSwitches = new Map<string, SwitchState>();
+	const roleSwitches = new Map<string, SwitchState & { editable: Ref<boolean> }>();
+
+	// 同一菜单重新展开子菜单时复用状态，避免在途请求被另一个开关绕过。
+	function createSwitch(text: string, initial: boolean, update: (value: boolean) => Promise<boolean>, editable = ref(true)): SwitchState {
+		const checked = ref(initial);
+		const pending = ref(false);
+		let confirmed = initial;
+		let requested = initial;
+		let lastWrite = 0;
+		let restoring = false;
+		const restore = (value: boolean) => {
+			restoring = true;
+			checked.value = value;
+			restoring = false;
+		};
+		cleanups.push(watch(checked, async value => {
+			if (restoring) return;
+			if (closed || !editable.value || pending.value) {
+				restore(pending.value ? requested : confirmed);
+				return;
+			}
+			if (value === confirmed) return;
+			requested = value;
+			lastWrite = ++switchRevision;
+			pending.value = true;
+			try {
+				if (await update(value)) confirmed = value;
+			} catch {
+				// 请求入口已提示错误，按服务端确认值恢复。
+			} finally {
+				lastWrite = ++switchRevision;
+				restore(confirmed);
+				pending.value = false;
+			}
+		}, { flush: 'sync' }));
+		return {
+			item: { type: 'switch', text, ref: checked, disabled: computed(() => pending.value || !editable.value) },
+			confirmed: () => confirmed,
+			sync: (value, revision) => {
+				if (pending.value || lastWrite > revision) return;
+				confirmed = value;
+				restore(value);
+			},
+		};
+	}
 
 	// 菜单关闭后看不到状态变化，需要成功提示；失败提示由 apiWithDialog 处理
 	async function toggleMute() {
@@ -145,18 +209,19 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 	}
 
 	async function editMemo(): Promise<void> {
+		if (!isUserRemarkAccountCurrent(privateAccount)) return;
 		let userDetailed: Misskey.entities.UserDetailed;
 		try {
 			userDetailed = await misskeyApi('users/show', {
 				userId: user.id,
-			});
+			}, privateAccount.token);
 		} catch (error) {
-			if (!isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
+			if (isUserRemarkAccountCurrent(privateAccount) && !isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
 			return;
 		}
 
-		const memo = await editUserMemo(user.id, userDetailed.memo);
-		if (memo != null) user.memo = memo;
+		if (!isUserRemarkAccountCurrent(privateAccount)) return;
+		await editUserMemo(user.id, userDetailed.memo, privateAccount);
 	}
 
 	const menuItems: MenuItem[] = [];
@@ -171,6 +236,37 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 						userId: user.id,
 					},
 				});
+			},
+		}, {
+			icon: 'ti ti-note',
+			text: user.moderationNote ? i18n.ts.moderationNote : i18n.ts.addModerationNote,
+			action: async () => {
+				const { canceled, result } = await os.form(i18n.ts.moderationNote, {
+					text: {
+						type: 'string',
+						multiline: true,
+						label: i18n.ts.moderationNote,
+						description: i18n.ts.moderationNoteDescription,
+						default: moderationNoteDraft ?? user.moderationNote ?? '',
+					},
+				});
+				if (canceled) {
+					moderationNoteDraft = null;
+					return;
+				}
+				const text = result.text ?? '';
+				if (text === (user.moderationNote ?? '')) {
+					moderationNoteDraft = null;
+					return;
+				}
+				moderationNoteDraft = text;
+				try {
+					await os.apiWithDialog('admin/update-user-note', { userId: user.id, text }, token);
+					user.moderationNote = text;
+					moderationNoteDraft = null;
+				} catch {
+					// apiWithDialog 已提示错误，保留草稿供下次编辑。
+				}
 			},
 		}, { type: 'divider' });
 	}
@@ -251,29 +347,22 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		});
 	}
 
-	if (notesSearchAvailable.value && (user.host == null || canSearchNonLocalNotes)) {
-		menuItems.push({
-			icon: 'ti ti-search',
-			text: i18n.ts.searchThisUsersNotes,
-			action: () => {
-				const query = {
-						username: user.username,
-						type: 'note',
-					} as { username: string, type: string, host?: string };
-
-				if (user.host !== null) {
-					query.host = user.host;
-				}
-
-				router.push('/search', {
-					query
-				});
-			},
-		});
-	}
-
 	if ($i) {
-		menuItems.push({ type: 'divider' }, {
+		menuItems.push({ type: 'divider' });
+		const remark = options.profileRemark;
+		if (remark && isUserRemarkAccountCurrent(privateAccount)) {
+			const text = remark.failed ? i18n.ts._userIdentity.retryRemarkName
+				: remark.name ? i18n.ts._userIdentity.editRemarkName : i18n.ts._userIdentity.addRemarkName;
+			menuItems.push(remark.busy ? { type: 'label', text } : {
+				icon: remark.failed ? 'ti ti-refresh' : 'ti ti-user-edit',
+				text,
+				action: () => {
+					if (closed || !isUserRemarkAccountCurrent(privateAccount)) return;
+					return remark.failed ? remark.retry() : remark.edit();
+				},
+			});
+		}
+		menuItems.push({
 			icon: 'ti ti-pencil',
 			text: i18n.ts.editMemo,
 			action: editMemo,
@@ -282,42 +371,38 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 			icon: 'ti ti-users-group',
 			text: i18n.ts.addToList,
 			children: async () => {
+				const revision = switchRevision;
 				const lists = await userListsCache.fetch();
+				if (closed) return [];
 				return lists.map(list => {
-					const isListed = ref(list.userIds?.includes(user.id) ?? false);
-					// 开关成功不提示；失败时由 apiWithDialog 提示，并还原开关
-					let reverting = false;
-					const revert = () => {
-						reverting = true;
-						isListed.value = !isListed.value;
-					};
-					cleanups.push(watch(isListed, () => {
-						if (reverting) {
-							reverting = false;
-							return;
+					const existing = listSwitches.get(list.id);
+					if (existing) {
+						existing.item.text = list.name;
+						existing.sync(list.userIds?.includes(user.id) ?? false, revision);
+						// 旧缓存请求迟到时，按确认结果修正成员集合。
+						if (!unref(existing.item.disabled)) {
+							const index = list.userIds?.indexOf(user.id) ?? -1;
+							if (existing.confirmed()) {
+								if (index === -1) list.userIds?.push(user.id);
+							} else if (index !== -1) {
+								list.userIds?.splice(index, 1);
+							}
 						}
-						if (isListed.value) {
-							os.apiWithDialog('users/lists/push', {
-								listId: list.id,
-								userId: user.id,
-							}).then(() => {
-								list.userIds?.push(user.id);
-							}, revert);
+						return existing.item;
+					}
+					const state = createSwitch(list.name, list.userIds?.includes(user.id) ?? false, async listed => {
+						await os.apiWithDialog(listed ? 'users/lists/push' : 'users/lists/pull', { listId: list.id, userId: user.id }, token);
+						if (listed) {
+							if (!list.userIds?.includes(user.id)) list.userIds?.push(user.id);
 						} else {
-							os.apiWithDialog('users/lists/pull', {
-								listId: list.id,
-								userId: user.id,
-							}).then(() => {
-								list.userIds?.splice(list.userIds.indexOf(user.id), 1);
-							}, revert);
+							const index = list.userIds?.indexOf(user.id) ?? -1;
+							if (index !== -1) list.userIds?.splice(index, 1);
 						}
-					}));
-
-					return {
-						type: 'switch',
-						text: list.name,
-						ref: isListed,
-					};
+						userListsCache.delete();
+						return true;
+					});
+					listSwitches.set(list.id, state);
+					return state.item;
 				});
 			},
 		}, {
@@ -358,29 +443,29 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 				text: i18n.ts.roles,
 				children: async () => {
 					// 每次展开都读取最新的角色和对方当前的分配，结果因查看者和对象而异。
+					const revision = switchRevision;
 					const [roles, target] = await Promise.all([
-						misskeyApi('admin/roles/list', { limit: 100 }),
-						misskeyApi('admin/show-user', { userId: user.id }),
+						misskeyApi('admin/roles/list', { limit: 100 }, token),
+						misskeyApi('admin/show-user', { userId: user.id }, token),
 					]);
+					if (closed) return [];
 					const assignedRoleIds = new Set(target.roles.map(role => role.id));
 
 					return roles.filter(r => r.target === 'manual').map(r => {
-						const assigned = ref(assignedRoleIds.has(r.id));
-						let reverting = false;
-						const revert = () => {
-							reverting = true;
-							assigned.value = !assigned.value;
-						};
-						cleanups.push(watch(assigned, async value => {
-							if (reverting) {
-								reverting = false;
-								return;
-							}
+						const editable = ref(Boolean(iAmAdmin || r.canEditMembersByModerator));
+						const existing = roleSwitches.get(r.id);
+						if (existing) {
+							existing.editable.value = editable.value;
+							existing.item.text = r.name;
+							existing.item.caption = editable.value ? undefined : i18n.ts._role.adminOnlyMembers;
+							existing.sync(assignedRoleIds.has(r.id), revision);
+							return existing.item;
+						}
+						const state = createSwitch(r.name, assignedRoleIds.has(r.id), async value => {
 							if (!value) {
-								await os.apiWithDialog('admin/roles/unassign', { roleId: r.id, userId: user.id }).then(() => {
-									globalEvents.emit('userRolesUpdated', user.id);
-								}, revert);
-								return;
+								await os.apiWithDialog('admin/roles/unassign', { roleId: r.id, userId: user.id }, token);
+								globalEvents.emit('userRolesUpdated', user.id);
+								return true;
 							}
 							const { canceled, result: period } = await os.select({
 								title: i18n.ts.period + ': ' + r.name,
@@ -397,7 +482,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 								}],
 								default: 'indefinitely',
 							});
-							if (canceled) return revert();
+							if (canceled || closed || !editable.value) return false;
 
 							const expiresAt = period === 'indefinitely' ? null
 								: period === 'oneHour' ? Date.now() + (1000 * 60 * 60)
@@ -406,20 +491,13 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 								: period === 'oneMonth' ? Date.now() + (1000 * 60 * 60 * 24 * 30)
 								: null;
 
-							await os.apiWithDialog('admin/roles/assign', { roleId: r.id, userId: user.id, expiresAt }).then(() => {
-								globalEvents.emit('userRolesUpdated', user.id);
-							}, revert);
-						}));
-
-						// 与服务端规则一致：审核员只能调整允许审核员管理成员的角色。
-						const editable = iAmAdmin || r.canEditMembersByModerator;
-						return {
-							type: 'switch' as const,
-							text: r.name,
-							ref: assigned,
-							disabled: !editable,
-							tooltip: editable ? undefined : i18n.ts._role.adminOnlyMembers,
-						};
+							await os.apiWithDialog('admin/roles/assign', { roleId: r.id, userId: user.id, expiresAt }, token);
+							globalEvents.emit('userRolesUpdated', user.id);
+							return true;
+						}, editable);
+						state.item.caption = editable.value ? undefined : i18n.ts._role.adminOnlyMembers;
+						roleSwitches.set(r.id, { ...state, editable });
+						return state.item;
 					});
 				},
 			});
@@ -427,37 +505,24 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 
 		// フォローしたとしても user.isFollowing はリアルタイム更新されないので不便なため
 		//if (user.isFollowing) {
-		const withRepliesRef = ref(user.withReplies ?? false);
+		const withReplies = createSwitch(i18n.ts.showRepliesToOthersInTimeline, user.withReplies ?? false, async value => {
+			try {
+				await misskeyApi('following/update', { userId: user.id, withReplies: value }, token);
+				user.withReplies = value;
+				return true;
+			} catch (error) {
+				if (!isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
+				throw error;
+			}
+		});
+		withReplies.item.icon = 'ti ti-messages';
 
-		menuItems.push({
-			type: 'switch',
-			icon: 'ti ti-messages',
-			text: i18n.ts.showRepliesToOthersInTimeline,
-			ref: withRepliesRef,
-		}, {
+		menuItems.push(withReplies.item, {
 			icon: user.notify === 'none' ? 'ti ti-bell' : 'ti ti-bell-off',
 			text: user.notify === 'none' ? i18n.ts.notifyNotes : i18n.ts.unnotifyNotes,
 			action: toggleNotify,
 		});
 
-		// 开关成功不提示；失败时提示并还原开关
-		let revertingWithReplies = false;
-		cleanups.push(watch(withRepliesRef, (withReplies) => {
-			if (revertingWithReplies) {
-				revertingWithReplies = false;
-				return;
-			}
-			misskeyApi('following/update', {
-				userId: user.id,
-				withReplies,
-			}).then(() => {
-				user.withReplies = withReplies;
-			}, error => {
-				if (!isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
-				revertingWithReplies = true;
-				withRepliesRef.value = !withReplies;
-			});
-		}));
 		//}
 
 		menuItems.push({ type: 'divider' }, {
@@ -472,7 +537,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		if ($i.policies.chatAvailability === 'available' && user.canChat && user.host == null) {
 			menuItems.push({
 				type: 'link',
-				icon: 'ti ti-message-circle',
+				icon: navigationIcons.chat,
 				text: i18n.ts._chat.chatWithThisUser,
 				to: `/chat/user/${user.id}`,
 			});
@@ -545,6 +610,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 	return {
 		menu: menuItems,
 		cleanup: () => {
+			closed = true;
 			if (_DEV_) console.log('user menu cleanup', cleanups);
 			for (const cl of cleanups) {
 				cl();

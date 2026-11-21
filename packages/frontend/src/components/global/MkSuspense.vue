@@ -4,9 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="pending">
-	<MkLoading/>
-</div>
+<MkLoading v-if="pending" :page="page" :fillHeight="page" :data-content-loading="page ? '' : undefined"/>
 <!-- 加载完成后不再包一层 div，页面根组件才能直接占满路由容器并负责滚动 -->
 <template v-else-if="resolved">
 	<slot :result="result as T"></slot>
@@ -23,12 +21,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup generic="T extends unknown">
-import { ref, watch } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
 	p: () => Promise<T>;
+	page?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -37,27 +36,31 @@ const emit = defineEmits<{
 
 const pending = ref(true);
 const resolved = ref(false);
-const rejected = ref(false);
 const result = ref<T | null>(null);
 const error = ref<any | null>(null);
 
-const process = () => {
-	const promise = props.p();
+let requestId = 0;
+
+async function process() {
+	const request = ++requestId;
 	pending.value = true;
 	resolved.value = false;
-	rejected.value = false;
-	promise.then((_result) => {
-		pending.value = false;
+	error.value = null;
+	try {
+		const value = await props.p();
+		if (request !== requestId) return;
 		resolved.value = true;
-		result.value = _result;
-		emit('resolved', _result);
-	});
-	promise.catch((_error) => {
-		pending.value = false;
-		rejected.value = true;
-		error.value = _error;
-	});
-};
+		result.value = value;
+		emit('resolved', value);
+	} catch (cause) {
+		if (request === requestId) error.value = cause;
+	} finally {
+		// 迟到的响应不能结束新请求的加载状态。
+		if (request === requestId) pending.value = false;
+	}
+}
+
+onBeforeUnmount(() => { requestId++; });
 
 watch(() => props.p, () => {
 	process();

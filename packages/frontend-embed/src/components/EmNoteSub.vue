@@ -10,15 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<EmAvatar :class="$style.avatar" :user="note.user" link preview/>
 		<div :class="$style.body">
 			<EmNoteHeader :class="$style.header" :note="note" :mini="true"/>
-			<div>
-				<p v-if="note.cw != null" :class="$style.cw">
-					<EmMfm v-if="note.cw != ''" style="margin-right: 8px;" :text="note.cw" :author="note.user" :nyaize="'respect'"/>
-					<button style="display: block; width: 100%;" class="_buttonGray _buttonRounded" @click="showContent = !showContent">{{ showContent ? i18n.ts._cw.hide : i18n.ts._cw.show }}</button>
-				</p>
-				<div v-show="note.cw == null || showContent">
-					<EmSubNoteContent :class="$style.text" :note="note"/>
-				</div>
-			</div>
+			<EmSubNoteContent :class="$style.text" :note="note"/>
 		</div>
 	</div>
 	<template v-if="depth < 5">
@@ -40,7 +32,6 @@ import EmSubNoteContent from '@/components/EmSubNoteContent.vue';
 import { notePage } from '@@/js/note.js';
 import { misskeyApi } from '@/misskey-api.js';
 import { i18n } from '@/i18n.js';
-import EmMfm from '@/components/EmMfm.js';
 
 const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note;
@@ -52,15 +43,15 @@ const props = withDefaults(defineProps<{
 	depth: 1,
 });
 
-const showContent = ref(false);
 const replies = ref<Misskey.entities.Note[]>([]);
 
 if (props.detail) {
 	misskeyApi('notes/children', {
 		noteId: props.note.id,
-		limit: 5,
+		page: 1,
+		pageSize: 5,
 	}).then(res => {
-		replies.value = res;
+		replies.value = res.items;
 	});
 }
 </script>
@@ -107,14 +98,6 @@ if (props.detail) {
 
 .header {
 	margin-bottom: 2px;
-}
-
-.cw {
-	cursor: default;
-	display: block;
-	margin: 0;
-	padding: 0;
-	overflow-wrap: break-word;
 }
 
 .text {

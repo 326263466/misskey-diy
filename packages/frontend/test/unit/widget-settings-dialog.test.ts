@@ -22,9 +22,9 @@ vi.mock('@/components/MkRange.vue', () => ({ default: {
 vi.mock('@/components/MkRadios.vue', () => ({ default: { template: '<div/>' } }));
 vi.mock('@/components/MkForm.file.vue', () => ({ default: { template: '<div/>' } }));
 vi.mock('@/components/MkModalWindow.vue', () => ({ default: {
-	props: ['okButtonDisabled'], emits: ['close', 'ok'],
+	emits: ['close'],
 	setup: (_props: unknown, { expose }: { expose: (value: unknown) => void }) => { expose({ close: () => {} }); },
-	template: '<section><slot/><button @click="$emit(\'close\')">Cancel settings</button><button :disabled="okButtonDisabled" @click="$emit(\'ok\')">Save settings</button></section>',
+	template: '<section><slot/><button @click="$emit(\'close\')">Cancel settings</button></section>',
 } }));
 vi.mock('@/components/MkPreviewWithControls.vue', () => ({ default: {
 	template: '<div><slot name="preview"/><slot name="controls"/></div>',
@@ -80,7 +80,7 @@ describe('widget settings defaults', () => {
 		expect(JSON.parse(view.getByTestId('preview').textContent!)).toEqual(expected);
 		expect(view.emitted().saved).toBeUndefined();
 		expect(JSON.stringify(currentSettings)).toBe(original);
-		await fireEvent.click(view.getByRole('button', { name: 'Save settings' }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts.confirm }));
 		expect(view.emitted().saved).toEqual([[expected]]);
 	});
 
@@ -97,11 +97,11 @@ describe('widget settings defaults', () => {
 	test('discards an unsaved manual input even when the stored value already equals its default', async () => {
 		const view = renderSettings({ ...currentSettings, label: 'Timer' });
 		await fireEvent.update(view.getByDisplayValue('Timer'), 'Unsaved draft');
-		expect((view.getByRole('button', { name: 'Save settings' }) as HTMLButtonElement).disabled).toBe(true);
+		expect((view.getByRole('button', { name: i18n.ts.confirm }) as HTMLButtonElement).disabled).toBe(true);
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts.resetToDefaultValue }));
 		expect(view.queryByDisplayValue('Unsaved draft')).toBeNull();
 		expect(view.getByDisplayValue('Timer')).toBeTruthy();
-		expect((view.getByRole('button', { name: 'Save settings' }) as HTMLButtonElement).disabled).toBe(false);
+		expect((view.getByRole('button', { name: i18n.ts.confirm }) as HTMLButtonElement).disabled).toBe(false);
 	});
 
 	test('does not offer to reset widgets without configurable fields', () => {
@@ -109,7 +109,7 @@ describe('widget settings defaults', () => {
 		expect(view.queryByRole('button', { name: i18n.ts.resetToDefaultValue })).toBeNull();
 	});
 
-	test('offers reset before the pomodoro settings and restores both durations while preserving the running session', async () => {
+	test('restores both pomodoro durations while preserving the running session', async () => {
 		const state = { mode: 'rest', session: { deadline: 12345, duration: 600_000, remaining: 300_000 } };
 		const current = { focusDuration: 45, restDuration: 10, state };
 		const view = renderSettings(current, {
@@ -118,8 +118,6 @@ describe('widget settings defaults', () => {
 			state: { type: 'object', hidden: true, default: {} },
 		}, 'pomodoro');
 		const reset = view.getByRole('button', { name: i18n.ts.resetToDefaultValue });
-		const focus = view.getByRole('slider', { name: i18n.ts._widgetPomodoro.focusDuration });
-		expect(reset.compareDocumentPosition(focus) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		await fireEvent.click(reset);
 		expect((view.getByRole('slider', { name: i18n.ts._widgetPomodoro.focusDuration }) as HTMLInputElement).value).toBe('25');
 		expect((view.getByRole('slider', { name: i18n.ts._widgetPomodoro.restDuration }) as HTMLInputElement).value).toBe('5');
@@ -127,7 +125,7 @@ describe('widget settings defaults', () => {
 		expect(JSON.parse(view.getByTestId('preview').textContent!)).toEqual(expected);
 		expect(current).toEqual({ focusDuration: 45, restDuration: 10, state });
 		expect(view.emitted().saved).toBeUndefined();
-		await fireEvent.click(view.getByRole('button', { name: 'Save settings' }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts.confirm }));
 		expect(view.emitted().saved).toEqual([[expected]]);
 	});
 });

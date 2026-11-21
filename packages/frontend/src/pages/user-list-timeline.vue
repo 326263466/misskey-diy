@@ -4,31 +4,32 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader :embedded="mobileLayout" :actions="headerActions" :tabs="headerTabs">
 	<div class="_pageBody">
-		<div :class="$style.tl">
-			<MkStreamingNotesTimeline
-				ref="tlEl" :key="listId"
-				pageEmpty
-				src="list"
-				:list="listId"
-				:sound="true"
-			/>
-		</div>
+		<MkStreamingNotesTimeline
+			ref="tlEl" :key="listId"
+			pageEmpty
+			src="list"
+			:list="listId"
+			:sound="true"
+		/>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed, watch, ref } from 'vue';
+import { computed, inject, watch, ref } from 'vue';
+import type { Ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
+import { deviceKind } from '@/utility/device-kind.js';
 
 const router = useRouter();
+const mobileLayout = inject<Readonly<Ref<boolean>>>('mobileLayout', computed(() => deviceKind === 'smartphone' || window.innerWidth <= 500));
 
 const props = defineProps<{
 	listId: string;
@@ -63,11 +64,3 @@ definePage(() => ({
 	icon: 'ti ti-users-group',
 }));
 </script>
-
-<style lang="scss" module>
-.tl {
-	background: var(--MI_THEME-bg);
-	border-radius: var(--MI-radius);
-	overflow: clip;
-}
-</style>

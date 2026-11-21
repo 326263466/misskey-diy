@@ -6,9 +6,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { FlashsRepository } from '@/models/_.js';
-import { QueryService } from '@/core/QueryService.js';
 import { FlashEntityService } from '@/core/entities/FlashEntityService.js';
 import { DI } from '@/di-symbols.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { applyPaginationControls, paginateQuery, paginationControlParams } from '@/server/api/pagination-query.js';
+import { IdService } from '@/core/IdService.js';
 
 export const meta = {
 	tags: ['account', 'flash'],
@@ -17,7 +19,7 @@ export const meta = {
 
 	kind: 'read:flash',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -25,17 +27,14 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'Flash',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
+		...paginationParams,
+		...paginationControlParams,
 	},
 	required: [],
 } as const;
@@ -47,17 +46,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private flashsRepository: FlashsRepository,
 
 		private flashEntityService: FlashEntityService,
-		private queryService: QueryService,
+		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.flashsRepository.createQueryBuilder('flash'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
+			const query = applyPaginationControls(this.flashsRepository.createQueryBuilder('flash'), ps, this.idService)
 				.andWhere('flash.userId = :meId', { meId: me.id });
 
-			const flashs = await query
-				.limit(ps.limit)
-				.getMany();
-
-			return await this.flashEntityService.packMany(flashs);
+			const result = await paginateQuery(query, ps);
+			return { ...result, items: await this.flashEntityService.packMany(result.items) };
 		});
 	}
 }

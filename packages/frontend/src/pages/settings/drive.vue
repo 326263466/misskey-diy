@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/drive" :label="i18n.ts.drive" :keywords="['drive']" icon="ti ti-cloud">
+<SearchMarker path="/settings/drive" :label="i18n.ts.drive" :keywords="['drive']" :icon="navigationIcons.drive">
 	<div class="_gaps_m">
 		<MkFeatureBanner icon="/fluent-emoji/2601.png" color="#0059ff">
 			<SearchText>{{ i18n.ts._settings.driveBanner }}</SearchText>
@@ -217,6 +217,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import bytes from '@/filters/bytes.js';
 import MkChart from '@/components/MkChart.vue';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { definePage } from '@/page.js';
 import { ensureSignin } from '@/i.js';
 import { prefer } from '@/preferences.js';
@@ -393,7 +394,7 @@ function saveProfile() {
 
 definePage(() => ({
 	title: i18n.ts.drive,
-	icon: 'ti ti-cloud',
+	icon: navigationIcons.drive,
 }));
 </script>
 

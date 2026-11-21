@@ -128,6 +128,7 @@ watch([open, () => props.restoreKey], ([value]) => {
 }
 
 .window {
+	--MI-chatHeaderHeight: 44px;
 	position: absolute;
 	// 为右侧悬浮按钮保留按钮宽度和间距。
 	right: calc(max(24px, env(safe-area-inset-right, 0px)) + 56px);
@@ -143,11 +144,12 @@ watch([open, () => props.restoreKey], ([value]) => {
 	border: var(--MI-divider);
 	border-radius: 10px 10px 0 0;
 	background: var(--MI_THEME-panel);
-	box-shadow: 0 8px 32px var(--MI_THEME-shadow);
+	box-shadow: 0 12px 40px 8px var(--MI_THEME-shadow);
 	pointer-events: auto;
 	transform-origin: bottom right;
 
 	&.minimized {
+		--MI-chatHeaderHeight: 52px;
 		height: 52px;
 	}
 
@@ -186,7 +188,7 @@ watch([open, () => props.restoreKey], ([value]) => {
 	border-radius: inherit;
 
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
-	&:hover .restoreIcon { color: var(--MI_THEME-accent); }
+	&:hover + .header { background: var(--MI_THEME-buttonHoverBg); }
 }
 
 .restoreIcon {
@@ -197,13 +199,13 @@ watch([open, () => props.restoreKey], ([value]) => {
 	place-items: center;
 	width: 24px;
 	height: 100%;
-	color: var(--MI_THEME-fgTransparent);
+	color: var(--MI_THEME-fgTransparentWeak);
 	font-size: 14px;
 }
 
 .header {
 	display: flex;
-	flex: 0 0 52px;
+	flex: 0 0 var(--MI-chatHeaderHeight);
 	align-items: center;
 	gap: 8px;
 	padding: 0 calc(16px + var(--MI-chatWindowControlsWidth, 0px)) 0 16px;
@@ -238,11 +240,11 @@ watch([open, () => props.restoreKey], ([value]) => {
 	display: flex;
 	align-items: center;
 	gap: 0;
-	height: 52px;
+	height: var(--MI-chatHeaderHeight);
 	pointer-events: none;
 }
 
-// 窗口控制属于次要操作，悬停只改变图标颜色。
+// 窗口控制沿用聊天公共操作样式。
 .control {
 	@include chat-header.plainAction;
 	flex-basis: 24px;

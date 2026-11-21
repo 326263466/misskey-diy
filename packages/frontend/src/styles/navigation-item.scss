@@ -1,0 +1,43 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+@mixin item {
+	position: relative;
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: var(--MI-globalHeaderControlHeight);
+	padding: 0 12px;
+	box-sizing: border-box;
+	border-radius: var(--MI-radius);
+	font-size: 1.1em;
+	font-weight: 400;
+	color: var(--MI_THEME-navFg);
+	white-space: nowrap;
+
+	&:hover {
+		text-decoration: none;
+		color: var(--MI_THEME-accent);
+		background: color-mix(in srgb, var(--MI_THEME-navFg) 6%, transparent);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: -2px;
+	}
+}
+
+@mixin active {
+	color: var(--MI_THEME-navActive);
+	background: var(--MI_THEME-accentedBg);
+}
+
+@mixin icon {
+	--MI-iconScale: 1;
+	flex-shrink: 0;
+	font-size: 1em;
+	line-height: 1;
+}

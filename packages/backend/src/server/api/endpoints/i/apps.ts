@@ -8,13 +8,15 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { AccessTokensRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { IdService } from '@/core/IdService.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { paginateQuery } from '@/server/api/pagination-query.js';
 
 export const meta = {
 	requireCredential: true,
 
 	secure: true,
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		items: {
 			type: 'object',
@@ -56,12 +58,13 @@ export const meta = {
 				},
 			},
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
+		...paginationParams,
 		sort: { type: 'string', enum: ['+createdAt', '-createdAt', '+lastUsedAt', '-lastUsedAt'] },
 	},
 	required: [],
@@ -88,9 +91,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				default: query.orderBy('token.id', 'ASC'); break;
 			}
 
-			const tokens = await query.getMany();
+			if (ps.sort === '+lastUsedAt' || ps.sort === '-lastUsedAt') query.addOrderBy('token.id', 'DESC');
+			const result = await paginateQuery(query, ps);
 
-			return await Promise.all(tokens.map(token => ({
+			return { ...result, items: await Promise.all(result.items.map(token => ({
 				id: token.id,
 				name: token.name ?? token.app?.name,
 				createdAt: this.idService.parse(token.id).date.toISOString(),
@@ -98,7 +102,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				permission: token.app ? token.app.permission : token.permission,
 				iconUrl: token.iconUrl,
 				description: token.description ?? token.app?.description ?? null,
-			})));
+			}))) };
 		});
 	}
 }

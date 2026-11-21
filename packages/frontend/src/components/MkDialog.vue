@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkModal ref="modal" :preferType="'dialog'" :zPriority="'high'" :useHistory="useHistory" :closeOnBackdrop="(closeOnBackdrop ?? (!input || !!dateType)) && cancelableByBgClick" @click="cancel()" @closed="emit('closed')" @esc="cancel()">
-	<div :class="[$style.root, { [$style.dateDialog]: dateType }]">
+	<div class="_dialogSurface" :class="[$style.root, { [$style.dateDialog]: dateType }]">
 		<div v-if="icon" :class="[$style.icon, $style[type]]">
 			<i :class="icon"></i>
 		</div>
@@ -181,7 +181,10 @@ function onInputKeydown(evt: KeyboardEvent) {
 </script>
 
 <style lang="scss" module>
+@use '@/styles/dialog.scss' as dialog;
+
 .root {
+	@include dialog.surface;
 	position: relative;
 	margin: auto;
 	padding: var(--MI-cardPadding);
@@ -189,17 +192,22 @@ function onInputKeydown(evt: KeyboardEvent) {
 	max-width: min(480px, 100%);
 	box-sizing: border-box;
 	text-align: center;
-	background: var(--MI_THEME-panel);
-	border-radius: var(--MI-radius);
 }
 
 .icon {
+	display: grid;
+	place-items: center;
+	width: 64px;
+	height: 64px;
+	margin: 0 auto 16px;
+	border-radius: 50%;
+	background: radial-gradient(circle at 30% 20%, var(--MI_THEME-panel), color-mix(in srgb, var(--MI-dialogTone) 12%, var(--MI_THEME-panel)));
 	font-size: 24px;
 
 	&.info,
 	&.question,
 	&.waiting {
-		color: var(--MI_THEME-accent);
+		color: var(--MI-dialogInk);
 	}
 
 	&.success {
@@ -238,7 +246,8 @@ function onInputKeydown(evt: KeyboardEvent) {
 .title {
 	margin: 0 0 8px 0;
 	font-weight: bold;
-	font-size: 1.1em;
+	font-size: 1.2em;
+	line-height: 1.5;
 
 	& + .text {
 		margin-top: 8px;
@@ -246,8 +255,10 @@ function onInputKeydown(evt: KeyboardEvent) {
 }
 
 .text {
-	color: var(--MI_THEME-fgTransparentWeak);
+	color: color-mix(in srgb, var(--MI_THEME-fg) 82%, transparent);
 	margin: 16px 0 0 0;
+	line-height: 1.7;
+	overflow-wrap: anywhere;
 }
 
 .progressBlock {
@@ -264,10 +275,7 @@ function onInputKeydown(evt: KeyboardEvent) {
 }
 
 .buttons {
-	margin-top: 16px;
-	display: flex;
-	gap: 8px;
-	flex-wrap: wrap;
-	justify-content: center;
+	@include dialog.actions;
+	margin-top: 24px;
 }
 </style>

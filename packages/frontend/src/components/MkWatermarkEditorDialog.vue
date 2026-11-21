@@ -191,7 +191,9 @@ async function cancel() {
 	if (props.presetEditMode) {
 		const { canceled } = await os.confirm({
 			type: 'question',
-			text: i18n.ts._watermarkEditor.quitWithoutSaveConfirm,
+			title: i18n.ts._watermarkEditor.quitWithoutSaveConfirm,
+			okText: i18n.ts.discard,
+			cancelText: i18n.ts.continueEditing,
 		});
 		if (canceled) return;
 	}

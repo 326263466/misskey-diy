@@ -17,11 +17,13 @@ const VIEW_THRESHOLD = 0.1;
 const VIEW_DEDUP_INTERVAL = 24 * 60 * 60 * 1000;
 const VIEW_BATCH_DELAY = 100;
 const VIEW_BATCH_SIZE = 50;
+const VIEW_REQUEST_TIMEOUT = 10_000;
 const visibilityListeners = new Map<HTMLElement, Set<VisibilityListener>>();
 const visibilityStates = new WeakMap<HTMLElement, boolean>();
 const documentVisibilityListeners = new Set<() => void>();
 const recentViews = new Map<string, ViewReservation>();
 const pendingViews = new Map<string, ViewReservation>();
+const inFlightViews = new Set<Promise<void>>();
 let visibilityObserver: IntersectionObserver | null = null;
 let pendingViewsTimer: number | null = null;
 
@@ -31,8 +33,7 @@ function releaseReservations(reservations: [string, ViewReservation][]): void {
 	}
 }
 
-function flushViews(): void {
-	pendingViewsTimer = null;
+function flushViewBatch(): void {
 	const reservations = [...pendingViews].slice(0, VIEW_BATCH_SIZE);
 	for (const [key] of reservations) pendingViews.delete(key);
 
@@ -40,14 +41,34 @@ function flushViews(): void {
 	releaseReservations(reservations.filter(entry => !views.includes(entry)));
 	if (views.length > 0) {
 		for (const [, reservation] of views) reservation.viewedAt = Date.now();
-		void misskeyApi('notes/views', { noteIds: views.map(([, reservation]) => reservation.noteId) })
+		const controller = new AbortController();
+		// 推荐刷新会等待曝光落库，失去响应的上报不能一直挡住内容加载。
+		const timeout = window.setTimeout(() => controller.abort(), VIEW_REQUEST_TIMEOUT);
+		const report: Promise<void> = misskeyApi('notes/views', { noteIds: views.map(([, reservation]) => reservation.noteId) }, undefined, controller.signal)
 			.then(() => {
 				for (const [, reservation] of views) noteEvents.emit(`statsUpdated:${reservation.noteId}`);
 			})
-			.catch(() => releaseReservations(views));
+			.catch(() => releaseReservations(views))
+			.finally(() => {
+				window.clearTimeout(timeout);
+				inFlightViews.delete(report);
+			});
+		inFlightViews.add(report);
 	}
+}
 
+function flushViews(): void {
+	pendingViewsTimer = null;
+	flushViewBatch();
 	if (pendingViews.size > 0) pendingViewsTimer = window.setTimeout(flushViews, VIEW_BATCH_DELAY);
+}
+
+export async function flushNoteViews(): Promise<void> {
+	if (pendingViewsTimer != null) window.clearTimeout(pendingViewsTimer);
+	pendingViewsTimer = null;
+	// 只发送已经满足停留条件的曝光，尚未结束的停留计时继续独立运行。
+	while (pendingViews.size > 0) flushViewBatch();
+	await Promise.all([...inFlightViews]);
 }
 
 function enqueueView(noteId: string): void {

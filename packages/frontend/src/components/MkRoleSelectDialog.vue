@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:okButtonDisabled="false"
 	:width="400"
 	:height="500"
+	autoHeight
 	@close="onCloseModalWindow"
 	@closed="emit('closed')"
 >
@@ -135,7 +136,7 @@ fetchRoles();
 <style module lang="scss">
 .root {
 	max-height: 410px;
-	height: 410px;
+	height: auto;
 	display: flex;
 	flex-direction: column;
 }

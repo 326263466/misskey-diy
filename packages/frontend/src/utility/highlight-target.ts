@@ -29,6 +29,11 @@ export function highlightTarget(target: HTMLElement, options: HighlightTargetOpt
 	const cancel = () => {
 		if (cancelled) return;
 		cancelled = true;
+		// 只停止尚未抵达目标的程序滚动，高亮结束后不打断新的手势。
+		if (options.scroll && !controller.signal.aborted) {
+			const { container } = options.scroll;
+			container.scrollTo({ top: container instanceof HTMLElement ? container.scrollTop : container.scrollY, behavior: 'instant' });
+		}
 		controller.abort();
 		for (const animation of animations) animation.cancel();
 		if (activeHighlights.get(target) === cancel) activeHighlights.delete(target);

@@ -47,7 +47,7 @@ describe('内容字数限制', () => {
 		const content = [{ type: 'markdown', text: '😀'.repeat(CONTENT_LIMITS.articleText) }, { type: 'section', children: [{ type: 'text', text: '字' }] }];
 		expect(Array.from(collectPageText(content))).toHaveLength(CONTENT_LIMITS.articleText + 1);
 		const repository = { findBy: vi.fn() };
-		const service = new PageService({} as never, repository as never, {} as never, {} as never, {} as never, {} as never, {} as never);
+		const service = new PageService({} as never, repository as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
 		await expect(service.create({ id: 'owner' } as never, { title: '标题', summary: null, content } as never)).rejects.toMatchObject({ id: contentTooLongError.id });
 		expect(repository.findBy).not.toHaveBeenCalled();
 	});

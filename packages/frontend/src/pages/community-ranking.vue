@@ -5,65 +5,68 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader class="_standalonePage" :class="[$style.page, { [$style.still]: !prefer.s.animation }]" hideHeader>
-	<header class="_panel" :class="$style.head">
-		<div :class="$style.headRow">
-			<i class="ti ti-trophy" :class="$style.headIcon" aria-hidden="true"></i>
-			<div :class="$style.headText">
-				<h1>{{ i18n.ts.communityRanking }}</h1>
-				<p>{{ i18n.ts._communityRanking.description }}</p>
-			</div>
-			<span v-if="$i && ranking" :class="$style.myRank">{{ i18n.ts._communityRanking.myRank }} <b>{{ ranking.myRank ? i18n.tsx._communityRanking.rankLabel({ rank: ranking.myRank.rank }) : i18n.ts._communityRanking.notRanked }}</b></span>
-			<button v-else-if="!$i" type="button" class="_button" :class="$style.loginPrompt" @click="pleaseLogin({ message: '' })">
-				{{ i18n.ts._communityRanking.signInPrompt }}<i class="ti ti-login-2" aria-hidden="true"></i>
-			</button>
-		</div>
-		<nav :class="$style.tabs" :aria-label="i18n.ts.communityRanking">
-			<MkA v-for="tab in tabs" :key="tab.key" :to="`/community-ranking?type=${tab.key}`" :class="[$style.tab, { [$style.selected]: type === tab.key }]" :aria-current="type === tab.key ? 'page' : undefined">
-				<span>{{ tab.title }}</span>
-			</MkA>
-		</nav>
-	</header>
+	<template #header>
+		<MkPageHeader hideTitle translucentOnScroll :class="$style.pageHeader">
+			<template #content>
+				<header :class="$style.head">
+					<div :class="$style.headRow">
+						<i class="ti ti-trophy" :class="$style.headIcon" aria-hidden="true"></i>
+						<div :class="$style.headText">
+							<h1>{{ i18n.ts.communityRanking }}</h1>
+							<p>{{ i18n.ts._communityRanking.description }}</p>
+						</div>
+						<span v-if="$i && ranking" :class="$style.myRank">{{ i18n.ts._communityRanking.myRank }} <b>{{ ranking.myRank ? i18n.tsx._communityRanking.rankLabel({ rank: ranking.myRank.rank }) : i18n.ts._communityRanking.notRanked }}</b></span>
+						<button v-else-if="!$i" type="button" class="_button" :class="$style.loginPrompt" @click="pleaseLogin({ message: '' })">
+							{{ i18n.ts._communityRanking.signInPrompt }}<i class="ti ti-login-2" aria-hidden="true"></i>
+						</button>
+					</div>
+					<nav class="_tabList" :class="$style.tabs" :aria-label="i18n.ts.communityRanking">
+						<MkA v-for="tab in tabs" :key="tab.key" :to="`/community-ranking?type=${tab.key}`" class="_tabUnderline" :class="[$style.tab, { [$style.selected]: type === tab.key, _tabUnderlineAnimated: prefer.s.animation }]" :aria-current="type === tab.key ? 'page' : undefined">
+							<span>{{ tab.title }}</span>
+						</MkA>
+					</nav>
+				</header>
+			</template>
+		</MkPageHeader>
+	</template>
 	<div :class="$style.results" :aria-busy="loading">
-		<div :class="$style.summary">
-			<p>{{ displayedTab.rule }}</p>
-			<span v-if="loading && nextOffset === 0" role="status" :class="$style.loadingStatus"><i class="ti ti-loader-2" aria-hidden="true"></i>{{ selectedTab.title }} · {{ i18n.ts.loading }}</span>
-			<div v-if="error" role="alert" :class="$style.error">{{ i18n.ts._communityRanking.loadFailed }} <button type="button" class="_textButton" :disabled="loading" @click="load(failedOffset)">{{ i18n.ts.retry }}</button></div>
-		</div>
-		<div v-if="!ranking" class="_panel" :class="[$style.card, $style.placeholder]" aria-hidden="true"><span v-for="place in [2, 1, 3]" :key="place" :data-rank="place"><i></i><b></b></span></div>
-		<div v-else-if="ranking.items.length === 0" class="_panel" :class="[$style.card, $style.empty]"><i class="ti ti-trophy" aria-hidden="true"></i><h2>{{ i18n.ts._communityRanking.noEntries }}</h2><p>{{ i18n.ts._communityRanking.noEntriesDescription }}</p></div>
-		<template v-else>
-			<ol v-if="podium.length > 0" class="_panel" :class="[$style.card, $style.podium]" :aria-label="i18n.ts._communityRanking.podium">
-				<li v-for="item in podium" :key="item.rank" :value="item.rank" :class="$style.podiumItem" :data-rank="item.rank">
-					<MkA :to="userPage(item.user)" :class="$style.podiumUser">
-						<span :class="$style.podiumAvatarFrame"><i v-if="item.rank === 1" class="ti ti-crown" :class="$style.crown" aria-hidden="true"></i><MkAvatar :user="item.user" :link="false" :class="$style.podiumAvatar"/></span>
-						<MkUserName :user="item.user" :class="$style.podiumName"/>
-					</MkA>
-					<div :class="[$style.podiumScore, { [$style.points]: displayedTab.key === 'points' }]" :title="`${formatValue(item.value)} ${displayedTab.unit}`"><i v-if="displayedTab.key === 'points'" class="ti ti-coins" aria-hidden="true"></i><b>{{ formatValue(item.value) }}</b><span>{{ displayedTab.unit }}</span></div>
-					<div :class="$style.pedestal"><span :aria-label="i18n.tsx._communityRanking.rankLabel({ rank: item.rank })">{{ item.rank }}</span></div>
-				</li>
-			</ol>
-			<div v-if="remaining.length > 0" class="_panel" :class="$style.card">
-				<ol :class="$style.list" start="4" :aria-label="displayedTab.title">
-					<li v-for="item in remaining" :key="item.user.id" :value="item.rank" :class="[$style.row, { [$style.me]: item.user.id === $i?.id }]">
-						<span :class="$style.rank" :aria-label="i18n.tsx._communityRanking.rankLabel({ rank: item.rank })">{{ item.rank }}</span>
-						<MkA :to="userPage(item.user)" :class="$style.user"><MkAvatar :user="item.user" :link="false" :class="$style.avatar"/><span :class="$style.userName"><MkUserName :user="item.user"/><span :class="$style.username">@{{ item.user.username }}</span></span></MkA>
-						<div :class="[$style.value, { [$style.points]: displayedTab.key === 'points' }]"><i v-if="displayedTab.key === 'points'" class="ti ti-coins" aria-hidden="true"></i><b>{{ formatValue(item.value) }}</b><span>{{ displayedTab.unit }}</span></div>
+		<MkPagination :paginator="paginator" :pullToRefresh="false">
+			<template #loading><div class="_panel" :class="[$style.card, $style.placeholder]" aria-hidden="true"><span v-for="place in [2, 1, 3]" :key="place" :data-rank="place"><i></i><b></b></span></div></template>
+			<template #error="{ retry }"><div class="_panel" :class="[$style.card, $style.empty]" role="alert">{{ i18n.ts._communityRanking.loadFailed }} <button type="button" class="_textButton" :disabled="loading" @click="retry">{{ i18n.ts.retry }}</button></div></template>
+			<template #empty><div class="_panel" :class="[$style.card, $style.empty]"><i class="ti ti-trophy" aria-hidden="true"></i><h2>{{ i18n.ts._communityRanking.noEntries }}</h2><p>{{ i18n.ts._communityRanking.noEntriesDescription }}</p></div></template>
+			<template #default>
+				<ol v-if="podium.length > 0" class="_panel" :class="[$style.card, $style.podium]" :aria-label="i18n.ts._communityRanking.podium">
+					<li v-for="item in podium" :key="item.rank" :value="item.rank" :class="$style.podiumItem" :data-rank="item.rank">
+						<MkA :to="userPage(item.user)" :class="$style.podiumUser">
+							<span :class="$style.podiumAvatarFrame"><i v-if="item.rank === 1" class="ti ti-crown" :class="$style.crown" aria-hidden="true"></i><MkAvatar :user="item.user" :link="false" :class="$style.podiumAvatar"/></span>
+							<MkUserName :user="item.user" :class="$style.podiumName"/>
+						</MkA>
+						<div :class="[$style.podiumScore, { [$style.points]: displayedTab.key === 'points' }]" :title="`${formatValue(item.value)} ${displayedTab.unit}`"><i v-if="displayedTab.key === 'points'" class="ti ti-coins" aria-hidden="true"></i><b>{{ formatValue(item.value) }}</b><span>{{ displayedTab.unit }}</span></div>
+						<div :class="$style.pedestal"><span :aria-label="i18n.tsx._communityRanking.rankLabel({ rank: item.rank })">{{ item.rank }}</span></div>
 					</li>
 				</ol>
-				<div v-if="hasMore && !loading && !error && active && pageActive" v-appear="() => load(nextOffset)" :class="$style.sentinel" aria-hidden="true"></div>
-				<MkLoading v-if="loading && nextOffset > 0" :class="$style.loadingMore"/>
-			</div>
-		</template>
-		<footer :class="$style.footnote"><span>{{ i18n.ts._communityRanking.rule }}</span><time v-if="ranking && updatedAt" :datetime="ranking.updatedAt">{{ i18n.tsx._communityRanking.updatedAt({ time: updatedAt }) }}</time></footer>
+				<div v-if="remaining.length > 0" class="_panel" :class="$style.card">
+					<ol :class="$style.list" start="4" :aria-label="displayedTab.title">
+						<li v-for="item in remaining" :key="item.user.id" :value="item.rank" :class="[$style.row, { [$style.me]: item.user.id === $i?.id }]">
+							<span :class="$style.rank" :aria-label="i18n.tsx._communityRanking.rankLabel({ rank: item.rank })">{{ item.rank }}</span>
+							<MkA :to="userPage(item.user)" :class="$style.user"><MkAvatar :user="item.user" :link="false" :class="$style.avatar"/><span :class="$style.userName"><MkUserName :user="item.user"/><span :class="$style.username">@{{ item.user.username }}</span></span></MkA>
+							<div :class="[$style.value, { [$style.points]: displayedTab.key === 'points' }]"><i v-if="displayedTab.key === 'points'" class="ti ti-coins" aria-hidden="true"></i><b>{{ formatValue(item.value) }}</b><span>{{ displayedTab.unit }}</span></div>
+						</li>
+					</ol>
+				</div>
+			</template>
+		</MkPagination>
+		<footer v-if="ranking && updatedAt" :class="$style.footnote"><time :datetime="ranking.updatedAt">{{ i18n.tsx._communityRanking.updatedAt({ time: updatedAt }) }}</time></footer>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue';
-import type { entities } from 'misskey-js';
+import { computed, inject, markRaw, onActivated, onDeactivated, onMounted, onUnmounted, ref } from 'vue';
 import { versatileLang } from '@@/js/intl-const.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import MkPagination from '@/components/MkPagination.vue';
+import MkPageHeader from '@/components/global/MkPageHeader.vue';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { userPage } from '@@/js/user.js';
 import { $i } from '@/i.js';
@@ -71,100 +74,51 @@ import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { DI } from '@/di.js';
 import { prefer } from '@/preferences.js';
-import { usePageHistoryRestore } from '@/composables/use-page-history-restore.js';
 
 const props = defineProps<{ type?: string }>();
 const tabs = computed(() => [
-	{ key: 'points' as const, title: i18n.ts._communityRanking.points, unit: i18n.ts._communityRanking.pointsUnit, rule: i18n.ts._communityRanking.pointsRule },
-	{ key: 'replies' as const, title: i18n.ts._communityRanking.replies, unit: i18n.ts._communityRanking.repliesUnit, rule: i18n.ts._communityRanking.repliesRule },
-	{ key: 'posts' as const, title: i18n.ts._communityRanking.posts, unit: i18n.ts._communityRanking.postsUnit, rule: i18n.ts._communityRanking.postsRule },
-	{ key: 'checkin' as const, title: i18n.ts._communityRanking.checkin, unit: i18n.ts._communityRanking.checkinUnit, rule: i18n.ts._communityRanking.checkinRule },
-	{ key: 'tips' as const, title: i18n.ts._communityRanking.tips, unit: i18n.ts._communityRanking.tipsUnit, rule: i18n.ts._communityRanking.tipsRule },
+	{ key: 'points' as const, title: i18n.ts._communityRanking.points, unit: i18n.ts._communityRanking.pointsUnit },
+	{ key: 'replies' as const, title: i18n.ts._communityRanking.replies, unit: i18n.ts._communityRanking.repliesUnit },
+	{ key: 'posts' as const, title: i18n.ts._communityRanking.posts, unit: i18n.ts._communityRanking.postsUnit },
+	{ key: 'checkin' as const, title: i18n.ts._communityRanking.checkin, unit: i18n.ts._communityRanking.checkinUnit },
+	{ key: 'tips' as const, title: i18n.ts._communityRanking.tips, unit: i18n.ts._communityRanking.tipsUnit },
 ]);
 const selectedTab = computed(() => tabs.value.find(tab => tab.key === props.type) ?? tabs.value[0]);
 const type = computed(() => selectedTab.value.key);
-const ranking = ref<entities.UsersRankingResponse | null>(null);
+const paginators = new Map<string, PagedPaginator<'users/ranking'>>();
+const paginator = computed(() => {
+	let saved = paginators.get(type.value);
+	if (!saved) {
+		const rankingType = type.value;
+		saved = markRaw(new PagedPaginator('users/ranking', { computedParams: computed(() => ({ type: rankingType })) }));
+		paginators.set(type.value, saved);
+	}
+	return saved;
+});
+const ranking = computed(() => paginator.value.response.value);
 const displayedTab = computed(() => tabs.value.find(tab => tab.key === ranking.value?.type) ?? selectedTab.value);
-const cache = new Map<string, { ranking: entities.UsersRankingResponse; nextOffset: number; hasMore: boolean; fetchedAt: number }>();
-const loading = ref(false);
-const error = ref(false);
-const hasMore = ref(false);
-const nextOffset = ref(0);
+const loading = computed(() => paginator.value.fetching.value);
 const pageActive = inject(DI.pageActive, ref(true));
-const historyRestoring = usePageHistoryRestore();
-const podium = computed(() => ranking.value?.items.filter(item => item.rank <= 3) ?? []);
-const remaining = computed(() => ranking.value?.items.filter(item => item.rank > 3) ?? []);
+const podium = computed(() => paginator.value.items.value.filter(item => item.rank <= 3));
+const remaining = computed(() => paginator.value.items.value.filter(item => item.rank > 3));
 const numberFormat = new Intl.NumberFormat(versatileLang, { maximumFractionDigits: 2 });
 const pointsFormat = new Intl.NumberFormat(versatileLang, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dateFormat = new Intl.DateTimeFormat(versatileLang, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 const updatedAt = computed(() => ranking.value ? dateFormat.format(new Date(ranking.value.updatedAt)) : '');
-let request = 0;
-let failedOffset = 0;
-let interrupted = false;
 const active = ref(true);
 
 function formatValue(value: number) {
 	return displayedTab.value.key === 'points' ? pointsFormat.format(value) : numberFormat.format(value);
 }
 
-async function load(offset = 0) {
-	if (!active.value || !pageActive.value || loading.value) return;
-	if (offset > 0 && (!hasMore.value || ranking.value?.type !== type.value)) return;
-	const sequence = ++request;
-	const requestedType = type.value;
-	interrupted = false;
-	failedOffset = offset;
-	loading.value = true;
-	error.value = false;
-	try {
-		const result = await misskeyApi('users/ranking', { type: requestedType, offset, limit: 20 });
-		if (sequence !== request) return;
-		const items = offset === 0 ? result.items : [...ranking.value!.items, ...result.items];
-		ranking.value = { ...result, items: [...new Map(items.map(item => [item.user.id, item])).values()] };
-		nextOffset.value = offset + result.items.length;
-		hasMore.value = result.items.length === 20 && nextOffset.value < 100;
-		cache.set(requestedType, { ranking: ranking.value, nextOffset: nextOffset.value, hasMore: hasMore.value, fetchedAt: Date.now() });
-	} catch {
-		if (sequence === request) error.value = true;
-	} finally {
-		if (sequence === request) loading.value = false;
-	}
-}
-
-function invalidateRequest() {
-	interrupted ||= loading.value;
-	request++;
-	loading.value = false;
-}
-
 function refresh() {
-	if (active.value && pageActive.value && window.document.visibilityState !== 'hidden' && !loading.value) void load();
+	if (active.value && pageActive.value && window.document.visibilityState !== 'hidden' && !loading.value) void paginator.value.reload();
 }
 
-function refreshOnActivation() {
-	if (historyRestoring.value && ranking.value?.type === type.value && ranking.value.items.length > 0) {
-		if (error.value || interrupted) void load(failedOffset);
-		return;
-	}
-	refresh();
-}
-
-watch(type, () => {
-	invalidateRequest();
-	error.value = false;
-	failedOffset = 0;
-	const saved = cache.get(type.value);
-	// 未看过的榜单在数据就绪前保留原内容，避免舞台与滚动区域塌缩。
-	if (saved) ranking.value = saved.ranking;
-	hasMore.value = saved?.hasMore ?? false;
-	nextOffset.value = saved?.nextOffset ?? 0;
-	if (!saved || Date.now() - saved.fetchedAt > 60_000) void load();
-}, { immediate: true });
-watch(pageActive, value => { if (value) refreshOnActivation(); else invalidateRequest(); });
 onMounted(() => { window.addEventListener('focus', refresh); });
-onActivated(() => { if (!active.value) { active.value = true; refreshOnActivation(); } });
-onDeactivated(() => { active.value = false; invalidateRequest(); });
-onUnmounted(() => { active.value = false; invalidateRequest(); window.removeEventListener('focus', refresh); });
+onActivated(() => { active.value = true; });
+onDeactivated(() => { active.value = false; });
+onUnmounted(() => { active.value = false; window.removeEventListener('focus', refresh); });
 
 definePage(() => ({ title: i18n.ts.communityRanking, icon: 'ti ti-trophy' }));
 </script>
@@ -174,8 +128,20 @@ definePage(() => ({ title: i18n.ts.communityRanking, icon: 'ti ti-trophy' }));
 	--MI-pageHeaderBg: transparent;
 }
 
+.pageHeader {
+	:global([data-page-header]) > div {
+		display: block;
+		padding: 0;
+	}
+}
+
+.pageHeader .tabs .tab::after {
+	display: block;
+}
+
 .head {
-	margin-bottom: var(--MI-margin);
+	width: 100%;
+	color: var(--MI_THEME-fg);
 }
 
 .headRow {
@@ -238,8 +204,7 @@ definePage(() => ({ title: i18n.ts.communityRanking, icon: 'ti ti-trophy' }));
 
 .tabs {
 	display: flex;
-	gap: 4px;
-	padding: 0 calc(var(--MI-cardPadding) - 12px);
+	padding: 0 var(--MI-cardPadding);
 	border-top: var(--MI-divider);
 	overflow-x: auto;
 	scrollbar-width: none;
@@ -247,14 +212,13 @@ definePage(() => ({ title: i18n.ts.communityRanking, icon: 'ti ti-trophy' }));
 
 .tab {
 	flex-shrink: 0;
-	padding: 12px;
-	border-bottom: 2px solid transparent;
+	padding: 12px 0;
 	color: var(--MI_THEME-fgTransparentWeak);
 	white-space: nowrap;
 
 	&:hover { text-decoration: none; color: var(--MI_THEME-fg); }
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
-	&.selected { color: var(--MI_THEME-accent); border-bottom-color: var(--MI_THEME-accent); font-weight: bold; }
+	&.selected { --MI-tabUnderlineOpacity: 1; color: var(--MI_THEME-accent); font-weight: bold; }
 }
 .results {
 	--stageHeight: 280px;
@@ -265,32 +229,8 @@ definePage(() => ({ title: i18n.ts.communityRanking, icon: 'ti ti-trophy' }));
 	padding-bottom: var(--MI-pageBottomInset, var(--MI-pageGap));
 }
 
-.summary {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 4px 12px;
-	min-height: 22px;
-	margin: 0 4px 10px;
-	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: .85em;
-	line-height: 1.6;
-
-	p { flex: 1; margin: 0; }
-}
-
-.loadingStatus {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-
-	> i { animation: loadingSpin 1.2s linear infinite; }
-}
-
-.error { color: var(--MI_THEME-error); }
-
 .card {
-	margin-bottom: var(--MI-margin);
+	margin-bottom: var(--MI-cardGap);
 }
 
 .podium {
@@ -494,12 +434,9 @@ definePage(() => ({ title: i18n.ts.communityRanking, icon: 'ti ti-trophy' }));
 	span { flex-shrink: 0; color: var(--MI_THEME-fgTransparentWeak); font-size: .85em; }
 }
 
-.sentinel { height: 1px; }
-.loadingMore { padding: 18px; }
-
 .footnote {
 	display: flex;
-	justify-content: space-between;
+	justify-content: flex-end;
 	flex-wrap: wrap;
 	gap: 4px 16px;
 	margin: 0 4px;
@@ -508,13 +445,9 @@ definePage(() => ({ title: i18n.ts.communityRanking, icon: 'ti ti-trophy' }));
 	line-height: 1.6;
 }
 
-@keyframes loadingSpin { to { transform: rotate(360deg); } }
-
-.still .loadingStatus > i { animation: none; }
 .still .row { transition: none; }
 
 @media (prefers-reduced-motion: reduce) {
-	.loadingStatus > i { animation: none; }
 	.row { transition: none; }
 }
 

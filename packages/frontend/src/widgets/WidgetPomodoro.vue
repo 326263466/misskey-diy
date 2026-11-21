@@ -229,7 +229,6 @@ defineExpose<WidgetComponentExpose>({ name, configure, id: props.widget?.id ?? n
 }
 
 .time {
-	font-family: Consolas, 'Courier New', monospace;
 	font-size: 2.6em;
 	font-weight: 500;
 	font-variant-numeric: tabular-nums;

@@ -20,10 +20,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 		<MkButton v-if="list.isLiked" v-tooltip="i18n.ts.unlike" inline :class="$style.button" asLike primary @click="unlike()"><i class="ti ti-heart-off"></i><span v-if="list.likedCount != null && list.likedCount > 0" class="count">{{ list.likedCount }}</span></MkButton>
-		<MkButton v-if="!list.isLiked" v-tooltip="i18n.ts.like" inline :class="$style.button" asLike @click="like()"><i class="ti ti-heart"></i><span v-if="1 > 0" class="count">{{ list.likedCount }}</span></MkButton>
+		<MkButton v-if="!list.isLiked" v-tooltip="i18n.ts.like" inline :class="$style.button" asLike @click="like($event)"><i class="ti ti-heart"></i><span v-if="1 > 0" class="count">{{ list.likedCount }}</span></MkButton>
 		<MkButton inline @click="create()"><i class="ti ti-download" :class="$style.import"></i>{{ i18n.ts.import }}</MkButton>
 	</div>
-	<div v-else class="_pageBody"><MkLoading page/></div>
+	<div v-else class="_pageBody">
+		<MkLoading page data-content-loading/>
+	</div>
 </PageWithHeader>
 </template>
 
@@ -37,6 +39,7 @@ import { i18n } from '@/i18n.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import MkButton from '@/components/MkButton.vue';
 import { definePage } from '@/page.js';
+import { likeBurst } from '@/utility/confetti.js';
 
 const props = defineProps<{
 	listId: string;
@@ -45,32 +48,38 @@ const props = defineProps<{
 const list = ref<Misskey.entities.UsersListsShowResponse | null>(null);
 const error = ref<unknown | null>(null);
 const users = ref<Misskey.entities.UserDetailed[]>([]);
+let requestId = 0;
 
-function fetchList(): void {
-	misskeyApi('users/lists/show', {
-		listId: props.listId,
-		forPublic: true,
-	}).then(_list => {
-		list.value = _list;
-		if (_list.userIds == null || _list.userIds.length === 0) return;
-		misskeyApi('users/show', {
-			userIds: _list.userIds,
-		}).then(_users => {
-			users.value = _users;
-		});
-	}).catch(err => {
-		error.value = err;
-	});
+async function fetchList(): Promise<void> {
+	const request = ++requestId;
+	error.value = null;
+	if (list.value?.id !== props.listId) {
+		list.value = null;
+		users.value = [];
+	}
+	try {
+		const result = await misskeyApi('users/lists/show', { listId: props.listId, forPublic: true });
+		if (request !== requestId) return;
+		const members = result.userIds?.length ? await misskeyApi('users/show', { userIds: result.userIds }) : [];
+		if (request !== requestId) return;
+		// 成员也准备好后再结束首屏加载，避免先出现空白列表。
+		users.value = members;
+		list.value = result;
+	} catch (err) {
+		if (request === requestId) error.value = err;
+	}
 }
 
-function like() {
+function like(event: MouseEvent) {
 	if (list.value == null) return;
+	const target = event.currentTarget;
 	os.apiWithDialog('users/lists/favorite', {
 		listId: list.value.id,
 	}).then(() => {
 		if (list.value == null) return;
 		list.value.isLiked = true;
 		list.value.likedCount = (list.value.likedCount != null ? list.value.likedCount + 1 : 1);
+		likeBurst(target);
 	});
 }
 

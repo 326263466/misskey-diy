@@ -4,31 +4,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard :actions="headerActions" :tabs="headerTabs">
-	<div class="_pageBody">
-		<SearchMarker path="/admin/system-webhook" :label="i18n.ts.systemWebhook" :keywords="['webhook']" icon="ti ti-webhook">
+<SearchMarker path="/admin/system-webhook" :label="i18n.ts.systemWebhook" :keywords="['webhook']" icon="ti ti-webhook" style="height: 100%;">
+	<PageWithHeader contentCard paginationFooter>
+		<template #header-actions>
+			<div class="_adminToolbar _adminHeaderToolbar">
+				<MkInput v-model="filterText" class="_adminToolbarField" type="search" :placeholder="i18n.ts.search">
+					<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
+				</MkInput>
+				<SearchMarker class="_adminToolbarActions">
+					<MkButton small @click="onCreateWebhookClicked">
+						<i class="ti ti-plus" aria-hidden="true"></i> <SearchLabel>{{ i18n.ts._webhookSettings.createWebhook }}</SearchLabel>
+					</MkButton>
+				</SearchMarker>
+			</div>
+		</template>
+		<div class="_pageBody">
 			<div class="_gaps_m">
 				<div class="_adminPanel">
-					<div class="_adminToolbar">
-						<MkInput v-model="filterText" class="_adminToolbarField" type="search">
-							<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
-							<template #label>{{ i18n.ts.search }}</template>
-						</MkInput>
-						<div class="_adminToolbarActions">
-							<SearchMarker>
-								<MkButton small primary @click="onCreateWebhookClicked">
-									<i class="ti ti-plus" aria-hidden="true"></i> <SearchLabel>{{ i18n.ts._webhookSettings.createWebhook }}</SearchLabel>
-								</MkButton>
-							</SearchMarker>
-						</div>
-					</div>
-
-					<MkPaginationBar v-slot="{ items }" v-model:page="page" :items="filteredWebhooks">
+					<MkPaginationBar v-slot="{ items }" v-model:page="page" :items="filteredWebhooks" inPageFooter>
 							<div class="_adminTableContainer">
 								<table class="_adminTable">
 									<thead>
 										<tr>
 											<th scope="col">{{ i18n.ts.name }}</th>
+											<th scope="col">{{ i18n.ts._adminTable.url }}</th>
 											<th scope="col">{{ i18n.ts.state }}</th>
 											<th scope="col">{{ i18n.ts.latestStatus }}</th>
 											<th scope="col">{{ i18n.ts.lastCommunication }}</th>
@@ -37,16 +36,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</thead>
 									<tbody>
 										<XItem v-for="item in items" :key="item.id" :entity="item" @edit="onEditButtonClicked" @delete="onDeleteButtonClicked"/>
-										<tr v-if="filteredWebhooks.length === 0"><td colspan="5" class="_adminTableEmpty">{{ i18n.ts.nothing }}</td></tr>
+										<tr v-if="filteredWebhooks.length === 0"><td colspan="6" class="_adminTableEmpty"><MkResult type="empty"/></td></tr>
 									</tbody>
 								</table>
 							</div>
 					</MkPaginationBar>
 				</div>
 			</div>
-		</SearchMarker>
-	</div>
-</PageWithHeader>
+		</div>
+	</PageWithHeader>
+</SearchMarker>
 </template>
 
 <script lang="ts" setup>
@@ -71,9 +70,6 @@ const filteredWebhooks = computed(() => {
 });
 
 watch(filterText, () => { page.value = 1; });
-
-const headerActions = computed(() => []);
-const headerTabs = computed(() => []);
 
 async function onCreateWebhookClicked() {
 	await showSystemWebhookEditorDialog({

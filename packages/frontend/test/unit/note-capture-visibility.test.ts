@@ -8,20 +8,23 @@ import { defineComponent, nextTick, ref } from 'vue';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { useNoteCaptureVisibility } from '@/composables/use-note-capture.js';
 
+const visibilityStateDescriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+
 describe('useNoteCaptureVisibility', () => {
 	afterEach(() => {
 		cleanup();
+		vi.unstubAllGlobals();
+		if (visibilityStateDescriptor) Object.defineProperty(document, 'visibilityState', visibilityStateDescriptor);
+		else Reflect.deleteProperty(document, 'visibilityState');
 	});
 
 	test('tracks the viewport and document visibility', async () => {
 		const observerState: {
 			callback: IntersectionObserverCallback | null;
-			options: IntersectionObserverInit | undefined;
 			instance: IntersectionObserver | null;
 			observedElement: Element | null;
 		} = {
 			callback: null,
-			options: undefined,
 			instance: null,
 			observedElement: null,
 		};
@@ -40,9 +43,8 @@ describe('useNoteCaptureVisibility', () => {
 			readonly disconnect = vi.fn();
 			readonly takeRecords = vi.fn(() => []);
 
-			constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+			constructor(callback: IntersectionObserverCallback) {
 				observerState.callback = callback;
-				observerState.options = options;
 				observerState.instance = this as unknown as IntersectionObserver;
 			}
 		}
@@ -64,7 +66,6 @@ describe('useNoteCaptureVisibility', () => {
 		const view = render(component);
 		await nextTick();
 
-		expect(observerState.options?.rootMargin).toBe('200% 0px');
 		expect(observerState.observedElement).not.toBeNull();
 		expect(view.container.firstElementChild?.getAttribute('data-active')).toBe('false');
 

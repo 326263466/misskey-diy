@@ -7,11 +7,14 @@
  */
 
 @use '../../frontend-shared/styles/emoji.scss';
+@use '../../frontend-shared/styles/typography.scss';
 @use '../../frontend-shared/styles/tabler-icons.scss';
 @use '../../frontend-shared/styles/scrollbar.scss';
 @use '../../frontend-shared/styles/image-fade.scss';
-@use './styles/red-packet-icon.scss';
 @use './styles/layout.scss';
+@use './styles/page-background.scss';
+@use './styles/feature-icons.scss';
+@use './styles/markdown.scss';
 @use './styles/progress.scss';
 
 ::highlight(misskey-search) {
@@ -20,46 +23,66 @@
 }
 
 :root {
-	--MI-radius: 6px;
-	--MI-cardRadius: 6px;
+	--MI-radius: #{layout.to-rem(6px)};
+	--MI-cardRadius: #{layout.to-rem(6px)};
 	// 需要突出圆角的弹窗（交易凭证等）用这个，避免硬编码像素。
-	--MI-dialogRadius: 16px;
-	--MI-cardPadding: 18px;
+	--MI-dialogRadius: #{layout.to-rem(16px)};
+	--MI-cardPadding: #{layout.to-rem(18px)};
+	// 独立卡片之间的间距；卡片内部留白由 cardPadding 单独控制。
+	--MI-cardGap: #{layout.to-rem(12px)};
 	--MI-userBannerBg: #4c5e6d;
+	// 唱片材质保留炭灰底色和白色高光，组件统一引用公共颜色。
+	--MI-vinylBg: #282a2e;
+	--MI-vinylGroove: #3f4145;
+	--MI-vinylHighlight: rgb(255 255 255 / 16%);
+	--MI-vinylHighlightSoft: rgb(255 255 255 / 11%);
 	// 引导气泡固定使用深灰和白色，不随页面主题变成信息提示条。
 	--MI-ctaBg: #303030;
 	--MI-ctaFg: #fff;
-	--MI-ctaRadius: 10px;
-	--MI-marginFull: #{layout.$bodySideMargin};
-	--MI-marginHalf: 10px;
+	--MI-ctaRadius: #{layout.to-rem(10px)};
+	// Role badges share a soft blue palette; administrators use a warm accent.
+	--MI-roleBadgeBg: #eaf1ff;
+	--MI-roleBadgeFg: #3869bc;
+	--MI-roleBadgeWarmBg: #fff0e3;
+	--MI-roleBadgeWarmFg: #995921;
+	--MI-roleBadgeRadius: #{layout.to-rem(999px)};
+	--MI-userIdentityGap: #{layout.to-rem(6px)};
+	--MI-iconTextGap: #{layout.to-rem(1px)};
+	--MI-marginFull: #{layout.to-rem(layout.$bodySideMargin)};
+	--MI-marginHalf: #{layout.to-rem(10px)};
 
 	--MI-margin: var(--MI-marginFull);
-	--MI-pageGap: 18px;
-	--MI-contentHeaderGap: 20px;
-	--MI-mobileHeaderHeight: 48px;
-	--MI-mobileTabHeight: 44px;
-	--MI-mobileTouchTarget: 44px;
-	--MI-mobileSearchHeight: 36px;
-	--MI-mobileFooterHeight: 56px;
-	--MI-mobileFooterInset: 10px;
-	--MI-pageHeaderHeight: 50px;
-	--MI-pageHeaderThinHeight: 40px;
-	--MI-pageTabHeight: 44px;
-	--MI-tabHeight: 40px;
-	--MI-headerActionSize: 42px;
-	--MI-chatHeaderHeight: 56px;
-	--MI-chatHeaderActionSize: 28px;
-	--MI-chatPlainActionSize: 24px;
-	--MI-globalHeaderHeight: 60px;
-	--MI-globalHeaderControlHeight: 36px;
-	// 宽度数值统一在 styles/layout.scss 修改，页面只引用这些变量。
-	--MI-narrowPageWidth: #{layout.$narrowPageWidth};
-	--MI-pageWidth: #{layout.$pageWidth};
-	// 双列页统一用 navigationPageWidth；threeColumnWidth 只用于首页三栏。
-	--MI-navigationPageWidth: #{layout.$navigationPageWidth};
-	--MI-threeColumnWidth: #{layout.$threeColumnWidth};
-	--MI-headerWidth: #{layout.$headerWidth};
-	--MI-pageNavigationWidth: #{layout.$pageNavigationWidth};
+	--MI-pageGap: #{layout.to-rem(18px)};
+	--MI-pageHeaderGap: var(--MI-cardGap);
+	--MI-contentHeaderGap: #{layout.to-rem(20px)};
+	--MI-mobileHeaderHeight: #{layout.to-rem(48px)};
+	--MI-mobileTabHeight: #{layout.to-rem(44px)};
+	--MI-mobileTouchTarget: #{layout.to-rem(44px)};
+	--MI-mobileSearchHeight: #{layout.to-rem(36px)};
+	--MI-mobileFooterHeight: #{layout.to-rem(56px)};
+	--MI-mobileFooterInset: #{layout.to-rem(10px)};
+	--MI-pageHeaderHeight: #{layout.to-rem(50px)};
+	--MI-pageHeaderThinHeight: #{layout.to-rem(40px)};
+	--MI-pageTabHeight: #{layout.to-rem(44px)};
+	--MI-tabHeight: #{layout.to-rem(40px)};
+	--MI-headerActionSize: #{layout.to-rem(42px)};
+	--MI-chatHeaderHeight: #{layout.to-rem(56px)};
+	--MI-chatHeaderActionSize: #{layout.to-rem(28px)};
+	--MI-chatPlainActionSize: #{layout.to-rem(24px)};
+	--MI-globalHeaderHeight: #{layout.to-rem(60px)};
+	--MI-globalHeaderControlHeight: #{layout.to-rem(36px)};
+	// 尺寸和间距随根字号缩放，来源仍统一在 styles/layout.scss。
+	--MI-dockWidth: #{layout.to-rem(layout.$dockWidth)};
+	--MI-columnGap: #{layout.to-rem(layout.$columnGap)};
+	--MI-streamWidth: #{layout.to-rem(layout.$streamWidth)};
+	--MI-sidebarWidth: #{layout.to-rem(layout.$sidebarWidth)};
+	--MI-narrowPageWidth: #{layout.to-rem(layout.$narrowPageWidth)};
+	--MI-pageWidth: #{layout.to-rem(layout.$pageWidth)};
+	// 左菜单右内容的双列页统一使用 navigationPageWidth。
+	--MI-navigationPageWidth: #{layout.to-rem(layout.$navigationPageWidth)};
+	--MI-threeColumnWidth: #{layout.to-rem(layout.$threeColumnWidth)};
+	--MI-headerWidth: #{layout.to-rem(layout.$headerWidth)};
+	--MI-pageNavigationWidth: #{layout.to-rem(layout.$pageNavigationWidth)};
 
 	// 全站统一分割线：颜色、粗细只在这里定义，组件一律用 var(--MI-divider) 等变量，scripts/check-divider-style.mjs 会拦截自定义写法。
 	--MI-dividerWidth: 1px;
@@ -73,8 +96,9 @@
 	--MI-accentBorder: color-mix(in srgb, var(--MI_THEME-accent) 20%, transparent);
 	--MI-inputFocusBorder: var(--MI-accentBorder);
 	--MI-inputErrorBorder: color-mix(in srgb, var(--MI_THEME-error) 70%, var(--MI_THEME-fg));
-	// 占位文字比输入内容浅，但比 fgTransparentWeak 深，便于阅读。
-	--MI-inputPlaceholder: color-mix(in srgb, var(--MI_THEME-fg) 70%, transparent);
+	// 占位文字随主题调淡，保留默认明暗主题下的可读对比度。
+	--MI-inputPlaceholderOpacity: 40%;
+	--MI-inputPlaceholder: color-mix(in srgb, var(--MI_THEME-fg) var(--MI-inputPlaceholderOpacity), transparent);
 
 	// Classic red packets keep their red and gold identity in every theme.
 	--MI-redPacketStart: #c93632;
@@ -145,35 +169,41 @@
 	}
 }
 
+html[data-color-scheme=dark] {
+	--MI-roleBadgeBg: #293b56;
+	--MI-roleBadgeFg: #a4c2f4;
+	--MI-roleBadgeWarmBg: #443329;
+	--MI-roleBadgeWarmFg: #e6b38d;
+}
+
 html {
 	overflow: auto;
 	overflow-wrap: break-word;
-	font-family: -apple-system, system-ui, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", sans-serif, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-	font-size: 14px;
+	font-family: var(--MI-fontFamily);
+	font-size: 87.5%;
 	line-height: 1.35;
 	text-size-adjust: 100%;
 	tab-size: 2;
 	-webkit-text-size-adjust: 100%;
 	touch-action: manipulation;
 	scroll-behavior: smooth;
-	background-color: var(--MI_THEME-bg);
 	color: var(--MI_THEME-fg);
 	accent-color: var(--MI_THEME-accent);
 
 	&.f-1 {
-		font-size: 15px;
+		font-size: 93.75%;
 	}
 
 	&.f-2 {
-		font-size: 16px;
+		font-size: 100%;
 	}
 
 	&.f-3 {
-		font-size: 17px;
+		font-size: 106.25%;
 	}
 
 	&.useSystemFont {
-		font-family: system-ui;
+		--MI-fontFamily: system-ui;
 	}
 
 	&:not(.forceSelectableAll) {
@@ -229,9 +259,12 @@ body,
 body {
 	// NOTE: htmlにも overflow: clip を設定したいところだが、設定すると何故か少なくともChromeで html が main thread scrolling になりパフォーマンスが(多分)落ちる
 	overflow: clip;
+	background-color: var(--MI_THEME-bg);
 }
 
-a {
+
+// 编辑器及其弹窗使用组件自己的元素样式。
+a:not(:where(.md-editor *, .md-editor-modal-container *)) {
 	text-decoration: none;
 	cursor: pointer;
 	color: inherit;
@@ -248,23 +281,33 @@ a {
 	}
 }
 
-textarea, input {
+:is(textarea, input):not(:where(.md-editor *, .md-editor-modal-container *)) {
 	tap-highlight-color: transparent;
 	-webkit-tap-highlight-color: transparent;
 	user-select: text;
 	-webkit-user-select: text;
 }
 
-textarea {
+input[type='number'] {
+	appearance: textfield;
+
+	&::-webkit-inner-spin-button,
+	&::-webkit-outer-spin-button {
+		appearance: none;
+		margin: 0;
+	}
+}
+
+textarea:not(:where(.md-editor *, .md-editor-modal-container *)) {
 	resize: none;
 }
 
-optgroup, option {
+:is(optgroup, option):not(:where(.md-editor *, .md-editor-modal-container *)) {
 	background: var(--MI_THEME-panel);
 	color: var(--MI_THEME-fg);
 }
 
-hr {
+hr:not(:where(.md-editor *, .md-editor-modal-container *)) {
 	margin: 0;
 	border: none;
 	border-radius: 999px;
@@ -276,12 +319,33 @@ rt {
 	white-space: initial;
 }
 
-:focus-visible {
+:focus-visible:not(:where(.md-editor, .md-editor *, .md-editor-modal-container, .md-editor-modal-container *)) {
 	outline: var(--MI_THEME-focus) solid 2px;
 	outline-offset: -2px;
 
 	&:hover {
 		text-decoration: none;
+	}
+}
+
+._tabList {
+	// 标签间距独立于页头控件分组，窄屏用点击区域留白代替列间距。
+	--MI-tabGap: 20px;
+	--MI-tabPaddingInline: 0px;
+	column-gap: var(--MI-tabGap);
+
+	> ._tabUnderline {
+		padding-inline: var(--MI-tabPaddingInline);
+	}
+
+	@container (max-width: 500px) {
+		--MI-tabGap: 0px;
+		--MI-tabPaddingInline: 8px;
+
+		> ._tabUnderline {
+			box-sizing: border-box;
+			min-width: 44px;
+		}
 	}
 }
 
@@ -294,21 +358,22 @@ rt {
 		left: 50%;
 		bottom: 0;
 		transform: translateX(-50%);
-		width: calc((100% - var(--MI-tabPaddingInline, 0px) * 2) * 0.6);
-		height: var(--MI-tabUnderlineHeight, 3px);
+		width: min(50%, 2rem);
+		height: 3px;
 		border-radius: 999px;
-		background: var(--MI-tabUnderlineColor, var(--MI_THEME-accent));
+		background: var(--MI_THEME-accent);
 		opacity: var(--MI-tabUnderlineOpacity, 0);
 		pointer-events: none;
 	}
 
-	&._tabUnderlineUpper::after {
-		top: 0;
-		bottom: auto;
-	}
+	&._tabUnderlineAnimated {
+		@media (prefers-reduced-motion: no-preference) {
+			transition: color 0.15s ease;
 
-	&._tabUnderlineAnimated::after {
-		transition: opacity 0.15s ease;
+			&::after {
+				transition: opacity 0.15s ease;
+			}
+		}
 	}
 }
 
@@ -368,6 +433,16 @@ rt {
 	border-radius: var(--MI-cardRadius);
 }
 
+// 透明发布栏中只有按钮拦截点击，两侧仍可操作下方的帖子。
+._postFooter {
+	display: flex;
+	justify-content: center;
+	padding-block: 4px var(--MI-marginHalf);
+	pointer-events: none;
+
+	> button { pointer-events: auto; }
+}
+
 ._pageContainer {
 	container-type: size;
 	contain: strict;
@@ -382,25 +457,23 @@ rt {
 	--MI-pageWidth: var(--MI-navigationPageWidth);
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	grid-template-rows: minmax(0, 1fr);
+	grid-template-rows: auto;
 	width: 100%;
 	max-width: var(--MI-pageWidth);
-	height: 100%;
 	min-height: 0;
 	margin: 0 auto;
 	padding: var(--MI-pageTopInset, var(--MI-pageGap)) var(--MI-pageSideInset, var(--MI-margin)) var(--MI-pageBottomInset, var(--MI-pageGap));
 	box-sizing: border-box;
-	overflow: clip;
+}
+
+._pageLayout._pageLayoutThreeColumnWidth {
+	--MI-pageWidth: var(--MI-threeColumnWidth);
 }
 
 ._pageLayout._pageLayoutWithSidebar {
-	// 两列共用到底边的可用高度，不再单独补高正文列。
-	height: calc(100% - var(--MI-pageTopInset, var(--MI-pageGap)));
-	margin-block: var(--MI-pageTopInset, var(--MI-pageGap)) 0;
-	padding-block: 0;
 	grid-template-columns: var(--MI-pageNavigationWidth) minmax(0, 1fr);
 	gap: var(--MI-pageGap);
-	background: var(--MI_THEME-bg);
+	background: var(--MI-pageViewportBg, var(--MI_THEME-bg));
 
 	> ._pageContent {
 		grid-column: 2;
@@ -413,30 +486,33 @@ rt {
 	align-self: start;
 	min-width: 0;
 	min-height: 0;
-	max-height: 100%;
-	padding: 8px;
+	padding: #{layout.to-rem(8px)};
 	box-sizing: border-box;
-	overflow-y: auto;
-	overscroll-behavior: contain;
 	background: var(--MI_THEME-panel);
 	// 左侧导航是页面直接显示的卡片，统一使用页面卡片圆角。
 	border-radius: var(--MI-cardRadius);
 }
 
-// 管理类页面的左侧菜单与右侧内容等高，菜单短时也不会只占半截。
-._pageLayoutWithSidebar > ._pageNavigationFill {
-	align-self: stretch;
+._pageNavigationViewport {
+	align-self: start;
+	min-width: 0;
+	min-height: 0;
+}
+
+// 滚动边界属于透明的列视口，菜单卡片按内容撑开，底部圆角随卡片滚动。
+._pageLayoutWithSidebar > ._pageNavigationViewport {
+	@include layout.pageColumnScroll;
 }
 
 ._pageContent {
 	min-width: 0;
 	min-height: 0;
-	height: 100%;
-	container-type: size;
+	container-type: inline-size;
 }
 
 ._pageLayout {
 	._pageNavigation,
+	._pageNavigationViewport,
 	._pageContent,
 	._pageScrollable,
 	._pageScrollableReversed {
@@ -451,7 +527,7 @@ rt {
 ._standalonePage {
 	padding-top: var(--MI-pageTopInset, var(--MI-pageGap));
 	box-sizing: border-box;
-	container-type: size;
+	container-type: inline-size;
 }
 
 ._pageScrollable {
@@ -460,11 +536,8 @@ rt {
 	overflow-y: scroll;
 	overscroll-behavior: contain;
 
-	// 理屈は知らないけど、ここでbackgroundを設定しておかないと
-	// スクロールコンテナーが少なくともChromeにおいて
-	// main thread scrolling になってしまい、パフォーマンスが(多分)落ちる。
-	// backgroundが透明だと裏側を描画しないといけなくなるとかそういう理由かもしれない
-	background: var(--MI_THEME-bg);
+	// 使用页面画布时透出共享背景，其余布局保留主题底色。
+	background: var(--MI-pageViewportBg, var(--MI_THEME-bg));
 }
 
 ._pageScrollableReversed {
@@ -550,7 +623,7 @@ rt {
 	-webkit-tap-highlight-color: transparent;
 	font-size: 1em;
 	font-family: inherit;
-	font-weight: normal !important;
+	font-weight: normal;
 	line-height: inherit;
 	max-width: 100%;
 
@@ -604,52 +677,18 @@ rt {
 	}
 }
 
-// 文字操作用装饰箭头反馈，普通正文链接和用户名不参与。
-@mixin text-action-arrow-motion {
-	display: inline-block;
-	flex-shrink: 0;
-	animation: var(--MI-textActionAnimation, none);
-
-	@media (prefers-reduced-motion: reduce) {
-		animation: none;
-	}
-}
-
-@keyframes global-text-action-arrow {
-	0%, 100% { translate: 0 0; }
-	50% { translate: var(--MI-textActionArrowShift, 3px) 0; }
-}
-
-// 向左的箭头朝自身方向移动。
-:is(.ti-arrow-left, .ti-chevron-left) {
-	--MI-textActionArrowShift: -3px;
-}
-
 ._textButton,
 ._textAction,
 ._link:has(> :is(.ti-arrow-right, .ti-chevron-right, .ti-arrow-left, .ti-chevron-left)),
 a:has(> :is(.ti-arrow-right, .ti-chevron-right, .ti-arrow-left, .ti-chevron-left)) {
-	--MI-textActionAnimation: none;
 	font-weight: normal;
 	text-decoration: none !important;
-
-	&:not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) {
-		--MI-textActionAnimation: global-text-action-arrow 900ms ease-in-out infinite;
-	}
-
-	> :is(.ti-arrow-right, .ti-chevron-right, .ti-arrow-left, .ti-chevron-left) { @include text-action-arrow-motion; }
 }
 
-// 文字按钮默认不带箭头；需要时手动放入箭头图标，或明确使用 _textAction。
-._textAction:not(:has(> :is(.ti-arrow-right, .ti-chevron-right, .ti-arrow-left, .ti-chevron-left)))::after {
-	@include text-action-arrow-motion;
-	content: '';
-	width: 1em;
-	height: 1em;
+// 文字操作显式使用 Tabler 箭头，并保留原有图标尺寸和文字间距。
+._textAction > .ti-arrow-right {
+	--MI-iconScale: 1;
 	margin-inline-start: .35em;
-	vertical-align: -.125em;
-	background: currentColor;
-	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14m-7-7 7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 ._textButtonIcon {
@@ -657,19 +696,6 @@ a:has(> :is(.ti-arrow-right, .ti-chevron-right, .ti-arrow-left, .ti-chevron-left
 }
 
 ._textAction > .ti-external-link { display: none; }
-
-// 展开按钮的文字槽以及 MkButton 链接型已有的尾箭头沿用同样反馈。
-._button:not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) ._textAction {
-	--MI-textActionAnimation: global-text-action-arrow 900ms ease-in-out infinite;
-}
-
-// 返回、翻页按钮的直接子图标与 MkButton、图片预览中的嵌套图标共用动画。
-._button > :is(.ti-arrow-right, .ti-chevron-right, .ti-arrow-left, .ti-chevron-left),
-._button > div > :is(.ti-arrow-right, .ti-chevron-right, .ti-arrow-left, .ti-chevron-left) { @include text-action-arrow-motion; }
-._button:not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) > :is(.ti-arrow-right, .ti-chevron-right, .ti-arrow-left, .ti-chevron-left),
-._button:not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) > div > :is(.ti-arrow-right, .ti-chevron-right, .ti-arrow-left, .ti-chevron-left) {
-	--MI-textActionAnimation: global-text-action-arrow 900ms ease-in-out infinite;
-}
 
 ._panelPadding {
 	--MI-formGroupInset: 0px;
@@ -694,7 +720,7 @@ a:has(> :is(.ti-arrow-right, .ti-chevron-right, .ti-arrow-left, .ti-chevron-left
 // 独立卡片只统一圆角；边界由背景与留白区分，不额外描边。
 ._card {
 	box-sizing: border-box;
-	border-radius: var(--MI-cardRadius) !important;
+	border-radius: var(--MI-cardRadius);
 }
 
 ._margin {
@@ -719,6 +745,12 @@ a:has(> :is(.ti-arrow-right, .ti-chevron-right, .ti-arrow-left, .ti-chevron-left
 	gap: var(--MI-margin);
 }
 
+._cardStack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--MI-cardGap);
+}
+
 ._buttons {
 	display: flex;
 	align-items: center;
@@ -738,21 +770,6 @@ a:has(> :is(.ti-arrow-right, .ti-chevron-right, .ti-arrow-left, .ti-chevron-left
 	@extend ._buttons;
 
 	justify-content: center;
-}
-
-._borderButton {
-	@extend ._button;
-	display: block;
-	width: 100%;
-	padding: 10px;
-	box-sizing: border-box;
-	text-align: center;
-	border: var(--MI-divider);
-	border-radius: var(--MI-radius);
-
-	&:active {
-		border-color: var(--MI_THEME-accent);
-	}
 }
 
 ._popup {
@@ -866,7 +883,6 @@ html[data-color-scheme=dark] ._woodenFrame {
 	--MI-inputHoverFill: color-mix(in srgb, var(--MI_THEME-fg) 10%, transparent);
 	--MI-inputFocusBorder: var(--MI-accentBorder);
 	--MI-inputErrorBorder: color-mix(in srgb, var(--MI_THEME-error) 70%, var(--MI_THEME-fg));
-	--MI-inputPlaceholder: color-mix(in srgb, var(--MI_THEME-fg) 70%, transparent);
 }
 
 ._woodenFrameH {

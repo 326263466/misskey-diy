@@ -8,11 +8,11 @@ import { instance } from '@/instance.js';
 import { $i } from '@/i.js';
 
 export const notesSearchAvailable = computed(() => $i == null
-	? (instance.clientOptions.openGuestAccess === true || !!instance.policies?.canSearchNotes)
+	? !!instance.policies?.canSearchNotes
 	: $i.policies.canSearchNotes);
 
 export const articlesSearchAvailable = computed(() => $i == null
-	? (instance.clientOptions.openGuestAccess === true || !!instance.policies?.canSearchArticles)
+	? !!instance.policies?.canSearchArticles
 	: $i.policies.canSearchArticles);
 
 export const canSearchNonLocalNotes = (
@@ -20,5 +20,5 @@ export const canSearchNonLocalNotes = (
 );
 
 export const usersSearchAvailable = computed(() => $i == null
-	? (instance.clientOptions.openGuestAccess === true || !!instance.policies?.canSearchUsers)
+	? !!instance.policies?.canSearchUsers
 	: $i.policies.canSearchUsers);

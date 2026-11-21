@@ -10,7 +10,7 @@ export const COMMERCE_MAX_QUANTITY = 1_000_000;
 export const COMMERCE_MAX_ORDER_TOTAL = 2_000_000_000;
 export const COMMERCE_MAX_PRODUCTS = 100;
 export const COMMERCE_REQUEST_ID_PATTERN = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
-export type ProductInput = Pick<MiProduct, 'name' | 'description' | 'type' | 'category' | 'imageUrl' | 'unit' | 'price' | 'perUserLimit' | 'stockLimit' | 'deliveryText' | 'enabled'>;
+export type ProductInput = Pick<MiProduct, 'name' | 'description' | 'type' | 'category' | 'imageUrl' | 'price' | 'perUserLimit' | 'stockLimit' | 'deliveryText' | 'enabled'>;
 
 export class NoSuchProductError extends Error {}
 export class NoSuchOrderError extends Error {}

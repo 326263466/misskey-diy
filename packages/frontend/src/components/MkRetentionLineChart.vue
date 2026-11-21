@@ -12,20 +12,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, onMounted, onUnmounted, shallowRef } from 'vue';
+import { dateOnlyFormat } from '@@/js/intl-const.js';
 import MkEChart from '@/components/MkEChart.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { chartColors, chartGrid } from '@/utility/echarts.js';
-import { dateOnly } from '@/filters/date.js';
 import { i18n } from '@/i18n.js';
 
-type Cohort = { label: string; rates: number[] };
+type Cohort = { date: number; label: string; rates: (number | null)[] };
 
 const cohorts = shallowRef<Cohort[] | null>(null);
 let disposed = false;
+const dateFormat = new Intl.DateTimeFormat(dateOnlyFormat.resolvedOptions().locale, { year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'UTC' });
 
 const toDate = (ymd: string) => {
 	const [y, m, d] = ymd.split('-').map(x => parseInt(x, 10));
-	return new Date(y, m - 1, d);
+	return Date.UTC(y, m - 1, d);
 };
 
 // 每条线是一批注册日的用户：越新的批次颜色越深，便于比较留存是否在改善。
@@ -37,8 +38,12 @@ const option = computed(() => {
 		grid: { ...chartGrid, top: 24, bottom: 24 },
 		tooltip: {
 			trigger: 'axis',
-			formatter: (params: { dataIndex: number; marker: string; seriesName: string; value: number }[]) => {
-				const rows = params.map(item => `<div style="display:flex;gap:16px;justify-content:space-between"><span>${item.marker}${item.seriesName}</span><b>${Math.round(item.value)}%</b></div>`);
+			formatter: (params: { dataIndex: number; seriesIndex: number; marker: string; seriesName: string; value: number | null }[]) => {
+				const rows = params.flatMap(item => {
+					if (item.value == null) return [];
+					const date = dateFormat.format(list[item.seriesIndex].date + item.dataIndex * 86400000);
+					return [`<div style="display:flex;gap:16px;justify-content:space-between"><span>${item.marker}${item.seriesName} · ${date}</span><b>${Math.round(item.value)}%</b></div>`];
+				});
 				return `<div style="margin-bottom:4px;opacity:.7">${i18n.tsx._dashboard.nDaysLater({ n: params[0]?.dataIndex ?? 0 })}</div>${rows.join('')}`;
 			},
 		},
@@ -55,7 +60,7 @@ const option = computed(() => {
 			const color = c.fade(c.accent, Math.max(0.15, 1 - index / Math.max(1, list.length)));
 			return {
 				type: 'line', name: item.label, data: item.rates,
-				smooth: 0.4, showSymbol: false, symbolSize: 6,
+				connectNulls: false, showSymbol: true, showAllSymbol: true, symbolSize: 6,
 				lineStyle: { width: 2, color }, itemStyle: { color },
 				emphasis: { focus: 'series' },
 			};
@@ -66,13 +71,19 @@ const option = computed(() => {
 onMounted(async () => {
 	const raw = await misskeyApi('retention', {});
 	if (disposed) return;
-	cohorts.value = raw.map(record => ({
-		label: dateOnly(new Date(record.createdAt)),
-		// 第 0 天固定为 100%。
-		rates: [100, ...Object.entries(record.data)
-			.sort((a, b) => toDate(a[0]).getTime() - toDate(b[0]).getTime())
-			.map(([, count]) => record.users === 0 ? 0 : (count / record.users) * 100)],
-	}));
+	cohorts.value = raw.map(record => {
+		const date = toDate(record.dateKey);
+		const retained = Object.entries(record.data)
+			.map(([key, count]) => ({ day: (toDate(key) - date) / 86400000, count }))
+			.filter(item => Number.isInteger(item.day) && item.day > 0);
+		// 缺失日期保留空值，不能将漏跑的统计当作 0% 或压缩成前一天。
+		const rates = Array<number | null>(Math.max(0, ...retained.map(item => item.day)) + 1).fill(null);
+		if (record.users > 0) {
+			rates[0] = 100;
+			for (const item of retained) rates[item.day] = (item.count / record.users) * 100;
+		}
+		return { date, label: dateFormat.format(date), rates };
+	});
 });
 
 onUnmounted(() => {

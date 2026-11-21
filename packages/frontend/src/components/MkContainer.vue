@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div ref="rootEl" class="_panel _card" :class="[$style.root, { [$style.naked]: naked, [$style.thin]: thin, [$style.scrollable]: scrollable, [$style.stickyHeader]: stickyHeader, [$style.flatBody]: !showHeader || !foldable }]">
-	<header v-if="showHeader" ref="headerEl" :class="$style.header">
+	<header v-if="showHeader" ref="headerEl" :class="[$style.header, { [$style.collapsed]: foldable && !showBody }]">
 		<h2 :class="$style.title">
 			<span :class="$style.titleIcon"><slot name="icon"></slot></span>
 			<slot name="header"></slot>
@@ -19,17 +19,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</header>
 	<Transition
-		:enterActiveClass="prefer.s.animation ? $style.transition_toggle_enterActive : ''"
-		:leaveActiveClass="prefer.s.animation ? $style.transition_toggle_leaveActive : ''"
-		:enterFromClass="prefer.s.animation ? $style.transition_toggle_enterFrom : ''"
-		:leaveToClass="prefer.s.animation ? $style.transition_toggle_leaveTo : ''"
+		:css="prefer.r.animation.value"
+		:enterActiveClass="$style.transition_toggle_enterActive"
+		:leaveActiveClass="$style.transition_toggle_leaveActive"
+		:enterFromClass="$style.transition_toggle_enterFrom"
+		:leaveToClass="$style.transition_toggle_leaveTo"
 	>
 		<div v-show="showBody" ref="contentEl" :class="[$style.content, { [$style.omitted]: omitted }]">
 			<div :class="$style.bodyInner">
 				<slot></slot>
 			</div>
 			<button v-if="omitted" :class="$style.fade" class="_button" @click="showMore">
-				<span class="_textAction" :class="$style.fadeLabel">{{ i18n.ts.showMore }}</span>
+				<span class="_textAction" :class="$style.fadeLabel">{{ i18n.ts.showMore }}<i class="ti ti-arrow-right" aria-hidden="true"></i></span>
 			</button>
 		</div>
 	</Transition>
@@ -112,7 +113,9 @@ onUnmounted(() => {
 .transition_toggle_enterActive,
 .transition_toggle_leaveActive {
 	overflow: clip;
-	transition: grid-template-rows 0.25s !important;
+	@media (prefers-reduced-motion: no-preference) {
+		transition: grid-template-rows 0.25s;
+	}
 }
 .content.transition_toggle_enterFrom,
 .content.transition_toggle_leaveTo {
@@ -168,6 +171,10 @@ onUnmounted(() => {
 	background: var(--MI-containerHeaderBg, var(--MI_THEME-panel));
 	z-index: 2;
 	line-height: 1.4em;
+
+	&.collapsed {
+		border-bottom-color: transparent;
+	}
 }
 
 .stickyHeader > .header {

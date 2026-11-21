@@ -10,13 +10,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<img v-if="user" class="_imageBackground" :src="getUserAvatar(user).avatarUrl" alt=""/>
 		</div>
 		<div :class="$style.welcomeBackMessage">
-			<I18n :src="i18n.ts.welcomeBackWithName" tag="span">
+			<I18n v-if="user" :src="i18n.ts.welcomeBackWithName" tag="span">
 				<template #name><MkUserName :user="user" :nowrap="false"/></template>
 			</I18n>
+			<span v-else>@{{ username }}</span>
 		</div>
 
 		<form class="_gaps_s" @submit.prevent="onSubmit">
-			<input type="hidden" name="username" autocomplete="username" :value="user.username">
+			<input type="hidden" name="username" autocomplete="username" :value="username ?? user?.username">
 
 			<MkInput v-model="password" :placeholder="i18n.ts.password" type="password" autocomplete="current-password webauthn" :withPasswordToggle="true" required autofocus data-testid="signin-password">
 				<template #prefix><i class="ti ti-lock"></i></template>
@@ -64,7 +65,8 @@ import MkCaptcha from '@/components/MkCaptcha.vue';
 import { getUserAvatar } from '@/utility/get-user-avatar.js';
 
 const props = defineProps<{
-	user: Misskey.entities.UserDetailed;
+	user: Misskey.entities.UserDetailed | null;
+	username?: string;
 	needCaptcha: boolean;
 }>();
 

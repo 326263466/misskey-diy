@@ -90,7 +90,6 @@ import { MiRoleAssignment } from '@/models/RoleAssignment.js';
 import { MiFeedback } from '@/models/Feedback.js';
 import { MiWallet } from '@/models/Wallet.js';
 import { MiWalletTransaction } from '@/models/WalletTransaction.js';
-import { MiWalletSettings } from '@/models/WalletSettings.js';
 import { MiRedPacket } from '@/models/RedPacket.js';
 import { MiTransfer } from '@/models/Transfer.js';
 import { MiTip } from '@/models/Tip.js';
@@ -99,6 +98,7 @@ import { MiRedPacketRecipient } from '@/models/RedPacketRecipient.js';
 import { MiFlash } from '@/models/Flash.js';
 import { MiFlashLike } from '@/models/FlashLike.js';
 import { MiUserMemo } from '@/models/UserMemo.js';
+import { MiUserRemark } from '@/models/UserRemark.js';
 import { MiChatMessage } from '@/models/ChatMessage.js';
 import { MiChatRoom } from '@/models/ChatRoom.js';
 import { MiChatRoomMembership } from '@/models/ChatRoomMembership.js';
@@ -106,7 +106,6 @@ import { MiChatConversationSetting } from '@/models/ChatConversationSetting.js';
 import { MiChatRoomInvitation } from '@/models/ChatRoomInvitation.js';
 import { MiBubbleGameRecord } from '@/models/BubbleGameRecord.js';
 import { MiUserCheckin } from '@/models/UserCheckin.js';
-import { MiUserCheckinExchange } from '@/models/UserCheckinExchange.js';
 import { MiUserCheckinCardBatch } from '@/models/UserCheckinCardBatch.js';
 import { MiBenefitRedemptionCode } from '@/models/BenefitRedemptionCode.js';
 import { MiBenefitRedemptionClaim } from '@/models/BenefitRedemptionClaim.js';
@@ -287,7 +286,6 @@ export const entities = [
 	MiFeedback,
 	MiWallet,
 	MiWalletTransaction,
-	MiWalletSettings,
 	MiRedPacket,
 	MiTransfer,
 	MiTip,
@@ -296,6 +294,7 @@ export const entities = [
 	MiFlash,
 	MiFlashLike,
 	MiUserMemo,
+	MiUserRemark,
 	MiChatMessage,
 	MiChatRoom,
 	MiChatRoomMembership,
@@ -304,7 +303,6 @@ export const entities = [
 	MiChatApproval,
 	MiBubbleGameRecord,
 	MiUserCheckin,
-	MiUserCheckinExchange,
 	MiUserCheckinCardBatch,
 	MiBenefitRedemptionCode,
 	MiBenefitRedemptionClaim,

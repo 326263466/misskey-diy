@@ -13,10 +13,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:leaveToClass="$style.hidden"
 	>
 		<div v-if="status" :class="$style.indicator" class="_panel _card _shadow">
+			<span :class="[$style.icon, { [$style.connected]: status === 'connected' }]" aria-hidden="true">
+				<i class="ti" :class="status === 'connected' ? 'ti-check' : 'ti-wifi-off'"></i>
+			</span>
 			<div :class="$style.message">
-				<i class="ti" :class="status === 'connected' ? ['ti-check', $style.connected] : 'ti-wifi-off'" aria-hidden="true"></i>
-				<span v-if="status === 'connected'">{{ i18n.ts._streamIndicator.connected }}</span>
-				<span v-else>{{ i18n.ts._streamIndicator.reconnecting }}<span :class="[$style.dots, { [$style.animated]: prefer.s.animation }]" aria-hidden="true"><span v-for="dot in 3" :key="dot">.</span></span></span>
+				<span :class="$style.title">{{ status === 'connected' ? i18n.ts._streamIndicator.connected : i18n.ts._streamIndicator.reconnecting }}</span>
+				<span v-if="status === 'reconnecting'" :class="[$style.dots, { [$style.animated]: prefer.s.animation }]" aria-hidden="true"><span v-for="dot in 3" :key="dot">.</span></span>
 			</div>
 			<button type="button" class="_button" :class="$style.close" :aria-label="i18n.ts.close" @click="dismiss">
 				<i class="ti ti-x" aria-hidden="true"></i>
@@ -118,13 +120,13 @@ watch(() => store.s.realtimeMode, (enabled, _, onCleanup) => {
 .indicator {
 	display: flex;
 	align-items: center;
-	gap: 12px;
-	max-width: min(480px, 100%);
+	gap: 10px;
+	max-width: min(380px, 100%);
 	min-height: 48px;
 	box-sizing: border-box;
-	padding: 8px 10px 8px 16px;
+	padding: 8px 8px 8px 14px;
 	/* 卡片外观交给 _panel / _card，这里只保留通知布局。 */
-	color: var(--MI_THEME-bg);
+	color: var(--MI_THEME-fg);
 	font-size: 0.9em;
 	line-height: 1.5;
 	pointer-events: auto;
@@ -132,15 +134,28 @@ watch(() => store.s.realtimeMode, (enabled, _, onCleanup) => {
 
 .message {
 	display: flex;
-	align-items: center;
-	gap: 8px;
+	flex: 1;
+	align-items: baseline;
 	min-width: 0;
-	overflow-wrap: anywhere;
+	white-space: nowrap;
+}
 
-	> i {
-		flex-shrink: 0;
-		font-size: 1.2em;
-	}
+.icon {
+	display: grid;
+	flex-shrink: 0;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: 20px;
+	line-height: 1;
+}
+
+.title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-weight: 500;
 }
 
 .connected {
@@ -149,6 +164,7 @@ watch(() => store.s.realtimeMode, (enabled, _, onCleanup) => {
 
 .dots {
 	display: inline-flex;
+	flex-shrink: 0;
 	width: 1em;
 	justify-content: space-evenly;
 
@@ -171,10 +187,11 @@ watch(() => store.s.realtimeMode, (enabled, _, onCleanup) => {
 	width: 32px;
 	height: 32px;
 	border-radius: var(--MI-radius);
+	color: var(--MI_THEME-fgTransparentWeak);
 
-	&:hover,
 	&:focus-visible {
-		background: color-mix(in srgb, currentColor 12%, transparent);
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 2px;
 	}
 }
 

@@ -67,9 +67,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	/>
 </div>
 
-<component
-	:is="prefer.s.animation ? TransitionGroup : 'div'"
-	tag="div"
+<div
+	ref="notificationStack"
 	:class="[$style.notifications, {
 		[$style.notificationsPosition_leftTop]: prefer.s.notificationPosition === 'leftTop',
 		[$style.notificationsPosition_leftBottom]: prefer.s.notificationPosition === 'leftBottom',
@@ -78,36 +77,35 @@ SPDX-License-Identifier: AGPL-3.0-only
 		[$style.notificationsStackAxis_vertical]: prefer.s.notificationStackAxis === 'vertical',
 		[$style.notificationsStackAxis_horizontal]: prefer.s.notificationStackAxis === 'horizontal',
 	}]"
-	:moveClass="$style.transition_notification_move"
+>
+<TransitionGroup
+	:css="prefer.s.animation"
+	:moveClass="prefer.s.animation ? $style.transition_notification_move : undefined"
 	:enterActiveClass="$style.transition_notification_enterActive"
 	:leaveActiveClass="$style.transition_notification_leaveActive"
 	:enterFromClass="$style.transition_notification_enterFrom"
 	:leaveToClass="$style.transition_notification_leaveTo"
+	@beforeLeave="pinLeavingNotification"
 >
-	<div v-for="item in notifications" :key="item.id" :class="$style.notification">
+	<div v-for="item in notifications" :key="item.id" :class="$style.notification" :data-notification-id="item.id">
 		<XNotification
 			:notification="item.notification"
 			@close="dismissNotification(item.id)"
 			@pause="pausedNotifications.add(item.id)"
 			@resume="resumeNotification(item.id)"
 		>
-			<button v-if="item.poke" type="button" class="_button _acrylic" :class="$style.poke" @click="openPokedChat(item)">
-				<MkAvatar :class="$style.pokeAvatar" :user="item.poke.fromUser" imageOnly/>
-				<span :class="$style.pokeBody">
-					<I18n :src="i18n.ts._chat.pokedYou" :class="$style.pokeText">
-						<template #name><MkUserName :user="item.poke.fromUser"/></template>
-					</I18n>
-					<span v-if="item.poke.toRoom" :class="$style.pokeRoom">{{ item.poke.toRoom.name }}</span>
-				</span>
-				<span :class="[$style.pokeHand, { [$style.pokeHandAnimated]: prefer.s.animation }]" aria-hidden="true"><MkEmoji :emoji="'\u{1f449}\u{1f3fb}'" noTooltip ignoreMuted/></span>
+			<button v-if="item.poke" type="button" class="_button" :class="$style.poke" @click="openPokedChat(item)">
+				<I18n :src="i18n.ts._chat.pokedYou" :class="$style.pokeText">
+					<template #name><MkUserName :user="item.poke.fromUser"/></template>
+				</I18n>
+				<span v-if="item.poke.toRoom" :class="$style.pokeRoom">{{ item.poke.toRoom.name }}</span>
 			</button>
 		</XNotification>
 	</div>
-</component>
+</TransitionGroup>
+</div>
 
 <XStreamIndicator/>
-
-<div v-if="pendingApiRequestsCount > 0" id="wait"></div>
 
 <div v-if="dev" id="devTicker"><span style="animation: dev-ticker-blink 2s infinite;">DEV BUILD</span></div>
 
@@ -120,7 +118,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, ref, TransitionGroup } from 'vue';
+import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { swInject } from './sw-inject.js';
 import XNotification from './notification.vue';
@@ -128,7 +126,6 @@ import { isSafeMode } from '@@/js/config.js';
 import { popups } from '@/os.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { miLocalStorage } from '@/local-storage.js';
-import { pendingApiRequestsCount } from '@/utility/misskey-api.js';
 import * as sound from '@/utility/sound.js';
 import { isSigninAlert, showSigninAlert } from '@/utility/signin-alert.js';
 import { $i } from '@/i.js';
@@ -152,6 +149,7 @@ type FloatingItem = { id: string; notification?: Misskey.entities.Notification; 
 
 const notifications = ref<FloatingItem[]>([]);
 const pausedNotifications = new Set<string>();
+const notificationStack = useTemplateRef('notificationStack');
 
 function dismissNotification(id: string) {
 	pausedNotifications.delete(id);
@@ -159,12 +157,47 @@ function dismissNotification(id: string) {
 }
 
 function trimNotifications() {
-	while (notifications.value.length > 3) {
-		const oldest = notifications.value.findLast(notification => !pausedNotifications.has(notification.id));
+	let limit = 3;
+	const stack = notificationStack.value;
+	if (stack && prefer.s.notificationStackAxis === 'horizontal') {
+		const style = window.getComputedStyle(stack);
+		const available = stack.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+		const width = parseFloat(style.getPropertyValue('--notificationCardWidth'));
+		const gap = parseFloat(style.columnGap);
+		if (available > 0 && width > 0) limit = Math.max(1, Math.min(limit, Math.floor((available + gap) / (width + gap))));
+	}
+	while (notifications.value.length > limit) {
+		const focusedId = window.document.activeElement?.closest<HTMLElement>('[data-notification-id]')?.dataset.notificationId;
+		const oldest = notifications.value.findLast(notification => !pausedNotifications.has(notification.id))
+			?? notifications.value.findLast(notification => notification.id !== focusedId);
 		if (oldest == null) return;
 		dismissNotification(oldest.id);
 	}
 }
+
+// Keep a fading toast at its old corner offset while the remaining cards move into place.
+function pinLeavingNotification(el: Element) {
+	const stack = notificationStack.value;
+	if (!prefer.s.animation || !stack || !(el instanceof HTMLElement)) return;
+	const bottom = prefer.s.notificationPosition.endsWith('Bottom');
+	const right = prefer.s.notificationPosition.startsWith('right');
+	const y = bottom ? stack.clientHeight - el.offsetTop - el.offsetHeight : el.offsetTop;
+	const x = right ? stack.clientWidth - el.offsetLeft - el.offsetWidth : el.offsetLeft;
+	el.style[bottom ? 'bottom' : 'top'] = y + 'px';
+	el.style[right ? 'right' : 'left'] = x + 'px';
+	el.style.position = 'absolute';
+	el.inert = true;
+}
+
+function showFloatingItem(item: FloatingItem) {
+	if (notifications.value.some(existing => existing.id === item.id)) return;
+	notifications.value.unshift(item);
+	trimNotifications();
+}
+
+onMounted(() => window.addEventListener('resize', trimNotifications));
+onBeforeUnmount(() => window.removeEventListener('resize', trimNotifications));
+watch(() => prefer.s.notificationStackAxis, trimNotifications, { flush: 'post' });
 
 function resumeNotification(id: string) {
 	pausedNotifications.delete(id);
@@ -181,8 +214,7 @@ function onNotification(notification: Misskey.entities.Notification, isClient = 
 		}
 
 		if (!isSigninAlert(notification)) {
-			notifications.value.unshift({ id: notification.id, notification });
-			window.setTimeout(trimNotifications, 500);
+			showFloatingItem({ id: notification.id, notification });
 		}
 	}
 
@@ -195,9 +227,7 @@ function onNotification(notification: Misskey.entities.Notification, isClient = 
 function onChatPoked(message: Misskey.entities.ChatMessage) {
 	if (window.document.visibilityState !== 'visible') return;
 	const id = `poke:${message.id}`;
-	if (notifications.value.some(item => item.id === id)) return;
-	notifications.value.unshift({ id, poke: message });
-	window.setTimeout(trimNotifications, 500);
+	showFloatingItem({ id, poke: message });
 }
 
 function openPokedChat(item: FloatingItem) {
@@ -335,20 +365,25 @@ if ($i) {
 }
 
 .notifications {
+	--notificationCardWidth: 320px;
+	--MI-notificationWidth: min(var(--notificationCardWidth), calc(100dvw - 2 * var(--MI-margin) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+
 	position: fixed;
+	box-sizing: border-box;
 	z-index: 3900000;
-	padding: 0 var(--MI-margin);
+	padding-inline: calc(var(--MI-margin) + env(safe-area-inset-left, 0px)) calc(var(--MI-margin) + env(safe-area-inset-right, 0px));
 	pointer-events: none;
 	display: flex;
+	gap: 8px;
 
 	&.notificationsPosition_rightTop,
 	&.notificationsPosition_rightBottom {
-		--notificationSlideOffset: 250px;
+		--notificationSlideOffset: var(--MI-notificationWidth);
 	}
 
 	&.notificationsPosition_leftTop,
 	&.notificationsPosition_leftBottom {
-		--notificationSlideOffset: -250px;
+		--notificationSlideOffset: calc(-1 * var(--MI-notificationWidth));
 	}
 
 	&.notificationsPosition_leftTop {
@@ -372,75 +407,51 @@ if ($i) {
 	}
 
 	&.notificationsStackAxis_vertical {
-		width: 250px;
-
 		&.notificationsPosition_leftTop,
 		&.notificationsPosition_rightTop {
 			flex-direction: column;
-
-			.notification {
-				& + .notification {
-					margin-top: 8px;
-				}
-			}
 		}
 
 		&.notificationsPosition_leftBottom,
 		&.notificationsPosition_rightBottom {
 			flex-direction: column-reverse;
-
-			.notification {
-				& + .notification {
-					margin-bottom: 8px;
-				}
-			}
 		}
 	}
 
 	&.notificationsStackAxis_horizontal {
 		width: 100%;
+		flex-wrap: nowrap;
 
 		&.notificationsPosition_leftTop,
 		&.notificationsPosition_leftBottom {
 			flex-direction: row;
-
-			.notification {
-				& + .notification {
-					margin-left: 8px;
-				}
-			}
 		}
 
 		&.notificationsPosition_rightTop,
 		&.notificationsPosition_rightBottom {
 			flex-direction: row-reverse;
-
-			.notification {
-				& + .notification {
-					margin-right: 8px;
-				}
-			}
-		}
-
-		.notification {
-			width: 250px;
-			flex-shrink: 0;
 		}
 	}
 }
 
 .notification {
+	width: var(--MI-notificationWidth);
+	flex-shrink: 0;
 	container-type: inline-size;
 }
 
 .poke {
 	display: flex;
-	align-items: center;
-	gap: 10px;
+	flex-direction: column;
+	justify-content: center;
+	gap: 4px;
 	width: 100%;
+	height: 100%;
 	box-sizing: border-box;
-	padding: 12px 40px 12px 12px;
-	font-size: 0.9em;
+	padding: var(--notificationPadding);
+	padding-inline-end: 38px;
+	font-size: 14px;
+	line-height: 20px;
 	text-align: start;
 	color: var(--MI_THEME-fg);
 
@@ -448,19 +459,6 @@ if ($i) {
 		outline: 2px solid var(--MI_THEME-focus);
 		outline-offset: -2px;
 	}
-}
-
-.pokeAvatar {
-	flex-shrink: 0;
-	width: 36px;
-	height: 36px;
-}
-
-.pokeBody {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	min-width: 0;
 }
 
 .pokeText {
@@ -478,24 +476,6 @@ if ($i) {
 	white-space: nowrap;
 }
 
-.pokeHand {
-	flex-shrink: 0;
-	margin-inline-start: auto;
-	font-size: 1.3em;
-	line-height: 1;
-
-	&.pokeHandAnimated { animation: pokeToastHand 300ms ease-in-out 300ms 2; }
-
-	@media (prefers-reduced-motion: reduce) {
-		&.pokeHandAnimated { animation: none; }
-	}
-}
-
-@keyframes pokeToastHand {
-	0%, 100% { transform: translateX(0); }
-	25% { transform: translateX(4px); }
-	65% { transform: translateX(-1px); }
-}
 </style>
 
 <style lang="scss">
@@ -503,37 +483,6 @@ if ($i) {
 	0% { opacity: 1; }
 	50% { opacity: 0; }
 	100% { opacity: 1; }
-}
-
-@keyframes progress-spinner {
-	0% {
-		transform: rotate(0deg);
-	}
-	100% {
-		transform: rotate(360deg);
-	}
-}
-
-#wait {
-	display: block;
-	position: fixed;
-	z-index: 4000000;
-	top: 15px;
-	right: 15px;
-	pointer-events: none;
-
-	&::before {
-		content: "";
-		display: block;
-		width: 18px;
-		height: 18px;
-		box-sizing: border-box;
-		border: solid 2px transparent;
-		border-top-color: var(--MI_THEME-accent);
-		border-left-color: var(--MI_THEME-accent);
-		border-radius: 50%;
-		animation: progress-spinner 400ms linear infinite;
-	}
 }
 
 #botWarn {

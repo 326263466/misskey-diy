@@ -92,7 +92,7 @@ export function usePopupDismissal(popup: Popup) {
 			window.document.addEventListener('compositionend', onCompositionEnd, true);
 			window.document.addEventListener('keyup', onKeyup, true);
 			window.document.addEventListener('pointerdown', onPointerDown, true);
-			window.document.addEventListener('click', onClick);
+			window.document.addEventListener('click', onClick, true);
 			window.document.addEventListener('contextmenu', onContextMenu, true);
 		}
 		popups.add(popup);
@@ -111,7 +111,7 @@ export function usePopupDismissal(popup: Popup) {
 			window.document.removeEventListener('keyup', onKeyup, true);
 			justEndedComposition = false;
 			window.document.removeEventListener('pointerdown', onPointerDown, true);
-			window.document.removeEventListener('click', onClick);
+			window.document.removeEventListener('click', onClick, true);
 			window.document.removeEventListener('contextmenu', onContextMenu, true);
 		}
 	});

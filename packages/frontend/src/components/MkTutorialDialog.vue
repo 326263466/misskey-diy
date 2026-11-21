@@ -9,6 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:headerIcon="headerIcon"
 	:width="600"
 	:height="650"
+	autoHeight
 	@close="close(true)"
 	@closed="emit('closed')"
 >
@@ -42,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="page === 1">
-				<div style="height: 100cqh; overflow: auto;">
+				<div>
 					<div :class="$style.pageRoot">
 						<div class="_spacer _spacerCard" :class="$style.pageMain">
 							<XNote phase="aboutNote"/>
@@ -57,7 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="page === 2">
-				<div style="height: 100cqh; overflow: auto;">
+				<div>
 					<div :class="$style.pageRoot">
 						<div class="_spacer _spacerCard" :class="$style.pageMain">
 							<div class="_gaps">
@@ -75,7 +76,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="page === 3">
-				<div style="height: 100cqh; overflow: auto;">
+				<div>
 					<div :class="$style.pageRoot">
 						<div class="_spacer _spacerCard" :class="$style.pageMain">
 							<XTimeline/>
@@ -90,7 +91,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="page === 4">
-				<div style="height: 100cqh; overflow: auto;">
+				<div>
 					<div :class="$style.pageRoot">
 						<div class="_spacer _spacerCard" :class="$style.pageMain">
 							<XPostNote/>
@@ -105,7 +106,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="page === 5">
-				<div style="height: 100cqh; overflow: auto;">
+				<div>
 					<div :class="$style.pageRoot">
 						<div class="_spacer _spacerCard" :class="$style.pageMain">
 							<div class="_gaps">
@@ -222,18 +223,16 @@ async function close(skip: boolean) {
 }
 
 .centerPage {
+	position: relative;
 	display: flex;
 	justify-content: center;
 	align-items: center;
-	height: 100cqh;
-	padding-bottom: 30px;
 	box-sizing: border-box;
 }
 
 .pageRoot {
 	display: flex;
 	flex-direction: column;
-	min-height: 100%;
 }
 
 .pageMain {

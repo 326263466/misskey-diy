@@ -99,7 +99,7 @@ definePage({
 	flex: 1;
 	min-height: 0;
 	border-radius: 0;
-	padding-bottom: env(safe-area-inset-bottom);
+	padding-bottom: calc(var(--MI-postForm-spacing) + env(safe-area-inset-bottom));
 }
 
 .back {

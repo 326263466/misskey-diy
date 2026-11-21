@@ -4,34 +4,34 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" contentCard :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader v-model:tab="tab" contentCard paginationFooter :tabs="headerTabs">
 	<template #header-actions>
 		<div class="_adminToolbar _adminHeaderToolbar">
 			<div class="_adminToolbarActions">
 				<MkButton small @click="openBaseRoleDialog($event)"><i class="ti ti-adjustments" aria-hidden="true"></i> {{ i18n.ts._role.baseRole }}</MkButton>
-				<MkButton small primary @click="create"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts._role.new }}</MkButton>
+				<MkButton small @click="create"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts._role.new }}</MkButton>
 			</div>
 		</div>
 	</template>
 	<div class="_pageBody">
 		<div class="_gaps">
 			<div class="_adminPanel">
-				<MkPaginationBar :key="tab" v-slot="{ items }" :items="tabRoles">
+				<MkPaginationBar :key="tab" v-slot="{ items }" :items="tabRoles" inPageFooter>
 						<div class="_adminTableContainer">
 							<table class="_adminTable">
 								<thead>
 									<tr>
-										<th scope="col">{{ i18n.ts._role.name }}</th>
+										<th scope="col">{{ i18n.ts._adminTable.role }}</th>
 										<th scope="col">{{ i18n.ts.description }}</th>
 										<th scope="col">{{ i18n.ts._role.permission }}</th>
 										<th scope="col">{{ i18n.ts.visibility }}</th>
-										<th scope="col" class="_adminTableNumber">{{ i18n.ts.users }}</th>
+										<th scope="col" class="_adminTableNumber">{{ i18n.ts._adminTable.members }}</th>
 										<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
 									</tr>
 								</thead>
 								<tbody>
 									<tr v-if="tabRoles.length === 0">
-										<td colspan="6" class="_adminTableEmpty">{{ i18n.ts.nothing }}</td>
+										<td colspan="6" class="_adminTableEmpty"><MkResult type="empty"/></td>
 									</tr>
 									<tr v-for="role in items" :key="role.id">
 										<td class="_adminTableMain">
@@ -40,10 +40,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 												<i v-else-if="role.isAdministrator" class="ti ti-crown" aria-hidden="true"></i>
 												<i v-else-if="role.isModerator" class="ti ti-shield" aria-hidden="true"></i>
 												<i v-else class="ti ti-user" aria-hidden="true"></i>
-												<Mfm :text="role.name" :plain="true" :nowrap="true"/>
+												<span class="_adminTableText" :title="role.name"><Mfm :text="role.name" :plain="true" :nowrap="true"/></span>
 											</button>
 										</td>
-										<td :class="$style.description"><Mfm :text="role.description" :plain="true" :nowrap="true"/></td>
+										<td><span class="_adminTableText" :title="role.description"><Mfm v-if="role.description" :text="role.description" :plain="true" :nowrap="true"/><span v-else>-</span></span></td>
 										<td>{{ role.isAdministrator ? i18n.ts.administrator : role.isModerator ? i18n.ts.moderator : i18n.ts.normal }}</td>
 										<td>
 											<span class="_adminTableStatus" :style="{ '--admin-statusColor': role.isPublic ? 'var(--MI_THEME-success)' : 'var(--MI_THEME-fgTransparentWeak)' }">
@@ -82,9 +82,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	>
 		<template #header>{{ i18n.ts._role.baseRole }}</template>
 		<div class="_gaps_s" :class="$style.baseRoleDialog">
-			<MkInput v-model="baseRoleQ" type="search">
+			<MkInput v-model="baseRoleQ" type="search" :placeholder="i18n.ts.search">
 				<template #prefix><i class="ti ti-search"></i></template>
-				<template #label>{{ i18n.ts.search }}</template>
 			</MkInput>
 			<XPolicyEditor v-model:rolePolicies="policies" :isBaseRole="true" :roleQuery="baseRoleQ"/>
 		</div>
@@ -178,8 +177,6 @@ function openRole(path: string) {
 	});
 }
 
-const headerActions = computed(() => []);
-
 const headerTabs = computed(() => [{
 	key: 'manual',
 	title: i18n.ts._role.manualRoles,
@@ -201,7 +198,7 @@ definePage(() => ({
 	padding-left: 10px;
 	border-left: 3px solid var(--role-color);
 	max-width: 100%;
-	font-weight: 600;
+	font-weight: normal;
 	text-align: start;
 }
 
@@ -210,12 +207,6 @@ definePage(() => ({
 	height: 24px;
 	object-fit: contain;
 	flex-shrink: 0;
-}
-
-.description {
-	min-width: 160px;
-	max-width: 300px;
-	color: var(--MI_THEME-fgTransparentWeak);
 }
 
 .baseRoleDialog {

@@ -25,15 +25,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<h2 :id="welcomeTitleId" :class="$style.prompt">{{ i18n.ts._chat.selectConversation }}</h2>
 			<div v-if="quickActions" :class="$style.actions">
 				<button type="button" class="_button" :class="$style.primaryAction" @click="quickActions.startDirectMessage">
-					<i class="ti ti-message-plus" aria-hidden="true"></i>
 					<span>{{ i18n.ts._chat.newDirectMessage }}</span>
 				</button>
 				<button type="button" class="_button" :class="$style.secondaryAction" @click="quickActions.createRoom">
-					<i class="ti ti-users-plus" aria-hidden="true"></i>
 					<span>{{ i18n.ts._chat.createRoom }}</span>
 				</button>
 				<button type="button" class="_button" :class="$style.secondaryAction" @click="quickActions.joinRoom">
-					<i class="ti ti-login-2" aria-hidden="true"></i>
 					<span>{{ i18n.ts._chat.joinRoom }}</span>
 				</button>
 			</div>
@@ -189,7 +186,6 @@ definePage(() => ({
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: 8px;
 	min-height: 40px;
 	padding: 0 16px;
 	box-sizing: border-box;
@@ -199,7 +195,6 @@ definePage(() => ({
 	line-height: 1;
 	transition: background-color 0.15s, border-color 0.15s;
 
-	> i { font-size: 18px; }
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
 }
 

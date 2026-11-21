@@ -534,7 +534,7 @@ function updateAvatarDecorationLimit(value: string | number) {
 	align-items: center;
 	gap: 8px;
 	padding: 8px 12px;
-	border: 1px solid var(--MI_THEME-divider);
+	border: var(--MI-divider);
 	border-radius: 6px;
 	cursor: pointer;
 

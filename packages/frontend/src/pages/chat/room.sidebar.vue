@@ -42,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<MkLoading v-if="membersLoading"/>
 			<template v-else-if="membersMore && !membersFailed">
-				<div v-appear="() => emit('more')" :class="$style.sentinel" aria-hidden="true"></div>
+				<div v-appear.scroll="() => emit('more')" :class="$style.sentinel" aria-hidden="true"></div>
 				<button type="button" class="_textButton" :class="$style.more" @click="emit('more')">{{ i18n.ts.loadMore }}</button>
 			</template>
 			<div v-if="filteredMembers.length === 0 && query.trim() && !membersLoading && !membersMore && !membersFailed" :class="$style.noResults">{{ i18n.ts.noUsers }}</div>

@@ -13,8 +13,9 @@ import type { MiWebhook, WebhookEventTypes } from '@/models/Webhook.js';
 import type { MiSystemWebhook, SystemWebhookEventType } from '@/models/SystemWebhook.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
+import { ApiError } from '@/server/api/error.js';
 import { bindThis } from '@/decorators.js';
-import type { Antenna } from '@/server/api/endpoints/i/import-antennas.js';
+import type { ExportedAntenna } from '@/misc/antenna-import.js';
 import { ApRequestCreator } from '@/core/activitypub/ApRequestService.js';
 import { type SystemWebhookPayload } from '@/core/SystemWebhookService.js';
 import type { Packed } from '@/misc/json-schema.js';
@@ -37,6 +38,7 @@ import type {
 	ObjectStorageQueue,
 	RelationshipQueue,
 	SystemQueue,
+	SearchIndexQueue,
 	SystemWebhookDeliverQueue,
 	UserWebhookDeliverQueue,
 } from './QueueModule.js';
@@ -45,6 +47,7 @@ import type * as Bull from 'bullmq';
 
 export const QUEUE_TYPES = [
 	'system',
+	'searchIndex',
 	'endedPollNotification',
 	'postScheduledNote',
 	'deliver',
@@ -55,6 +58,15 @@ export const QUEUE_TYPES = [
 	'userWebhookDeliver',
 	'systemWebhookDeliver',
 ] as const;
+
+export const queueErrors = {
+	queueDisabled: {
+		message: 'This queue is not enabled for the selected search provider.',
+		code: 'QUEUE_DISABLED',
+		id: '192690c9-289c-4727-b984-00d84da75dd1',
+		httpStatusCode: 400,
+	},
+} as const;
 
 const REPEATABLE_SYSTEM_JOB_DEF = [{
 	name: 'tickCharts',
@@ -116,11 +128,12 @@ export class QueueService {
 		@Inject('queue:objectStorage') public objectStorageQueue: ObjectStorageQueue,
 		@Inject('queue:userWebhookDeliver') public userWebhookDeliverQueue: UserWebhookDeliverQueue,
 		@Inject('queue:systemWebhookDeliver') public systemWebhookDeliverQueue: SystemWebhookDeliverQueue,
+		@Inject('queue:searchIndex') public searchIndexQueue: SearchIndexQueue | null,
 	) {
-		const searchSync = {
-			name: 'syncSearchIndex',
-			every: config.fulltextSearch.provider === 'meilisearch' ? 5000 : 60000,
-		};
+		const searchSync = config.fulltextSearch.provider === 'meilisearch' ? {
+			name: 'checkSearchIndex',
+			every: 60000,
+		} : null;
 		for (const def of REPEATABLE_SYSTEM_JOB_DEF) {
 			this.systemQueue.upsertJobScheduler(def.name, {
 				pattern: def.pattern,
@@ -138,7 +151,7 @@ export class QueueService {
 				},
 			});
 		}
-		this.systemQueue.upsertJobScheduler(searchSync.name, { every: searchSync.every }, {
+		if (searchSync && this.searchIndexQueue) this.searchIndexQueue.upsertJobScheduler(searchSync.name, { every: searchSync.every }, {
 			name: searchSync.name,
 			opts: {
 				attempts: 3,
@@ -151,7 +164,7 @@ export class QueueService {
 		// 古いバージョンで作成され現在使われなくなったrepeatableジョブをクリーンアップ
 		this.systemQueue.getJobSchedulers().then(schedulers => {
 			for (const scheduler of schedulers) {
-				if (scheduler.key !== searchSync.name && !REPEATABLE_SYSTEM_JOB_DEF.some(def => def.name === scheduler.key)) {
+				if (!REPEATABLE_SYSTEM_JOB_DEF.some(def => def.name === scheduler.key)) {
 					this.systemQueue.removeJobScheduler(scheduler.key);
 				}
 			}
@@ -581,7 +594,7 @@ export class QueueService {
 	}
 
 	@bindThis
-	public createImportAntennasJob(user: ThinUser, antenna: Antenna) {
+	public createImportAntennasJob(user: ThinUser, antenna: ExportedAntenna[]) {
 		return this.dbQueue.add('importAntennas', {
 			user: { id: user.id },
 			antenna,
@@ -782,6 +795,10 @@ export class QueueService {
 	private getQueue(type: typeof QUEUE_TYPES[number]): Bull.Queue {
 		switch (type) {
 			case 'system': return this.systemQueue;
+			case 'searchIndex': {
+				if (!this.searchIndexQueue) throw new ApiError(queueErrors.queueDisabled);
+				return this.searchIndexQueue;
+			}
 			case 'endedPollNotification': return this.endedPollNotificationQueue;
 			case 'postScheduledNote': return this.postScheduledNoteQueue;
 			case 'deliver': return this.deliverQueue;
@@ -936,7 +953,7 @@ export class QueueService {
 
 	@bindThis
 	public async queueGetQueues() {
-		const fetchings = QUEUE_TYPES.map(async type => {
+		const fetchings = QUEUE_TYPES.filter(type => type !== 'searchIndex' || this.searchIndexQueue != null).map(async type => {
 			const queue = this.getQueue(type);
 
 			const counts = await queue.getJobCounts();

@@ -25,6 +25,8 @@ import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { MiMeta } from '@/models/Meta.js';
 import { assertArticleTagsAvailable, getArticleTags, withArticleTags } from '@/misc/article-tags.js';
 import { assertContentLength, collectPageText } from '@/misc/content-limits.js';
+import { isArticle } from '@/misc/article-access.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
 
 export interface PageBody {
 	title: string;
@@ -59,6 +61,7 @@ export class PageService {
 		private roleService: RoleService,
 		private moderationLogService: ModerationLogService,
 		private idService: IdService,
+		private globalEventService: GlobalEventService,
 	) {
 	}
 
@@ -107,6 +110,7 @@ export class PageService {
 			await this.notesRepository.increment({ id: In(referencedNotes) }, 'pageCount', 1);
 		}
 
+		if (isArticle(page)) this.globalEventService.publishArticle(page.id);
 		return page;
 	}
 
@@ -185,6 +189,7 @@ export class PageService {
 				}
 			}
 		});
+		this.globalEventService.publishArticleUpdated(pageId);
 	}
 
 	@bindThis
@@ -223,6 +228,7 @@ export class PageService {
 				await transaction.decrement(MiNote, { id: In(referencedNotes) }, 'pageCount', 1);
 			}
 		});
+		this.globalEventService.publishArticleUpdated(pageId);
 	}
 
 	private async validateArticleCategory(transaction: EntityManager, categoryId: string | null | undefined): Promise<void> {

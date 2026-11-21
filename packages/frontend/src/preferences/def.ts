@@ -173,9 +173,6 @@ export const PREF_DEF = definePreferences({
 	defaultNoteLocalOnly: {
 		default: false,
 	},
-	keepCw: {
-		default: true,
-	},
 	rememberNoteVisibility: {
 		default: false,
 	},
@@ -193,7 +190,6 @@ export const PREF_DEF = definePreferences({
 			'followRequests',
 			'chat',
 			'-',
-			'explore',
 			'announcements',
 			'channels',
 			'search',
@@ -268,7 +264,7 @@ export const PREF_DEF = definePreferences({
 		default: 2,
 	},
 	emojiPickerWidth: {
-		default: 2,
+		default: 5,
 	},
 	emojiPickerHeight: {
 		default: 3,
@@ -339,6 +335,9 @@ export const PREF_DEF = definePreferences({
 			code: false,
 		} as DataSaverStore,
 	},
+	autoplayEmbededPlayerOfUrlPreview: {
+		default: true,
+	},
 	hemisphere: {
 		default: hemisphere as 'N' | 'S',
 	},
@@ -389,6 +388,9 @@ export const PREF_DEF = definePreferences({
 	},
 	showPageTabBarBottom: {
 		default: false,
+	},
+	flashViewMode: {
+		default: 'cards' as 'cards' | 'list',
 	},
 	plugins: {
 		default: [] as (OmitStrict<Plugin, 'config'> & { config: Record<string, any> })[],

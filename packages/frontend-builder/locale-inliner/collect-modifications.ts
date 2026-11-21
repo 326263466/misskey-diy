@@ -393,7 +393,7 @@ function isAwaitFetchLocaleThenJson(awaitNode: ESTree.Node): boolean {
 
 	const fetchCall = thenFunction.object;
 	if (fetchCall.type !== 'CallExpression') return false;
-	if (fetchCall.arguments.length !== 1) return false;
+	if (fetchCall.arguments.length !== 1 && fetchCall.arguments.length !== 2) return false;
 
 	// `/assets/locales/${d}.${x}.json`
 	const assetLocaleTemplate = fetchCall.arguments[0];
@@ -426,6 +426,11 @@ function findImportSpecifier(programNode: ESTree.Program, i18nFileName: string, 
 
 	if (importNode.specifiers.length === 0) {
 		return { type: 'no-specifiers', importNode };
+	}
+	// The i18n chunk also exports locale data. Those imports must remain available at runtime.
+	if (importNode.specifiers.every(specifier => specifier.type === 'ImportSpecifier'
+		&& specifier.imported.type === 'Identifier' && specifier.imported.name !== i18nSymbol)) {
+		return { type: 'no-import' };
 	}
 
 	if (importNode.specifiers.length !== 1) {

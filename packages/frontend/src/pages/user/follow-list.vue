@@ -18,22 +18,22 @@ import { computed, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkUserInfo from '@/components/MkUserInfo.vue';
 import MkPagination from '@/components/MkPagination.vue';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 
 const props = defineProps<{
 	user: Misskey.entities.User;
 	type: 'following' | 'followers';
 }>();
 
-const followingPaginator = markRaw(new Paginator('users/following', {
-	limit: 20,
+const followingPaginator = markRaw(new PagedPaginator('users/following', {
+	pageSize: 20,
 	computedParams: computed(() => ({
 		userId: props.user.id,
 	})),
 }));
 
-const followersPaginator = markRaw(new Paginator('users/followers', {
-	limit: 20,
+const followersPaginator = markRaw(new PagedPaginator('users/followers', {
+	pageSize: 20,
 	computedParams: computed(() => ({
 		userId: props.user.id,
 	})),
@@ -48,6 +48,6 @@ defineExpose({ paginator });
 .users {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-	grid-gap: var(--MI-margin);
+	grid-gap: var(--MI-cardGap);
 }
 </style>

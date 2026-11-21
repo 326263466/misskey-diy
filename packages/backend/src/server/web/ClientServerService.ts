@@ -3,20 +3,21 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { getVisitorContentVisibility } from '@/misc/visitor-content.js';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
 import sharp from 'sharp';
-import { In, IsNull } from 'typeorm';
+import { IsNull } from 'typeorm';
 import fastifyStatic from '@fastify/static';
-import fastifyProxy from '@fastify/http-proxy';
 import vary from 'vary';
+import { locales } from 'i18n';
+import { getPageTitle } from 'i18n/const';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import * as Acct from '@/misc/acct.js';
 import { canReadArticle, isArticle } from '@/misc/article-access.js';
+import { isDeletedReply } from '@/misc/is-reply.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { PageEntityService } from '@/core/entities/PageEntityService.js';
@@ -42,6 +43,8 @@ import { bindThis } from '@/decorators.js';
 import { FlashEntityService } from '@/core/entities/FlashEntityService.js';
 import { ReversiGameEntityService } from '@/core/entities/ReversiGameEntityService.js';
 import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntityService.js';
+import { AuthenticateService } from '@/server/api/AuthenticateService.js';
+import { authenticateSiteRequest, requireSiteLogin } from '@/server/site-access.js';
 import { FeedService } from './FeedService.js';
 import { UrlPreviewService } from './UrlPreviewService.js';
 import { ClientLoggerService } from './ClientLoggerService.js';
@@ -129,6 +132,7 @@ export class ClientServerService {
 		private feedService: FeedService,
 		private htmlTemplateService: HtmlTemplateService,
 		private clientLoggerService: ClientLoggerService,
+		private authenticateService: AuthenticateService,
 	) {
 		//this.createServer = this.createServer.bind(this);
 		const backendRootdir = resolve(this.config.rootDir, 'packages/backend');
@@ -235,6 +239,7 @@ export class ClientServerService {
 				});
 			} else {
 				this.clientLoggerService.logger.info(`[ClientServerService] Proxying ${asset.prefix} to Vite dev server.`);
+				const fastifyProxy = import('@fastify/http-proxy');
 				fastify.register(fastifyProxy, {
 					upstream: `${urlOriginWithoutPort}:${asset.port}`,
 					prefix: asset.prefix,
@@ -378,6 +383,10 @@ export class ClientServerService {
 		});
 
 		fastify.get('/robots.txt', async (request, reply) => {
+			if (this.meta.loginRequired) {
+				return await reply.header('Cache-Control', 'private, no-store')
+					.type('text/plain; charset=utf-8').send('User-agent: *\nDisallow: /\n');
+			}
 			const disallowedPaths = [
 				'/settings',
 				'/admin',
@@ -391,13 +400,6 @@ export class ClientServerService {
 				'/proxy',
 				'/url',
 			];
-
-			if (getVisitorContentVisibility(this.meta) === 'none') {
-				disallowedPaths.push(
-					'/@',
-					'/notes',
-				);
-			}
 
 			let content = `User-agent: *\n`;
 			content += disallowedPaths.map((path) => `Disallow: ${path}`).join('\n') + '\n';
@@ -427,18 +429,41 @@ export class ClientServerService {
 		//#endregion
 
 		const renderBase = async (reply: FastifyReply, data: Partial<Parameters<typeof BasePage>[0]> = {}) => {
-			reply.header('Cache-Control', 'public, max-age=30');
+			reply.header('Cache-Control', this.meta.loginRequired ? 'private, no-store' : 'public, max-age=30');
+			const common = await this.htmlTemplateService.getCommonData();
 			return await HtmlTemplateService.replyHtml(reply, BasePage({
+				...common,
 				img: this.meta.bannerUrl ?? undefined,
-				title: this.meta.name ?? this.config.host,
+				title: getPageTitle(reply.request.url, locales['zh-CN']),
 				desc: this.meta.description == null ? undefined : htmlToPlainText(this.meta.description),
-				...(await this.htmlTemplateService.getCommonData()),
 				...data,
 			}));
 		};
 
+		const htmlRoute = { config: { siteAccess: 'html' as const } };
+		const contentRoute = { config: { siteAccess: 'content' as const } };
+		fastify.decorateRequest('siteUser', null);
+		fastify.addHook('onRequest', async (request, reply) => {
+			const access = request.routeOptions.config.siteAccess;
+			if (!this.meta.loginRequired || !access) return;
+			// 网页请求没有前端保存的令牌，只输出外壳，由客户端继续登录或加载内容。
+			if (access === 'html') {
+				reply.header('X-Robots-Tag', 'noindex, nofollow');
+				return await renderBase(reply, { noindex: true });
+			}
+			request.siteUser = await authenticateSiteRequest(request, this.authenticateService);
+			if (request.siteUser) return;
+			return requireSiteLogin(reply);
+		});
+		fastify.addHook('onSend', async (request, reply, payload) => {
+			if (this.meta.loginRequired && request.routeOptions.config.siteAccess) {
+				reply.header('Cache-Control', 'private, no-store');
+			}
+			return payload;
+		});
+
 		// URL preview endpoint
-		fastify.get<{ Querystring: { url: string; lang: string; } }>('/url', (request, reply) => this.urlPreviewService.handle(request, reply));
+		fastify.get<{ Querystring: { url: string; lang: string; } }>('/url', contentRoute, (request, reply) => this.urlPreviewService.handle(request, reply));
 
 		const getFeed = async (acct: string) => {
 			const { username, host } = Acct.parse(acct);
@@ -451,15 +476,11 @@ export class ClientServerService {
 
 			if (user == null) return null;
 
-			if (getVisitorContentVisibility(this.meta) === 'none' || (getVisitorContentVisibility(this.meta) === 'local' && user.host != null)) {
-				return null;
-			}
-
 			return await this.feedService.packFeed(user);
 		};
 
 		// Atom
-		fastify.get<{ Params: { user?: string; } }>('/@:user.atom', async (request, reply) => {
+		fastify.get<{ Params: { user?: string; } }>('/@:user.atom', contentRoute, async (request, reply) => {
 			if (request.params.user == null) return await renderBase(reply);
 
 			const feed = await getFeed(request.params.user);
@@ -474,7 +495,7 @@ export class ClientServerService {
 		});
 
 		// RSS
-		fastify.get<{ Params: { user?: string; } }>('/@:user.rss', async (request, reply) => {
+		fastify.get<{ Params: { user?: string; } }>('/@:user.rss', contentRoute, async (request, reply) => {
 			if (request.params.user == null) return await renderBase(reply);
 
 			const feed = await getFeed(request.params.user);
@@ -489,7 +510,7 @@ export class ClientServerService {
 		});
 
 		// JSON
-		fastify.get<{ Params: { user?: string; } }>('/@:user.json', async (request, reply) => {
+		fastify.get<{ Params: { user?: string; } }>('/@:user.json', contentRoute, async (request, reply) => {
 			if (request.params.user == null) return await renderBase(reply);
 
 			const feed = await getFeed(request.params.user);
@@ -505,7 +526,7 @@ export class ClientServerService {
 
 		//#region SSR
 		// User
-		fastify.get<{ Params: { user: string; sub?: string; } }>('/@:user/:sub?', async (request, reply) => {
+		fastify.get<{ Params: { user: string; sub?: string; } }>('/@:user/:sub?', htmlRoute, async (request, reply) => {
 			const { username, host } = Acct.parse(request.params.user);
 			const user = await this.usersRepository.findOneBy({
 				usernameLower: username.toLowerCase(),
@@ -515,12 +536,7 @@ export class ClientServerService {
 
 			vary(reply.raw, 'Accept');
 
-			if (
-				user != null && (
-					getVisitorContentVisibility(this.meta) === 'all' ||
-						(getVisitorContentVisibility(this.meta) === 'local' && user.host == null)
-				)
-			) {
+			if (user != null) {
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });
 
 				reply.header('Cache-Control', 'public, max-age=15');
@@ -544,13 +560,11 @@ export class ClientServerService {
 					}),
 				}));
 			} else {
-				// リモートユーザーなので
-				// モデレータがAPI経由で参照可能にするために404にはしない
 				return await renderBase(reply);
 			}
 		});
 
-		fastify.get<{ Params: { user: string; } }>('/users/:user', async (request, reply) => {
+		fastify.get<{ Params: { user: string; } }>('/users/:user', htmlRoute, async (request, reply) => {
 			const user = await this.usersRepository.findOneBy({
 				id: request.params.user,
 				host: IsNull(),
@@ -559,7 +573,7 @@ export class ClientServerService {
 
 			if (user == null) {
 				reply.code(404);
-				return;
+				return await renderBase(reply, { title: '404', noindex: true });
 			}
 
 			vary(reply.raw, 'Accept');
@@ -568,13 +582,12 @@ export class ClientServerService {
 		});
 
 		// Note
-		fastify.get<{ Params: { note: string; } }>('/notes/:note', async (request, reply) => {
+		fastify.get<{ Params: { note: string; } }>('/notes/:note', htmlRoute, async (request, reply) => {
 			vary(reply.raw, 'Accept');
 
 			const note = await this.notesRepository.findOne({
 				where: {
 					id: request.params.note,
-					visibility: In(['public', 'home']),
 				},
 				relations: {
 					user: true,
@@ -583,12 +596,20 @@ export class ClientServerService {
 				},
 			});
 
+			if (note == null || isDeletedReply(note)) {
+				reply.code(404);
+				return await renderBase(reply, {
+					title: '404',
+					noindex: true,
+					clientCtxJson: htmlSafeJsonStringify({
+						notFound: { noteId: request.params.note },
+					}),
+				});
+			}
+
 			if (
-				note &&
-				!note.user!.requireSigninToViewContents &&
-				(getVisitorContentVisibility(this.meta) === 'all' ||
-					(getVisitorContentVisibility(this.meta) === 'local' && note.userHost == null)
-				)
+				(note.visibility === 'public' || note.visibility === 'home') &&
+				!note.user!.requireSigninToViewContents
 			) {
 				const _note = await this.noteEntityService.pack(note);
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: note.userId });
@@ -611,7 +632,7 @@ export class ClientServerService {
 		});
 
 		// Page
-		fastify.get<{ Params: { user: string; page: string; } }>('/@:user/pages/:page', async (request, reply) => {
+		fastify.get<{ Params: { user: string; page: string; } }>('/@:user/pages/:page', htmlRoute, async (request, reply) => {
 			const { username, host } = Acct.parse(request.params.user);
 			const user = await this.usersRepository.findOneBy({
 				usernameLower: username.toLowerCase(),
@@ -650,7 +671,7 @@ export class ClientServerService {
 		});
 
 		// Article：只为公开文章输出预览信息，避免链接预览泄露受限内容。
-		fastify.get<{ Params: { id: string; } }>('/articles/:id', async (request, reply) => {
+		fastify.get<{ Params: { id: string; } }>('/articles/:id', htmlRoute, async (request, reply) => {
 			const page = await this.pagesRepository.findOne({
 				where: {
 					id: request.params.id, visibility: 'public',
@@ -673,11 +694,12 @@ export class ClientServerService {
 				profile,
 				url: `${this.config.url}/articles/${page.id}`,
 				...(await this.htmlTemplateService.getCommonData()),
+				clientCtxJson: htmlSafeJsonStringify({ articleTitle: { id: _page.id, title: _page.title } }),
 			}));
 		});
 
 		// Flash
-		fastify.get<{ Params: { id: string; } }>('/play/:id', async (request, reply) => {
+		fastify.get<{ Params: { id: string; } }>('/play/:id', htmlRoute, async (request, reply) => {
 			const flash = await this.flashsRepository.findOneBy({
 				id: request.params.id,
 			});
@@ -701,7 +723,7 @@ export class ClientServerService {
 		});
 
 		// Clip
-		fastify.get<{ Params: { clip: string; } }>('/clips/:clip', async (request, reply) => {
+		fastify.get<{ Params: { clip: string; } }>('/clips/:clip', htmlRoute, async (request, reply) => {
 			const clip = await this.clipsRepository.findOneBy({
 				id: request.params.clip,
 			});
@@ -728,7 +750,7 @@ export class ClientServerService {
 		});
 
 		// Gallery post
-		fastify.get<{ Params: { post: string; } }>('/gallery/:post', async (request, reply) => {
+		fastify.get<{ Params: { post: string; } }>('/gallery/:post', htmlRoute, async (request, reply) => {
 			const post = await this.galleryPostsRepository.findOneBy({ id: request.params.post });
 
 			if (post) {
@@ -750,7 +772,7 @@ export class ClientServerService {
 		});
 
 		// Channel
-		fastify.get<{ Params: { channel: string; } }>('/channels/:channel', async (request, reply) => {
+		fastify.get<{ Params: { channel: string; } }>('/channels/:channel', htmlRoute, async (request, reply) => {
 			const channel = await this.channelsRepository.findOneBy({
 				id: request.params.channel,
 			});
@@ -768,7 +790,7 @@ export class ClientServerService {
 		});
 
 		// Reversi game
-		fastify.get<{ Params: { game: string; } }>('/reversi/g/:game', async (request, reply) => {
+		fastify.get<{ Params: { game: string; } }>('/reversi/g/:game', htmlRoute, async (request, reply) => {
 			const game = await this.reversiGamesRepository.findOneBy({
 				id: request.params.game,
 			});
@@ -786,7 +808,7 @@ export class ClientServerService {
 		});
 
 		// 個別お知らせページ
-		fastify.get<{ Params: { announcementId: string; } }>('/announcements/:announcementId', async (request, reply) => {
+		fastify.get<{ Params: { announcementId: string; } }>('/announcements/:announcementId', htmlRoute, async (request, reply) => {
 			const announcement = await this.announcementsRepository.findOneBy({
 				id: request.params.announcementId,
 				userId: IsNull(),
@@ -807,18 +829,18 @@ export class ClientServerService {
 
 		//#region noindex pages
 		// Tags
-		fastify.get<{ Params: { clip: string; } }>('/tags/:tag', async (request, reply) => {
+		fastify.get<{ Params: { clip: string; } }>('/tags/:tag', htmlRoute, async (request, reply) => {
 			return await renderBase(reply, { noindex: true });
 		});
 
 		// User with Tags
-		fastify.get<{ Params: { clip: string; } }>('/user-tags/:tag', async (request, reply) => {
+		fastify.get<{ Params: { clip: string; } }>('/user-tags/:tag', htmlRoute, async (request, reply) => {
 			return await renderBase(reply, { noindex: true });
 		});
 		//#endregion
 
 		//#region embed pages
-		fastify.get<{ Params: { user: string; } }>('/embed/user-timeline/:user', async (request, reply) => {
+		fastify.get<{ Params: { user: string; } }>('/embed/user-timeline/:user', contentRoute, async (request, reply) => {
 			reply.removeHeader('X-Frame-Options');
 
 			const user = await this.usersRepository.findOneBy({
@@ -826,13 +848,12 @@ export class ClientServerService {
 			});
 
 			if (user == null) return;
-			if (user.host != null) return;
 
-			const _user = await this.userEntityService.pack(user);
+			const _user = await this.userEntityService.pack(user, request.siteUser);
 
 			reply.header('Cache-Control', 'public, max-age=3600');
 			return await HtmlTemplateService.replyHtml(reply, BaseEmbed({
-				title: this.meta.name ?? this.config.host,
+				title: _user.name ? `${_user.name} (@${_user.username})` : `@${_user.username}`,
 				...(await this.htmlTemplateService.getCommonData()),
 				embedCtxJson: htmlSafeJsonStringify({
 					user: _user,
@@ -840,7 +861,7 @@ export class ClientServerService {
 			}));
 		});
 
-		fastify.get<{ Params: { note: string; } }>('/embed/notes/:note', async (request, reply) => {
+		fastify.get<{ Params: { note: string; } }>('/embed/notes/:note', contentRoute, async (request, reply) => {
 			reply.removeHeader('X-Frame-Options');
 
 			const note = await this.notesRepository.findOne({
@@ -856,13 +877,12 @@ export class ClientServerService {
 
 			if (note == null) return;
 			if (['specified', 'followers'].includes(note.visibility)) return;
-			if (note.userHost != null) return;
 
-			const _note = await this.noteEntityService.pack(note, null, { detail: true });
+			const _note = await this.noteEntityService.pack(note, request.siteUser, { detail: true });
 
 			reply.header('Cache-Control', 'public, max-age=3600');
 			return await HtmlTemplateService.replyHtml(reply, BaseEmbed({
-				title: this.meta.name ?? this.config.host,
+				title: locales['zh-CN'].noteDetails,
 				...(await this.htmlTemplateService.getCommonData()),
 				embedCtxJson: htmlSafeJsonStringify({
 					note: _note,
@@ -870,7 +890,7 @@ export class ClientServerService {
 			}));
 		});
 
-		fastify.get<{ Params: { clip: string; } }>('/embed/clips/:clip', async (request, reply) => {
+		fastify.get<{ Params: { clip: string; } }>('/embed/clips/:clip', contentRoute, async (request, reply) => {
 			reply.removeHeader('X-Frame-Options');
 
 			const clip = await this.clipsRepository.findOneBy({
@@ -879,11 +899,11 @@ export class ClientServerService {
 
 			if (clip == null) return;
 
-			const _clip = await this.clipEntityService.pack(clip);
+			const _clip = await this.clipEntityService.pack(clip, request.siteUser);
 
 			reply.header('Cache-Control', 'public, max-age=3600');
 			return await HtmlTemplateService.replyHtml(reply, BaseEmbed({
-				title: this.meta.name ?? this.config.host,
+				title: locales['zh-CN'].clip,
 				...(await this.htmlTemplateService.getCommonData()),
 				embedCtxJson: htmlSafeJsonStringify({
 					clip: _clip,
@@ -891,12 +911,12 @@ export class ClientServerService {
 			}));
 		});
 
-		fastify.get('/embed/*', async (request, reply) => {
+		fastify.get('/embed/*', contentRoute, async (request, reply) => {
 			reply.removeHeader('X-Frame-Options');
 
 			reply.header('Cache-Control', 'public, max-age=3600');
 			return await HtmlTemplateService.replyHtml(reply, BaseEmbed({
-				title: this.meta.name ?? this.config.host,
+				title: locales['zh-CN'].embed,
 				...(await this.htmlTemplateService.getCommonData()),
 			}));
 		});
@@ -914,12 +934,14 @@ export class ClientServerService {
 
 		fastify.get('/bios', async (request, reply) => {
 			return await HtmlTemplateService.replyHtml(reply, BiosPage({
+				instanceName: this.meta.name ?? this.config.host,
 				version: this.config.version,
 			}));
 		});
 
 		fastify.get('/cli', async (request, reply) => {
 			return await HtmlTemplateService.replyHtml(reply, CliPage({
+				instanceName: this.meta.name ?? this.config.host,
 				version: this.config.version,
 			}));
 		});
@@ -941,7 +963,7 @@ export class ClientServerService {
 				reply.header('Clear-Site-Data', '"*"');
 			}
 			reply.header('Set-Cookie', 'http-flush-failed=1; Path=/flush; Max-Age=60');
-			return await HtmlTemplateService.replyHtml(reply, FlushPage());
+			return await HtmlTemplateService.replyHtml(reply, FlushPage({ instanceName: this.meta.name ?? this.config.host }));
 		});
 
 		// streamingに非WebSocketリクエストが来た場合にbase htmlをキャシュ付きで返すと、Proxy等でそのパスがキャッシュされておかしくなる
@@ -951,7 +973,7 @@ export class ClientServerService {
 		});
 
 		// Render base html for all requests
-		fastify.get('*', async (request, reply) => {
+		fastify.get('*', htmlRoute, async (request, reply) => {
 			return await renderBase(reply);
 		});
 
@@ -968,6 +990,7 @@ export class ClientServerService {
 			reply.code(500);
 			reply.header('Cache-Control', 'max-age=10, must-revalidate');
 			return await HtmlTemplateService.replyHtml(reply, ErrorPage({
+				instanceName: this.meta.name ?? this.config.host,
 				code: error.code,
 				id: errId,
 			}));

@@ -7,7 +7,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { FollowingEntityService } from '@/core/entities/FollowingEntityService.js';
 import type { FollowingsRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { QueryService } from '@/core/QueryService.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { IdService } from '@/core/IdService.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
@@ -17,7 +18,7 @@ export const meta = {
 	kind: 'read:following',
 	description: 'List of following users',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -25,18 +26,16 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'Following',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
+		...paginationParams,
 		notification: { type: 'boolean', default: false },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
+		sort: { type: 'string', enum: ['newest', 'oldest'], default: 'newest' },
+		date: { type: 'integer', nullable: true, description: 'Exclusive cutoff at the start of the day after the selected date, in milliseconds.' },
 	},
 } as const;
 
@@ -47,10 +46,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private followingsRepository: FollowingsRepository,
 
 		private followingEntityService: FollowingEntityService,
-		private queryService: QueryService,
+		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.followingsRepository.createQueryBuilder('following'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
+			const query = this.followingsRepository.createQueryBuilder('following')
 				.andWhere('following.followerId = :userId', { userId: me.id });
 
 			if (ps.notification) {
@@ -59,11 +58,18 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			query.innerJoinAndSelect('following.followee', 'followee');
 
+			if (ps.date != null) {
+				query.andWhere('following.id < :dateBoundary', { dateBoundary: this.idService.getTimeBoundary(ps.date) });
+			}
+			const total = await query.clone().getCount();
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
 			const followings = await query
-				.limit(ps.limit)
+				.orderBy('following.id', ps.sort === 'oldest' ? 'ASC' : 'DESC')
+				.skip((page - 1) * ps.pageSize).take(ps.pageSize)
 				.getMany();
 
-			return await this.followingEntityService.packMany(followings, me, { populateFollowee: true });
+			const items = await this.followingEntityService.packMany(followings, me, { populateFollowee: true });
+			return { items, total, page, pageSize: ps.pageSize };
 		});
 	}
 }

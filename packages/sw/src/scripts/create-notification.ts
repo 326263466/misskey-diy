@@ -303,7 +303,6 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 					tag: data.body.toRoom != null ? `chat:room:${data.body.toRoomId}` : `chat:user:${data.body.fromUserId}`,
 					data,
 					renotify: true,
-					vibrate: [80, 60, 80],
 				}];
 			}
 			if (data.body.toRoom != null) {

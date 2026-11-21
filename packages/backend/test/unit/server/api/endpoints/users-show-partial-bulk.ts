@@ -29,7 +29,7 @@ function repository<T extends Row>(rows: T[]) {
 	};
 }
 
-function createFixture({ moderator = false, visitorVisibility = 'all' }: { moderator?: boolean; visitorVisibility?: 'all' | 'local' | 'none' } = {}) {
+function createFixture({ moderator = false, loginRequired = false }: { moderator?: boolean; loginRequired?: boolean } = {}) {
 	const users: Array<Pick<MiUser, 'id' | 'host' | 'isSuspended' | 'notesCount' | 'followingCount' | 'followersCount' | 'hideOnlineStatus' | 'onlineStatusOverride' | 'lastActiveDate' | 'customStatus'>> = [];
 	const profiles: Array<{ userId: string; followingVisibility: Visibility; followersVisibility: Visibility }> = [];
 	const followings: Array<{ followerId: string; followeeId: string }> = [];
@@ -40,7 +40,7 @@ function createFixture({ moderator = false, visitorVisibility = 'all' }: { moder
 	const requestsRepository = repository(requests);
 	const roles = { isModerator: vi.fn().mockResolvedValue(moderator) };
 	const endpoint = new ShowPartialBulkEndpoint(
-		{ ugcVisibilityForVisitor: visitorVisibility } as never,
+		{ loginRequired } as never,
 		usersRepository as never,
 		profilesRepository as never,
 		followingsRepository as never,
@@ -165,18 +165,21 @@ describe('users/show-partial-bulk', () => {
 		expect(await fixture.exec(['suspended'])).toHaveLength(moderator ? 1 : 0);
 	});
 
-	test('hides remote users from local-only visitors but allows signed-in access', async () => {
-		const fixture = createFixture({ visitorVisibility: 'local' });
+	test('allows local and remote users in public mode for visitors and signed-in users', async () => {
+		const fixture = createFixture();
 		fixture.addUser('local');
 		fixture.addUser('remote', 'public', { host: 'remote.test' });
-		expect((await fixture.exec(['remote', 'local'], null)).map((user: { id: string }) => user.id)).toEqual(['local']);
+		expect((await fixture.exec(['remote', 'local'], null)).map((user: { id: string }) => user.id)).toEqual(['remote', 'local']);
 		expect((await fixture.exec(['remote', 'local'])).map((user: { id: string }) => user.id)).toEqual(['remote', 'local']);
 	});
 
-	test('keeps public user statistics accessible under the users/show none policy', async () => {
-		const fixture = createFixture({ visitorVisibility: 'none' });
+	test('requires a signed-in viewer before querying user statistics in private mode', async () => {
+		const fixture = createFixture({ loginRequired: true });
 		fixture.addUser('alice');
-		expect(await fixture.exec(['alice'], null)).toHaveLength(1);
+		expect(await fixture.exec(['alice'], null)).toEqual([]);
+		expect(fixture.usersRepository.find).not.toHaveBeenCalled();
+		expect(fixture.roles.isModerator).not.toHaveBeenCalled();
+		expect(await fixture.exec(['alice'])).toHaveLength(1);
 	});
 
 	test('bounds every relationship and profile query to the requested users even for a large account', async () => {

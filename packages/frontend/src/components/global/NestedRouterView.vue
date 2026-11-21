@@ -9,7 +9,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<RoutePage :key="key" :router="router" :resolved="currentPage" :component="currentPageComponent" :viewKey="key" :depth="currentDepth"/>
 
 		<template #fallback>
-			<MkLoading v-if="!hideLoading" data-splash-gate/>
+			<MkLoading v-if="!hideLoading" page fillHeight data-content-loading/>
+			<div v-else data-content-loading></div>
 		</template>
 	</Suspense>
 </KeepAlive>

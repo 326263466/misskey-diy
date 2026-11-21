@@ -21,8 +21,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span v-else>{{ i18n.ts.invalidUrl }}</span>
 	</div>
 	<div :class="$style.action">
-		<MkButton :small="true" inline @click="playerEnabled = false">
-			<i class="ti ti-x"></i> {{ i18n.ts.disablePlayer }}
+		<MkButton :small="true" inline :class="$style.actionButton" :title="i18n.ts.disablePlayer" @click="playerEnabled = false">
+			<i class="ti ti-x" aria-hidden="true"></i><span :class="$style.actionLabel">{{ i18n.ts.disablePlayer }}</span>
 		</MkButton>
 	</div>
 </template>
@@ -37,12 +37,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		></iframe>
 	</div>
 	<div :class="$style.action">
-		<MkButton :small="true" inline @click="tweetExpanded = false">
-			<i class="ti ti-x"></i> {{ i18n.ts.close }}
+		<MkButton :small="true" inline :class="$style.actionButton" :title="i18n.ts.close" @click="tweetExpanded = false">
+			<i class="ti ti-x" aria-hidden="true"></i><span :class="$style.actionLabel">{{ i18n.ts.close }}</span>
 		</MkButton>
 	</div>
 </template>
-<div v-else>
+<div v-else :class="$style.preview">
 	<component :is="self ? 'MkA' : 'a'" :class="[$style.link, { [$style.compact]: compact }]" :[attr]="maybeRelativeUrl" rel="nofollow noopener" :target="target" :title="url" @click="confirmExternalLink" @auxclick="confirmExternalLink">
 		<div v-if="thumbnail && !sensitive" class="_imageContainer" :class="$style.thumbnail">
 			<img v-if="!prefer.s.dataSaver.urlPreviewThumbnail" class="_imageBackground" :src="thumbnail" alt=""/>
@@ -68,16 +68,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</component>
 	<template v-if="showActions">
 		<div v-if="tweetId" :class="$style.action">
-			<MkButton :small="true" inline @click="tweetExpanded = true">
-				<i class="ti ti-brand-x"></i> {{ i18n.ts.expandTweet }}
+			<MkButton :small="true" inline :class="$style.actionButton" :title="i18n.ts.expandTweet" @click="tweetExpanded = true">
+				<i class="ti ti-brand-x" aria-hidden="true"></i><span :class="$style.actionLabel">{{ i18n.ts.expandTweet }}</span>
 			</MkButton>
 		</div>
 		<div v-if="!playerEnabled && player.url" :class="$style.action">
-			<MkButton :small="true" inline @click="playerEnabled = true">
-				<i class="ti ti-player-play"></i> {{ i18n.ts.enablePlayer }}
+			<MkButton :small="true" inline :class="$style.actionButton" :title="i18n.ts.enablePlayer" @click="playerEnabled = true">
+				<i class="ti ti-player-play" aria-hidden="true"></i><span :class="$style.actionLabel">{{ i18n.ts._mediaControls.play }}</span>
 			</MkButton>
-			<MkButton v-if="!isMobile" :small="true" inline @click="openPlayer()">
-				<i class="ti ti-picture-in-picture"></i> {{ i18n.ts.openInWindow }}
+			<MkButton :small="true" inline :class="$style.actionButton" :title="i18n.ts.openInWindow" @click="openPlayer()">
+				<i class="ti ti-picture-in-picture" aria-hidden="true"></i><span :class="$style.actionLabel">{{ i18n.ts.playInWindow }}</span>
 			</MkButton>
 		</div>
 	</template>
@@ -91,7 +91,6 @@ import { versatileLang } from '@@/js/intl-const.js';
 import type { SummalyResult } from '@misskey-dev/summaly';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
-import { deviceKind } from '@/utility/device-kind.js';
 import MkButton from '@/components/MkButton.vue';
 import { transformPlayerUrl } from '@/utility/url-preview.js';
 import { getUrlPreviewRequestUrl, getUrlPreviewTitle, urlPreviewCache } from '@/utility/url-preview-cache.js';
@@ -110,9 +109,6 @@ const props = withDefaults(defineProps<{
 	compact: false,
 	showActions: true,
 });
-
-const MOBILE_THRESHOLD = 500;
-const isMobile = ref(deviceKind === 'smartphone' || window.innerWidth <= MOBILE_THRESHOLD);
 
 const maybeRelativeUrl = maybeMakeRelative(props.url, local);
 const self = maybeRelativeUrl !== props.url;
@@ -196,6 +192,12 @@ onUnmounted(() => {
 </script>
 
 <style lang="scss" module>
+.preview {
+	container: urlPreview / inline-size;
+	width: 100%;
+	min-width: 0;
+}
+
 .player {
 	position: relative;
 	width: 100%;
@@ -211,8 +213,7 @@ onUnmounted(() => {
 
 .link {
 	position: relative;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
+	display: flex;
 	margin-block: var(--MI-urlPreviewMarginBlock, 4px);
 	padding: 0;
 	font-size: 14px;
@@ -242,13 +243,6 @@ onUnmounted(() => {
 		}
 
 		> .body {
-			> .copy > .header > .title {
-				display: block;
-				overflow: hidden;
-				white-space: nowrap;
-				text-overflow: ellipsis;
-			}
-
 			> .copy > .text {
 				-webkit-line-clamp: 1;
 			}
@@ -257,12 +251,12 @@ onUnmounted(() => {
 }
 
 .thumbnail {
-	grid-column: 2;
-	grid-row: 1;
+	order: 1;
 	flex: none;
 	align-self: stretch;
 	position: relative;
 	width: 136px;
+	max-width: 30%;
 	min-height: 84px;
 	border-left: var(--MI-dividerWidth) solid color-mix(in srgb, var(--MI_THEME-accent) 14%, var(--MI_THEME-divider)); // divider-exempt: accent-mixed media divider
 	// 与帖子图片同样的斜纹底，透明或不铺满的图片也能看出图片区域。
@@ -297,8 +291,6 @@ html[data-color-scheme=light] .thumbnail {
 }
 
 .body {
-	grid-column: 1;
-	grid-row: 1;
 	display: flex;
 	flex-direction: column;
 	gap: 5px;
@@ -326,10 +318,10 @@ html[data-color-scheme=light] .thumbnail {
 	font-size: 1.02em;
 	font-weight: 700;
 	line-height: 1.45;
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
+	display: block;
 	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 	color: var(--MI_THEME-fgHighlighted);
 }
 
@@ -402,54 +394,41 @@ html[data-color-scheme=light] .thumbnail {
 .action {
 	display: flex;
 	gap: 6px;
-	flex-wrap: wrap;
 	margin-top: 6px;
 }
 
-@container (max-width: 400px) {
+.actionButton {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 100%;
+	white-space: nowrap;
+
+	i {
+		flex: none;
+	}
+}
+
+.actionLabel {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+@container urlPreview (max-width: 400px) {
 	.link {
-		font-size: 12px;
+		font-size: 13px;
 	}
 
 	.thumbnail {
-		width: 122px;
-		min-height: 78px;
+		min-height: 72px;
 	}
 
 	.body {
-		padding: 9px 10px 9px 15px;
+		padding: 8px 10px 8px 12px;
+	}
+
+	.text {
+		-webkit-line-clamp: 1;
 	}
 }
-
-@container (max-width: 350px) {
-	.link {
-		gap: 8px;
-
-		&.compact {
-			> .thumbnail {
-				width: 68px;
-			}
-		}
-	}
-
-	.thumbnail {
-		width: 88px;
-		min-height: 66px;
-	}
-
-	.siteIcon {
-		width: 12px;
-		height: 12px;
-	}
-
-	.siteBadge {
-		width: 18px;
-		height: 18px;
-	}
-
-	.externalIcon {
-		display: none;
-	}
-}
-
 </style>

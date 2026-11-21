@@ -4,15 +4,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader>
+<PageWithHeader contentCard>
+	<template #header-actions><div ref="toolbarTarget"></div></template>
 	<div class="_pageBody">
-		<MkAchievements :key="refreshKey" :user="$i" card :withLocked="false"/>
+		<MkAchievements :key="refreshKey" :user="$i" hideTitle :toolbarTarget="toolbarTarget" :withLocked="false"/>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { inject, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue';
+import { inject, onActivated, onDeactivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import MkAchievements from '@/components/MkAchievements.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
@@ -21,6 +22,7 @@ import { claimAchievement } from '@/utility/achievements.js';
 import { DI } from '@/di.js';
 
 const $i = ensureSignin();
+const toolbarTarget = useTemplateRef<HTMLDivElement>('toolbarTarget');
 const refreshKey = ref(0);
 const pageActive = inject(DI.pageActive, ref(true));
 watch(pageActive, value => { if (value) refreshKey.value++; });

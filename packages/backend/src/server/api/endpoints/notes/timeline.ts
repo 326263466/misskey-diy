@@ -99,9 +99,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const [
 				followings,
+				followingChannels,
 			] = await Promise.all([
 				this.cacheService.userFollowingsCache.fetch(me.id),
+				this.channelFollowingService.list({ requestUserId: me.id }, { idOnly: true }),
 			]);
+			const followingChannelIds = new Set(followingChannels.map(channel => channel.id));
 
 			const timeline = this.fanoutTimelineEndpointService.timeline({
 				untilId,
@@ -115,6 +118,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				noteFilter: note => {
 					if (isOrdinaryReply(note) && !followings[note.userId]?.withReplies) return false;
 					if (note.userId === me.id) return true;
+					if (!Object.hasOwn(followings, note.userId) && (note.channelId == null || !followingChannelIds.has(note.channelId))) return false;
 					if (note.reply && note.reply.visibility === 'followers') {
 						if (!Object.hasOwn(followings, note.reply.userId) && note.reply.userId !== me.id) return false;
 					}

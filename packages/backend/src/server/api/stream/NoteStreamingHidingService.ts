@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { getVisitorContentVisibility } from '@/misc/visitor-content.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
@@ -47,10 +46,7 @@ export class NoteStreamingHidingService {
 	 */
 	@bindThis
 	public async filter(note: Packed<'Note'>, meId: MiUser['id'] | null): Promise<Packed<'Note'> | null> {
-		if (meId == null) {
-			if (getVisitorContentVisibility(this.meta) === 'none') return null;
-			if (getVisitorContentVisibility(this.meta) === 'local' && note.user.host != null) return null;
-		}
+		if (meId == null && this.meta.loginRequired) return null;
 
 		const renoteChain = this.collectRenoteChain(note);
 		const shouldHide = await Promise.all(renoteChain.map(n => this.noteEntityService.shouldHideNote(n, meId)));

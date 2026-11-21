@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:closeOnBackdrop="false"
 	:width="500"
 	:height="550"
+	autoHeight
 	data-testid="user-setup-dialog"
 	@close="close(true)"
 	@closed="emit('closed')"
@@ -45,9 +46,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="page === 1">
-				<div style="height: 100cqh; overflow: auto;">
+				<div>
 					<div :class="$style.pageRoot">
-						<div class="_spacer _spacerCard" :class="$style.pageMain">
+						<div :class="$style.pageMain">
 							<XProfile/>
 						</div>
 						<div :class="$style.pageFooter">
@@ -60,9 +61,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="page === 2">
-				<div style="height: 100cqh; overflow: auto;">
+				<div>
 					<div :class="$style.pageRoot">
-						<div class="_spacer _spacerCard" :class="$style.pageMain">
+						<div :class="$style.pageMain">
 							<XPrivacy/>
 						</div>
 						<div :class="$style.pageFooter">
@@ -75,9 +76,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="page === 3">
-				<div style="height: 100cqh; overflow: auto;">
+				<div>
 					<div :class="$style.pageRoot">
-						<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;" :class="$style.pageMain">
+						<div :class="$style.pageMain">
 							<XFollow/>
 						</div>
 						<div :class="$style.pageFooter">
@@ -95,7 +96,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div class="_gaps" style="text-align: center;">
 							<i class="ti ti-bell-ringing-2" style="display: block; margin: auto; font-size: 3em; color: var(--MI_THEME-accent);"></i>
 							<div style="font-size: 120%;">{{ i18n.ts.pushNotification }}</div>
-							<div style="padding: 0 16px; color: var(--MI_THEME-fgTransparentWeak);">{{ i18n.tsx._initialAccountSetting.pushNotificationDescription({ name: instance.name ?? host }) }}</div>
+							<div style="color: var(--MI_THEME-fgTransparentWeak);">{{ i18n.tsx._initialAccountSetting.pushNotificationDescription({ name: instance.name ?? host }) }}</div>
 							<MkPushNotificationAllowButton primary showOnlyToRegister style="margin: 0 auto;"/>
 							<div class="_buttonsCenter" style="margin-top: 16px;">
 								<MkButton rounded data-testid="user-setup-back" @click="page--"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
@@ -229,23 +230,21 @@ async function later(later: boolean) {
 }
 
 .centerPage {
+	position: relative;
 	display: flex;
 	justify-content: center;
 	align-items: center;
-	height: 100cqh;
-	padding-bottom: 30px;
 	box-sizing: border-box;
 }
 
 .pageRoot {
 	display: flex;
 	flex-direction: column;
-	min-height: 100%;
 }
 
 .pageMain {
-	flex-grow: 1;
-	padding-bottom: 72px;
+	min-width: 0;
+	padding: var(--MI-cardPadding, 18px);
 }
 
 .pageFooter {

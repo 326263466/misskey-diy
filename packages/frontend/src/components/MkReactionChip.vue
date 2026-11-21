@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@keydown.esc.stop="closeTooltip"
 >
 	<span :class="$style.icon" aria-hidden="true"><MkReactionIcon :reaction="iconReaction" :emojiUrl="emojiUrl" :noStyle="displaySize == null" :alignVisualCenter="true"/></span>
-	<span :class="$style.count" aria-hidden="true">{{ count }}</span>
+	<span :class="$style.count" aria-hidden="true"><span :class="$style.countValue">{{ count }}</span></span>
 </button>
 </template>
 
@@ -117,6 +117,14 @@ defineExpose({ buttonEl });
 
 .count {
 	@include reaction-chip.count;
+}
+
+.countValue {
+	display: block;
+	line-height: 1;
+	// 去掉字体上下留白，让数字字形与表情共用视觉中线。
+	text-box-trim: trim-both;
+	text-box-edge: cap alphabetic;
 }
 
 .sized {

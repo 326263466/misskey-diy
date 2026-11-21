@@ -64,10 +64,32 @@ export class IdService {
 		switch (this.method) {
 			case 'aid': return genAid(time).slice(0, 8).padEnd(10, '0');
 			case 'aidx': return genAidx(time).slice(0, 8).padEnd(16, '0');
-			case 'meid': return genMeid(time).slice(0, 12).padEnd(24, '0');
-			case 'meidg': return genMeidg(time).slice(0, 12).padEnd(24, '0');
+			case 'meid': return (time + 0x800000000000).toString(16).padStart(12, '0').padEnd(24, '0');
+			case 'meidg': return 'g' + time.toString(16).padStart(11, '0').padEnd(23, '0');
 			case 'ulid': return encodeTime(time).padEnd(26, '0');
-			case 'objectid': return genObjectId(time).slice(0, 8).padEnd(24, '0');
+			case 'objectid': return Math.floor(time / 1000).toString(16).padStart(8, '0').padEnd(24, '0');
+			default: throw new Error('unrecognized id generation method');
+		}
+	}
+
+	/** 与 parse 使用相同格式，在数据库中读取 ID 的创建时间；列名只能由内部调用方提供。 */
+	@bindThis
+	public getTimeFromIdSql(idColumn: string): string {
+		const decodeRadix = (alphabet: string, length: number): string => {
+			const base = BigInt(alphabet.length);
+			return Array.from({ length }, (_, index) => {
+				const weight = base ** BigInt(length - index - 1);
+				return `(strpos('${alphabet}', substring(${idColumn} from ${index + 1} for 1)) - 1)::bigint * ${weight}`;
+			}).join(' + ');
+		};
+
+		switch (this.method) {
+			case 'aid':
+			case 'aidx': return `(${decodeRadix('0123456789abcdefghijklmnopqrstuvwxyz', 8)} + 946684800000::bigint)`;
+			case 'meid': return `(('x' || substring(${idColumn} from 1 for 12))::bit(48)::bigint - 140737488355328::bigint)`;
+			case 'meidg': return `('x' || substring(${idColumn} from 2 for 11))::bit(44)::bigint`;
+			case 'ulid': return `(${decodeRadix('0123456789ABCDEFGHJKMNPQRSTVWXYZ', 10)})`;
+			case 'objectid': return `(('x' || substring(${idColumn} from 1 for 8))::bit(32)::bigint * 1000)`;
 			default: throw new Error('unrecognized id generation method');
 		}
 	}

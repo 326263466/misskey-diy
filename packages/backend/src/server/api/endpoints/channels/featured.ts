@@ -8,13 +8,15 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { ChannelsRepository } from '@/models/_.js';
 import { ChannelEntityService } from '@/core/entities/ChannelEntityService.js';
 import { DI } from '@/di-symbols.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { paginateQuery } from '@/server/api/pagination-query.js';
 
 export const meta = {
 	tags: ['channels'],
 
 	requireCredential: false,
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -22,12 +24,14 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'Channel',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
-	properties: {},
+	properties: {
+		...paginationParams,
+	},
 	required: [],
 } as const;
 
@@ -43,11 +47,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const query = this.channelsRepository.createQueryBuilder('channel')
 				.where('channel.lastNotedAt IS NOT NULL')
 				.andWhere('channel.isArchived = FALSE')
-				.orderBy('channel.lastNotedAt', 'DESC');
+				.orderBy('channel.lastNotedAt', 'DESC')
+				.addOrderBy('channel.id', 'DESC');
 
-			const channels = await query.limit(10).getMany();
-
-			return await Promise.all(channels.map(x => this.channelEntityService.pack(x, me)));
+			const result = await paginateQuery(query, ps);
+			if (result.items.length === 0) return { ...result, items: [] };
+			const packed = new Map((await this.channelEntityService.packMany(result.items, me)).map(channel => [channel.id, channel]));
+			return { ...result, items: result.items.map(channel => packed.get(channel.id)!) };
 		});
 	}
 }

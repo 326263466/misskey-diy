@@ -21,10 +21,6 @@ export const packedNoteDraftSchema = {
 			type: 'string',
 			optional: false, nullable: true,
 		},
-		cw: {
-			type: 'string',
-			optional: false, nullable: true,
-		},
 		userId: {
 			type: 'string',
 			optional: false, nullable: false,

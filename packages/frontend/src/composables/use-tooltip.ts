@@ -95,17 +95,35 @@ export function useTooltip(
 		close();
 	};
 
-	const stop = watch(elRef, () => {
-		if (elRef.value) {
-			stop();
-			const el = elRef.value instanceof Element ? elRef.value : elRef.value.$el;
-			el.addEventListener('mouseover', onMouseover, { passive: true });
-			el.addEventListener('mousemove', onMousemove, { passive: true });
-			el.addEventListener('mouseleave', onMouseleave, { passive: true });
-			el.addEventListener('touchstart', onTouchstart, { passive: true });
-			el.addEventListener('touchend', onTouchend, { passive: true });
-			el.addEventListener('click', close, { passive: true });
+	const addListeners = (el: HTMLElement) => {
+		el.addEventListener('mouseover', onMouseover, { passive: true });
+		el.addEventListener('mousemove', onMousemove, { passive: true });
+		el.addEventListener('mouseleave', onMouseleave, { passive: true });
+		el.addEventListener('touchstart', onTouchstart, { passive: true });
+		el.addEventListener('touchend', onTouchend, { passive: true });
+		el.addEventListener('click', close, { passive: true });
+	};
+
+	const removeListeners = (el: HTMLElement) => {
+		el.removeEventListener('mouseover', onMouseover);
+		el.removeEventListener('mousemove', onMousemove);
+		el.removeEventListener('mouseleave', onMouseleave);
+		el.removeEventListener('touchstart', onTouchstart);
+		el.removeEventListener('touchend', onTouchend);
+		el.removeEventListener('click', close);
+	};
+
+	let boundEl: HTMLElement | null = null;
+
+	// 动态组件换成新元素时，关闭旧预览并把事件移到新元素。
+	watch(() => elRef.value == null ? null : elRef.value instanceof Element ? elRef.value : elRef.value.$el, (el) => {
+		if (el === boundEl) return;
+		if (boundEl != null) {
+			removeListeners(boundEl);
+			onMouseleave();
 		}
+		boundEl = el;
+		if (boundEl != null) addListeners(boundEl);
 	}, {
 		immediate: true,
 		flush: 'post',
@@ -113,14 +131,9 @@ export function useTooltip(
 
 	onBeforeUnmount(() => {
 		close();
-		if (elRef.value) {
-			const el = elRef.value instanceof Element ? elRef.value : elRef.value.$el;
-			el.removeEventListener('mouseover', onMouseover);
-			el.removeEventListener('mousemove', onMousemove);
-			el.removeEventListener('mouseleave', onMouseleave);
-			el.removeEventListener('touchstart', onTouchstart);
-			el.removeEventListener('touchend', onTouchend);
-			el.removeEventListener('click', close);
+		if (boundEl != null) {
+			removeListeners(boundEl);
+			boundEl = null;
 		}
 	});
 }

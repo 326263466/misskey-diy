@@ -6,7 +6,6 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
-import { randomUUID } from 'node:crypto';
 import { describe, beforeAll, test, expect, vi } from 'vitest';
 // node-fetch only supports it's own Blob yet
 // https://github.com/node-fetch/node-fetch/pull/1664
@@ -40,22 +39,18 @@ describe('Endpoints', () => {
 			expect((await api('i/benefits/redeem', { code: 'a'.repeat(32) })).status).toBe(401);
 			expect((await api('i/benefits/history', {})).status).toBe(401);
 			expect((await api('i/checkin-makeup', { date: '2026-01-01' })).status).toBe(401);
-			expect((await api('i/checkin-exchange', { requestId: randomUUID() })).status).toBe(401);
 			const token = await createAppToken(bob, ['read:account']);
 			const response = await api('i/checkin', {}, { token });
 			expect(response.status).toBe(403);
 			expect(castAsError(response.body).error.code).toBe('PERMISSION_DENIED');
 			const redemption = await api('i/benefits/redeem', { code: 'a'.repeat(32) }, { token });
 			expect(castAsError(redemption.body).error.code).toBe('PERMISSION_DENIED');
-			const exchange = await api('i/checkin-exchange', { requestId: randomUUID() }, { token });
-			expect(exchange.status).toBe(403);
-			expect(castAsError(exchange.body).error.code).toBe('PERMISSION_DENIED');
 		});
 
 		test('persists one point per day and exposes the updated administrator balance', async () => {
 			const first = await api('i/checkin', {}, bob);
 			expect(first.status).toBe(200);
-			expect(first.body).toMatchObject({ newlyCheckedIn: true, earnedPoints: 1, points: 1, totalDays: 1, makeupCards: 0, earnedMakeupCards: 0, makeupCardProgress: 1, makeupCardTarget: 7, makeupCardExchangeCost: 60, makeupCardLimit: 3, makeupCardExchangeAvailable: true });
+			expect(first.body).toMatchObject({ newlyCheckedIn: true, earnedPoints: 1, points: 1, totalDays: 1, makeupCards: 0, earnedMakeupCards: 0, makeupCardProgress: 1, makeupCardTarget: 7, makeupCardLimit: 3 });
 			const repeated = await api('i/checkin', {}, bob);
 			expect(repeated.body).toMatchObject({ newlyCheckedIn: false, earnedPoints: 0, points: 1, totalDays: 1 });
 			expect((await api('i/checkin-status', {}, bob)).body).toMatchObject({ checkedInToday: true, points: 1, makeupDates: [] });
@@ -127,17 +122,17 @@ describe('Endpoints', () => {
 			const code = await api('admin/benefits/codes/create', { name: 'Private name', rewardType: 'makeupCards', amount: 2, maxRedemptions: 1 }, alice);
 			await api('i/benefits/redeem', { code: code.body.code }, bob);
 			const actor = { token: await createAppToken(alice, ['read:admin:show-user']) };
-			const claims = await api('admin/benefits/codes/claims', { codeId: code.body.id, limit: 1 }, actor);
+			const claims = await api('admin/benefits/codes/claims', { codeId: code.body.id, pageSize: 1 }, actor);
 			expect(claims.status).toBe(200);
-			expect(claims.body).toMatchObject({ total: 1, items: [{ userId: bob.id, user: { id: bob.id }, rewardType: 'makeupCards', amount: 2 }] });
-			expect((await api('admin/benefits/codes/claims', { codeId: code.body.id, limit: 1, offset: 1 }, actor)).body).toEqual({ total: 1, items: [] });
+			expect(claims.body).toMatchObject({ total: 1, page: 1, pageSize: 1, items: [{ userId: bob.id, user: { id: bob.id }, rewardType: 'makeupCards', amount: 2 }] });
+			expect((await api('admin/benefits/codes/claims', { codeId: code.body.id, pageSize: 1, page: 2 }, actor)).body).toEqual(claims.body);
 			const history = await api('i/benefits/history', {}, bob);
-			expect(history.body).toMatchObject({ total: 2, items: expect.arrayContaining([expect.objectContaining({ rewardType: 'makeupCards', amount: 2 }), expect.objectContaining({ rewardType: 'points', amount: 2 })]) });
+			expect(history.body).toMatchObject({ total: 2, page: 1, pageSize: 20, items: expect.arrayContaining([expect.objectContaining({ rewardType: 'makeupCards', amount: 2 }), expect.objectContaining({ rewardType: 'points', amount: 2 })]) });
 			expect(history.body.items.every(entry => Object.keys(entry).sort().join(',') === 'amount,createdAt,id,rewardType')).toBe(true);
-			expect((await api('i/benefits/history', {}, dave)).body).toEqual({ total: 0, items: [] });
+			expect((await api('i/benefits/history', {}, dave)).body).toEqual({ total: 0, items: [], page: 1, pageSize: 20 });
 		});
 
-		test('repairs a 30-day reward and exchanges 60 points once per month idempotently through HTTP', async () => {
+		test('repairs a 30-day reward after makeup with an activity card through HTTP', async () => {
 			const db = await initTestDb(true);
 			const oldUser = { id: new IdService(loadConfig()).gen(Date.now() - 40 * 86400000), token: randomString() };
 			const today = checkinDate(new Date());
@@ -156,16 +151,10 @@ describe('Endpoints', () => {
 			const signed = await api('i/checkin', {}, oldUser);
 			expect(signed.status).toBe(200);
 			expect(signed.body).toMatchObject({ earnedMakeupCards: 0, points: 60, makeupCards: 0, makeupCardProgress: 1 });
-			const requestId = randomUUID();
-			const exchange = await api('i/checkin-exchange', { requestId }, oldUser);
-			expect(exchange.status).toBe(200);
-			expect(exchange.body).toEqual({ points: 0, makeupCards: 1, exchanged: true });
-			expect((await api('i/checkin-exchange', { requestId }, oldUser)).body).toEqual({ points: 0, makeupCards: 1, exchanged: false });
+			const cards = await api('admin/benefits/codes/create', { name: 'Makeup reward', rewardType: 'makeupCards', amount: 1, maxRedemptions: 1 }, alice);
+			expect((await api('i/benefits/redeem', { code: cards.body.code }, oldUser)).status).toBe(200);
 			const makeup = await api('i/checkin-makeup', { date: previousCheckinDate(today) }, oldUser);
-			expect(makeup.body).toMatchObject({ points: 0, makeupCards: 1, earnedMakeupCards: 1, consecutiveDays: 31, makeupCardProgress: 0, makeupCardExchangeAvailable: false });
-			const limited = await api('i/checkin-exchange', { requestId: randomUUID() }, oldUser);
-			expect(limited.status).toBe(400);
-			expect(castAsError(limited.body).error.code).toBe('MONTHLY_EXCHANGE_LIMIT');
+			expect(makeup.body).toMatchObject({ points: 60, makeupCards: 1, earnedMakeupCards: 1, consecutiveDays: 31, makeupCardProgress: 0 });
 		});
 	});
 
@@ -503,8 +492,8 @@ describe('Endpoints', () => {
 				noteId: bobNote.id,
 			});
 
-			assert.strictEqual(reaction.body.length, 1);
-			assert.strictEqual(reaction.body[0].type, '\u2764');
+			assert.strictEqual(reaction.body.items.length, 1);
+			assert.strictEqual(reaction.body.items[0].type, '\u2764');
 		});
 
 		test('絵文字ではない文字列のリアクションは\u2764にフォールバックされる', async () => {
@@ -521,8 +510,8 @@ describe('Endpoints', () => {
 				noteId: bobNote.id,
 			});
 
-			assert.strictEqual(reaction.body.length, 1);
-			assert.strictEqual(reaction.body[0].type, '\u2764');
+			assert.strictEqual(reaction.body.items.length, 1);
+			assert.strictEqual(reaction.body.items[0].type, '\u2764');
 		});
 
 		test('空のパラメータで怒られる', async () => {
@@ -684,8 +673,8 @@ describe('Endpoints', () => {
 			}, bob);
 
 			assert.strictEqual(res.status, 200);
-			assert.strictEqual(typeof res.body === 'object' && Array.isArray(res.body), true);
-			assert.strictEqual(res.body.length, 3);
+			assert.strictEqual(typeof res.body === 'object' && Array.isArray(res.body.items), true);
+			assert.strictEqual(res.body.items.length, 3);
 		});
 		test('名前のみの検索で名前を検索できる', async () => {
 			const res = await api('channels/search', {
@@ -694,9 +683,9 @@ describe('Endpoints', () => {
 			}, bob);
 
 			assert.strictEqual(res.status, 200);
-			assert.strictEqual(typeof res.body === 'object' && Array.isArray(res.body), true);
-			assert.strictEqual(res.body.length, 1);
-			assert.strictEqual(res.body[0].name, 'aaa');
+			assert.strictEqual(typeof res.body === 'object' && Array.isArray(res.body.items), true);
+			assert.strictEqual(res.body.items.length, 1);
+			assert.strictEqual(res.body.items[0].name, 'aaa');
 		});
 		test('名前のみの検索で名前を複数検索できる', async () => {
 			const res = await api('channels/search', {
@@ -705,8 +694,8 @@ describe('Endpoints', () => {
 			}, bob);
 
 			assert.strictEqual(res.status, 200);
-			assert.strictEqual(typeof res.body === 'object' && Array.isArray(res.body), true);
-			assert.strictEqual(res.body.length, 2);
+			assert.strictEqual(typeof res.body === 'object' && Array.isArray(res.body.items), true);
+			assert.strictEqual(res.body.items.length, 2);
 		});
 		test('名前のみの検索で説明は検索できない', async () => {
 			const res = await api('channels/search', {
@@ -715,8 +704,8 @@ describe('Endpoints', () => {
 			}, bob);
 
 			assert.strictEqual(res.status, 200);
-			assert.strictEqual(typeof res.body === 'object' && Array.isArray(res.body), true);
-			assert.strictEqual(res.body.length, 0);
+			assert.strictEqual(typeof res.body === 'object' && Array.isArray(res.body.items), true);
+			assert.strictEqual(res.body.items.length, 0);
 		});
 		test('名前と説明の検索で名前を検索できる', async () => {
 			const res = await api('channels/search', {
@@ -724,9 +713,9 @@ describe('Endpoints', () => {
 			}, bob);
 
 			assert.strictEqual(res.status, 200);
-			assert.strictEqual(typeof res.body === 'object' && Array.isArray(res.body), true);
-			assert.strictEqual(res.body.length, 1);
-			assert.strictEqual(res.body[0].name, 'ccc1');
+			assert.strictEqual(typeof res.body === 'object' && Array.isArray(res.body.items), true);
+			assert.strictEqual(res.body.items.length, 1);
+			assert.strictEqual(res.body.items[0].name, 'ccc1');
 		});
 		test('名前と説明での検索で説明を検索できる', async () => {
 			const res = await api('channels/search', {
@@ -734,9 +723,9 @@ describe('Endpoints', () => {
 			}, bob);
 
 			assert.strictEqual(res.status, 200);
-			assert.strictEqual(typeof res.body === 'object' && Array.isArray(res.body), true);
-			assert.strictEqual(res.body.length, 1);
-			assert.strictEqual(res.body[0].name, 'ccc1');
+			assert.strictEqual(typeof res.body === 'object' && Array.isArray(res.body.items), true);
+			assert.strictEqual(res.body.items.length, 1);
+			assert.strictEqual(res.body.items[0].name, 'ccc1');
 		});
 		test('名前と説明の検索で名前を複数検索できる', async () => {
 			const res = await api('channels/search', {
@@ -744,8 +733,8 @@ describe('Endpoints', () => {
 			}, bob);
 
 			assert.strictEqual(res.status, 200);
-			assert.strictEqual(typeof res.body === 'object' && Array.isArray(res.body), true);
-			assert.strictEqual(res.body.length, 2);
+			assert.strictEqual(typeof res.body === 'object' && Array.isArray(res.body.items), true);
+			assert.strictEqual(res.body.items.length, 2);
 		});
 		test('名前と説明での検索で説明を複数検索できる', async () => {
 			const res = await api('channels/search', {
@@ -753,8 +742,8 @@ describe('Endpoints', () => {
 			}, bob);
 
 			assert.strictEqual(res.status, 200);
-			assert.strictEqual(typeof res.body === 'object' && Array.isArray(res.body), true);
-			assert.strictEqual(res.body.length, 2);
+			assert.strictEqual(typeof res.body === 'object' && Array.isArray(res.body.items), true);
+			assert.strictEqual(res.body.items.length, 2);
 		});
 	});
 
@@ -1319,8 +1308,9 @@ describe('Endpoints', () => {
 			}, carol);
 
 			assert.strictEqual(res.status, 200);
-			assert.strictEqual(Array.isArray(res.body), true);
-			assert.strictEqual(res.body.length, 0);
+			assert.strictEqual(Array.isArray(res.body.items), true);
+			assert.strictEqual(res.body.items.length, 0);
+			assert.strictEqual(res.body.total, 0);
 		});
 	});
 

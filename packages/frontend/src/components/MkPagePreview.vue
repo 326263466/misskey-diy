@@ -4,8 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkArticlePreview v-if="isArticle(page)" :article="page"/>
-<MkA v-else :to="`/@${page.user.username}/pages/${page.name}`" class="_panel" :class="$style.root" :aria-label="page.title.trim() || i18n.ts.noName">
+<MkArticlePreview v-if="isArticle(page)" :article="page" :plain="plain"/>
+<MkA v-else :to="`/@${page.user.username}/pages/${page.name}`" :class="[$style.root, { _panel: !plain, [$style.plain]: plain }]" :aria-label="page.title.trim() || i18n.ts.noName">
 	<div :class="$style.frame">
 		<div :class="$style.media">
 			<MediaImage
@@ -43,9 +43,12 @@ import { getUserAvatar } from '@/utility/get-user-avatar.js';
 import { isArticle } from '@/utility/article.js';
 import { i18n } from '@/i18n.js';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	page: Misskey.entities.Page;
-}>();
+	plain?: boolean;
+}>(), {
+	plain: false,
+});
 
 const avatarUrl = computed(() => getUserAvatar(props.page.user).avatarUrl);
 </script>
@@ -87,6 +90,23 @@ const avatarUrl = computed(() => getUserAvatar(props.page.user).avatarUrl);
 	&:focus-visible {
 		outline: 2px solid var(--MI_THEME-focus);
 		outline-offset: 2px;
+	}
+}
+
+.root.plain {
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+
+	&:hover,
+	&:active {
+		background: transparent;
+		box-shadow: none;
+	}
+
+	.body {
+		padding-inline: 0;
 	}
 }
 
@@ -136,7 +156,7 @@ const avatarUrl = computed(() => getUserAvatar(props.page.user).avatarUrl);
 	flex: 1;
 	gap: 6px;
 	min-width: 0;
-	padding: 14px 16px 16px;
+	padding: var(--MI-cardPadding);
 }
 
 .title {
@@ -194,7 +214,7 @@ const avatarUrl = computed(() => getUserAvatar(props.page.user).avatarUrl);
 	display: inline-flex;
 	flex-shrink: 0;
 	align-items: center;
-	gap: 3px;
+	gap: var(--MI-iconTextGap);
 }
 
 .updatedAt {
@@ -214,19 +234,11 @@ const avatarUrl = computed(() => getUserAvatar(props.page.user).avatarUrl);
 		border-right: var(--MI-divider);
 		border-bottom: 0;
 	}
-
-	.body {
-		padding: 16px 18px;
-	}
 }
 
 @container (max-width: 380px) {
 	.media {
 		aspect-ratio: 16 / 8;
-	}
-
-	.body {
-		padding: 12px;
 	}
 
 	.summary {

@@ -9,9 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span :class="$style.codeBlockDots" aria-hidden="true"><span></span><span></span><span></span></span>
 		<div :class="$style.codeBlockActions">
 			<span v-if="lang" :class="$style.codeBlockLanguage">{{ lang }}</span>
-			<button v-if="copyButton" type="button" :class="$style.codeBlockAction" class="_button" :aria-label="copied ? i18n.ts._share.copied : i18n.ts.copy" @click="copy">
-				{{ copied ? i18n.ts._share.copied : i18n.ts.copy }}
-			</button>
+			<MkCopyButton v-if="copyButton" :class="$style.codeBlockAction" :text="code"/>
 		</div>
 	</div>
 	<div :class="$style.codeBlockBody">
@@ -45,11 +43,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, onBeforeUnmount, ref } from 'vue';
+import { defineAsyncComponent } from 'vue';
+import MkCopyButton from '@/components/MkCopyButton.vue';
 import { i18n } from '@/i18n.js';
-import * as os from '@/os.js';
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
 	code: string;
 	copyButton?: boolean;
 	withOuterStyle?: boolean;
@@ -61,22 +59,7 @@ const props = withDefaults(defineProps<{
 	scrollable: false,
 });
 
-const copied = ref(false);
-let copyTimer: number | undefined;
-onBeforeUnmount(() => window.clearTimeout(copyTimer));
-
 const XCode = defineAsyncComponent(() => import('@/components/MkCode.core.vue'));
-
-async function copy() {
-	try {
-		await navigator.clipboard.writeText(props.code);
-		copied.value = true;
-		window.clearTimeout(copyTimer);
-		copyTimer = window.setTimeout(() => { copied.value = false; }, 1500);
-	} catch {
-		os.toast(i18n.ts.somethingHappened, 'error');
-	}
-}
 </script>
 
 <style module lang="scss">
@@ -149,7 +132,7 @@ async function copy() {
 	border-radius: 4px;
 	background: color-mix(in srgb, currentColor 12%, transparent);
 
-	&:hover {
+	&:not(:disabled, [aria-disabled='true']):hover {
 		background: color-mix(in srgb, currentColor 20%, transparent);
 	}
 }

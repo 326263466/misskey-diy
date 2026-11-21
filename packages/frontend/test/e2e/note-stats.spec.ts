@@ -13,13 +13,6 @@ import type { RegisteredUser } from './utils.js';
 type CounterName = 'repliesCount' | 'likeCount' | 'renoteCount' | 'reactionCount' | 'favoritesCount' | 'viewsCount';
 const counterNames: CounterName[] = ['repliesCount', 'likeCount', 'renoteCount', 'reactionCount', 'favoritesCount', 'viewsCount'];
 
-type MotionSample = { counter: number; transform: string; duration: string; elapsed: number };
-declare global {
-	interface Window {
-		noteStatsMotion: MotionSample[];
-	}
-}
-
 async function api(request: APIRequestContext, user: RegisteredUser, endpoint: string, body: Record<string, unknown> = {}) {
 	const response = await request.post(`${BASE_URL}/api/${endpoint}`, { data: { ...body, i: user.token } });
 	expect(response.ok(), `${endpoint}: ${response.status()}`).toBe(true);
@@ -46,28 +39,6 @@ function noteArticle(page: Page, text: string): Locator {
 	return page.locator('article').filter({ hasText: text }).first();
 }
 
-async function observeMotion(page: Page, text: string): Promise<void> {
-	await page.evaluate((text) => {
-		const samples: MotionSample[] = [];
-		window.noteStatsMotion = samples;
-		document.addEventListener('transitionrun', (event) => {
-			const element = event.target;
-			if (!(element instanceof HTMLElement) || !element.className.includes('MkRollingNumber-value')) return;
-			const article = element.closest('article');
-			if (!article?.textContent?.includes(text)) return;
-			const root = element.closest('[class*="MkRollingNumber-root"]');
-			const counters = Array.from(article.querySelectorAll('footer [class*="MkRollingNumber-root"]'));
-			const counter = counters.indexOf(root!);
-			if (counter < 0) return;
-			window.setTimeout(() => {
-				if (!element.isConnected) return;
-				const style = getComputedStyle(element);
-				samples.push({ counter, transform: style.transform, duration: style.transitionDuration, elapsed: event.elapsedTime });
-			}, 80);
-		});
-	}, text);
-}
-
 function counter(article: Locator, name: CounterName): Locator {
 	return article.locator('footer [aria-live="polite"]').nth(counterNames.indexOf(name));
 }
@@ -79,7 +50,7 @@ function observeNetwork(page: Page, noteId: string) {
 		state.connections++;
 		socket.on('framesent', ({ payload }) => {
 			const message = JSON.parse(String(payload));
-			if (['sr', 'subNote'].includes(message.type) && message.body?.id === noteId) state.subscriptions++;
+			if (message.type === 'sr' && message.body?.id === noteId) state.subscriptions++;
 		});
 		socket.on('framereceived', ({ payload }) => {
 			const message = JSON.parse(String(payload));
@@ -134,9 +105,7 @@ test('real accounts update timeline and profile counters through streaming and r
 
 	try {
 		await pages[0].goto(`${BASE_URL}/`);
-		// 旧帖子链接会转到作者主页，帖子在主页时间线中显示。
-		await pages[1].goto(`${BASE_URL}/notes/${original.id}`);
-		await pages[1].waitForURL(/\/@statsa/);
+		await pages[1].goto(`${BASE_URL}/@statsa${suffix}`);
 		const articles = pages.map(page => noteArticle(page, text));
 		for (let index = 0; index < pages.length; index++) {
 			await expect(articles[index]).toBeVisible();
@@ -145,31 +114,23 @@ test('real accounts update timeline and profile counters through streaming and r
 			await expect.poll(() => networks[index].subscriptions).toBeGreaterThan(0);
 			await expect.poll(() => networks[index].partials).toBeGreaterThan(0);
 			expect(await pages[index].evaluate(() => document.visibilityState)).toBe('visible');
-			await observeMotion(pages[index], text);
 		}
 		await expect.poll(async () => (await api(request, author, 'notes/show', { noteId: original.id })).viewsCount).toBe(1);
 		for (const article of articles) await expect(counter(article, 'viewsCount')).toHaveText('1');
 
 		async function change(name: CounterName, expected: number, event: string, action: () => Promise<unknown>): Promise<void> {
-			const starts = await Promise.all(pages.map(async (page, index) => ({
-				updates: networks[index].updates.length,
-				partials: networks[index].partials,
-				motions: await page.evaluate(() => window.noteStatsMotion.length),
-			})));
+			const starts = networks.map(network => ({
+				updates: network.updates.length,
+				partials: network.partials,
+			}));
 			await action();
 			for (let index = 0; index < pages.length; index++) {
 				await expect(counter(articles[index], name)).toHaveText(String(expected));
 				await expect.poll(() => networks[index].updates.slice(starts[index].updates)).toContain(event);
 				await expect.poll(() => networks[index].partials).toBeGreaterThan(starts[index].partials);
-				await expect.poll(async () => pages[index].evaluate(({ start, counter }) => window.noteStatsMotion.slice(start).some(sample =>
-					sample.counter === counter && sample.duration === '0.3s' && !['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(sample.transform),
-				), { start: starts[index].motions, counter: counterNames.indexOf(name) })).toBe(true);
 			}
 			const serverNote = await api(request, author, 'notes/show', { noteId: original.id });
 			expect(serverNote[name]).toBe(expected);
-			for (const article of articles) {
-				await expect(article.locator('footer [class*="MkRollingNumber-root"]').nth(counterNames.indexOf(name)).locator('[aria-hidden="true"]')).toHaveCount(1);
-			}
 		}
 
 		await change('likeCount', 1, 'statsUpdated', () => api(request, visitor, 'notes/likes/create', { noteId: original.id }));

@@ -76,6 +76,7 @@ import {
 	MiUserListFavorite,
 	MiUserListMembership,
 	MiUserMemo,
+	MiUserRemark,
 	MiUserNotePining,
 	MiUserPending,
 	MiUserProfile,
@@ -517,6 +518,12 @@ const $userMemosRepository: Provider = {
 	inject: [DI.db],
 };
 
+const $userRemarksRepository: Provider = {
+	provide: DI.userRemarksRepository,
+	useFactory: (db: DataSource) => db.getRepository(MiUserRemark).extend(miRepository as MiRepository<MiUserRemark>),
+	inject: [DI.db],
+};
+
 const $chatMessagesRepository: Provider = {
 	provide: DI.chatMessagesRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiChatMessage).extend(miRepository as MiRepository<MiChatMessage>),
@@ -639,6 +646,7 @@ const $reversiGamesRepository: Provider = {
 		$flashsRepository,
 		$flashLikesRepository,
 		$userMemosRepository,
+		$userRemarksRepository,
 		$chatMessagesRepository,
 		$chatRoomsRepository,
 		$chatRoomMembershipsRepository,
@@ -720,6 +728,7 @@ const $reversiGamesRepository: Provider = {
 		$flashsRepository,
 		$flashLikesRepository,
 		$userMemosRepository,
+		$userRemarksRepository,
 		$chatMessagesRepository,
 		$chatRoomsRepository,
 		$chatRoomMembershipsRepository,

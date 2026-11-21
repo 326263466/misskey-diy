@@ -3,9 +3,15 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-@mixin theme {
-	// 覆盖编辑器的深浅色预设，不受预览和编辑页面的 CSS 加载顺序影响。
-	&:global(.md-editor[data-theme]) {
+// 适配项目字体、主题和滚动条，其余排版沿用编辑器默认样式。
+:root {
+	.md-editor[data-theme],
+	.md-editor-modal-container[data-theme] {
+		font-family: var(--MI-fontFamily);
+		// 阻断全站禁止选中文字的继承，内部按钮仍由编辑器控制。
+		user-select: text;
+		tab-size: initial;
+		text-size-adjust: auto;
 		--md-color: var(--MI_THEME-fg);
 		--md-hover-color: var(--MI_THEME-fgHighlighted);
 		--md-bk-color: var(--MI_THEME-panel);
@@ -19,7 +25,17 @@
 		--md-scrollbar-thumb-hover-color: var(--MI_THEME-scrollbarHandleHover);
 		--md-scrollbar-thumb-active-color: var(--MI_THEME-scrollbarHandleHover);
 
-		:global(.md-editor-preview) {
+		.md-editor-modal {
+			font-family: inherit;
+		}
+
+		// CodeMirror renders its placeholder as an element instead of ::placeholder.
+		.cm-placeholder {
+			color: var(--MI-inputPlaceholder);
+			opacity: 1;
+		}
+
+		.md-editor-preview {
 			--md-theme-color: var(--MI_THEME-fg);
 			--md-theme-color-reverse: var(--MI_THEME-panel);
 			--md-theme-color-hover: var(--MI_THEME-panelHighlight);
@@ -31,22 +47,72 @@
 			--md-theme-border-color-inset: var(--MI-dividerColor);
 			--md-theme-bg-color: var(--MI_THEME-panel);
 			--md-theme-bg-color-inset: var(--MI_THEME-panelHighlight);
-			--md-theme-code-inline-color: var(--MI_THEME-fg);
-			--md-theme-code-inline-bg-color: var(--MI_THEME-panelHighlight);
-			--md-theme-code-block-color: var(--MI_THEME-fg);
-			--md-theme-code-block-bg-color: var(--MI_THEME-panelHighlight);
-			--md-theme-code-before-bg-color: var(--MI_THEME-panelHighlight);
-			--md-theme-code-copy-tips-color: var(--MI_THEME-fg);
-			--md-theme-code-copy-tips-bg-color: var(--MI_THEME-popup);
-			--md-theme-code-active-color: var(--MI_THEME-accent);
-			--md-theme-code-line-number-color: var(--MI_THEME-fgTransparentWeak);
-			--md-theme-code-line-highlight-bg-color: var(--MI_THEME-accentedBg);
+			// 代码颜色和背景由 md-editor 自己的代码主题控制，保留其高亮效果。
 			--md-theme-quote-color: var(--MI_THEME-fg);
-			--md-theme-quote-border: 4px solid var(--MI_THEME-accent);
 			--md-theme-quote-bg-color: var(--MI_THEME-panelHighlight);
 			--md-theme-table-stripe-color: var(--MI_THEME-panelHighlight);
 			--md-theme-table-tr-bg-color: transparent;
 			--md-theme-table-td-border-color: var(--MI-dividerColor);
+		}
+
+		.md-editor-preview blockquote {
+			border-inline-start-color: var(--MI_THEME-accent);
+		}
+
+		// 原版手柄与面板同色，只补项目分割线，保留原版拖拽尺寸。
+		.md-editor-resize-operate {
+			box-shadow: inset var(--MI-dividerWidth) 0 var(--MI-dividerColor);
+		}
+
+		.md-editor-custom-scrollbar__track,
+		.md-editor-custom-scrollbar__thumb {
+			width: var(--MI-scrollbarSize);
+		}
+
+		.md-editor-custom-scrollbar__thumb {
+			border-radius: var(--MI-scrollbarRadius);
+		}
+
+		.md-editor-custom-scrollbar:not(:hover),
+		.md-editor-custom-scrollbar:has(.md-editor-custom-scrollbar:hover) {
+			> .md-editor-custom-scrollbar__track > .md-editor-custom-scrollbar__thumb {
+				background: transparent;
+			}
+		}
+
+		// 预览代码块的原生滚动条跟随项目，保留编辑区的隐藏和自绘机制。
+		.md-editor-preview .md-editor-code pre code:not(:hover) {
+			scrollbar-color: transparent transparent;
+
+			@supports selector(::-webkit-scrollbar) {
+				scrollbar-color: auto;
+
+				&::-webkit-scrollbar-thumb {
+					background: transparent;
+				}
+			}
+		}
+
+		@supports selector(::-webkit-scrollbar) {
+			.md-editor-preview ::-webkit-scrollbar {
+				width: var(--MI-scrollbarSize);
+				height: var(--MI-scrollbarSize);
+			}
+
+			.md-editor-preview ::-webkit-scrollbar-track,
+			.md-editor-preview ::-webkit-scrollbar-corner {
+				background: transparent;
+			}
+
+			.md-editor-preview ::-webkit-scrollbar-thumb {
+				border-radius: var(--MI-scrollbarRadius);
+				background: var(--MI_THEME-scrollbarHandle);
+
+				&:hover,
+				&:active {
+					background: var(--MI_THEME-scrollbarHandleHover);
+				}
+			}
 		}
 	}
 }

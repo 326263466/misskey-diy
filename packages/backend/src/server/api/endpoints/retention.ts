@@ -22,6 +22,11 @@ export const meta = {
 					type: 'string',
 					format: 'date-time',
 				},
+					dateKey: {
+						type: 'string',
+						optional: false, nullable: false,
+						description: 'Date key of the registration cohort in the server calendar (YYYY-M-D).',
+					},
 				users: {
 					type: 'number',
 				},
@@ -36,6 +41,7 @@ export const meta = {
 			},
 			required: [
 				'createdAt',
+					'dateKey',
 				'users',
 				'data',
 			],
@@ -68,6 +74,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			return records.map(record => ({
 				createdAt: record.createdAt.toISOString(),
+				dateKey: record.dateKey,
 				users: record.usersCount,
 				data: record.data,
 			}));

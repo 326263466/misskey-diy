@@ -4,9 +4,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader :actions="headerActions">
+<PageWithHeader :embedded="mobileLayout">
 	<template #header-actions>
-		<MkPaginationControl v-if="currentPaginator" :key="tab" :paginator="currentPaginator" compact/>
+		<div :class="$style.tools">
+			<MkPaginationControl v-if="currentPaginator" :key="tab" :paginator="currentPaginator" compact/>
+			<button v-if="tab !== 'directNotes'" v-tooltip="i18n.ts.filter" type="button" class="_button" :class="[$style.toolButton, { [$style.active]: currentFilter != null }]" :aria-label="i18n.ts.filter" :aria-pressed="currentFilter != null" @click="setFilter"><i class="ti ti-filter" aria-hidden="true"></i></button>
+			<button v-if="tab !== 'directNotes'" v-tooltip="i18n.ts.markAllAsRead" type="button" class="_button" :class="$style.toolButton" :aria-label="i18n.ts.markAllAsRead" @click="markAllAsRead"><i class="ti ti-checks" aria-hidden="true"></i></button>
+		</div>
 	</template>
 	<div class="_pageBody">
 		<!-- 指定用户可见但未 @ 的帖子不会产生通知，只能按帖子列表查看。 -->
@@ -18,10 +22,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, KeepAlive, markRaw, ref, useCssModule, useTemplateRef } from 'vue';
-import type { ComputedRef } from 'vue';
+import { computed, inject, KeepAlive, markRaw, ref, useCssModule, useTemplateRef } from 'vue';
+import type { ComputedRef, Ref } from 'vue';
 import { notificationTypes } from 'misskey-js';
-import type { PageHeaderItem } from '@/types/page-header.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { NotificationType } from '@/utility/notification-types.js';
 import MkStreamingNotificationsTimeline from '@/components/MkStreamingNotificationsTimeline.vue';
@@ -29,6 +32,7 @@ import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import MkPaginationControl from '@/components/MkPaginationControl.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { definePage } from '@/page.js';
 import { useRouter } from '@/router.js';
 import { Paginator } from '@/utility/paginator.js';
@@ -46,6 +50,7 @@ import type { NotificationCategory } from '@/utility/notification-types.js';
 import { prefer } from '@/preferences.js';
 import { TabPage } from '@/composables/use-tab-page.js';
 import type { TabPageHandle } from '@/composables/use-tab-page.js';
+import { deviceKind } from '@/utility/device-kind.js';
 
 type NotificationListTab = 'all' | NotificationCategory;
 
@@ -57,6 +62,7 @@ const props = withDefaults(defineProps<{
 
 const router = useRouter();
 const $style = useCssModule();
+const mobileLayout = inject<Readonly<Ref<boolean>>>('mobileLayout', computed(() => deviceKind === 'smartphone' || window.innerWidth <= 500));
 // 地址统一用小写连字符：/my/notifications/direct-notes
 const tab = computed<NotificationListTab | 'directNotes'>(() => {
 	if (props.initialTab === 'direct-notes') return 'directNotes';
@@ -88,7 +94,7 @@ const directNotesPaginator = markRaw(new Paginator('notes/mentions', {
 const timelineKey = computed(() => `${tab.value}:${currentFilter.value ?? 'all'}`);
 const isTimelineSelected = (identity: string) => identity === timelineKey.value;
 const timelineProps = computed(() => tab.value === 'directNotes'
-	? { paginator: directNotesPaginator, withControl: false, pageEmpty: true }
+	? { paginator: directNotesPaginator, withControl: false, pageEmpty: true, noGap: true }
 	: { class: $style.notifications, excludeTypes: excludeTypes.value, pageEmpty: true });
 const currentPaginator: ComputedRef<IPaginator | undefined> = computed(() => tab.value === 'directNotes' ? directNotesPaginator : notificationsTimeline.value?.content?.paginator);
 
@@ -139,31 +145,44 @@ function setFilter(ev: PointerEvent) {
 	os.popupMenu(items, ev.currentTarget ?? ev.target);
 }
 
-const headerActions = computed<PageHeaderItem[]>(() => ([tab.value !== 'directNotes' ? {
-	text: i18n.ts.filter,
-	icon: 'ti ti-filter',
-	highlighted: currentFilter.value != null,
-	handler: setFilter,
-} : undefined, tab.value !== 'directNotes' ? {
-	text: i18n.ts.markAllAsRead,
-	icon: 'ti ti-checks',
-	handler: () => {
-		// 失败提示由 apiWithDialog 处理
-		os.apiWithDialog('notifications/mark-all-as-read', {}).then(() => {
-			os.toast(i18n.ts.allMarkedAsRead, 'success');
-		}, () => {});
-	},
-} : undefined] as (PageHeaderItem | undefined)[]).filter(x => x !== undefined));
+function markAllAsRead() {
+	// 失败提示由 apiWithDialog 处理。
+	os.apiWithDialog('notifications/mark-all-as-read', {}).then(() => {
+		os.toast(i18n.ts.allMarkedAsRead, 'success');
+	}, () => {});
+}
 
 definePage(() => ({
 	title: i18n.ts.notifications,
-	icon: 'ti ti-bell',
+	icon: navigationIcons.notifications,
 }));
 </script>
 
 <style module lang="scss">
 .notifications {
+	--MI-notificationDateInset: v-bind("mobileLayout ? '12px' : '0px'");
+	min-width: 0;
+}
+
+.tools {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px;
+	min-width: 0;
+}
+
+.toolButton {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 32px;
+	height: 32px;
 	border-radius: var(--MI-radius);
-	overflow: clip;
+	color: var(--MI_THEME-fgTransparent);
+
+	&:hover { background: var(--MI_THEME-buttonHoverBg); }
+	&.active { color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); }
+	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
 }
 </style>

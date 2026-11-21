@@ -9,6 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:closeOnBackdrop="false"
 	:width="400"
 	:height="490"
+	autoHeight
 	:withOkButton="false"
 	:okButtonDisabled="false"
 	@close="onCancelClicked"
@@ -17,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #header>
 		{{ mode === 'create' ? i18n.ts._abuseReport._notificationRecipient.createRecipient : i18n.ts._abuseReport._notificationRecipient.modifyRecipient }}
 	</template>
-	<div v-if="loading === 0" style="display: flex; flex-direction: column; min-height: 100%;">
+	<div v-if="loading === 0" style="display: flex; flex-direction: column;">
 		<div class="_spacer _spacerCard" style="flex-grow: 1;">
 			<div :class="$style.root" class="_gaps_m">
 				<MkInput v-model="title">
@@ -232,19 +233,18 @@ async function fetchSystemWebhooks() {
 async function fetchModerators() {
 	await loadingScope(async () => {
 		const users = Array.of<entities.User>();
-		for (; ;) {
+		for (let page = 1; ; page++) {
 			const res = await misskeyApi('admin/show-users', {
-				limit: 100,
+				page,
+				pageSize: 100,
 				state: 'adminOrModerator',
 				origin: 'local',
-				offset: users.length,
 			});
 
-			if (res.length === 0) {
+			users.push(...res.items);
+			if (res.items.length === 0 || res.page * res.pageSize >= res.total) {
 				break;
 			}
-
-			users.push(...res);
 		}
 
 		moderators.value = users;

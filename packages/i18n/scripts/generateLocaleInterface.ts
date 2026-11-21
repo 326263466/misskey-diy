@@ -8,6 +8,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { load as loadYaml } from 'js-yaml';
 import ts from 'typescript';
+import { merge } from '../src/merge.js';
+import { zhCNOverrides } from '../src/zh-cn.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -63,7 +65,7 @@ function createMembers(record: LocaleRecord): ts.TypeElement[] {
 
 export async function generateLocaleInterface(localesDir: string): Promise<void> {
 	const locale = loadYaml(fs.readFileSync(`${localesDir}/zh-CN.yml`, 'utf-8')) as LocaleRecord;
-	const members = createMembers(locale);
+	const members = createMembers(merge(locale, zhCNOverrides));
 
 	const elements: ts.Statement[] = [
 		ts.factory.createImportDeclaration(

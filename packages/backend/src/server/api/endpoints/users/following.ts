@@ -8,7 +8,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { UsersRepository, FollowingsRepository, UserProfilesRepository } from '@/models/_.js';
 import { birthdaySchema } from '@/models/User.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { QueryService } from '@/core/QueryService.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 import { FollowingEntityService } from '@/core/entities/FollowingEntityService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { DI } from '@/di-symbols.js';
@@ -22,7 +22,7 @@ export const meta = {
 
 	description: 'Show everyone that this user is following.',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -30,7 +30,7 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'Following',
 		},
-	},
+	}),
 
 	errors: {
 		noSuchUser: {
@@ -81,11 +81,7 @@ export const paramDef = {
 		{
 			type: 'object',
 			properties: {
-				sinceId: { type: 'string', format: 'misskey:id' },
-				untilId: { type: 'string', format: 'misskey:id' },
-				sinceDate: { type: 'integer' },
-				untilDate: { type: 'integer' },
-				limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
+				...paginationParams,
 				birthday: { ...birthdaySchema, nullable: true, description: '@deprecated use get-following-users-by-birthday instead.' },
 			},
 		},
@@ -106,7 +102,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private utilityService: UtilityService,
 		private followingEntityService: FollowingEntityService,
-		private queryService: QueryService,
 		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
@@ -142,7 +137,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
-			const query = this.queryService.makePaginationQuery(this.followingsRepository.createQueryBuilder('following'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
+			const query = this.followingsRepository.createQueryBuilder('following')
 				.andWhere('following.followerId = :userId', { userId: user.id })
 				.innerJoinAndSelect('following.followee', 'followee');
 
@@ -160,11 +155,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
+			const total = await query.clone().getCount();
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
 			const followings = await query
-				.limit(ps.limit)
+				.orderBy('following.id', 'DESC')
+				.skip((page - 1) * ps.pageSize).take(ps.pageSize)
 				.getMany();
 
-			return await this.followingEntityService.packMany(followings, me, { populateFollowee: true });
+			const items = await this.followingEntityService.packMany(followings, me, { populateFollowee: true });
+			return { items, total, page, pageSize: ps.pageSize };
 		});
 	}
 }

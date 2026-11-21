@@ -42,6 +42,7 @@ export class PostScheduledNoteProcessorService {
 		}
 
 		try {
+			// Stored drafts were already accepted, including text combined by migrations.
 			const note = await this.noteCreateService.fetchAndCreate(draft.user, {
 				createdAt: new Date(),
 				fileIds: draft.fileIds,
@@ -54,13 +55,12 @@ export class PostScheduledNoteProcessorService {
 				replyId: draft.replyId,
 				publishReply: draft.replyId != null ? await this.noteDraftService.getPublication(draft) : undefined,
 				renoteId: draft.renoteId,
-				cw: draft.cw,
 				localOnly: draft.localOnly,
 				reactionAcceptance: draft.reactionAcceptance,
 				visibility: draft.visibility,
 				visibleUserIds: draft.visibleUserIds,
 				channelId: draft.channelId,
-			});
+			}, draft.text);
 
 			// await不要
 			this.noteDraftsRepository.remove(draft);

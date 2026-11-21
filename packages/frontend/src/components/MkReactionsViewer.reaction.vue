@@ -194,8 +194,8 @@ async function menu(ev: PointerEvent) {
 
 async function fetchUsers(): Promise<Misskey.entities.UserLite[]> {
 	if (mock) return [];
-	const reactions = await misskeyApi('notes/reactions', { noteId: props.noteId, type: props.reaction, limit: 2 });
-	return reactions.map(record => record.user);
+	const reactions = await misskeyApi('notes/reactions', { noteId: props.noteId, type: props.reaction, pageSize: 2 });
+	return reactions.items.map(record => record.user);
 }
 
 </script>

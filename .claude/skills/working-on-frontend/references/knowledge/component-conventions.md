@@ -1,21 +1,21 @@
-# Vue SFC 規約・テンプレート集 + a11y チェックリスト
+# Vue SFC 规范、模板集 + a11y 检查清单
 
-Misskey の Vue 3 SFC 規約と、新規 `Mk*` コンポーネント / 既存コンポーネント編集時のテンプレート / アクセシビリティ要件をまとめたページ。
+本页汇总 Misskey 的 Vue 3 SFC 规范，以及新增 `Mk*` 组件 / 编辑现有组件时使用的模板 / 可访问性要求。
 
-## 目次
+## 目录
 
-- [SFC スタイルの基本](#sfc-スタイルの基本)
-- [`<script>` / `<style>` 規約](#script--style-規約)
-- [テンプレート集](#テンプレート集)
-  - [simple (`<slot>` + 単純 props)](#simple-slot--単純-props)
-  - [generic + 2 ブロック script](#generic--2-ブロック-script)
-  - [`defineModel` で v-model 連動](#definemodel-で-v-model-連動)
-  - [emit + 名前付き slot で外部から動作を差し込む](#emit--名前付き-slot-で外部から動作を差し込む)
-- [a11y チェックリスト](#a11y-チェックリスト)
+- [SFC 写法基础](#sfc-写法基础)
+- [`<script>` / `<style>` 规范](#script--style-规范)
+- [模板集](#模板集)
+  - [simple (`<slot>` + 简单 props)](#simple-slot--简单-props)
+  - [generic + 2 个 script 块](#generic--2-个-script-块)
+  - [`defineModel` 与 v-model 联动](#definemodel-与-v-model-联动)
+  - [通过 emit + 具名 slot 从外部接入行为](#通过-emit--具名-slot-从外部接入行为)
+- [a11y 检查清单](#a11y-检查清单)
 
-## SFC スタイルの基本
+## SFC 写法基础
 
-Composition API + `<script setup lang="ts">` を基本とする (Options API は新規導入しない)。型宣言や module スコープのユーティリティを置きたい時は、setup ブロックと **併用** する形で追加の `<script lang="ts">` ブロックを置いて構わない (例: [MkInput.vue](../../../../../packages/frontend/src/components/MkInput.vue) は `SupportedTypes` 型を別ブロックで宣言してから setup を書いている)。SCSS は **CSS Modules** で書き、`<style lang="scss" module>` を使う。
+默认使用 Composition API + `<script setup lang="ts">` (新代码不引入 Options API)。需要放置类型声明或 module 作用域的工具函数时，可以额外放置与 setup 块**配合使用**的 `<script lang="ts">` 块 (例：[MkInput.vue](../../../../../packages/frontend/src/components/MkInput.vue) 先在独立块中声明 `SupportedTypes` 类型，再编写 setup)。SCSS 使用 **CSS Modules** 编写，采用 `<style lang="scss" module>`。
 
 ```vue
 <!--
@@ -41,24 +41,24 @@ import { ref } from 'vue';
 </style>
 ```
 
-## `<script>` / `<style>` 規約
+## `<script>` / `<style>` 规范
 
-| 項目 | 規約 | 新規不可 |
+| 项目 | 规范 | 新代码禁止 |
 |---|---|---|
-| `<script>` 開始タグ | `<script lang="ts" setup>` または `<script setup lang="ts">` (順序不問) | `<script>` (lang 無し) / Options API (`export default { data() {...} }`) |
-| Props 定義 | `defineProps<{ ... }>()` (type-only) | runtime object 形式 `defineProps({ name: { type: String } })` |
-| Emits 定義 | `defineEmits<{ (ev: 'click'): void }>()` (type-only) | runtime array 形式 `defineEmits(['click'])` |
-| 型ジェネリック | `<script setup lang="ts" generic="T extends ...">` 属性で渡す。複雑な型宣言が必要なら **2 ブロック構成** ([generic パターン](#generic--2-ブロック-script)) | — |
-| `<style>` 開始タグ | `<style lang="scss" module>`、参照は `:class="$style.foo"` | `<style scoped>` (module なし) は新規不可 (legacy 混在) |
-| CSS 値 | `var(--MI_THEME-...)` (テーマ) / `var(--MI-...)` (UI 共通定数) を使う | `#fff` / `rgb(...)` / `rgba(...)` のハードコード ([scss-modules.md](scss-modules.md)) |
-| グローバル class | `_button` / `_panel` / `_selectable` / `_buttonPrimary` 等の global utility class を活用 | — |
-| アイコン | Tabler icons クラス `<i class="ti ti-info-circle">` | インライン SVG / 別アイコンセット |
+| `<script>` 开始标签 | `<script lang="ts" setup>` 或 `<script setup lang="ts">` (顺序不限) | `<script>` (无 lang) / Options API (`export default { data() {...} }`) |
+| Props 定义 | `defineProps<{ ... }>()` (type-only) | runtime object 形式 `defineProps({ name: { type: String } })` |
+| Emits 定义 | `defineEmits<{ (ev: 'click'): void }>()` (type-only) | runtime array 形式 `defineEmits(['click'])` |
+| 类型泛型 | 通过 `<script setup lang="ts" generic="T extends ...">` 属性传入。需要复杂类型声明时使用 **2 个块的结构** ([generic 模式](#generic--2-个-script-块)) | — |
+| `<style>` 开始标签 | `<style lang="scss" module>`，通过 `:class="$style.foo"` 引用 | 新代码不使用 `<style scoped>` (无 module) (legacy 中混用) |
+| CSS 值 | 使用 `var(--MI_THEME-...)` (主题) / `var(--MI-...)` (UI 公共常量) | 硬编码 `#fff` / `rgb(...)` / `rgba(...)` ([scss-modules.md](scss-modules.md)) |
+| 全局 class | 使用 `_button` / `_panel` / `_selectable` / `_buttonPrimary` 等 global utility class | — |
+| 图标 | Tabler icons 类 `<i class="ti ti-info-circle">` | 内联 SVG / 其他图标集 |
 
-## テンプレート集
+## 模板集
 
-### simple (`<slot>` + 単純 props)
+### simple (`<slot>` + 简单 props)
 
-下記は `<slot>` + props + `withDefaults` の典型パターンを示す**合成例** (特定ファイルの写しではない)。実在する単純コンポーネントの例は [MkInfo.vue](../../../../../packages/frontend/src/components/MkInfo.vue) 等を参照。
+下面是展示 `<slot>` + props + `withDefaults` 典型模式的**组合示例** (不是某个文件的副本)。实际的简单组件示例可参考 [MkInfo.vue](../../../../../packages/frontend/src/components/MkInfo.vue) 等。
 
 ```vue
 <!--
@@ -105,17 +105,17 @@ const props = withDefaults(defineProps<{
 </style>
 ```
 
-ポイント:
+要点：
 
-- デフォルト値が必要なら `withDefaults(defineProps<{...}>(), { ... })` を使う (type-only のまま既定値を渡せる)
-- `_selectable` は本文選択を許可する global utility class ([scss-modules.md](scss-modules.md) 参照)
-- `<i class="ti ti-...">` は Tabler icons。`v-if` 切り替えで variant 別アイコンを出すのは多用パターン
+- 需要默认值时，使用 `withDefaults(defineProps<{...}>(), { ... })` (保持 type-only 即可传入默认值)
+- `_selectable` 是允许选择正文的 global utility class (参考 [scss-modules.md](scss-modules.md))
+- `<i class="ti ti-...">` 使用 Tabler icons。通过 `v-if` 切换不同 variant 的图标是常用模式
 
-### generic + 2 ブロック script
+### generic + 2 个 script 块
 
-参考: [MkInput.vue](../../../../../packages/frontend/src/components/MkInput.vue)
+参考：[MkInput.vue](../../../../../packages/frontend/src/components/MkInput.vue)
 
-型ジェネリックを取りつつ、その型計算や `type` エイリアス宣言を setup ブロックの中に書きたくない場合は、**型宣言用 `<script lang="ts">` と setup 用 `<script lang="ts" setup>` を 2 つ並べる** 構成にできる。
+需要接收类型泛型，又不希望在 setup 块中编写类型计算或 `type` 别名声明时，可以采用**并列放置类型声明用 `<script lang="ts">` 和 setup 用 `<script lang="ts" setup>` 两个块**的结构。
 
 ```vue
 <!--
@@ -138,7 +138,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts">
-// module scope: 型 / 定数 / 純関数のみ。setup の中から見える。
+// module scope：只放类型 / 常量 / 纯函数。setup 内可以访问。
 export type ChoiceItem<T> = {
 	value: T;
 	label: string;
@@ -161,17 +161,17 @@ function select(value: T) {
 </script>
 ```
 
-ポイント:
+要点：
 
-- `generic="T extends string | number"` の制約を付けることで、`v-model` で渡された型が `string` / `number` 系に限定される
-- 2 ブロック構成にする理由は **setup ブロック内では `export type` が書けない** から
-- `MkSelect.vue` のような複雑な型エクスポートをするコンポーネントで多用される
+- 添加 `generic="T extends string | number"` 约束，可将 `v-model` 传入的类型限定为 `string` / `number`
+- 使用两个块的结构，是因为 **setup 块内不能编写 `export type`**
+- 这种写法常用于 `MkSelect.vue` 等导出复杂类型的组件
 
-### `defineModel` で v-model 連動
+### `defineModel` 与 v-model 联动
 
-参考: [MkSelect.vue](../../../../../packages/frontend/src/components/MkSelect.vue), [MkRadios.vue](../../../../../packages/frontend/src/components/MkRadios.vue)
+参考：[MkSelect.vue](../../../../../packages/frontend/src/components/MkSelect.vue), [MkRadios.vue](../../../../../packages/frontend/src/components/MkRadios.vue)
 
-`defineModel` を使うと `props.modelValue` + `emit('update:modelValue', v)` の 2 行が 1 行に圧縮できる。
+使用 `defineModel` 可以将 `props.modelValue` + `emit('update:modelValue', v)` 两行合并为一行。
 
 ```vue
 <template>
@@ -195,15 +195,15 @@ const props = defineProps<{
 </script>
 ```
 
-ポイント:
+要点：
 
-- `defineModel<boolean>()` は **自動で `props.modelValue` と `emit('update:modelValue', v)` を生成** する。返り値は `Ref` なので `checked.value = ...` で書き換えると emit される
-- `defineModel('foo')` のように引数を渡すと `v-model:foo` (`props.foo` + `emit('update:foo', v)`) の連動が作れる
-- 新規ファイルの v-model 連動は原則として `defineModel` を使う (`props.modelValue` + `emit` の手書きは既存コードに残るのみ)
+- `defineModel<boolean>()` 会**自动生成 `props.modelValue` 和 `emit('update:modelValue', v)`**。返回值是 `Ref`，因此修改 `checked.value = ...` 就会触发 emit
+- 传入 `defineModel('foo')` 这类参数，可建立 `v-model:foo` (`props.foo` + `emit('update:foo', v)`) 联动
+- 新文件的 v-model 联动原则上使用 `defineModel` (手写 `props.modelValue` + `emit` 只在现有代码中保留)
 
-### emit + 名前付き slot で外部から動作を差し込む
+### 通过 emit + 具名 slot 从外部接入行为
 
-下記は emit + 名前付き slot の典型パターンを示す**合成例** (特定ファイルの写しではない)。クリック時の処理を呼び出し元に委ねるパターン (確認 UI など)。なお [MkButton.vue](../../../../../packages/frontend/src/components/MkButton.vue) 自体は `(ev: 'click', payload: PointerEvent)` のみを emit する単機能ボタンで、この合成例とは構造が異なる。
+下面是展示 emit + 具名 slot 典型模式的**组合示例** (不是某个文件的副本)。它将点击时的处理交给调用方 (确认 UI 等)。[MkButton.vue](../../../../../packages/frontend/src/components/MkButton.vue) 本身是只 emit `(ev: 'click', payload: PointerEvent)` 的单一功能按钮，结构与此组合示例不同。
 
 ```vue
 <template>
@@ -235,19 +235,19 @@ const emit = defineEmits<{
 </script>
 ```
 
-ポイント:
+要点：
 
-- 名前付き slot (`<slot name="header">`) と無名 slot (`<slot></slot>`) は両方使ってよい
-- `_panel` / `_button` / `_buttonPrimary` は global utility class なので、自前で同じスタイルを書かない
-- `emit('ok')` 等の単純 emit は中継するだけにし、`os.confirm` などの実際の確認 UI 起動は呼び出し元の責務にする (テスト・差し替えしやすくするため)
+- 可以同时使用具名 slot (`<slot name="header">`) 和无名 slot (`<slot></slot>`)
+- `_panel` / `_button` / `_buttonPrimary` 是 global utility class，不要自行编写相同样式
+- `emit('ok')` 等简单 emit 只负责转发，`os.confirm` 等实际确认 UI 的启动由调用方负责 (以便测试和替换)
 
-## a11y チェックリスト
+## a11y 检查清单
 
-Misskey の PR レビューで頻繁に出る a11y 指摘をまとめた。新規 / 既存コンポーネントを編集する時は以下を満たす。
+以下汇总 Misskey PR review 中常见的 a11y 问题。新增 / 编辑现有组件时，应满足下列要求。
 
-### クリック可能要素
+### 可点击元素
 
-#### 第一選択: `<button class="_button">`
+#### 首选：`<button class="_button">`
 
 ```vue
 <button class="_button" :class="$style.action" :disabled="disabled" @click="onClick">
@@ -255,13 +255,13 @@ Misskey の PR レビューで頻繁に出る a11y 指摘をまとめた。新�
 </button>
 ```
 
-- `_button` global class はボタンの装飾を除去するリセット (背景/枠線なし + `cursor: pointer` + disabled cursor)。focus ring や ripple は**付かない** — ripple 付きのボタンが要るなら `MkButton.vue` コンポーネントを使う
-- `<button>` はデフォルトで `tabindex` / Enter / Space / `aria-disabled` の挙動とブラウザ標準のフォーカスリングを持つので、追加の ARIA を書かなくてよい
-- form の中で意図せず submit させたくない場合は `type="button"` を明示する (省略時は `type="submit"` 扱い)
+- `_button` global class 是去除按钮装饰的重置样式 (无背景/边框 + `cursor: pointer` + disabled cursor)。它**不提供** focus ring 或 ripple — 需要 ripple 按钮时，使用 `MkButton.vue` 组件
+- `<button>` 默认具有 `tabindex` / Enter / Space / `aria-disabled` 行为和浏览器标准的 focus ring，因此无需额外编写 ARIA
+- 若不希望 form 中的按钮意外 submit，请显式设置 `type="button"` (省略时按 `type="submit"` 处理)
 
-#### やむを得ず `<div @click>` を使う場合
+#### 不得不使用 `<div @click>` 时
 
-装飾やレイアウト都合で `<button>` が使えないときは、**4 点セット** を必ず揃える。
+若因装饰或布局限制无法使用 `<button>`，务必补齐**四项配套能力**。
 
 ```vue
 <div
@@ -277,41 +277,41 @@ Misskey の PR レビューで頻繁に出る a11y 指摘をまとめた。新�
 </div>
 ```
 
-| 属性 / ハンドラ | なぜ必要か |
+| 属性 / 处理函数 | 为什么需要 |
 |---|---|
-| `role="button"` | スクリーンリーダーにボタンとして読ませる |
-| `tabindex="0"` | キーボードでフォーカス可能にする |
-| `@keydown.enter` | Enter で発火 (本物の `<button>` の挙動を再現) |
-| `@keydown.space.prevent` | Space で発火 + ページスクロール防止 |
-| `:aria-disabled` | disabled スタイルだけでなく状態も伝える |
+| `role="button"` | 让屏幕阅读器将其读作按钮 |
+| `tabindex="0"` | 允许键盘聚焦 |
+| `@keydown.enter` | 按 Enter 触发 (模拟原生 `<button>` 行为) |
+| `@keydown.space.prevent` | 按 Space 触发 + 防止页面滚动 |
+| `:aria-disabled` | 除了 disabled 样式，也传达状态 |
 
-`@keydown.enter` を忘れて click だけ付けるのが最頻出ミス。
+最常见的错误是只添加 click，忘记 `@keydown.enter`。
 
-#### `<a>` をボタン代わりに使うのは原則禁止
+#### 原则上禁止用 `<a>` 代替按钮
 
-URL に飛ばない `<a href="#" @click.prevent>` は a11y / SEO 両面で良くない。リンクなら `<MkA>` ([MkA.vue](../../../../../packages/frontend/src/components/global/MkA.vue))、アクションなら `<button>` を使う。
+不跳转 URL 的 `<a href="#" @click.prevent>` 在 a11y / SEO 两方面都不合适。链接使用 `<MkA>` ([MkA.vue](../../../../../packages/frontend/src/components/global/MkA.vue))，操作使用 `<button>`。
 
-### フォーム要素
+### 表单元素
 
-#### `<label>` 接続
+#### 关联 `<label>`
 
 ```vue
-<!-- ✅ for / id で結ぶ -->
+<!-- ✅ 用 for / id 关联 -->
 <label :for="id">{{ i18n.ts.username }}</label>
 <input :id="id" v-model="username" type="text">
 
-<!-- ✅ ラップする (id 不要) -->
+<!-- ✅ 用 label 包裹 (无需 id) -->
 <label>
 	{{ i18n.ts.username }}
 	<input v-model="username" type="text">
 </label>
 ```
 
-label を slot で受け取る共通コンポーネント ([MkInput.vue](../../../../../packages/frontend/src/components/MkInput.vue), [MkSwitch.vue](../../../../../packages/frontend/src/components/MkSwitch.vue)) を使うとこの規約は自然に守れる。
+使用通过 slot 接收 label 的公共组件 ([MkInput.vue](../../../../../packages/frontend/src/components/MkInput.vue), [MkSwitch.vue](../../../../../packages/frontend/src/components/MkSwitch.vue))，即可自然满足此规范。
 
-#### `aria-label` で代替
+#### 用 `aria-label` 替代
 
-slot や label を見せたくない (アイコンのみのボタンなど) 場合は `aria-label`:
+不希望显示 slot 或 label (例如纯图标按钮) 时，使用 `aria-label`：
 
 ```vue
 <button class="_button" :aria-label="i18n.ts.close" @click="emit('close')">
@@ -319,39 +319,39 @@ slot や label を見せたくない (アイコンのみのボタンなど) 場�
 </button>
 ```
 
-`aria-label` の値も i18n 経由にする (英語直書きは禁止)。
+`aria-label` 的值也必须经过 i18n (禁止直接写英文)。
 
-**実情:** 現状コードベースでは `aria-label` の使用例自体が乏しい (アイコンの hover ヒントには `:title="i18n.ts..."` が使われるが、`title` は tooltip でありスクリーンリーダー向けラベルの代替にはならない)。このため aria-label は確立した慣習というより a11y 上の推奨ベストプラクティスとして書いている。新規でアイコンのみのボタンを足すなら付けるのが望ましい。
+**实际情况：** 当前代码中 `aria-label` 用例本身很少 (图标的 hover 提示使用 `:title="i18n.ts..."`，但 `title` 是 tooltip，不能替代面向屏幕阅读器的标签)。因此，此处将 aria-label 作为 a11y 最佳实践推荐，而非已确立的惯例。新增纯图标按钮时，建议添加。
 
-### `:disabled` と `aria-disabled` の整合
+### 保持 `:disabled` 与 `aria-disabled` 一致
 
-- 本物の `<button :disabled>` ならブラウザが click を抑止するが、`<div role="button">` は止めてくれない。`aria-disabled` を付けるだけでなく、**ハンドラ側でも早期 return** する:
+- 原生 `<button :disabled>` 会由浏览器阻止 click，但 `<div role="button">` 不会。除了设置 `aria-disabled`，**处理函数也必须提前 return**：
 
 ```ts
 function onClick() {
-	if (props.disabled) return; // ← これが無いと disabled でも発火する
+	if (props.disabled) return; // ← 缺少此判断，disabled 时也会触发
 	// ...
 }
 ```
 
-### キーボード操作
+### 键盘操作
 
-- Tab で全ての操作可能要素にたどり着けること (`tabindex="-1"` を不用意に付けない)
-- モーダル / popup を開いたら focus trap を考える ([MkModal.vue](../../../../../packages/frontend/src/components/MkModal.vue) のような既存コンポーネントは内部で対応している)
-- リスト中の項目は矢印キー操作も考慮する。Space / Enter で開く・確定する UI は `MkSelect.vue` の `@keydown.space.enter`(メニューを開く) パターンを参考にする
+- Tab 应能到达所有可操作元素 (不要随意添加 `tabindex="-1"`)
+- 打开模态框 / popup 后，应考虑 focus trap ([MkModal.vue](../../../../../packages/frontend/src/components/MkModal.vue) 等现有组件内部已处理)
+- 列表项也应考虑方向键操作。通过 Space / Enter 打开或确认的 UI，可参考 `MkSelect.vue` 的 `@keydown.space.enter` (打开菜单) 模式
 
-### 既存実装の参考
+### 现有实现参考
 
-| パターン | 既存コンポーネント |
+| 模式 | 现有组件 |
 |---|---|
-| 標準的なボタン | [MkButton.vue](../../../../../packages/frontend/src/components/MkButton.vue) |
-| カスタム UI でも a11y を満たす | [MkSwitch.vue](../../../../../packages/frontend/src/components/MkSwitch.vue) |
+| 标准按钮 | [MkButton.vue](../../../../../packages/frontend/src/components/MkButton.vue) |
+| 自定义 UI 也满足 a11y | [MkSwitch.vue](../../../../../packages/frontend/src/components/MkSwitch.vue) |
 | input + label slot | [MkInput.vue](../../../../../packages/frontend/src/components/MkInput.vue) |
-| キーボード操作対応の選択 UI | [MkSelect.vue](../../../../../packages/frontend/src/components/MkSelect.vue) |
+| 支持键盘操作的选择 UI | [MkSelect.vue](../../../../../packages/frontend/src/components/MkSelect.vue) |
 
-### ありがちな PR レビュー指摘
+### 常见 PR review 问题
 
-- `<div @click>` に role / tabindex / keydown が無い
-- アイコンだけのボタンに `aria-label` が無い (Tabler icon 自体には意味情報が無い)
-- `disabled` スタイルだけ付けて `aria-disabled` / ハンドラ抑止が無い
-- フォーカスリング (`:focus-visible` / `outline`) を `outline: none` で消したまま放置
+- `<div @click>` 缺少 role / tabindex / keydown
+- 纯图标按钮缺少 `aria-label` (Tabler icon 本身不含语义信息)
+- 只有 `disabled` 样式，缺少 `aria-disabled` / 处理函数拦截
+- 去除 focus ring (`:focus-visible` / `outline`) 后，用 `outline: none` 放任不管

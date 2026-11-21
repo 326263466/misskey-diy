@@ -61,10 +61,11 @@ import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkFeatureBanner from '@/components/MkFeatureBanner.vue';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 
-const paginator = markRaw(new Paginator('i/signin-history', {
-	limit: 5,
+const paginator = markRaw(new PagedPaginator('i/signin-history', {
+	pageSize: 5,
+	withControl: true,
 }));
 
 async function change() {

@@ -4,15 +4,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkChannelList :paginator="paginator"/>
+<MkChannelList :paginator="paginator" directory inPageFooter/>
 </template>
 
 <script lang="ts" setup>
 import { markRaw } from 'vue';
 import MkChannelList from '@/components/MkChannelList.vue';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 
-const paginator = markRaw(new Paginator('channels/followed', {
-	limit: 10,
-}));
+const paginator = markRaw(new PagedPaginator('channels/followed'));
 </script>

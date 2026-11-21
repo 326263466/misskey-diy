@@ -49,6 +49,16 @@ export class MiUserProfile {
 	})
 	public jobTitle: string | null;
 
+	@Column({
+		...id(),
+		nullable: true,
+	})
+	public selectedBadgeRoleId: string | null;
+
+	// 区分旧账户的默认佩戴与用户主动取下。
+	@Column('boolean', { default: false })
+	public badgeRoleSelectionMade: boolean;
+
 	// Note: There's index named IDX_de22cd2b445eee31ae51cdbe99 for SUBSTR("birthday", 6, 5)
 	@Column('char', {
 		length: 10, nullable: true,

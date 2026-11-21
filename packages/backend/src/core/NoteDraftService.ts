@@ -65,7 +65,6 @@ export class NoteDraftService {
 	@bindThis
 	public async create(me: MiLocalUser, data: NoteDraftOptions, publishReply = false): Promise<MiNoteDraft> {
 		assertContentLength(data.text, data.replyId == null ? CONTENT_LIMITS.noteText : CONTENT_LIMITS.commentText);
-		assertContentLength(data.cw, CONTENT_LIMITS.noteCw);
 		//#region check draft limit
 		const policies = await this.roleService.getUserPolicies(me.id);
 
@@ -120,7 +119,6 @@ export class NoteDraftService {
 		const replyChanged = replyId !== draft.replyId;
 		assertContentLength(data.text === undefined && replyChanged ? draft.text : data.text,
 			replyId == null ? CONTENT_LIMITS.noteText : CONTENT_LIMITS.commentText, replyChanged ? undefined : draft.text);
-		assertContentLength(data.cw, CONTENT_LIMITS.noteCw, draft.cw);
 
 		//#region check draft limit
 		const policies = await this.roleService.getUserPolicies(me.id);

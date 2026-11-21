@@ -145,13 +145,15 @@ export class TransferService implements OnApplicationBootstrap, OnApplicationShu
 	}
 
 	@bindThis
-	public async list(userId: string, limit: number, untilId?: string, direction?: 'sent' | 'received') {
-		const pagination = untilId ? { id: LessThan(untilId) } : {};
-		const rows = await this.db.getRepository(MiTransfer).find({
-			where: direction === 'sent' ? { senderId: userId, ...pagination } : direction === 'received' ? { recipientId: userId, ...pagination } : [{ senderId: userId, ...pagination }, { recipientId: userId, ...pagination }],
-			order: { id: 'DESC' }, take: limit,
+	public async list(userId: string, requestedPage: number, pageSize: number, direction?: 'sent' | 'received') {
+		const repository = this.db.getRepository(MiTransfer);
+		const where = direction === 'sent' ? { senderId: userId } : direction === 'received' ? { recipientId: userId } : [{ senderId: userId }, { recipientId: userId }];
+		const total = await repository.count({ where });
+		const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)));
+		const rows = await repository.find({
+			where, order: { id: 'DESC' }, skip: (page - 1) * pageSize, take: pageSize,
 		});
-		return Promise.all(rows.map(row => this.show(row.id, userId)));
+		return { items: await Promise.all(rows.map(row => this.show(row.id, userId))), total, page, pageSize };
 	}
 
 	@bindThis

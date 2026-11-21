@@ -131,6 +131,12 @@ export const meta = {
 			id: '8feff0ba-5ab5-585b-31f4-4df816663fad',
 		},
 
+		invalidBadgeRole: {
+			message: 'You cannot wear this role badge.',
+			code: 'INVALID_BADGE_ROLE',
+			id: '0c7c761e-f1d0-42e3-b5f1-ab61bb9e5927',
+		},
+
 		nameContainsProhibitedWords: {
 			message: 'Your new name contains prohibited words.',
 			code: 'YOUR_NAME_CONTAINS_PROHIBITED_WORDS',
@@ -165,6 +171,7 @@ export const paramDef = {
 		location: { ...locationSchema, nullable: true },
 		company: shortProfileText,
 		jobTitle: shortProfileText,
+		selectedBadgeRoleId: { type: 'string', format: 'misskey:id', nullable: true },
 		birthday: { ...birthdaySchema, nullable: true },
 		lang: { type: 'string', enum: [null, ...Object.keys(langmap)] as string[], nullable: true },
 		avatarId: { type: 'string', format: 'misskey:id', nullable: true },
@@ -225,6 +232,7 @@ export const paramDef = {
 		makeNotesHiddenBefore: { type: 'integer', nullable: true },
 		isBot: { type: 'boolean' },
 		isCat: { type: 'boolean' },
+		enableTipping: { type: 'boolean' },
 		injectFeaturedNote: { type: 'boolean' },
 		receiveAnnouncementEmail: { type: 'boolean' },
 		alwaysMarkNsfw: { type: 'boolean' },
@@ -332,6 +340,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const updates = {} as Partial<MiUser>;
 			const profileUpdates = {} as Partial<MiUserProfile>;
+			const badgeRequested = ps.selectedBadgeRoleId !== undefined;
+			const validateBadgeRole = async (candidateUser: MiUser) => {
+				if (ps.selectedBadgeRoleId == null) return;
+				const roles = await this.roleService.getUserBadgeRoles(user.id, { fresh: true, user: candidateUser });
+				if (!roles.some(role => role.id === ps.selectedBadgeRoleId && role.isPublic && role.asBadge)) {
+					throw new ApiError(meta.errors.invalidBadgeRole);
+				}
+			};
 			const autoRepliesPatch = ps.onlineStatusAutoReplies === undefined ? undefined : Object.fromEntries(
 				Object.entries(ps.onlineStatusAutoReplies).map(([status, text]) => [status, text?.trim() ?? null]),
 			);
@@ -378,6 +394,25 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				this.globalEventService.publishInternalEvent('localUserUpdated', { id: user.id });
 				if (publicPresenceChanged) this.globalEventService.publishUserStats(user.id);
 				const iObj = await this.userEntityService.pack(user.id, user, { schema: 'MeDetailed', includeSecrets: isSecure });
+				this.globalEventService.publishMainStream(user.id, 'meUpdated', iObj);
+				return iObj;
+			}
+
+			const badgeOnly = badgeRequested && Object.entries(ps)
+				.every(([key, value]) => !(key in paramDef.properties) || key === 'selectedBadgeRoleId' || value === undefined);
+			if (badgeOnly) {
+				await validateBadgeRole(user);
+				await this.userProfilesRepository.update(user.id, {
+					selectedBadgeRoleId: ps.selectedBadgeRoleId,
+					badgeRoleSelectionMade: true,
+				});
+				const updatedProfile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });
+				this.cacheService.userProfileCache.set(user.id, updatedProfile);
+				this.globalEventService.publishUserStats(user.id);
+				const iObj = await this.userEntityService.pack(user.id, user, {
+					schema: 'MeDetailed', includeSecrets: isSecure, userProfile: updatedProfile,
+					freshBadgeRoles: ps.selectedBadgeRoleId != null,
+				});
 				this.globalEventService.publishMainStream(user.id, 'meUpdated', iObj);
 				return iObj;
 			}
@@ -475,6 +510,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if ((typeof ps.makeNotesFollowersOnlyBefore === 'number') || (ps.makeNotesFollowersOnlyBefore === null)) updates.makeNotesFollowersOnlyBefore = ps.makeNotesFollowersOnlyBefore;
 			if ((typeof ps.makeNotesHiddenBefore === 'number') || (ps.makeNotesHiddenBefore === null)) updates.makeNotesHiddenBefore = ps.makeNotesHiddenBefore;
 			if (typeof ps.isCat === 'boolean') updates.isCat = ps.isCat;
+			if (typeof ps.enableTipping === 'boolean') updates.enableTipping = ps.enableTipping;
 			if (typeof ps.injectFeaturedNote === 'boolean') profileUpdates.injectFeaturedNote = ps.injectFeaturedNote;
 			if (typeof ps.receiveAnnouncementEmail === 'boolean') profileUpdates.receiveAnnouncementEmail = ps.receiveAnnouncementEmail;
 			if (typeof ps.alwaysMarkNsfw === 'boolean') {
@@ -600,6 +636,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				updates.alsoKnownAs = newAlsoKnownAs.size > 0 ? Array.from(newAlsoKnownAs) : null;
 			}
 
+			if (badgeRequested) {
+				// 同一请求修改的账户条件也必须满足，校验失败前不写入其他字段。
+				await validateBadgeRole({ ...user, ...updates });
+				profileUpdates.selectedBadgeRoleId = ps.selectedBadgeRoleId;
+				profileUpdates.badgeRoleSelectionMade = true;
+			}
+
 			//#region emojis/tags
 
 			let emojis = [] as string[];
@@ -659,13 +702,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				...profileUpdates,
 				verifiedLinks: [],
 			});
-			if (ps.followingVisibility !== undefined || ps.followersVisibility !== undefined || publicPresenceChanged) {
+			const badgeEligibilityChanged = ps.isBot !== undefined || ps.isCat !== undefined || ps.isLocked !== undefined || ps.isExplorable !== undefined;
+			if (ps.followingVisibility !== undefined || ps.followersVisibility !== undefined || publicPresenceChanged || badgeRequested || badgeEligibilityChanged) {
 				this.globalEventService.publishUserStats(user.id);
 			}
 
 			const iObj = await this.userEntityService.pack(user.id, user, {
 				schema: 'MeDetailed',
 				includeSecrets: isSecure,
+				freshBadgeRoles: badgeRequested && ps.selectedBadgeRoleId != null,
 			});
 
 			const updatedProfile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });

@@ -14,10 +14,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</button>
 	</header>
 	<Transition
-		:enterActiveClass="prefer.s.animation ? $style.folderToggleEnterActive : ''"
-		:leaveActiveClass="prefer.s.animation ? $style.folderToggleLeaveActive : ''"
-		:enterFromClass="prefer.s.animation ? $style.folderToggleEnterFrom : ''"
-		:leaveToClass="prefer.s.animation ? $style.folderToggleLeaveTo : ''"
+		:css="prefer.r.animation.value"
+		:enterActiveClass="$style.folderToggleEnterActive"
+		:leaveActiveClass="$style.folderToggleLeaveActive"
+		:enterFromClass="$style.folderToggleEnterFrom"
+		:leaveToClass="$style.folderToggleLeaveTo"
 	>
 		<div v-show="showBody" :id="bodyId" :class="$style.body" data-foldable-section-body>
 			<div :class="$style.bodyInner" data-foldable-section-body-inner>
@@ -78,9 +79,10 @@ onBeforeUnmount(() => {
 <style lang="scss" module>
 .folderToggleEnterActive, .folderToggleLeaveActive {
 	overflow: clip;
-	// 只过渡 grid-template-rows: 混入 opacity 会让包含图表的内容在动画首尾
-	// 反复提升/移除合成层, 造成一次明显的掉帧; 时长压短减少逐帧重排的暴露窗口
-	transition: grid-template-rows 0.25s !important;
+	// 仅过渡折叠高度，避免图表内容因透明度动画反复改变合成层。
+	@media (prefers-reduced-motion: no-preference) {
+		transition: grid-template-rows 0.25s;
+	}
 }
 
 .body.folderToggleEnterFrom, .body.folderToggleLeaveTo {

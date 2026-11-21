@@ -5,10 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div ref="results">
-	<MkPagination v-if="submittedQuery" :paginator="paginator" :pageEmpty="!preview">
+	<MkPagination v-if="submittedQuery" :paginator="paginator" pageEmpty>
+		<template #empty><div :class="$style.state" role="status"><i class="ti ti-search" aria-hidden="true"></i>{{ i18n.ts.nothing }}</div></template>
+		<template #loading><div :class="$style.state"><MkLoading inline showLabel/></div></template>
 		<template #default="{ items }">
-			<div class="_gaps_s">
-				<MkArticlePreview v-for="article in items" :key="article.id" :article="article" :searchQuery="submittedQuery"/>
+			<div :class="$style.grid">
+				<MkArticlePreview v-for="article in items" :key="article.id" :article="article" :searchQuery="submittedQuery" variant="grid"/>
 			</div>
 		</template>
 	</MkPagination>
@@ -17,6 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, markRaw, useTemplateRef } from 'vue';
+import { i18n } from '@/i18n.js';
 import { useSearchHighlight } from '@/composables/use-search-highlight.js';
 import MkArticlePreview from '@/components/MkArticlePreview.vue';
 import MkPagination from '@/components/MkPagination.vue';
@@ -25,20 +28,29 @@ import { searchErrorMessage } from '@/utility/search-error.js';
 
 const props = withDefaults(defineProps<{
 	query?: string;
-	userId?: string;
-	preview?: boolean;
 }>(), {
 	query: '',
-	userId: undefined,
-	preview: false,
 });
 
 const submittedQuery = computed(() => props.query.trim());
 useSearchHighlight(useTemplateRef('results'), submittedQuery);
 const paginator = computed(() => markRaw(new Paginator('articles/list', {
-	limit: props.preview ? 3 : 10,
-	noPaging: props.preview,
+	limit: 12,
 	getErrorMessage: searchErrorMessage,
-	params: { query: submittedQuery.value, sort: 'latest', userId: props.userId },
+	params: { query: submittedQuery.value, sort: 'latest' },
 })));
 </script>
+
+<style lang="scss" module>
+@use '../styles/search.scss' as search;
+
+.state {
+	@include search.previewState;
+}
+
+.grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+	gap: var(--MI-cardGap);
+}
+</style>

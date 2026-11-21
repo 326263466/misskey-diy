@@ -4,9 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="show || $slots.actions" :class="[$style.container, { [$style.containerEmbedded]: embedded }]">
-	<div ref="el" data-page-header :class="[$style.root, { [$style.mobile]: mobileLayout, [$style.embedded]: embedded, [$style.tabsBelow]: tabsBelow, [$style.scrolled]: scrolled && !embedded }]">
-		<div :class="[$style.upper, { [$style.slim]: narrow && !tabsInline, [$style.thin]: thin_, [$style.hasCustomActions]: $slots.actions }]">
+<div v-if="show || $slots.actions || $slots.content" :class="[$style.container, { [$style.containerEmbedded]: embedded }]">
+	<div ref="el" data-page-header :class="[$style.root, { [$style.mobile]: mobileLayout, [$style.embedded]: embedded, [$style.tabsBelow]: tabsBelow, [$style.stuck]: stuck, [$style.scrolled]: scrolled && (!embedded || translucentOnScroll) }]">
+		<div v-if="$slots.content" :class="$style.content"><slot name="content"></slot></div>
+		<div v-else :class="[$style.upper, { [$style.slim]: narrow && !tabsInline, [$style.thin]: thin_, [$style.hasCustomActions]: $slots.actions || hasActions, [$style.inlineTabs]: tabsInline }]">
 			<button v-if="displayBackButton_" type="button" class="_button" :class="$style.backButton" :aria-label="i18n.ts.goBack" @click.stop="goBack"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 			<button v-else-if="!thin_ && (narrow || deviceKind === 'smartphone') && props.displayMyAvatar && $i" type="button" class="_button" :aria-label="i18n.ts.account" @click="openAccountMenu">
 				<MkAvatar :class="$style.avatar" :user="$i"/>
@@ -28,12 +29,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</span>
 					</span>
 				</button>
-				<XTabs v-if="hasTabs && !tabsBelow && (tabsInline || !narrow || hideTitle)" :class="$style.tabs" :tab="tab" :tabs="tabs" :rootEl="el" @update:tab="key => emit('update:tab', key)" @tabClick="onTabClick"/>
 			</template>
+			<XTabs v-if="hasTabs && !tabsBelow && (tabsInline || !narrow || hideTitle)" :class="$style.tabs" :tab="tab" :tabs="tabs" :rootEl="el" @update:tab="key => emit('update:tab', key)" @tabClick="onTabClick"/>
 			<div v-if="$slots.actions || (!thin_ && narrow && !hideTitle && !tabsInline) || (actions && actions.length > 0)" :class="[$style.buttons, { [$style.customActions]: $slots.actions }]">
 				<slot name="actions"></slot>
 				<template v-for="action in actions">
-					<button v-tooltip.icon="action.text" class="_button" :class="[$style.button, { [$style.highlighted]: action.highlighted }]" :aria-label="action.text" @click.stop="action.handler" @touchstart="preventDrag"><i :class="action.icon"></i></button>
+					<MkButton :class="$style.button" small :active="action.highlighted" :danger="action.danger" :wait="action.loading" :minWait="400" :aria-label="action.text" @click.stop="action.handler" @touchstart="preventDrag"><i :class="action.icon" aria-hidden="true"></i><template v-if="action.text"> {{ action.text }}</template></MkButton>
 				</template>
 			</div>
 		</div>
@@ -62,6 +63,8 @@ export type PageHeaderProps = {
 	displayMyAvatar?: boolean;
 	displayBackButton?: boolean;
 	embedded?: boolean;
+	/** 嵌入列表的页头也可在滚动时使用首页的半透明背景。 */
+	translucentOnScroll?: boolean;
 	onScrollToTop?: () => void;
 };
 </script>
@@ -71,6 +74,7 @@ import { onMounted, onUnmounted, ref, inject, useTemplateRef, computed, unref } 
 import type { Ref } from 'vue';
 import { scrollToTop, getScrollContainer } from '@@/js/scroll.js';
 import XTabs from './MkPageHeader.tabs.vue';
+import MkButton from '@/components/MkButton.vue';
 import { getAccountMenu } from '@/accounts.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { $i } from '@/i.js';
@@ -78,6 +82,7 @@ import { DI } from '@/di.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { useRouter } from '@/router.js';
+import { prefer } from '@/preferences.js';
 
 const props = withDefaults(defineProps<PageHeaderProps>(), {
 	tabs: () => ([] as Tab[]),
@@ -123,7 +128,8 @@ const top = () => {
 	if (props.onScrollToTop) {
 		props.onScrollToTop();
 	} else if (el.value) {
-		scrollToTop(el.value, { behavior: 'smooth' });
+		const animated = prefer.s.animation && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		scrollToTop(el.value, { behavior: animated ? 'smooth' : 'instant' });
 	}
 };
 
@@ -140,11 +146,20 @@ function onTabClick(): void {
 }
 
 const scrolled = ref(false);
+const stuck = ref(false);
 let scrollContainer: HTMLElement | null = null;
 let scrollListenerTarget: EventTarget | null = null;
+let stickyContainer: HTMLElement | null = null;
 
 function onHeaderScroll() {
-	scrolled.value = (scrollContainer?.scrollTop ?? window.scrollY) > 4;
+	const scrollTop = scrollContainer?.scrollTop ?? window.scrollY;
+	scrolled.value = scrollTop > 4;
+	if (!stickyContainer || !el.value?.getClientRects().length) { stuck.value = false; return; }
+	const viewportTop = scrollContainer
+		? scrollContainer.getBoundingClientRect().top + scrollContainer.clientTop + (parseFloat(getComputedStyle(scrollContainer).paddingTop) || 0)
+		: 0;
+	const stickyTop = parseFloat(getComputedStyle(stickyContainer).top) || 0;
+	stuck.value = scrollTop > 0 && Math.abs(stickyContainer.getBoundingClientRect().top - viewportTop - stickyTop) < 1;
 }
 
 let ro: ResizeObserver | null;
@@ -157,6 +172,7 @@ onMounted(() => {
 			window.requestAnimationFrame(() => {
 				if (el.value && el.value.parentElement && window.document.body.contains(el.value as HTMLElement)) {
 					narrow.value = el.value.parentElement.offsetWidth < 500;
+					onHeaderScroll();
 				}
 			});
 		});
@@ -165,6 +181,11 @@ onMounted(() => {
 
 	if (el.value) {
 		scrollContainer = getScrollContainer(el.value as HTMLElement);
+		for (let parent = el.value.parentElement; parent && parent !== scrollContainer; parent = parent.parentElement) {
+			if (getComputedStyle(parent).position !== 'sticky') continue;
+			stickyContainer = parent;
+			break;
+		}
 		const target: EventTarget = scrollContainer ?? window;
 		scrollListenerTarget = target;
 		target.addEventListener('scroll', onHeaderScroll, { passive: true });
@@ -189,8 +210,21 @@ onUnmounted(() => {
 	padding-bottom: 0;
 }
 
+.content {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	min-height: var(--height);
+	padding: 8px var(--MI-pageContentPadding, var(--MI-cardPadding));
+	box-sizing: border-box;
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
 .root {
 	@include page-header.surface;
+
+	:global(._tabUnderline)::after { display: var(--MI-pageHeaderTabUnderlineDisplay, none); }
 
 	// 既定はカード（パネル）と同じ不透明色。下にコンテンツが潜り込んだ時だけ半透明+ぼかし
 	background: var(--MI_THEME-panel);
@@ -199,28 +233,43 @@ onUnmounted(() => {
 	transition: background 0.2s;
 }
 
-.scrolled {
+.scrolled, .embedded.scrolled {
 	background: color(from var(--MI_THEME-panel) srgb r g b / 0.75);
 	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
 	backdrop-filter: var(--MI-blur, blur(15px));
 }
 
+.root.stuck {
+	border-start-start-radius: 0;
+	border-start-end-radius: 0;
+}
+
 .embedded {
 	position: relative;
 	background: var(--MI_THEME-panel);
-	color: var(--MI_THEME-fg);
+	color: var(--MI_THEME-pageHeaderFg);
 	backdrop-filter: none;
 	border-bottom: none;
 	border-bottom-left-radius: 0;
 	border-bottom-right-radius: 0;
+
+	.upper {
+		padding-inline: var(--MI-pageContentPadding, var(--MI-cardPadding));
+		box-sizing: border-box;
+	}
+
+	.upper > .titleContainer { margin-left: 0; }
+	.upper > .tabs:first-child { padding-inline: 0; }
+	.upper > .buttons,
+	.upper > .customActions:only-child { padding-inline: 0; }
 
 	&::after {
 		content: '';
 		position: absolute;
 		inset-inline: 0;
 		bottom: 0;
-		height: var(--MI-dividerWidth);
-		background: var(--MI-dividerColor);
+		height: 0;
+		border-bottom: var(--MI-divider);
 		pointer-events: none;
 	}
 }
@@ -236,7 +285,7 @@ onUnmounted(() => {
 }
 
 .upper {
-	--margin: 12px;
+	--margin: 16px;
 	display: flex;
 	gap: var(--margin);
 	align-items: center;
@@ -247,20 +296,15 @@ onUnmounted(() => {
 	}
 
 	.tabs {
-		flex: 1;
+		flex: 1 1 auto;
 		min-width: 0;
+		max-width: 100%;
 		margin-right: auto;
 	}
 
 	&.thin {
-		--margin: 8px;
+		--margin: 12px;
 		--MI-headerActionSize: 32px;
-
-		> .buttons {
-			> .button {
-				font-size: 0.9em;
-			}
-		}
 	}
 
 	&.slim {
@@ -273,7 +317,7 @@ onUnmounted(() => {
 	}
 
 	&.hasCustomActions {
-		row-gap: 0;
+		flex-wrap: nowrap;
 		height: auto;
 		min-height: var(--height);
 
@@ -281,6 +325,14 @@ onUnmounted(() => {
 			min-height: var(--height);
 		}
 	}
+}
+
+.upper.inlineTabs {
+	flex-wrap: nowrap;
+	gap: 8px;
+
+	.tabs { flex: 1 1 0; }
+	.customActions { flex: 0 1 auto; }
 }
 
 .lower {
@@ -314,10 +366,14 @@ onUnmounted(() => {
 .buttons {
 	flex-shrink: 0;
 	display: flex;
+	flex-wrap: nowrap;
 	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
 	margin-left: auto;
 	min-width: var(--height);
-	height: var(--height);
+	min-height: var(--height);
+	height: auto;
 	padding-right: 8px;
 	&:empty {
 		width: var(--height);
@@ -326,15 +382,26 @@ onUnmounted(() => {
 
 .customActions {
 	box-sizing: border-box;
+	flex-shrink: 1;
 	height: auto;
 	min-height: var(--height);
 	max-width: calc(100% - 16px);
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
 	justify-content: flex-end;
 	margin-left: auto;
 	padding: 0 8px 0 0;
 	// 插入的透明按钮继承颜色，与后面的操作图标同色
-	color: var(--MI_THEME-fgTransparentWeak);
+	color: inherit;
+	min-width: 0;
+
+	&:only-child {
+		flex: 1;
+		max-width: 100%;
+		margin-left: 0;
+		padding-inline: 12px;
+
+		> * { min-width: 0; }
+	}
 }
 
 .avatar {
@@ -347,18 +414,18 @@ onUnmounted(() => {
 }
 
 .button {
-	@include page-header.action;
+	@include page-header.control;
 	position: relative;
-
-	&.highlighted {
-		color: var(--MI_THEME-accent);
-	}
 }
 
-.fullButton {
-	& + .fullButton {
-		margin-left: 12px;
-	}
+.buttons > .button {
+	padding-inline: .5rem;
+}
+
+.customActions > :global(._button),
+.customActions :global(._adminHeaderToolbar) > :global(._button),
+.customActions :global(._adminToolbarActions) > :global(._button) {
+	@include page-header.control;
 }
 
 .backButton {
@@ -380,7 +447,7 @@ onUnmounted(() => {
 }
 
 .mobile {
-	.upper { --margin: 8px; }
+	.upper { --margin: 12px; }
 	.upper .tabs:first-child { padding-inline: var(--MI-margin); }
 	.upper.thin { --MI-headerActionSize: var(--MI-mobileTouchTarget); }
 	.lower, .lower.thin { --height: var(--MI-pageTabHeight); }
@@ -388,8 +455,9 @@ onUnmounted(() => {
 	.title { font-weight: 600; }
 	.upper .titleContainer { flex: 1; max-width: none; margin-right: 0; }
 	.titleContainerWithBackButton .titleIcon { display: none; }
-	.customActions { flex-wrap: nowrap; gap: 4px; }
 	.customActions > * { min-height: var(--MI-mobileTouchTarget); }
+	.buttons > .button { min-height: var(--MI-mobileTouchTarget); }
+	.upper.hasCustomActions .customActions { max-width: 100%; }
 }
 
 .titleContainer {
@@ -400,7 +468,6 @@ onUnmounted(() => {
 	overflow: clip;
 	white-space: nowrap;
 	text-align: left;
-	font-weight: bold;
 	flex-shrink: 1;
 	margin-left: 12px;
 
@@ -434,6 +501,7 @@ onUnmounted(() => {
 .title {
 	display: block;
 	min-width: 0;
+	font-weight: bold;
 	line-height: 1.1;
 	> span { display: block; }
 }
@@ -445,15 +513,5 @@ onUnmounted(() => {
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-
-	&.activeTab {
-		color: var(--MI_THEME-fgTransparent);
-		text-align: center;
-
-		> .chevron {
-			display: inline-block;
-			margin-left: 6px;
-		}
-	}
 }
 </style>

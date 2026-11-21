@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="el" class="_pageLayout" :class="[$style.layout, $style.adminScope, { _pageLayoutWithSidebar: !narrow && !inWindow, [$style.sidebarCollapsed]: sidebarCompact, [$style.drawerOpen]: mobileSidebarOpen, [$style.narrow]: narrow, [$style.inWindow]: inWindow, [$style.noAnimation]: !prefer.s.animation }]">
+<div ref="el" class="_pageLayout _adminScope" :class="[$style.layout, { _pageLayoutWithSidebar: !narrow && !inWindow, [$style.sidebarCollapsed]: sidebarCompact, [$style.drawerOpen]: mobileSidebarOpen, [$style.narrow]: narrow, [$style.inWindow]: inWindow, [$style.noAnimation]: !prefer.s.animation }]">
 	<nav v-show="!inWindow" :id="navigationId" ref="navigation" class="_pageNavigation _pageNavigationFill" :class="$style.navigation" :aria-label="i18n.ts.controlPanel" :aria-hidden="narrow && !mobileSidebarOpen ? true : undefined" :inert="narrow && !mobileSidebarOpen" @keydown="onNavigationKeydown">
 		<div :class="$style.brand">
 			<MkA to="/admin/overview" :class="$style.brandLink" :aria-label="instance.name ?? i18n.ts.controlPanel">
@@ -15,21 +15,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 
 		<div :class="$style.navigationBody">
-			<MkSuperMenu :def="menuDef" :searchIndex="searchIndex" :compact="sidebarCompact" :class="$style.menu">
-				<div class="_gaps_s" :class="$style.notices">
-					<MkInfo v-if="thereIsUnresolvedAbuseReport" warn>{{ i18n.ts.thereIsUnresolvedAbuseReportWarning }} <MkA to="/admin/abuses" class="_link">{{ i18n.ts.check }}</MkA></MkInfo>
-					<MkInfo v-if="noMaintainerInformation" warn>{{ i18n.ts.noMaintainerInformationWarning }} <MkA to="/admin/settings" class="_link">{{ i18n.ts.configure }}</MkA></MkInfo>
-					<MkInfo v-if="noInquiryUrl" warn>{{ i18n.ts.noInquiryUrlWarning }} <MkA to="/admin/settings" class="_link">{{ i18n.ts.configure }}</MkA></MkInfo>
-					<MkInfo v-if="noBotProtection" warn>{{ i18n.ts.noBotProtectionWarning }} <MkA to="/admin/security" class="_link">{{ i18n.ts.configure }}</MkA></MkInfo>
-					<MkInfo v-if="noEmailServer" warn>{{ i18n.ts.noEmailServerWarning }} <MkA to="/admin/email-settings" class="_link">{{ i18n.ts.configure }}</MkA></MkInfo>
-				</div>
-			</MkSuperMenu>
+			<MkSuperMenu :def="menuDef" :searchTo="inWindow ? undefined : `#${menuSearchId}`" :searchPlaceholder="i18n.ts._adminMenu.search" :compact="sidebarCompact" :class="$style.menu"/>
 		</div>
 	</nav>
 	<button v-show="!inWindow && narrow && mobileSidebarOpen" type="button" class="_button" :class="$style.drawerBackdrop" :aria-label="i18n.ts.close" tabindex="-1" @click="closeSidebar"></button>
 	<header v-if="!inWindow" :class="$style.toolbar" :inert="narrow && mobileSidebarOpen">
-		<button ref="sidebarToggle" v-tooltip.noDelay="i18n.ts.menu" type="button" class="_button" :class="$style.hamburger" :aria-label="i18n.ts.menu" :aria-expanded="sidebarOpen" :aria-controls="navigationId" @click="toggleSidebar">
-			<i :class="sidebarOpen ? 'ti ti-layout-sidebar-left-collapse' : 'ti ti-layout-sidebar-left-expand'" aria-hidden="true"></i>
+		<button ref="sidebarToggle" type="button" class="_button" :class="$style.hamburger" :aria-label="i18n.ts.menu" :aria-expanded="sidebarOpen" :aria-controls="navigationId" @click="toggleSidebar">
+			<i :class="sidebarOpen ? 'ti ti-chevron-left' : 'ti ti-menu-2'" aria-hidden="true"></i>
 		</button>
 		<nav :class="$style.breadcrumbs" :aria-label="i18n.ts.navbar">
 			<span v-if="activePage === 'overview'" :class="$style.breadcrumbCurrent" aria-current="page">{{ i18n.ts.dashboard }}</span>
@@ -44,9 +36,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 		</nav>
 		<div :class="$style.toolbarActions">
-			<MkA to="/" :class="$style.homeLink" :aria-label="i18n.ts.home">
-				<i class="ti ti-home" aria-hidden="true"></i><span :class="$style.homeText">{{ i18n.ts.home }}</span>
-			</MkA>
+			<div :id="menuSearchId" :class="$style.menuSearch"></div>
+			<MkA to="/" :class="$style.toolbarHome"><i class="ti ti-home" aria-hidden="true"></i><span>{{ i18n.ts.home }}</span></MkA>
 			<button v-if="$i" type="button" class="_button" :class="$style.account" :aria-label="`${i18n.ts.account}: @${$i.username}`" aria-haspopup="menu" :aria-expanded="accountMenuShowing" @click="openAccountMenu">
 				<MkAvatar :user="$i" :class="$style.avatar" imageOnly/>
 				<span :class="$style.accountText"><MkUserName :user="$i" :nowrap="true"/></span>
@@ -69,28 +60,22 @@ import { navigationIcons } from '@/navigation-icons.js';
 import { $i, iAmAdmin } from '@/i.js';
 import { getAccountMenu } from '@/accounts.js';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
-import MkInfo from '@/components/MkInfo.vue';
 import { instance } from '@/instance.js';
-import { lookup } from '@/utility/lookup.js';
 import * as os from '@/os.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
-import { lookupUser, lookupUserByEmail, lookupFile } from '@/utility/admin-lookup.js';
 import { definePage } from '@/page.js';
 import { useRouter } from '@/router.js';
-import { genSearchIndexes } from '@/utility/inapp-search.js';
 import { DI } from '@/di.js';
 import { prefer } from '@/preferences.js';
 import { miLocalStorage } from '@/local-storage.js';
+import '@/styles/table.scss';
+import '@/styles/admin.scss';
+import { ABUSE_REPORT_ICON } from '@/utility/abuse-report.js';
 
 const router = useRouter();
 const inWindow = inject('inWindow', false);
 const parentPageActive = inject(DI.pageActive, ref(true));
 // Keep this layout's route while asynchronous setup finishes after navigation.
 const initialRoute = router.current.route.path === '/admin' ? router.current : router.resolve('/admin')!;
-
-const searchIndex = await import('search-index:admin').then(({ searchIndexes }) => genSearchIndexes(searchIndexes));
-
-const isEmpty = (x: string | null) => x == null || x === '';
 
 const indexInfo = {
 	title: i18n.ts.controlPanel,
@@ -110,14 +95,10 @@ const mobileSidebarOpen = ref(false);
 const sidebarCompact = computed(() => !narrow.value && !inWindow && sidebarCollapsed.value);
 const sidebarOpen = computed(() => narrow.value ? mobileSidebarOpen.value : !sidebarCollapsed.value);
 const navigationId = useId();
+const menuSearchId = `admin-menu-search-${useId()}`;
 const navigation = useTemplateRef('navigation');
 const sidebarToggle = useTemplateRef('sidebarToggle');
 const el = ref<HTMLDivElement | null>(null);
-const noMaintainerInformation = computed(() => isEmpty(instance.maintainerName) || isEmpty(instance.maintainerEmail));
-const noBotProtection = computed(() => !instance.disableRegistration && !instance.enableHcaptcha && !instance.enableRecaptcha && !instance.enableTurnstile && !instance.enableMcaptcha);
-const noEmailServer = computed(() => !instance.enableEmail);
-const noInquiryUrl = computed(() => isEmpty(instance.inquiryUrl));
-const thereIsUnresolvedAbuseReport = ref(false);
 const accountMenuShowing = ref(false);
 let accountMenuBusy = false;
 let accountMenuCloseRequested: Ref<boolean> | null = null;
@@ -125,13 +106,6 @@ const currentRoute = shallowRef(router.current.route.path === initialRoute.route
 const currentPage = computed(() => currentRoute.value.child);
 const ownsCurrentRoute = computed(() => router.currentRef.value.route.path === initialRoute.route.path);
 provide(DI.pageActive, computed(() => parentPageActive.value && ownsCurrentRoute.value));
-
-misskeyApi('admin/abuse-user-reports', {
-	state: 'unresolved',
-	limit: 1,
-}).then(reports => {
-	if (reports.length > 0) thereIsUnresolvedAbuseReport.value = true;
-});
 
 const NARROW_THRESHOLD = 600;
 const ro = new ResizeObserver((entries, observer) => {
@@ -144,95 +118,99 @@ const activePage = computed(() => currentPage.value?.route.name);
 const menuDef = computed<SuperMenuDef[]>(() => [{
 	items: [
 		{ icon: 'ti ti-dashboard', text: i18n.ts.dashboard, to: '/admin/overview', active: activePage.value === 'overview' },
+		{ icon: 'ti ti-chart-line', text: i18n.ts.charts, to: '/admin/charts', active: activePage.value === 'charts' },
 	],
 }, {
-	title: i18n.ts.quickAction,
-	items: [{
-		type: 'button',
-		icon: 'ti ti-search',
-		text: i18n.ts.lookup,
-		action: adminLookup,
-	}, ...(instance.disableRegistration ? [{
-		type: 'button' as const,
-		icon: 'ti ti-user-plus',
-		text: i18n.ts.createInviteCode,
-		action: invite,
-	}] : [])],
-}, {
-	title: i18n.ts._adminMenu.userPermissions,
+	title: i18n.ts._menuGroup.userManagement,
 	icon: 'ti ti-users',
 	collapsible: true,
 	items: [
 		{ icon: 'ti ti-users', text: i18n.ts._adminMenu.users, to: '/admin/users', active: activePage.value === 'users' },
-		{ icon: 'ti ti-badges', text: i18n.ts._adminMenu.roles, to: '/admin/roles', active: activePage.value === 'roles' },
 		{ icon: 'ti ti-user-plus', text: i18n.ts.invitationCode, to: '/admin/invites', active: activePage.value === 'invites' },
+		...(instance.disableRegistration ? [{
+			type: 'button' as const,
+			icon: 'ti ti-plus',
+			text: i18n.ts.createInviteCode,
+			action: invite,
+		}] : []),
+		{ icon: 'ti ti-badges', text: i18n.ts._adminMenu.roles, to: '/admin/roles', active: activePage.value === 'roles' },
 	],
 }, {
-	title: i18n.ts._menuGroup.contentManagement,
+	title: i18n.ts._adminMenu._groups.governance,
+	icon: 'ti ti-shield-check',
+	collapsible: true,
+	items: [
+		{ icon: ABUSE_REPORT_ICON, text: i18n.ts.abuseReports, to: '/admin/abuses', active: activePage.value === 'abuses' || activePage.value === 'abuse-report-notification-recipient' },
+		{ icon: 'ti ti-list-search', text: i18n.ts.moderationLogs, to: '/admin/modlog', active: activePage.value === 'modlog' },
+		{ icon: 'ti ti-shield', text: i18n.ts.moderationSettings, to: '/admin/moderation', active: activePage.value === 'moderation' },
+		{ icon: 'ti ti-lock', text: i18n.ts._adminMenu.security, to: '/admin/security', active: activePage.value === 'security' },
+	],
+}, {
+	title: i18n.ts._adminMenu._groups.content,
 	icon: 'ti ti-folders',
 	collapsible: true,
 	items: [
-		{ icon: 'ti ti-icons', text: i18n.ts._adminMenu.emojis, to: '/admin/emojis', active: activePage.value === 'emojis' },
-		{ icon: 'ti ti-icons', text: i18n.ts._adminMenu.emojisBeta, to: '/admin/emojis2', active: activePage.value === 'emojis2' },
-		{ icon: 'ti ti-sparkles', text: i18n.ts.avatarDecorations, to: '/admin/avatar-decorations', active: activePage.value === 'avatarDecorations' },
-		{ icon: 'ti ti-cloud', text: i18n.ts._adminMenu.files, to: '/admin/files', active: activePage.value === 'files' },
-		{ icon: 'ti ti-speakerphone', text: i18n.ts._adminMenu.announcements, to: '/admin/announcements', active: activePage.value === 'announcements' },
+		{ icon: navigationIcons.drive, text: i18n.ts._adminMenu.files, to: '/admin/files', active: activePage.value === 'files' },
 		...(iAmAdmin ? [
 			{ icon: 'ti ti-category', text: i18n.ts._article.categories, to: '/admin/article-categories', active: activePage.value === 'article-categories' },
 			{ icon: 'ti ti-hash', text: i18n.ts._adminMenu.topics, to: '/admin/article-tags', active: activePage.value === 'article-tags' },
 		] : []),
+		...(iAmAdmin || $i?.policies.canManageCustomEmojis ? [
+			{ icon: 'ti ti-icons', text: i18n.ts._adminMenu.emojis, to: '/admin/emojis', active: activePage.value === 'emojis' },
+			{ icon: 'ti ti-icons', text: i18n.ts._adminMenu.emojisBeta, to: '/admin/emojis2', active: activePage.value === 'emojis2' },
+		] : []),
+		...(iAmAdmin || $i?.policies.canManageAvatarDecorations ? [
+			{ icon: 'ti ti-sparkles', text: i18n.ts.avatarDecorations, to: '/admin/avatar-decorations', active: activePage.value === 'avatarDecorations' },
+		] : []),
 	],
 }, {
-	title: i18n.ts._menuGroup.operations,
-	icon: 'ti ti-briefcase',
+	title: i18n.ts._adminMenu._groups.operations,
+	icon: 'ti ti-speakerphone',
 	collapsible: true,
 	items: [
+		{ icon: 'ti ti-speakerphone', text: i18n.ts._adminMenu.announcements, to: '/admin/announcements', active: activePage.value === 'announcements' },
+		{ icon: 'ti ti-ad', text: i18n.ts._adminMenu.ads, to: '/admin/ads', active: activePage.value === 'ads' },
 		...(iAmAdmin ? [
 			{ icon: 'ti ti-qrcode', text: i18n.ts._benefits.adminTitle, to: '/admin/benefits', active: activePage.value === 'benefits' },
-			{ icon: 'ti ti-wallet', text: i18n.ts._wallet.adminTitle, to: '/admin/wallet', active: activePage.value === 'wallet' },
-			{ icon: 'ti ti-percentage', text: i18n.ts._payments.title, to: '/admin/payments', active: activePage.value === 'payments' },
 		] : []),
-		{ icon: 'ti ti-ad', text: i18n.ts._adminMenu.ads, to: '/admin/ads', active: activePage.value === 'ads' },
 	],
-}, {
-	title: i18n.ts._menuGroup.review,
-	icon: 'ti ti-shield-check',
+}, ...(iAmAdmin ? [{
+	title: i18n.ts._adminMenu._groups.commerce,
+	icon: 'ti ti-wallet',
 	collapsible: true,
 	items: [
-		{ icon: 'ti ti-flag', text: i18n.ts.abuseReports, to: '/admin/abuses', active: activePage.value === 'abuses' || activePage.value === 'abuse-report-notification-recipient' },
-		{ icon: 'ti ti-list-search', text: i18n.ts.moderationLogs, to: '/admin/modlog', active: activePage.value === 'modlog' },
-		{ icon: 'ti ti-shield', text: i18n.ts.moderationSettings, to: '/admin/moderation', active: activePage.value === 'moderation' },
+		{ icon: 'ti ti-wallet', text: i18n.ts._wallet.adminTitle, to: '/admin/wallet', active: activePage.value === 'wallet' },
+		{ icon: 'ti ti-percentage', text: i18n.ts._payments.title, to: '/admin/payments', active: activePage.value === 'payments' },
 	],
-}, {
+}] : []), {
 	title: i18n.ts._menuGroup.federation,
 	icon: 'ti ti-whirl',
 	collapsible: true,
 	items: [
 		{ icon: 'ti ti-whirl', text: i18n.ts._adminMenu.instances, to: '/admin/federation', active: activePage.value === 'federation' },
-		{ icon: 'ti ti-planet', text: i18n.ts._adminMenu.relays, to: '/admin/relays', active: activePage.value === 'relays' },
 		{ icon: 'ti ti-clock-play', text: i18n.ts._adminMenu.federationJobs, to: '/admin/federation-job-queue', active: activePage.value === 'federationJobQueue' },
+		{ icon: 'ti ti-planet', text: i18n.ts._adminMenu.relays, to: '/admin/relays', active: activePage.value === 'relays' },
 	],
 }, {
-	title: i18n.ts._menuGroup.systemSettings,
+	title: i18n.ts._adminMenu._groups.site,
 	icon: 'ti ti-settings',
 	collapsible: true,
 	items: [
 		{ icon: 'ti ti-settings', text: i18n.ts.general, to: '/admin/settings', active: activePage.value === 'settings' },
 		{ icon: 'ti ti-paint', text: i18n.ts.branding, to: '/admin/branding', active: activePage.value === 'branding' },
-		{ icon: 'ti ti-lock', text: i18n.ts._adminMenu.security, to: '/admin/security', active: activePage.value === 'security' },
 		{ icon: 'ti ti-mail', text: i18n.ts._adminMenu.email, to: '/admin/email-settings', active: activePage.value === 'email-settings' },
-		{ icon: 'ti ti-cloud', text: i18n.ts.objectStorage, to: '/admin/object-storage', active: activePage.value === 'object-storage' },
 		{ icon: 'ti ti-link', text: i18n.ts.externalServices, to: '/admin/external-services', active: activePage.value === 'external-services' },
 		{ icon: 'ti ti-webhook', text: i18n.ts._adminMenu.systemWebhook, to: '/admin/system-webhook', active: activePage.value === 'system-webhook' },
-		{ icon: 'ti ti-bolt', text: i18n.ts._adminMenu.performance, to: '/admin/performance', active: activePage.value === 'performance' },
 	],
 }, {
-	title: i18n.ts._menuGroup.maintenance,
+	title: i18n.ts._adminMenu._groups.system,
 	icon: 'ti ti-server',
 	collapsible: true,
 	items: [
 		{ icon: 'ti ti-clock-play', text: i18n.ts.jobQueue, to: '/admin/job-queue', active: activePage.value === 'jobQueue' },
+		{ icon: 'ti ti-bolt', text: i18n.ts._adminMenu.performance, to: '/admin/performance', active: activePage.value === 'performance' },
 		{ icon: 'ti ti-database', text: i18n.ts.database, to: '/admin/database', active: activePage.value === 'database' },
+		{ icon: 'ti ti-cloud', text: i18n.ts.objectStorage, to: '/admin/object-storage', active: activePage.value === 'object-storage' },
 	],
 }]);
 
@@ -275,6 +253,9 @@ watch([parentPageActive, ownsCurrentRoute], ([active, ownsRoute]) => {
 	if (!active || !ownsRoute) closeAccountMenu();
 }, { flush: 'sync' });
 
+// 缓存页面恢复时，父页面的激活状态晚于本页 onActivated 更新。
+watch([parentPageActive, ownsCurrentRoute, activePage], openDefaultIfNeeded, { flush: 'post' });
+
 watch(router.currentRef, resolved => {
 	if (mobileSidebarOpen.value) closeSidebar();
 	if (resolved.route.path !== initialRoute.route.path) return;
@@ -308,6 +289,7 @@ async function toggleSidebar() {
 		closeSidebar();
 		return;
 	}
+	closeAccountMenu();
 	mobileSidebarOpen.value = true;
 	await nextTick();
 	if (mobileSidebarOpen.value) getNavigationControls()[0]?.focus({ preventScroll: true });
@@ -383,64 +365,39 @@ function closeAccountMenu() {
 	accountMenuShowing.value = false;
 }
 
-function adminLookup(ev: PointerEvent) {
-	os.popupMenu([{
-		text: i18n.ts.user,
-		icon: 'ti ti-user',
-		action: () => {
-			lookupUser();
-		},
-	}, {
-		text: `${i18n.ts.user} (${i18n.ts.email})`,
-		icon: 'ti ti-user',
-		action: () => {
-			lookupUserByEmail();
-		},
-	}, {
-		text: i18n.ts.file,
-		icon: 'ti ti-cloud',
-		action: () => {
-			lookupFile();
-		},
-	}, {
-		text: i18n.ts.lookup,
-		icon: 'ti ti-world-search',
-		action: () => {
-			lookup();
-		},
-	}], ev.currentTarget ?? ev.target);
-}
-
 definePage(indexInfo);
 </script>
 
 <style lang="scss" module>
 @use './table.scss' as admin-table;
 
-// 后台专用类名也用于传送到 body 的管理弹窗。
-@include admin-table.styles;
-
 .layout:global(._pageLayout) {
+	@include admin-table.surface;
+
 	--MI-pageTopInset: 0px;
 	--MI-pageScrollReach: 0px;
 	--MI-pageHeaderRadius: var(--MI-cardRadius);
-	--MI-pageHeaderBg: var(--MI_THEME-panel);
+	--MI-pageHeaderBg: var(--admin-navigationBg);
 	--MI-pageHeaderBgOpacity: 1;
 	--MI-pageHeaderBorder: var(--MI-divider);
-	--MI-pageContentPadding: 20px;
+	--MI-pageContentPadding: var(--MI-cardPadding);
 	--MI-formLabelFontSize: 1em;
 	--MI-formCaptionFontSize: 0.9em;
 	--MI-pageNavigationWidth: 210px;
-	--admin-toolbarHeight: 50px;
-	--admin-contentInset: 20px;
+	--admin-toolbarHeight: 56px;
+	--admin-contentInset: 10px;
+	--admin-itemRadius: 6px;
+	--admin-navigationBg: var(--MI-pageCardBg);
 
 	max-width: none;
+	// 后台工具栏和抽屉属于固定工作区，只有正文列负责滚动。
+	height: 100%;
 	position: relative;
 	isolation: isolate;
 	grid-template-rows: var(--admin-toolbarHeight) minmax(0, 1fr);
 	padding: 0;
 	gap: 0;
-	background: var(--MI_THEME-bg);
+	overflow: clip;
 }
 
 .layout.sidebarCollapsed {
@@ -457,9 +414,12 @@ definePage(indexInfo);
 	transition: grid-template-columns 0.22s ease;
 
 	> nav {
+		position: relative;
+		top: auto;
+		max-height: 100%;
 		grid-column: 1;
 		grid-row: 1 / -1;
-		border-inline-end: var(--MI-divider);
+		border-inline-end: 1px solid color-mix(in srgb, var(--MI_THEME-accent) 7%, transparent);
 	}
 
 	> :global(._pageContent) {
@@ -483,8 +443,8 @@ definePage(indexInfo);
 	overflow: clip;
 	padding: 0;
 	border-radius: 0;
-	background: var(--MI_THEME-navBg);
-	color: var(--MI_THEME-navFg);
+	background: var(--admin-navigationBg);
+	color: var(--MI_THEME-fg);
 }
 
 .brand {
@@ -495,8 +455,7 @@ definePage(indexInfo);
 	align-items: center;
 	height: var(--admin-toolbarHeight);
 	overflow: clip;
-	background: var(--MI_THEME-navBg);
-	border-bottom: var(--MI-divider);
+	background: transparent;
 }
 
 .brandLink {
@@ -509,7 +468,7 @@ definePage(indexInfo);
 	padding: 8px 12px;
 	box-sizing: border-box;
 	overflow: hidden;
-	color: var(--MI_THEME-navFg);
+	color: var(--MI_THEME-fgHighlighted);
 
 	&:hover {
 		text-decoration: none;
@@ -524,8 +483,8 @@ definePage(indexInfo);
 .brandIcon {
 	display: block;
 	flex: 0 0 auto;
-	width: 30px;
-	height: 30px;
+	width: 28px;
+	height: 28px;
 	object-fit: contain;
 }
 
@@ -533,8 +492,8 @@ definePage(indexInfo);
 	flex: 0 0 auto;
 	min-width: 0;
 	max-width: 146px;
-	color: var(--MI_THEME-navFg);
-	font-size: 1em;
+	color: var(--MI_THEME-fgHighlighted);
+	font-size: .95em;
 	font-weight: 600;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -548,47 +507,29 @@ definePage(indexInfo);
 	min-height: 0;
 }
 
-.notices {
-	margin-top: 16px;
-	padding-top: 16px;
-	border-top: var(--MI-divider);
-	font-size: 0.9em;
-
-	&:empty {
-		display: none;
-	}
-}
-
 // 只调整后台菜单，设置页等共享菜单保留原样。
 .layout .navigation .menu {
-	--MI-searchHeight: 36px;
-
 	:global(.expandedTrack) {
-		padding-inline: 0;
-	}
-
-	:global(.expandedTrack > .menuSearch) {
-		margin-inline: 10px;
+		padding: 8px 10px;
 	}
 
 	:global(.group > .title) {
 		margin: 0;
-		padding: 8px 22px;
-		font-size: 0.9em;
+		padding: 10px 12px 6px;
+		font-size: 1rem;
 	}
 
 	:global(.group > .items) {
-		gap: 0;
-		color: var(--MI_THEME-navFg);
+		gap: 3px;
+		color: var(--MI_THEME-fg);
 	}
 
 	:global(.group > .items > .item),
-	:global(.group.collapsible > .toggle),
-	:global(.searchResultItem) {
-		min-height: 50px;
-		padding: 10px 12px 10px 16px;
-		border-radius: 0;
-		font-size: 1em;
+	:global(.group.collapsible > .toggle) {
+		min-height: 42px;
+		padding: 9px 12px;
+		border-radius: var(--admin-itemRadius);
+		font-size: 1rem;
 		line-height: 1.5;
 
 		&:focus-visible {
@@ -599,23 +540,22 @@ definePage(indexInfo);
 
 	:global(.group > .items > .item.active),
 	:global(.compactTrack > .group > .compactToggle.active) {
-		// 半透明选中色统一叠在侧栏底色上，展开和收起保持一致。
-		color: var(--MI_THEME-accent);
-		background: linear-gradient(var(--MI_THEME-accentedBg), var(--MI_THEME-accentedBg)) var(--MI_THEME-navBg);
+		color: var(--MI_THEME-fgOnAccent);
+		background: var(--MI_THEME-accent);
 		box-shadow: none;
 	}
 
 	:global(.group.collapsible > .toggle) {
-		color: var(--MI_THEME-navFg);
+		color: var(--MI_THEME-fg);
 	}
 
 	:global(.group.collapsible > .items) {
-		margin-top: 0;
-		padding-left: 0;
-		background: var(--MI_THEME-panelHighlight);
+		margin-top: 3px;
+		padding-left: 12px;
+		background: transparent;
 
 		> :global(.item) {
-			padding-inline-start: 28px;
+			padding-inline-start: 12px;
 		}
 	}
 
@@ -624,8 +564,7 @@ definePage(indexInfo);
 	}
 
 	:global(.group > .items > .item > .icon),
-	:global(.group.collapsible > .toggle > .icon),
-	:global(.searchResultItem > .icon) {
+	:global(.group.collapsible > .toggle > .icon) {
 		width: 22px;
 		margin-right: 8px;
 	}
@@ -640,15 +579,18 @@ definePage(indexInfo);
 }
 
 .layout .navigation .menu :global(.compactTrack) {
+	padding: 8px 4px;
+
 	:global(.group + .group) {
-		margin-top: 0;
+		margin-top: 3px;
 	}
 
 	:global(.group > .items > .item),
 	:global(.group > .toggle) {
 		justify-content: center;
-		min-height: 50px;
+		min-height: 36px;
 		padding: 0;
+		border-radius: var(--admin-itemRadius);
 	}
 
 	:global(.group > .items > .item > .icon),
@@ -658,6 +600,8 @@ definePage(indexInfo);
 }
 
 .toolbar {
+	position: relative;
+	z-index: 3;
 	grid-column: 1;
 	grid-row: 1;
 	display: flex;
@@ -668,8 +612,8 @@ definePage(indexInfo);
 	min-height: var(--admin-toolbarHeight);
 	padding: 0 var(--admin-contentInset) 0 0;
 	box-sizing: border-box;
-	border-bottom: var(--MI-divider);
-	background: var(--MI_THEME-panel);
+	border-bottom: var(--MI-dividerWidth) solid color-mix(in srgb, var(--MI-dividerColor) 35%, transparent);
+	background: var(--admin-navigationBg);
 }
 
 .hamburger,
@@ -680,12 +624,9 @@ definePage(indexInfo);
 	justify-content: center;
 	width: 50px;
 	height: var(--admin-toolbarHeight);
+	background: transparent;
 	color: var(--MI_THEME-fg);
 	font-size: 1.25em;
-
-	&:hover {
-		background: var(--MI_THEME-buttonHoverBg);
-	}
 
 	&:focus-visible {
 		outline: 2px solid var(--MI_THEME-focus);
@@ -695,7 +636,7 @@ definePage(indexInfo);
 
 .drawerClose {
 	width: 36px;
-	color: var(--MI_THEME-navFg);
+	color: var(--MI_THEME-fg);
 }
 
 .breadcrumbs {
@@ -731,12 +672,15 @@ definePage(indexInfo);
 }
 
 .breadcrumbCurrent {
-	color: var(--MI_THEME-fgTransparentWeak);
+	color: var(--MI_THEME-fgHighlighted);
 }
 
 .content {
 	grid-column: 1;
 	grid-row: 2;
+	height: 100%;
+	container-type: size;
+	--MI-pageScrollReach: var(--admin-contentInset);
 	min-width: 0;
 	min-height: 0;
 	padding: var(--admin-contentInset);
@@ -745,20 +689,20 @@ definePage(indexInfo);
 
 .toolbarActions {
 	display: flex;
-	flex: 0 0 auto;
+	flex: 0 1 auto;
 	align-items: center;
-	gap: 20px;
+	gap: 12px;
+	min-width: 0;
 	margin-inline-start: auto;
 }
 
-.homeLink,
 .account {
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
 	min-width: 0;
 	color: var(--MI_THEME-fg);
-	font-size: 1em;
+	font-size: .9em;
 
 	&:hover {
 		color: var(--MI_THEME-accent);
@@ -769,6 +713,33 @@ definePage(indexInfo);
 		outline: 2px solid var(--MI_THEME-accent);
 		outline-offset: 4px;
 	}
+}
+
+.menuSearch {
+	--MI-controlHeight: 32px;
+	flex: 0 1 200px;
+	width: 200px;
+	min-width: 120px;
+	font-size: .9em;
+}
+
+.toolbarHome {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	padding-inline: 8px;
+	height: 32px;
+	border-radius: var(--admin-itemRadius);
+	color: var(--MI_THEME-fg);
+	font-size: .9em;
+	white-space: nowrap;
+
+	> i { font-size: 1.15em; }
+
+	&:hover { background: var(--MI_THEME-buttonHoverBg); text-decoration: none; }
+	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
 }
 
 .avatar {
@@ -790,14 +761,13 @@ definePage(indexInfo);
 }
 
 @media (max-width: 870px) {
-	.homeText,
 	.groupSeparator,
 	.breadcrumbGroup {
 		display: none;
 	}
 
 	.toolbarActions {
-		gap: 12px;
+		gap: 8px;
 	}
 
 	.accountText {
@@ -822,9 +792,6 @@ definePage(indexInfo);
 }
 
 .layout.narrow {
-	--MI-pageContentPadding: 16px;
-	--admin-contentInset: 12px;
-
 	.navigation {
 		position: absolute;
 		grid-row: 1 / -1;
@@ -845,15 +812,17 @@ definePage(indexInfo);
 	}
 
 	.toolbarActions {
-		gap: 12px;
+		gap: 8px;
 	}
 
-	.homeText {
-		display: none;
+	.menuSearch {
+		flex-basis: 140px;
+		width: 140px;
+		min-width: 100px;
 	}
 
 	.accountText {
-		max-width: 4em;
+		display: none;
 	}
 }
 

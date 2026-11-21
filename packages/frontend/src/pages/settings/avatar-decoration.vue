@@ -38,7 +38,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					/>
 				</div>
 			</MkFoldableSection>
-			<div v-if="visibleCount < orderedDecorations.length && !rendering && active && pageActive" v-appear="revealDecorations" :class="$style.sentinel" aria-hidden="true"></div>
+			<template v-if="visibleCount < orderedDecorations.length">
+				<div v-if="!rendering && active && pageActive" v-appear.scroll="revealDecorations" :class="$style.sentinel" aria-hidden="true"></div>
+				<MkButton :disabled="rendering || !active || !pageActive" @click="revealDecorations">{{ i18n.ts.loadMore }}</MkButton>
+			</template>
 		</div>
 		<MkError v-else-if="loadError" @retry="load"/>
 		<div v-else>

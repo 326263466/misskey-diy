@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader v-model:tab="tab" :tabs="headerTabs" :hideHeader="headerTabs.length === 0" hideTitle :swipable="true" :loading="paginator.fetching.value">
-	<div class="_pageBody _gaps" :class="$style.root">
+	<template #header-after>
 		<XFeatureToolbar>
 			<div :class="$style.section">
 				<span :class="$style.sectionIcon" aria-hidden="true"><i :class="section.icon"></i></span>
@@ -15,6 +15,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkButton type="routerLink" to="/pages/new" primary rounded><i class="ti ti-plus" aria-hidden="true"></i>{{ i18n.ts._pages.newPage }}</MkButton>
 			</template>
 		</XFeatureToolbar>
+	</template>
+	<div class="_pageBody _gaps" :class="$style.root">
 		<MkTip k="pages">{{ i18n.ts._pages.tip }}</MkTip>
 		<MkPagination v-slot="{items}" :paginator="paginator" pageEmpty>
 			<div :class="$style.items">
@@ -34,7 +36,7 @@ import XFeatureToolbar from '@/pages/feature-toolbar.vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { useFeatureNavigationTab } from '@/pages/feature-navigation.js';
 
 const { tab, headerTabs } = useFeatureNavigationTab();
@@ -45,15 +47,9 @@ const sections = [
 ] as const;
 const section = computed(() => sections.find(item => item.key === tab.value) ?? sections[0]);
 
-const featuredPagesPaginator = markRaw(new Paginator('pages/featured', {
-	noPaging: true,
-}));
-const myPagesPaginator = markRaw(new Paginator('i/pages', {
-	limit: 5,
-}));
-const likedPagesPaginator = markRaw(new Paginator('i/page-likes', {
-	limit: 5,
-}));
+const featuredPagesPaginator = markRaw(new PagedPaginator('pages/featured'));
+const myPagesPaginator = markRaw(new PagedPaginator('i/pages'));
+const likedPagesPaginator = markRaw(new PagedPaginator('i/page-likes'));
 const paginator = computed(() => tab.value === 'my' ? myPagesPaginator : tab.value === 'liked' ? likedPagesPaginator : featuredPagesPaginator);
 
 definePage(() => ({
@@ -103,7 +99,7 @@ definePage(() => ({
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
 	align-items: stretch;
-	gap: 14px;
+	gap: var(--MI-cardGap);
 	min-width: 0;
 }
 

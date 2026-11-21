@@ -4,26 +4,28 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkStickyContainer>
+<MkStickyContainer :class="$style.root">
 	<template #header>
-		<div :class="$style.tabBar">
-			<MkPaginationControl :paginator="tab === 'featured' ? featuredPaginator : notesPaginator" card>
-				<template #header>
-					<MkTab
-						v-model="tab"
-						:tabs="[
-							{ key: 'featured', label: i18n.ts.featured },
-							{ key: 'notes', label: i18n.ts.notes },
-							{ key: 'all', label: i18n.ts.all },
-							{ key: 'files', label: i18n.ts.withFiles },
-						]"
-					/>
-				</template>
-			</MkPaginationControl>
-		</div>
+		<MkPageHeader hideTitle embedded>
+			<template #actions>
+				<MkPaginationControl :paginator="tab === 'featured' ? featuredPaginator : notesPaginator" inHeader style="width: 100%;">
+					<template #header>
+						<MkTabs
+							v-model:tab="tab"
+							:tabs="[
+								{ key: 'featured', title: i18n.ts.featured },
+								{ key: 'notes', title: i18n.ts.notes },
+								{ key: 'all', title: i18n.ts.all },
+								{ key: 'files', title: i18n.ts.withFiles },
+							]"
+						/>
+					</template>
+				</MkPaginationControl>
+			</template>
+		</MkPageHeader>
 	</template>
-	<MkNotesTimeline v-if="tab === 'featured'" :noGap="true" :paginator="featuredPaginator" :pullToRefresh="false" :withControl="false" :class="$style.tl" pageEmpty/>
-	<MkNotesTimeline v-else :noGap="true" :paginator="notesPaginator" :pullToRefresh="false" :withControl="false" :class="$style.tl" pageEmpty/>
+	<MkNotesTimeline v-if="tab === 'featured'" :noGap="true" :paginator="featuredPaginator" :pullToRefresh="false" :withControl="false"/>
+	<MkNotesTimeline v-else :noGap="true" :paginator="notesPaginator" :pullToRefresh="false" :withControl="false"/>
 </MkStickyContainer>
 </template>
 
@@ -32,7 +34,7 @@ import { ref, computed, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import MkPaginationControl from '@/components/MkPaginationControl.vue';
-import MkTab from '@/components/MkTab.vue';
+import MkTabs from '@/components/MkTabs.vue';
 import { i18n } from '@/i18n.js';
 import { Paginator } from '@/utility/paginator.js';
 
@@ -66,13 +68,7 @@ defineExpose({
 </script>
 
 <style lang="scss" module>
-.tabBar {
-	padding-bottom: calc(var(--MI-margin) / 2);
-	background: var(--MI_THEME-bg);
-}
-
-.tl {
-	background: var(--MI_THEME-bg);
+.root {
 	border-radius: var(--MI-radius);
 	overflow: clip;
 }

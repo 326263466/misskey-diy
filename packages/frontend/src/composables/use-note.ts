@@ -27,7 +27,9 @@ import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { isBlockedRelationError, isNoteBlocked } from '@/utility/user-blocking.js';
+import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
 import { reactionPicker } from '@/utility/reaction-picker.js';
 import type { DI as DIType } from '@/di.js';
@@ -152,13 +154,10 @@ export function useNote(
 	const { liking, toggleLike } = useLike(appearNote.id, $appearNote, { mock: props.mock, disabled: () => appearNote.isDeleted === true });
 
 	// 各種フラグ状態
-	const showContent = ref(false);
 	const isDeleted = ref(rawNote.isDeleted === true || (!isRenote && appearNote.isDeleted === true));
 	const deletedBy = ref<Misskey.entities.Note['deletedBy']>(appearNote.deletedBy ?? null);
 	const isRenoteTargetDeleted = ref(isRenote && (rawNote.renote == null || rawNote.renote.isDeleted === true));
 	const renoteTargetDeletedBy = ref<Misskey.entities.Note['deletedBy']>(isRenote ? rawNote.renote?.deletedBy ?? null : null);
-	const isFavorited = computed(() => $appearNote.isFavorited);
-	const favoriting = ref(false);
 	const translating = ref(false);
 	const translation = ref<Misskey.entities.NotesTranslateResponse | null>(null);
 
@@ -181,8 +180,7 @@ export function useNote(
 	if (els.viewEl != null) {
 		useNoteViews(els.viewEl, computed(() => appearNote.id), computed(() =>
 			!props.mock && !blocked.value && !hideByPlugin && !hardMuted && muted.value === false && !isDeleted.value &&
-			!isRenoteTargetDeleted.value && !renoteCollapsed.value && !appearNote.isDeleted && !appearNote.isHidden &&
-			(appearNote.cw == null || showContent.value)));
+			!isRenoteTargetDeleted.value && !renoteCollapsed.value && !appearNote.isDeleted && !appearNote.isHidden));
 	}
 
 	const pleaseLoginContext: OpenOnRemoteOptions = {
@@ -231,26 +229,33 @@ export function useNote(
 		}
 	}
 
+	let deletingRenote = false;
+
 	async function deleteRenote(explicitRenoteNoteId: Misskey.entities.Note['id'] | null = null): Promise<void> {
-		if (props.mock) return;
-		const isLoggedIn = await pleaseLogin({ openOnRemote: pleaseLoginContext });
-		if (!isLoggedIn) return;
-
-		const renoteNoteId = explicitRenoteNoteId ?? (isMyRenote ? rawNote.id : null);
-		if (!isRenote || renoteNoteId !== rawNote.id || (!isMyRenote && !$i?.isModerator && !$i?.isAdmin)) return;
-
-		// 失败提示由 apiWithDialog 处理
+		if (props.mock || deletingRenote || isDeleted.value) return;
+		deletingRenote = true;
 		try {
-			await os.apiWithDialog('notes/delete', { noteId: renoteNoteId });
-		} catch {
-			return;
+			const isLoggedIn = await pleaseLogin({ openOnRemote: pleaseLoginContext });
+			if (!isLoggedIn) return;
+
+			const renoteNoteId = explicitRenoteNoteId ?? (isMyRenote ? rawNote.id : null);
+			if (!isRenote || renoteNoteId !== rawNote.id || (!isMyRenote && !$i?.isModerator && !$i?.isAdmin)) return;
+
+			try {
+				await misskeyApi('notes/delete', { noteId: renoteNoteId });
+			} catch (err) {
+				if (!isAccountSessionErrorHandled(err)) os.toast(i18n.ts.unrenoteFailed, 'error');
+				return;
+			}
+			os.toast(i18n.ts.unrenoted, 'success');
+			unregisterMyRenote(renoteTargetId!, renoteNoteId);
+			const countedRenoteId = !isRenoteTargetDeleted.value && appearNote.userId !== $i?.id && $i?.isBot !== true
+				? renoteTargetId
+				: null;
+			globalEvents.emit('noteDeleted', renoteNoteId, null, countedRenoteId, isMyRenote ? 'author' : 'community');
+		} finally {
+			deletingRenote = false;
 		}
-		os.toast(i18n.ts.unrenoted, 'success');
-		unregisterMyRenote(renoteTargetId!, renoteNoteId);
-		const countedRenoteId = !isRenoteTargetDeleted.value && appearNote.userId !== $i?.id && $i?.isBot !== true
-			? renoteTargetId
-			: null;
-		globalEvents.emit('noteDeleted', renoteNoteId, null, countedRenoteId, isMyRenote ? 'author' : 'community');
 	}
 
 	async function reply() {
@@ -395,7 +400,7 @@ export function useNote(
 		}
 	}
 
-	function showMenu(): void {
+	function showMenu(additionalItems: MenuItem[] = []): void {
 		if (props.mock || els.menuButton == null) return;
 		const { menu, cleanup } = getNoteMenu({
 			note: isRenote ? { ...rawNote, renote: appearNote } : appearNote,
@@ -404,7 +409,7 @@ export function useNote(
 			currentClip: currentClip?.value,
 			currentAntenna: currentAntenna?.value ?? undefined,
 		});
-		os.popupMenu(menu, els.menuButton.value).then(focus).finally(cleanup);
+		os.popupMenu([...additionalItems, ...menu], els.menuButton.value).then(focus).finally(cleanup);
 	}
 
 	async function clip(): Promise<void> {
@@ -418,25 +423,6 @@ export function useNote(
 	function share(): void {
 		if (props.mock) return;
 		shareNote(appearNote);
-	}
-
-	async function toggleFavorite(): Promise<void> {
-		if (props.mock || favoriting.value || appearNote.isDeleted) return;
-		const isLoggedIn = await pleaseLogin({ openOnRemote: pleaseLoginContext });
-		if (!isLoggedIn || favoriting.value) return;
-
-		const favorite = !isFavorited.value;
-		favoriting.value = true;
-		try {
-			await os.apiWithDialog(favorite ? 'notes/favorites/create' : 'notes/favorites/delete', {
-				noteId: appearNote.id,
-			});
-			$appearNote.isFavorited = favorite;
-			noteEvents.emit(`statsUpdated:${appearNote.id}`);
-			if (favorite) claimAchievement('noteFavorited1');
-		} finally {
-			favoriting.value = false;
-		}
 	}
 
 	async function showRenoteMenu() {
@@ -457,7 +443,7 @@ export function useNote(
 			menuItems.push({
 				type: 'link',
 				text: i18n.ts.viewRenotedChannel,
-				icon: 'ti ti-broadcast',
+				icon: navigationIcons.channels,
 				to: `/channels/${props.note.channelId}`,
 			});
 		}
@@ -475,7 +461,10 @@ export function useNote(
 	}
 
 	// フォーカス制御
-	function focus() { els.rootEl?.value?.focus(); }
+	function focus() {
+		const element = els.rootEl?.value;
+		if (element?.isConnected && !isDeleted.value) element.focus({ preventScroll: true });
+	}
 
 	function blur() { els.rootEl?.value?.blur(); }
 
@@ -490,7 +479,6 @@ export function useNote(
 		toggleLike,
 		hideByPlugin,
 		isRenote,
-		showContent,
 		isDeleted,
 		deletedBy,
 		translating,
@@ -499,8 +487,6 @@ export function useNote(
 		hardMuted,
 		blocked,
 		renoteCollapsed,
-		isFavorited,
-		favoriting,
 
 		// 導出値
 		isMyRenote,
@@ -525,7 +511,6 @@ export function useNote(
 		showMenu,
 		clip,
 		share,
-		toggleFavorite,
 		showRenoteMenu,
 		focus,
 		blur,

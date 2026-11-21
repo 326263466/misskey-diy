@@ -5,6 +5,8 @@
 
 import type { entities } from 'misskey-js';
 
+export const COMMENT_FILE_LIMIT = 3;
+
 export type CommentSource = {
 	type: 'article';
 	articleId: string;

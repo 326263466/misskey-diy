@@ -32,6 +32,8 @@ import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { DELETED_REPLY_THREAD_PREFIX, isDeletedReply } from '@/misc/is-reply.js';
 import * as Acct from '@/misc/acct.js';
 import { FanoutTimelineEndpointService } from '@/core/FanoutTimelineEndpointService.js';
+import { AuthenticateService } from '@/server/api/AuthenticateService.js';
+import { authenticateSiteRequest, requireSiteLogin } from '@/server/site-access.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply, FastifyPluginOptions, FastifyBodyParser } from 'fastify';
 import type { FindOptionsWhere } from 'typeorm';
 
@@ -78,6 +80,7 @@ export class ActivityPubServerService {
 		private userKeypairService: UserKeypairService,
 		private queryService: QueryService,
 		private fanoutTimelineEndpointService: FanoutTimelineEndpointService,
+		private authenticateService: AuthenticateService,
 	) {
 		//this.createServer = this.createServer.bind(this);
 	}
@@ -646,6 +649,18 @@ export class ActivityPubServerService {
 			reply.header('Access-Control-Allow-Origin', '*');
 			reply.header('Access-Control-Expose-Headers', 'Vary');
 			done();
+		});
+		fastify.addHook('onRequest', async (request, reply) => {
+			if (!this.meta.loginRequired || !['GET', 'HEAD'].includes(request.method) || request.routeOptions.url === '/users/:user/publickey') return;
+			// 远端签名不是本站登录身份；收件和公钥保留独立的联邦认证流程。
+			if (await authenticateSiteRequest(request, this.authenticateService)) return;
+			return requireSiteLogin(reply);
+		});
+		fastify.addHook('onSend', async (request, reply, payload) => {
+			if (this.meta.loginRequired && ['GET', 'HEAD'].includes(request.method) && request.routeOptions.url !== '/users/:user/publickey') {
+				reply.header('Cache-Control', 'private, no-store');
+			}
+			return payload;
 		});
 
 		//#region Routing

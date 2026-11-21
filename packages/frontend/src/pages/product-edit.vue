@@ -55,6 +55,7 @@ import MkSelect from '@/components/MkSelect.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -64,7 +65,7 @@ import { chooseDriveFile } from '@/utility/drive.js';
 import * as os from '@/os.js';
 
 type Draft = {
-	name: string; description: string; type: 'physical' | 'virtual'; category: string; imageUrl: string; unit: string;
+	name: string; description: string; type: 'physical' | 'virtual'; category: string; imageUrl: string;
 	price: number; perUserLimit: number; stockLimit: number; deliveryText: string; enabled: boolean;
 };
 type ProductImage = entities.ProductsImagesCreateResponse;
@@ -85,8 +86,7 @@ const feeLoading = ref(false);
 const feeLoadError = ref(false);
 const version = ref('');
 const pendingRequest = ref<entities.ProductsCreateRequest | null>(null);
-// 旧商品和未确认的发布请求仍保留单位字段，界面不再提供编辑。
-const draft = ref<Draft>({ name: '', description: '', type: 'virtual', category: '', imageUrl: '', unit: i18n.ts._marketplace.defaultUnit, price: 1, perUserLimit: 1, stockLimit: 0, deliveryText: '', enabled: true });
+const draft = ref<Draft>({ name: '', description: '', type: 'virtual', category: '', imageUrl: '', price: 1, perUserLimit: 1, stockLimit: 0, deliveryText: '', enabled: true });
 const locked = computed(() => saving.value || loading.value || storageError.value || pendingRequest.value != null);
 const limitMode = computed({ get: () => limited.value ? 'limited' : 'unlimited', set: value => { limited.value = value === 'limited'; } });
 const saleStatus = computed({ get: () => draft.value.enabled ? 'onSale' : 'offSale', set: value => { draft.value.enabled = value === 'onSale'; } });
@@ -160,7 +160,7 @@ function chooseCover(event: PointerEvent) {
 		}),
 	}, {
 		text: i18n.ts.fromDrive,
-		icon: 'ti ti-cloud',
+		icon: navigationIcons.drive,
 		action: () => receive(async () => {
 			const [file] = await chooseDriveFile({ multiple: false });
 			if (!file || !isCurrent()) return;
@@ -189,14 +189,14 @@ function removeCover() {
 function validDraft(value: Draft) {
 	const text = (input: string, max: number, required = false) => typeof input === 'string' && Array.from(input).length <= max && !input.includes('\u0000') && (!required || input.trim().length > 0);
 	const integer = (input: number, min: number) => Number.isSafeInteger(input) && input >= min && input <= 1000000;
-	return text(value.name, 40, true) && text(value.description, 200) && text(value.category, 20) && text(value.unit, 8, true) &&
+	return text(value.name, 40, true) && text(value.description, 200) && text(value.category, 20) &&
 		text(value.imageUrl, 2048) && validImage(value.imageUrl) && ['physical', 'virtual'].includes(value.type) &&
 		integer(value.price, 1) && integer(value.perUserLimit, 0) && integer(value.stockLimit, 0) &&
 		typeof value.enabled === 'boolean' && text(value.deliveryText, 2000, value.enabled);
 }
 
 function fields(value: Draft): Draft {
-	return { name: value.name.trim(), description: value.description.trim(), type: value.type, category: value.category.trim(), imageUrl: value.imageUrl.trim().replace(/^https?:/i, scheme => scheme.toLowerCase()), unit: value.unit.trim(), price: value.price, perUserLimit: value.perUserLimit, stockLimit: value.stockLimit, deliveryText: value.deliveryText.trim(), enabled: value.enabled };
+	return { name: value.name.trim(), description: value.description.trim(), type: value.type, category: value.category.trim(), imageUrl: value.imageUrl.trim().replace(/^https?:/i, scheme => scheme.toLowerCase()), price: value.price, perUserLimit: value.perUserLimit, stockLimit: value.stockLimit, deliveryText: value.deliveryText.trim(), enabled: value.enabled };
 }
 
 const valid = computed(() => validDraft({ ...draft.value, perUserLimit: limited.value ? draft.value.perUserLimit : 0 }) && (!limited.value || draft.value.perUserLimit > 0));

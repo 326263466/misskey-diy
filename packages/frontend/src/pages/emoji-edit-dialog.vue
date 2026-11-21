@@ -122,11 +122,13 @@ watch(roleIdsThatCanBeUsedThisEmojiAsReaction, async () => {
 const imgUrl = computed(() => file.value ? file.value.url : props.emoji ? props.emoji.url : null);
 
 async function changeImage(ev: PointerEvent) {
-	file.value = await selectFile({
+	const selected = await selectFile({
 		anchorElement: ev.currentTarget ?? ev.target,
 		multiple: false,
 	});
-	const candidate = file.value.name.replace(/\.(.+)$/, '');
+	if (!selected) return;
+	file.value = selected;
+	const candidate = selected.name.replace(/\.(.+)$/, '');
 	if (candidate.match(/^[a-z0-9_]+$/)) {
 		name.value = candidate;
 	}

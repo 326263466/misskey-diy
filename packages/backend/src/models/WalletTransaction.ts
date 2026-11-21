@@ -13,7 +13,7 @@ export const WALLET_TRANSACTION_TYPES = [
 	'redPacketSend', 'redPacketClaim', 'redPacketRefund', 'redPacketReservationRelease',
 	'tipSend', 'tipReceive',
 	'transferSend', 'transferReceive', 'transferRefund', 'transferReservationRelease',
-	'checkinReward', 'checkinMakeupExchange', 'checkinAdminGrant', 'checkinAdminRevoke', 'redemptionReward', 'orderPayment', 'orderIncome', 'pointsOpeningBalance', 'pointsUnification',
+	'checkinReward', 'checkinAdminGrant', 'checkinAdminRevoke', 'redemptionReward', 'orderPayment', 'orderIncome', 'pointsOpeningBalance', 'pointsUnification',
 ] as const;
 export type WalletTransactionType = (typeof WALLET_TRANSACTION_TYPES)[number];
 export const WALLET_TRANSACTION_CURRENCIES = ['coins', 'points'] as const;

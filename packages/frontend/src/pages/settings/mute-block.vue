@@ -190,22 +190,25 @@ import MkFolder from '@/components/MkFolder.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import { prefer } from '@/preferences.js';
 import MkFeatureBanner from '@/components/MkFeatureBanner.vue';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { suggestReload } from '@/utility/reload-suggest.js';
 import { updateUserBlocking } from '@/utility/user-blocking.js';
 
 const $i = ensureSignin();
 
-const renoteMutingPaginator = markRaw(new Paginator('renote-mute/list', {
-	limit: 10,
+const renoteMutingPaginator = markRaw(new PagedPaginator('renote-mute/list', {
+	pageSize: 10,
+	withControl: true,
 }));
 
-const mutingPaginator = markRaw(new Paginator('mute/list', {
-	limit: 10,
+const mutingPaginator = markRaw(new PagedPaginator('mute/list', {
+	pageSize: 10,
+	withControl: true,
 }));
 
-const blockingPaginator = markRaw(new Paginator('blocking/list', {
-	limit: 10,
+const blockingPaginator = markRaw(new PagedPaginator('blocking/list', {
+	pageSize: 10,
+	withControl: true,
 }));
 
 const expandedRenoteMuteItems = ref<string[]>([]);
@@ -227,8 +230,8 @@ async function unrenoteMute(user: Misskey.entities.UserDetailed, ev: PointerEven
 		icon: 'ti ti-x',
 		action: async () => {
 			await os.apiWithDialog('renote-mute/delete', { userId: user.id });
+			await renoteMutingPaginator.reload();
 			os.toast(i18n.ts.removed, 'success');
-			//role.users = role.users.filter(u => u.id !== user.id);
 		},
 	}], ev.currentTarget ?? ev.target);
 }
@@ -239,8 +242,8 @@ async function unmute(user: Misskey.entities.UserDetailed, ev: PointerEvent) {
 		icon: 'ti ti-x',
 		action: async () => {
 			await os.apiWithDialog('mute/delete', { userId: user.id });
+			await mutingPaginator.reload();
 			os.toast(i18n.ts.removed, 'success');
-			//role.users = role.users.filter(u => u.id !== user.id);
 		},
 	}], ev.currentTarget ?? ev.target);
 }
@@ -256,11 +259,9 @@ async function unblock(user: Misskey.entities.UserDetailed, ev: PointerEvent) {
 			try {
 				await os.apiWithDialog('blocking/delete', { userId: user.id });
 				for (const item of blockingPaginator.items.value.filter(item => item.blockee.id === user.id)) {
-					blockingPaginator.removeItem(item.id);
 					expandedBlockItems.value = expandedBlockItems.value.filter(id => id !== item.id);
 				}
-				// 让拉黑删除前发出的分页响应失效，避免列表项被旧快照加回。
-				if (blockingPaginator.fetching.value || blockingPaginator.fetchingOlder.value || blockingPaginator.fetchingNewer.value) void blockingPaginator.reload();
+				await blockingPaginator.reload();
 				updateUserBlocking(user.id, false);
 				os.toast(i18n.ts.unblocked, 'success');
 			} catch {

@@ -13,5 +13,5 @@ export function generateRedemptionCode(): string {
 }
 
 export function formatRedemptionCode(value: string): string {
-	return value.match(/.{5}/g)!.join('-');
+	return value.toUpperCase().match(/.{5}/g)!.join('-');
 }

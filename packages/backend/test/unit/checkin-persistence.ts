@@ -6,7 +6,6 @@
 process.env.NODE_ENV = 'test';
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
-import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import type { DataSource, ObjectLiteral } from 'typeorm';
@@ -17,7 +16,6 @@ import { IdService } from '@/core/IdService.js';
 import { MiUser } from '@/models/User.js';
 import { MiUserProfile } from '@/models/UserProfile.js';
 import { MiUserCheckin } from '@/models/UserCheckin.js';
-import { MiUserCheckinExchange } from '@/models/UserCheckinExchange.js';
 import { MiUserCheckinCardBatch } from '@/models/UserCheckinCardBatch.js';
 import { BenefitRedemptionService } from '@/core/BenefitRedemptionService.js';
 import { MiBenefitRedemptionCode } from '@/models/BenefitRedemptionCode.js';
@@ -102,11 +100,11 @@ describe('check-in database persistence', () => {
 			expect(await db.getRepository(MiWalletTransaction).findBy({ userId: me.id })).toEqual([expect.objectContaining({ type: 'redemptionReward', currency: 'points', amount: 2, balance: 2, relatedId: code.id, actorId: me.id, description: null })]);
 			expect(await db.getRepository(MiUserCheckinCardBatch).countBy({ userId: me.id })).toBe(0);
 			const wallet = new WalletService(db, new IdService({ id: 'aidx' } as never));
-			expect((await wallet.transactionsWithFlow(me.id, 20))[0].flow).toMatchObject({ from: 'system', to: 'user', toUserId: me.id });
+			expect((await wallet.transactionsWithFlow(me.id, 20, 0))[0].flow).toMatchObject({ from: 'system', to: 'user', toUserId: me.id });
 		}
 		await updateCode(code, false);
 		expect(await redemptions.redeem(me.id, code.code)).toEqual({ newlyRedeemed: false, rewardType, amount: 0 });
-		expect((await redemptions.list(0, 20)).items[0]).toMatchObject({ redemptions: 1, enabled: false });
+		expect((await redemptions.list(1, 20)).items[0]).toMatchObject({ redemptions: 1, enabled: false });
 	});
 
 	test.each(['makeupCards', 'points'] as const)('%s quotas hold across users and are not recycled after account deletion', async rewardType => {
@@ -119,7 +117,7 @@ describe('check-in database persistence', () => {
 		expect(results.find(result => result.status === 'rejected')).toMatchObject({ reason: expect.any(BenefitRedemptionService.ExhaustedCodeError) });
 		const claim = await db.getRepository(MiBenefitRedemptionClaim).findOneByOrFail({ codeId: code.id });
 		await db.getRepository(MiUser).delete(claim.userId);
-		expect(await redemptions.claims(code.id, 0, 20, admin)).toMatchObject({ total: 1, items: [{ userId: claim.userId, user: null, rewardType, amount: 1 }] });
+		expect(await redemptions.claims(code.id, 1, 20, admin)).toMatchObject({ total: 1, items: [{ userId: claim.userId, user: null, rewardType, amount: 1 }] });
 		await expect(redemptions.redeem(admin.id, code.code)).rejects.toBeInstanceOf(BenefitRedemptionService.ExhaustedCodeError);
 	});
 
@@ -132,8 +130,8 @@ describe('check-in database persistence', () => {
 		await redemptions.redeem(recipient.id, code.code);
 		await expect(redemptions.update(code.id, { name: 'Edited', rewardType: 'makeupCards', amount: 1, maxRedemptions: 2, expiresAt: null, enabled: true })).rejects.toBeInstanceOf(BenefitRedemptionService.RewardLockedError);
 		await redemptions.remove(code.id);
-		expect((await redemptions.list(0, 20)).items.some(item => item.id === code.id)).toBe(false);
-		expect(await redemptions.claims(code.id, 0, 20, admin)).toMatchObject({ total: 1 });
+		expect((await redemptions.list(1, 20)).items.some(item => item.id === code.id)).toBe(false);
+		expect(await redemptions.claims(code.id, 1, 20, admin)).toMatchObject({ total: 1 });
 		await expect(redemptions.redeem(admin.id, code.code)).rejects.toBeInstanceOf(BenefitRedemptionService.NoSuchCodeError);
 	});
 
@@ -151,7 +149,7 @@ describe('check-in database persistence', () => {
 			await expect(redemptions.redeem(invalid.id, code.code)).rejects.toBeInstanceOf(BenefitRedemptionService.NotAllowedError);
 		}
 		expect(await service.getStatus(me.id)).toMatchObject({ makeupCards: 0, points: 0 });
-		expect((await redemptions.list(0, 20)).items[0].redemptions).toBe(0);
+		expect((await redemptions.list(1, 20)).items[0].redemptions).toBe(0);
 		for (const invalid of [{ name: ' ' }, { amount: 0 }, { amount: 1.5 }, { amount: rewardType === 'points' ? 1000001 : 10001 }, { rewardType: 'unknown' as never }, { maxRedemptions: 0 }, { expiresAt: 'invalid' }, { expiresAt: '2026-09-27T00:00:00Z' }]) {
 			await expect(redemptions.create({ name: 'Timed', rewardType, amount: 1, maxRedemptions: 1, ...invalid }, me)).rejects.toBeInstanceOf(BenefitRedemptionService.InvalidConfigurationError);
 		}
@@ -167,7 +165,7 @@ describe('check-in database persistence', () => {
 			expect(await service.getStatus(me.id)).toMatchObject({ makeupCards: 0, points: 0 });
 			expect(await db.getRepository(MiUserCheckinCardBatch).countBy({ userId: me.id })).toBe(0);
 			expect(await db.getRepository(MiWalletTransaction).countBy({ userId: me.id })).toBe(0);
-			expect((await redemptions.list(0, 20)).items[0].redemptions).toBe(0);
+			expect((await redemptions.list(1, 20)).items[0].redemptions).toBe(0);
 		} finally {
 			await db.query('DROP TRIGGER benefit_claim_fail ON benefit_redemption_claim');
 			await db.query('DROP FUNCTION benefit_claim_fail()');
@@ -175,7 +173,7 @@ describe('check-in database persistence', () => {
 		if (rewardType === 'points') await setPoints(me.id, WALLET_MAX_BALANCE);
 		else await db.getRepository(MiUserProfile).update({ userId: me.id }, { checkinMakeupCards: 2147483647 });
 		await expect(redemptions.redeem(me.id, code.code)).rejects.toBeInstanceOf(rewardType === 'points' ? WalletService.BalanceLimitError : CheckinService.CardLimitError);
-		expect((await redemptions.list(0, 20)).items[0].redemptions).toBe(0);
+		expect((await redemptions.list(1, 20)).items[0].redemptions).toBe(0);
 		expect(await db.getRepository(MiBenefitRedemptionClaim).countBy({ codeId: code.id })).toBe(0);
 	});
 
@@ -187,11 +185,11 @@ describe('check-in database persistence', () => {
 		await redemptions.redeem(me.id, cards.code);
 		await redemptions.redeem(other.id, points.code);
 		await redemptions.redeem(me.id, points.code);
-		const history = await redemptions.history(me.id, 0, 20);
+		const history = await redemptions.history(me.id, 1, 20);
 		expect(history.total).toBe(2);
 		expect(history.items.map(entry => [entry.rewardType, entry.amount])).toEqual([['points', 500], ['makeupCards', 2]]);
 		expect(history.items.every(entry => Object.keys(entry).sort().join(',') === 'amount,createdAt,id,rewardType')).toBe(true);
-		expect(await redemptions.history(me.id, 2, 20)).toEqual({ total: 2, items: [] });
+		expect(await redemptions.history(me.id, 2, 1)).toMatchObject({ total: 2, page: 2, pageSize: 1, items: [history.items[1]] });
 	});
 
 	test('redeemed card batches are consumed FIFO without losing acquisition history', async () => {
@@ -248,6 +246,65 @@ describe('check-in database persistence', () => {
 		expect((await service.getStatus(me.id)).points).toBe(20);
 	});
 
+	test.each([
+		{ currency: 'points' as const, description: null },
+		{ currency: 'coins' as const, description: '已有积分说明' },
+	])('exchange-removal migration preserves $currency ledger and card balances through schema rollback', async ({ currency, description }) => {
+		const me = await user();
+		const transactionId = `${me.id}-old-ledger`;
+		const batchId = `${me.id}-old-card`;
+		const requestId = 'd69e630f-3b2a-4a9b-8ba2-f618cb9bd2f1';
+		const createdAt = new Date('2026-09-27T04:00:00Z');
+		const { DropUserCheckinExchange1793893849485 } = await import(pathToFileURL(resolve('migration/1793893849485-drop-user-checkin-exchange.js')).href);
+		const migration = new DropUserCheckinExchange1793893849485();
+		const runner = db.createQueryRunner();
+		await runner.connect();
+		await runner.startTransaction();
+		try {
+			await migration.down(runner);
+			await runner.manager.update(MiWallet, { userId: me.id }, { balance: 140, reservedBalance: 7 });
+			await runner.manager.update(MiUserProfile, { userId: me.id }, { checkinMakeupCards: 1 });
+			await runner.manager.insert(MiUserCheckinCardBatch, { id: batchId, userId: me.id, source: 'legacy', createdAt, amount: 3, remaining: 1, used: 1, revoked: 1 });
+			await runner.manager.insert(MiUserCheckin, { userId: me.id, date: '2026-09-26', createdAt, isMakeup: true, totalDays: 1, consecutiveDays: 1, cardBatchId: batchId });
+			await runner.manager.insert(MiWalletTransaction, [
+				{ id: `${me.id}-opening`, number: '9007199254740993122', userId: me.id, createdAt: new Date('2026-09-26T04:00:00Z'), type: 'pointsOpeningBalance', currency, amount: 200, balance: 200, reservedAmount: 7, reservedBalance: 7, description: '期初积分' },
+				{ id: transactionId, number: '9007199254740993123', userId: me.id, createdAt, type: 'adminAdjustment', currency, amount: -60, balance: 140, reservedAmount: 0, reservedBalance: 7, description, requestId, relatedId: batchId, pointsSpent: 60 },
+			]);
+			// 旧类型仅作为迁移前的数据通过 SQL 构造，不恢复运行时的兑换能力。
+			await runner.query(`UPDATE "wallet_transaction" SET "type" = 'checkinMakeupExchange' WHERE "id" = $1`, [transactionId]);
+			await runner.query(`UPDATE "user_checkin_card_batch" SET "source" = 'exchange' WHERE "id" = $1`, [batchId]);
+			await runner.query(`INSERT INTO "user_checkin_exchange" ("userId", "requestId", "createdAt", "pointsSpent", "cardsGranted") VALUES ($1, $2, $3, 60, 1)`, [me.id, requestId, createdAt]);
+			const transactionQuery = `SELECT t.*, t."number"::text AS "number" FROM "wallet_transaction" t WHERE "userId" = $1 ORDER BY "id"`;
+			const transactionsBefore: Record<string, unknown>[] = await runner.query(transactionQuery, [me.id]);
+			const transactionsAfter = transactionsBefore.map(transaction => transaction.id === transactionId ? {
+				...transaction, type: 'adminAdjustment', description: description ?? '历史积分支出', requestId: null, relatedId: null, pointsSpent: null,
+			} : transaction);
+			const walletBefore = await runner.manager.findOneByOrFail(MiWallet, { userId: me.id });
+			const batchBefore = await runner.manager.findOneByOrFail(MiUserCheckinCardBatch, { id: batchId });
+			const checkinBefore = await runner.manager.findOneByOrFail(MiUserCheckin, { userId: me.id, date: '2026-09-26' });
+
+			await migration.up(runner);
+			expect(await runner.hasTable('user_checkin_exchange')).toBe(false);
+			expect(await runner.query(transactionQuery, [me.id])).toEqual(transactionsAfter);
+			expect(await runner.manager.findOneByOrFail(MiWallet, { userId: me.id })).toEqual(walletBefore);
+			expect(await runner.manager.findOneByOrFail(MiUserProfile, { userId: me.id })).toMatchObject({ checkinMakeupCards: 1 });
+			expect(await runner.manager.findOneByOrFail(MiUserCheckinCardBatch, { id: batchId })).toEqual({ ...batchBefore, source: 'legacy' });
+			expect(await runner.manager.findOneByOrFail(MiUserCheckin, { userId: me.id, date: '2026-09-26' })).toEqual(checkinBefore);
+
+			await migration.down(runner);
+			expect(await runner.hasTable('user_checkin_exchange')).toBe(true);
+			expect(await runner.query('SELECT COUNT(*)::integer AS count FROM "user_checkin_exchange"')).toEqual([{ count: 0 }]);
+			expect(await runner.query(transactionQuery, [me.id])).toEqual(transactionsAfter);
+			expect(await runner.manager.findOneByOrFail(MiUserCheckinCardBatch, { id: batchId })).toEqual({ ...batchBefore, source: 'legacy' });
+			await migration.up(runner);
+			expect(await runner.hasTable('user_checkin_exchange')).toBe(false);
+			expect(await runner.query(transactionQuery, [me.id])).toEqual(transactionsAfter);
+		} finally {
+			await runner.rollbackTransaction();
+			await runner.release();
+		}
+	});
+
 	test('a failed makeup write restores its card batch and balance', async () => {
 		const me = await user();
 		await redeemCards(me, 2);
@@ -264,14 +321,14 @@ describe('check-in database persistence', () => {
 		}
 	});
 
-	test('opening balances are consumed before newly redeemed and exchanged cards', async () => {
+	test('opening balances are consumed before redeemed and later legacy cards', async () => {
 		const me = await user();
 		await db.getRepository(MiUserProfile).update({ userId: me.id }, { checkinMakeupCards: 1 });
-		await setPoints(me.id, 60);
 		await redeemCards(me, 1);
-		await service.exchange(me.id, randomUUID());
+		await db.getRepository(MiUserCheckinCardBatch).insert({ id: `${me.id}-legacy`, userId: me.id, source: 'legacy', createdAt: new Date(Date.now() + 1), amount: 1, remaining: 1, used: 0, revoked: 0 });
+		await db.getRepository(MiUserProfile).increment({ userId: me.id }, 'checkinMakeupCards', 1);
 		const batches = await db.getRepository(MiUserCheckinCardBatch).find({ where: { userId: me.id }, order: { createdAt: 'ASC', id: 'ASC' } });
-		expect(batches.map(batch => batch.source)).toEqual(['legacy', 'redemption', 'exchange']);
+		expect(batches.map(batch => batch.source)).toEqual(['legacy', 'redemption', 'legacy']);
 		await service.makeup(me.id, '2026-09-27');
 		expect(await db.getRepository(MiUserCheckinCardBatch).findOneByOrFail({ id: batches[0].id })).toMatchObject({ used: 1, remaining: 0 });
 		expect(await db.getRepository(MiUserCheckinCardBatch).findOneByOrFail({ id: batches[1].id })).toMatchObject({ used: 0, remaining: 1 });
@@ -335,7 +392,7 @@ describe('check-in database persistence', () => {
 			vi.setSystemTime(new Date(Date.UTC(2026, 6, day, 4)));
 			const response = await service.checkin(me.id);
 			const cards = day < 7 ? 0 : 1 + Math.floor((day - 7) / 30);
-			expect(response).toMatchObject({ earnedMakeupCards: day >= 7 && (day - 7) % 30 === 0 ? 1 : 0, makeupCards: cards, makeupCardProgress: day < 7 ? day : (day - 7) % 30, makeupCardTarget: day < 7 ? 7 : 30, makeupCardFirstRewardClaimed: day >= 7, makeupCardExchangeCost: 60, makeupCardLimit: 3 });
+			expect(response).toMatchObject({ earnedMakeupCards: day >= 7 && (day - 7) % 30 === 0 ? 1 : 0, makeupCards: cards, makeupCardProgress: day < 7 ? day : (day - 7) % 30, makeupCardTarget: day < 7 ? 7 : 30, makeupCardFirstRewardClaimed: day >= 7, makeupCardLimit: 3 });
 			expect(await service.checkin(me.id)).toMatchObject({ earnedMakeupCards: 0, makeupCards: cards });
 		}
 		vi.setSystemTime(new Date('2026-09-01T04:00:00Z'));
@@ -550,20 +607,6 @@ describe('check-in database persistence', () => {
 		expect(await service.getStatus(rewarded.id)).toMatchObject({ rewardDates: ['2026-09-27'], makeupCardTarget: 30, makeupCards: 1 });
 	});
 
-	test('monthly exchange quota changes at Shanghai midnight and old retries do not consume the new month', async () => {
-		const me = await user();
-		await setPoints(me.id, 180);
-		vi.setSystemTime(new Date('2026-09-30T15:59:59.999Z'));
-		const requestId = randomUUID();
-		await service.exchange(me.id, requestId);
-		expect(await service.getStatus(me.id)).toMatchObject({ makeupCardExchangeAvailable: false });
-		vi.setSystemTime(new Date('2026-09-30T16:00:00Z'));
-		expect(await service.exchange(me.id, requestId)).toMatchObject({ exchanged: false, points: 120 });
-		expect(await service.getStatus(me.id)).toMatchObject({ today: '2026-10-01', makeupCardExchangeAvailable: true });
-		expect(await service.exchange(me.id, randomUUID())).toMatchObject({ exchanged: true, points: 60, makeupCards: 2 });
-		await expect(service.exchange(me.id, randomUUID())).rejects.toBeInstanceOf(CheckinService.MonthlyExchangeLimitError);
-	});
-
 	test('limits makeup to seven civil days across months and advances the boundary at Shanghai midnight', async () => {
 		const me = await user();
 		await redeemCards(me, 3);
@@ -577,68 +620,12 @@ describe('check-in database persistence', () => {
 		expect(await service.makeup(me.id, '2026-09-25')).toMatchObject({ earnedPoints: 0, makeupCards: 1 });
 	});
 
-	test('exchanges points once for concurrent retries and returns current balances for a later retry', async () => {
-		const me = await user();
-		await setPoints(me.id, 120);
-		const requestId = randomUUID();
-		const results = await Promise.all(Array.from({ length: 16 }, () => service.exchange(me.id, requestId)));
-		expect(results.filter(result => result.exchanged)).toHaveLength(1);
-		expect(results.every(result => result.points === 60 && result.makeupCards === 1)).toBe(true);
-		expect(await db.getRepository(MiUserCheckinExchange).findBy({ userId: me.id })).toEqual([expect.objectContaining({ requestId, pointsSpent: 60, cardsGranted: 1 })]);
-		await service.makeup(me.id, '2026-09-27');
-		expect(await service.exchange(me.id, requestId.toUpperCase())).toEqual({ points: 60, makeupCards: 0, exchanged: false });
-		await db.getRepository(MiUser).delete(me.id);
-		expect(await db.getRepository(MiUserCheckinExchange).countBy({ userId: me.id })).toBe(0);
-	});
-
-	test('different concurrent exchanges cannot exceed the monthly quota', async () => {
-		const me = await user();
-		await setPoints(me.id, 120);
-		const results = await Promise.allSettled([service.exchange(me.id, randomUUID()), service.exchange(me.id, randomUUID())]);
-		expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
-		expect(results.find(result => result.status === 'rejected')).toMatchObject({ reason: expect.any(CheckinService.MonthlyExchangeLimitError) });
-		expect(await service.getStatus(me.id)).toMatchObject({ points: 60, makeupCards: 1, makeupCardExchangeAvailable: false });
-		expect(await db.getRepository(MiUserCheckinExchange).countBy({ userId: me.id })).toBe(1);
-	});
-
-	test('exchange, actual check-in, makeup and administrator grants preserve all balance changes', async () => {
+	test('actual check-in, makeup and administrator grants preserve all balance changes', async () => {
 		const me = await user();
 		await db.getRepository(MiUserProfile).update({ userId: me.id }, { checkinMakeupCards: 1 });
 		await setPoints(me.id, 60);
-		await Promise.all([service.exchange(me.id, randomUUID()), service.checkin(me.id), service.makeup(me.id, '2026-09-27'), redeemCards(me, 1)]);
-		expect(await service.getStatus(me.id)).toMatchObject({ points: 1, makeupCards: 2, totalDays: 2, makeupCardProgress: 1 });
-	});
-
-	test('a failed ledger insertion rolls back both exchanged balances and lets the same request retry', async () => {
-		const me = await user();
-		await setPoints(me.id, 60);
-		await db.query(`CREATE FUNCTION checkin_exchange_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test exchange failure'; END $$`);
-		await db.query(`CREATE TRIGGER checkin_exchange_fail BEFORE INSERT ON user_checkin_exchange FOR EACH ROW EXECUTE FUNCTION checkin_exchange_fail()`);
-		const requestId = randomUUID();
-		try {
-			await expect(service.exchange(me.id, requestId)).rejects.toThrow('test exchange failure');
-			expect(await service.getStatus(me.id)).toMatchObject({ points: 60, makeupCards: 0 });
-			expect(await db.getRepository(MiUserCheckinExchange).countBy({ userId: me.id })).toBe(0);
-		} finally {
-			await db.query('DROP TRIGGER checkin_exchange_fail ON user_checkin_exchange');
-			await db.query('DROP FUNCTION checkin_exchange_fail()');
-		}
-		expect(await service.exchange(me.id, requestId)).toEqual({ points: 0, makeupCards: 1, exchanged: true });
-	});
-
-	test('rejects ineligible exchanges and a full card balance without charging points', async () => {
-		for (const overrides of [{ isSuspended: true }, { isDeleted: true }, { host: 'remote.example' }, { movedToUri: 'https://example.com/u' }, { username: 'system.proxy' }]) {
-			const invalid = await user(overrides);
-			await expect(service.exchange(invalid.id, randomUUID())).rejects.toBeInstanceOf(CheckinService.NotAllowedError);
-		}
-		const me = await user();
-		await setPoints(me.id, 59);
-		await expect(service.exchange(me.id, randomUUID())).rejects.toBeInstanceOf(CheckinService.InsufficientPointsError);
-		expect(await service.getStatus(me.id)).toMatchObject({ points: 59, makeupCards: 0, makeupCardExchangeAvailable: true });
-		await db.getRepository(MiUserProfile).update({ userId: me.id }, { checkinMakeupCards: 3 });
-		await setPoints(me.id, 60);
-		await expect(service.exchange(me.id, randomUUID())).rejects.toBeInstanceOf(CheckinService.CardLimitError);
-		expect(await service.getStatus(me.id)).toMatchObject({ points: 60, makeupCards: 3 });
+		await Promise.all([service.checkin(me.id), service.makeup(me.id, '2026-09-27'), redeemCards(me, 1)]);
+		expect(await service.getStatus(me.id)).toMatchObject({ points: 61, makeupCards: 1, totalDays: 2, makeupCardProgress: 1 });
 	});
 
 	test('concurrent duplicate makeups consume one card without awarding points and persist the calendar marker', async () => {
@@ -720,8 +707,8 @@ describe('check-in database persistence', () => {
 		vi.setSystemTime(new Date('2026-09-30T15:59:59Z'));
 		await service.checkin(me.id);
 		vi.setSystemTime(new Date('2026-09-30T16:00:00Z'));
-		expect(await service.checkin(me.id)).toMatchObject({ today: '2026-10-01', consecutiveDays: 2, totalDays: 2, monthlyDays: 1, checkedInDates: ['2026-10-01'] });
-		expect(await service.getStatus(me.id, '2026-09')).toMatchObject({ monthlyDays: 1, checkedInDates: ['2026-09-30'] });
+		expect(await service.checkin(me.id)).toMatchObject({ today: '2026-10-01', consecutiveDays: 2, totalDays: 2, checkedInDates: ['2026-10-01'] });
+		expect(await service.getStatus(me.id, '2026-09')).toMatchObject({ checkedInDates: ['2026-09-30'] });
 		vi.setSystemTime(new Date('2026-10-02T16:00:00Z'));
 		expect((await service.getStatus(me.id)).consecutiveDays).toBe(0);
 		expect((await service.checkin(me.id)).consecutiveDays).toBe(1);

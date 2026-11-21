@@ -6,7 +6,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { DriveFilesRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { QueryService } from '@/core/QueryService.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 import { DI } from '@/di-symbols.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
 
@@ -17,7 +17,7 @@ export const meta = {
 	requireModerator: true,
 	kind: 'read:admin:drive',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -25,17 +25,14 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'DriveFile',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
+		...paginationParams,
+		sort: { type: 'string', enum: ['newest', 'oldest'], default: 'newest' },
 		userId: { type: 'string', format: 'misskey:id', nullable: true },
 		type: { type: 'string', nullable: true, pattern: /^[a-zA-Z0-9\/\-*]+$/.toString().slice(1, -1) },
 		origin: { type: 'string', enum: ['combined', 'local', 'remote'], default: 'local' },
@@ -56,10 +53,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private driveFilesRepository: DriveFilesRepository,
 
 		private driveFileEntityService: DriveFileEntityService,
-		private queryService: QueryService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.driveFilesRepository.createQueryBuilder('file'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate);
+		super(meta, paramDef, async (ps) => {
+			const query = this.driveFilesRepository.createQueryBuilder('file');
 
 			if (ps.userId) {
 				query.andWhere('file.userId = :userId', { userId: ps.userId });
@@ -83,9 +79,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
-			const files = await query.limit(ps.limit).getMany();
+			const total = await query.clone().getCount();
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
 
-			return await this.driveFileEntityService.packMany(files, { detail: true, withUser: true, self: true });
+			const files = await query.orderBy('file.id', ps.sort === 'oldest' ? 'ASC' : 'DESC')
+				.skip((page - 1) * ps.pageSize).take(ps.pageSize).getMany();
+
+			const items = await this.driveFileEntityService.packMany(files, { detail: true, withUser: true, self: true });
+			return { items, total, page, pageSize: ps.pageSize };
 		});
 	}
 }

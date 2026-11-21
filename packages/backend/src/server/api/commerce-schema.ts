@@ -15,7 +15,6 @@ export const productInputProperties = {
 	type: { type: 'string', enum: ['physical', 'virtual'] },
 	category: { type: 'string', maxLength: 20, pattern: '^[^\\u0000]*$' },
 	imageUrl: { type: 'string', maxLength: 2048, pattern: '^(https?://[^\\s\\u0000]+)?$' },
-	unit: { type: 'string', minLength: 1, maxLength: 8, pattern: '^(?=[\\s\\S]*\\S)[^\\u0000]*$' },
 	price: { type: 'integer', minimum: 1, maximum: 1000000 },
 	perUserLimit: { type: 'integer', minimum: 0, maximum: 1000000 },
 	stockLimit: { type: 'integer', minimum: 0, maximum: 1000000 },
@@ -23,7 +22,7 @@ export const productInputProperties = {
 	enabled: { type: 'boolean' },
 } as const;
 
-export const productRequired = ['name', 'description', 'type', 'category', 'imageUrl', 'unit', 'price', 'perUserLimit', 'stockLimit', 'deliveryText', 'enabled'] as const;
+export const productRequired = ['name', 'description', 'type', 'category', 'imageUrl', 'price', 'perUserLimit', 'stockLimit', 'deliveryText', 'enabled'] as const;
 
 export const productSchema = {
 	type: 'object', optional: false, nullable: false,
@@ -32,7 +31,6 @@ export const productSchema = {
 		name: { type: 'string', optional: false, nullable: false },
 		description: { type: 'string', optional: false, nullable: false },
 		price: { type: 'integer', optional: false, nullable: false },
-		unit: { type: 'string', optional: false, nullable: false },
 		type: { type: 'string', enum: ['physical', 'virtual'], optional: false, nullable: false },
 		category: { type: 'string', optional: false, nullable: false },
 		imageUrl: { type: 'string', optional: false, nullable: false },
@@ -81,7 +79,6 @@ export const orderSchema = {
 		quantity: { type: 'integer', optional: false, nullable: false },
 		total: { type: 'integer', optional: false, nullable: false },
 		...orderFeeProperties,
-		unit: { type: 'string', optional: false, nullable: false },
 		deliveryText: { type: 'string', optional: false, nullable: false },
 		sellerId: { type: 'string', format: 'misskey:id', optional: false, nullable: true },
 		seller: { type: 'object', ref: 'UserLite', optional: false, nullable: true },

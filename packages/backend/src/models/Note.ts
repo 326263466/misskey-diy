@@ -72,11 +72,6 @@ export class MiNote {
 	})
 	public name: string | null;
 
-	@Column('varchar', {
-		length: 512, nullable: true,
-	})
-	public cw: string | null;
-
 	@Column({
 		...id(),
 		comment: 'The ID of author.',

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkA :to="forModeration ? `/admin/roles/${role.id}` : `/roles/${role.id}`" :class="$style.root" tabindex="-1" :style="{ '--color': role.color }">
+<component :is="forModeration ? MkA : 'div'" :to="forModeration ? `/admin/roles/${role.id}` : undefined" :class="$style.root" :tabindex="forModeration ? -1 : undefined" :style="{ '--color': role.color }">
 	<template v-if="forModeration">
 		<i v-if="'isPublic' in role && role.isPublic" class="ti ti-world" :class="$style.icon" style="color: var(--MI_THEME-success)"></i>
 		<i v-else class="ti ti-lock" :class="$style.icon" style="color: var(--MI_THEME-warn)"></i>
@@ -30,12 +30,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div :class="$style.bodyDescription"><Mfm :text="role.description" :plain="true" :nowrap="true"/></div>
 	</div>
-</MkA>
+</component>
 </template>
 
 <script lang="ts" setup>
 import { computed, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
+import MkA from '@/components/global/MkA.vue';
 import { i18n } from '@/i18n.js';
 import { useImagePreload } from '@/composables/use-image-preload.js';
 

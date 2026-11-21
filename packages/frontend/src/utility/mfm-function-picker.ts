@@ -3,27 +3,26 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { MFM_TAGS } from '@@/js/const.js';
+import type { Ref } from 'vue';
+import { defineAsyncComponent } from 'vue';
 import * as os from '@/os.js';
-import { i18n } from '@/i18n.js';
-import { mfmFunctionLabel } from '@/utility/mfm-function-label.js';
 
 /**
  * MFMの装飾のリストを表示する
  */
-export function mfmFunctionPicker(anchorElement: HTMLElement | EventTarget | null, onChosen: (tag: string) => void, onClosed?: () => void) {
-	os.popupMenu([{
-		text: i18n.ts.addMfmFunction,
-		type: 'label',
-	}, ...MFM_TAGS.map(tag => ({
-		text: mfmFunctionLabel(tag),
-		icon: 'ti ti-icons',
-		action: () => {
-			onChosen(tag);
-		},
-	}))], anchorElement, {
-		onClosed: () => {
-			if (onClosed) onClosed();
+export function mfmFunctionPicker(anchorElement: HTMLElement | EventTarget | null, onChosen: (tag: string) => void, onClosed?: () => void, closeRequested?: Readonly<Ref<boolean>>) {
+	if (closeRequested?.value) {
+		onClosed?.();
+		return;
+	}
+	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkMfmFunctionPicker.vue')), {
+		anchorElement: anchorElement instanceof HTMLElement ? anchorElement : null,
+		closeRequested,
+	}, {
+		choose: onChosen,
+		closed: () => {
+			dispose();
+			onClosed?.();
 		},
 	});
 }

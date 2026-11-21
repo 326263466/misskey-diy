@@ -22,6 +22,7 @@ import type { EntityManager } from 'typeorm';
 @Injectable()
 export class MetaService implements OnApplicationShutdown {
 	public static InvalidArticleCategoriesError = class extends Error {};
+	public static ArticleCategoriesConflictError = class extends Error {};
 	public static InvalidArticleTagsError = class extends Error {};
 
 	private cache: MiMeta | undefined;
@@ -37,6 +38,9 @@ export class MetaService implements OnApplicationShutdown {
 		private idService: IdService,
 		private featuredService: FeaturedService,
 		private globalEventService: GlobalEventService,
+
+		@Inject(DI.meta)
+		private meta: MiMeta,
 	) {
 		//this.onMessage = this.onMessage.bind(this);
 
@@ -137,7 +141,9 @@ export class MetaService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	public async update(data: Partial<MiMeta>): Promise<MiMeta> {
+	public async update(data: Partial<MiMeta>, expectedArticleCategories?: readonly MiMeta['articleCategories'][number][]): Promise<MiMeta> {
+		// 分类写入前保证配置行已存在，后面的行锁才能保护基线比较和关联清理。
+		if (data.articleCategories !== undefined) await this.fetch();
 		let before: MiMeta | undefined;
 
 		const updated = await this.db.transaction(async transactionalEntityManager => {
@@ -148,6 +154,14 @@ export class MetaService implements OnApplicationShutdown {
 				},
 				lock: data.articleCategories || data.articleTags ? { mode: 'pessimistic_write' } : undefined,
 			}) ?? undefined;
+
+			if (data.articleCategories !== undefined) {
+				const current = before?.articleCategories;
+				if (!current || !expectedArticleCategories || current.length !== expectedArticleCategories.length
+					|| current.some((category, index) => category.id !== expectedArticleCategories[index].id || category.name !== expectedArticleCategories[index].name)) {
+					throw new MetaService.ArticleCategoriesConflictError();
+				}
+			}
 
 			// 与锁定后的数据库原值比较，允许保留历史名称，但不能新增或改成超限值。
 			if (data.articleCategories?.some(category => Array.from(category.name).length > CONTENT_LIMITS.articleCategory
@@ -201,6 +215,11 @@ export class MetaService implements OnApplicationShutdown {
 			});
 		}
 
+		// 访问设置在本进程立即生效，其他进程通过原有事件同步。
+		if (data.loginRequired !== undefined) {
+			this.cache = updated;
+			this.meta.loginRequired = updated.loginRequired;
+		}
 		this.globalEventService.publishInternalEvent('metaUpdated', { before, after: updated });
 
 		return updated;

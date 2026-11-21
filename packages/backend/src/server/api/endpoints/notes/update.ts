@@ -7,7 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import ms from 'ms';
 import * as mfm from 'mfm-js';
-import { In } from 'typeorm';
+import { In, type Repository } from 'typeorm';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { GetterService } from '@/server/api/GetterService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
@@ -20,6 +20,10 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { RelayService } from '@/core/RelayService.js';
 import { ApiLoggerService } from '@/server/api/ApiLoggerService.js';
 import { UtilityService } from '@/core/UtilityService.js';
+import { RoleService } from '@/core/RoleService.js';
+import { lockNoteChannels, refreshNoteChannelStats } from '@/misc/note-channel-stats.js';
+import { MiChannel } from '@/models/Channel.js';
+import { MiPoll } from '@/models/Poll.js';
 import { extractCustomEmojisFromMfm } from '@/misc/extract-custom-emojis-from-mfm.js';
 import { extractHashtags } from '@/misc/extract-hashtags.js';
 import { extractUrlsForKeyWordCheck } from '@/misc/extract-urls-for-keyword-check.js';
@@ -30,7 +34,7 @@ import { CONTENT_LIMITS } from 'misskey-js';
 import { contentTooLongError, isContentTooLong } from '@/misc/content-limits.js';
 import { DI } from '@/di-symbols.js';
 import type { DriveFilesRepository, NotesRepository, PollsRepository, UsersRepository } from '@/models/_.js';
-import type { MiNote } from '@/models/Note.js';
+import { MiNote } from '@/models/Note.js';
 import type { MiLocalUser } from '@/models/User.js';
 import type { MiMeta } from '@/models/Meta.js';
 import { ApiError } from '../../error.js';
@@ -86,6 +90,16 @@ export const meta = {
 			code: 'EMPTY_UPDATE',
 			id: '496ca244-8435-4f8b-bb51-ee09ce218c47',
 		},
+		noSuchChannel: {
+			message: 'No such active channel.',
+			code: 'NO_SUCH_CHANNEL',
+			id: '60b0a51f-c6af-46df-9f9b-2a449a64fda2',
+		},
+		cannotUpdateChannel: {
+			message: 'Only public or home original posts can change their channel.',
+			code: 'CANNOT_UPDATE_CHANNEL',
+			id: '904bf142-5e86-45ff-8be1-556e5ad5eabb',
+		},
 	},
 	res: {
 		type: 'object',
@@ -115,18 +129,18 @@ export const paramDef = {
 			maxLength: DB_MAX_NOTE_TEXT_LENGTH,
 			pattern: '[^\\s]+',
 		},
-		cw: { type: 'string', nullable: true, minLength: 1, maxLength: 512 },
 		fileIds: fileIdsSchema,
+		channelId: { type: 'string', format: 'misskey:id', nullable: true },
 		reactionAcceptance: reactionAcceptanceSchema,
 		expected: {
 			type: 'object',
 			properties: {
 				text: { type: 'string', nullable: true, maxLength: DB_MAX_NOTE_TEXT_LENGTH },
-				cw: { type: 'string', nullable: true, maxLength: 512 },
 				fileIds: fileIdsSchema,
+				channelId: { type: 'string', format: 'misskey:id', nullable: true },
 				reactionAcceptance: reactionAcceptanceSchema,
 			},
-			required: ['text', 'cw', 'fileIds'],
+			required: ['text', 'fileIds'],
 		},
 	},
 	required: ['noteId'],
@@ -161,9 +175,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		@Inject(DI.driveFilesRepository)
 		private driveFilesRepository: DriveFilesRepository,
+		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (ps.text === undefined && ps.cw === undefined && ps.fileIds === undefined && ps.reactionAcceptance === undefined) {
+			if (ps.text === undefined && ps.fileIds === undefined && ps.reactionAcceptance === undefined && ps.channelId === undefined) {
 				throw new ApiError(meta.errors.emptyUpdate);
 			}
 			const note = await this.getterService.getNote(ps.noteId).catch(err => {
@@ -174,42 +189,52 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (note.userId !== me.id || note.userHost !== null || (isRenote(note) && !isQuote(note))) {
 				throw new ApiError(meta.errors.accessDenied);
 			}
-			if (isContentTooLong(ps.text, note.replyId == null ? CONTENT_LIMITS.noteText : CONTENT_LIMITS.commentText, note.text) ||
-				isContentTooLong(ps.cw, CONTENT_LIMITS.noteCw, note.cw)) {
+			if (isContentTooLong(ps.text, note.replyId == null ? CONTENT_LIMITS.noteText : CONTENT_LIMITS.commentText, note.text)) {
 				throw new ApiError(meta.errors.contentTooLong);
 			}
 
 			if (ps.expected != null && (
-				ps.expected.text !== note.text || ps.expected.cw !== note.cw ||
+				ps.expected.text !== note.text ||
 				JSON.stringify(ps.expected.fileIds) !== JSON.stringify(note.fileIds) ||
-				(ps.expected.reactionAcceptance !== undefined && ps.expected.reactionAcceptance !== note.reactionAcceptance)
+				(ps.expected.reactionAcceptance !== undefined && ps.expected.reactionAcceptance !== note.reactionAcceptance) ||
+				(ps.expected.channelId !== undefined && ps.expected.channelId !== note.channelId)
 			)) throw new ApiError(meta.errors.editConflict);
 
+			const channelId = ps.channelId === undefined ? note.channelId : ps.channelId;
+			const channelChanged = channelId !== note.channelId;
+			if (channelChanged && (!['public', 'home'].includes(note.visibility) || note.replyId != null || note.renoteId != null)) {
+				throw new ApiError(meta.errors.cannotUpdateChannel);
+			}
+			if (channelChanged && channelId == null && note.visibility === 'public' && !(await this.roleService.getUserPolicies(me.id)).canPublicNote) {
+				throw new ApiError(meta.errors.cannotUpdateChannel);
+			}
+
 			const text = ps.text === undefined ? note.text : ps.text?.trim() || null;
-			const cw = ps.cw === undefined ? note.cw : ps.cw;
 			const fileIds = ps.fileIds ?? note.fileIds;
-			if (text == null && fileIds.length === 0 && !note.hasPoll && !note.hasRedPacket && !(note.renoteId != null && cw != null)) {
+			if (text == null && fileIds.length === 0 && !note.hasPoll && !note.hasRedPacket) {
 				throw new ApiError(meta.errors.emptyNote);
 			}
-			if (this.noteCreateService.checkProhibitedWordsContain({ text, cw })) {
+			if (this.noteCreateService.checkProhibitedWordsContain({ text })) {
 				throw new ApiError(meta.errors.containsProhibitedWords);
 			}
-			const sensitiveWordsTarget = cw ?? text ?? '';
-			if (note.visibility === 'public' && note.channelId == null && this.serverSettings.sensitiveWords.length > 0 && this.utilityService.isKeyWordIncluded([sensitiveWordsTarget, ...extractUrlsForKeyWordCheck(sensitiveWordsTarget)].join('\n'), this.serverSettings.sensitiveWords)) {
+			const sensitiveWordsTarget = text ?? '';
+			if (note.visibility === 'public' && channelId == null && this.serverSettings.sensitiveWords.length > 0 && this.utilityService.isKeyWordIncluded([sensitiveWordsTarget, ...extractUrlsForKeyWordCheck(sensitiveWordsTarget)].join('\n'), this.serverSettings.sensitiveWords)) {
 				throw new ApiError(meta.errors.containsSensitiveWords);
 			}
 
 			const poll = note.hasPoll ? await this.pollsRepository.findOneByOrFail({ noteId: note.id }) : null;
-			const tokens = mfm.parse(text ?? '').concat(cw ? mfm.parse(cw) : [], poll?.choices.flatMap(choice => mfm.parse(choice)) ?? []);
+			const tokens = mfm.parse(text ?? '').concat(poll?.choices.flatMap(choice => mfm.parse(choice)) ?? []);
 			const tags = extractHashtags(tokens).filter(tag => Array.from(tag).length <= 128).slice(0, 32).map(normalizeTag);
 			const emojis = extractCustomEmojisFromMfm(tokens);
-			const values: Partial<Pick<MiNote, 'text' | 'cw' | 'tags' | 'emojis' | 'fileIds' | 'attachedFileTypes' | 'reactionAcceptance'>> = {
+			const values: Partial<Pick<MiNote, 'text' | 'tags' | 'emojis' | 'fileIds' | 'attachedFileTypes' | 'reactionAcceptance' | 'channelId'>> = {
 				text,
 				tags,
 				emojis,
 			};
-			if (ps.cw !== undefined) values.cw = cw;
 			if (ps.reactionAcceptance !== undefined) values.reactionAcceptance = ps.reactionAcceptance;
+			if (channelChanged) {
+				values.channelId = channelId;
+			}
 			if (ps.fileIds !== undefined) {
 				const files = fileIds.length > 0 ? await this.driveFilesRepository.findBy({ id: In(fileIds) }) : [];
 				const byId = new Map(files.map(file => [file.id, file]));
@@ -223,32 +248,58 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			// 校验编辑前快照，防止覆盖并发修改或删除。
 			const editedAt = new Date().toISOString();
-			const result = await this.notesRepository.createQueryBuilder().update().set(values)
+			const save = async (repository: Repository<MiNote>) => repository.createQueryBuilder().update().set(values)
 				.where('"id" = :id AND "userId" = :userId AND "userHost" IS NULL', {
 					id: note.id,
 					userId: me.id,
 				})
-				.andWhere('"text" IS NOT DISTINCT FROM :previousText AND "cw" IS NOT DISTINCT FROM :previousCw AND "threadId" IS NOT DISTINCT FROM :previousThreadId AND "fileIds" = :previousFileIds AND "reactionAcceptance" IS NOT DISTINCT FROM :previousReactionAcceptance', {
+				.andWhere('"text" IS NOT DISTINCT FROM :previousText AND "threadId" IS NOT DISTINCT FROM :previousThreadId AND "fileIds" = :previousFileIds AND "reactionAcceptance" IS NOT DISTINCT FROM :previousReactionAcceptance AND "channelId" IS NOT DISTINCT FROM :previousChannelId AND "visibility" = :previousVisibility AND "localOnly" = :previousLocalOnly', {
 					previousText: note.text,
-					previousCw: note.cw,
 					previousThreadId: note.threadId,
 					previousFileIds: note.fileIds,
 					previousReactionAcceptance: note.reactionAcceptance,
+					previousChannelId: note.channelId,
+					previousVisibility: note.visibility,
+					previousLocalOnly: note.localOnly,
 				})
 				.returning('*')
 				.execute();
+			const result = channelChanged ? await this.notesRepository.manager.transaction(async transaction => {
+				// Same note → author → channel lock order as creation/deletion.
+				await transaction.query('SELECT id FROM note WHERE id = $1 FOR UPDATE', [note.id]);
+				await transaction.query('SELECT id FROM "user" WHERE id = $1 FOR UPDATE', [note.userId]);
+				const channelIds = await lockNoteChannels(transaction, [note.channelId, channelId]);
+				if (channelId != null && !(await transaction.findOneBy(MiChannel, { id: channelId, isArchived: false }))) {
+					throw new ApiError(meta.errors.noSuchChannel);
+				}
+				const saved = await save(transaction.getRepository(MiNote));
+				if (saved.affected !== 1) throw new ApiError(meta.errors.editConflict);
+				if (note.hasPoll) await transaction.update(MiPoll, { noteId: note.id }, { channelId });
+				await refreshNoteChannelStats(transaction, channelIds);
+				// Serialize cache membership changes with channel edits of this note.
+				await this.noteCreateService.updateChannelTimelines(note, this.notesRepository.create(saved.raw[0] as MiNote), transaction).catch(err => {
+					this.apiLoggerService.logger.error('Failed to update edited note channel timelines', { noteId: note.id, err });
+				});
+				return saved;
+			}) : await save(this.notesRepository);
 			if (result.affected !== 1) throw new ApiError(meta.errors.editConflict);
 
 			const updated = this.notesRepository.create(result.raw[0] as MiNote);
-			if ((note.fileIds.length > 0) !== (updated.fileIds.length > 0)) {
+			if (channelChanged) {
+				// Do not lock other authors' quotes while holding channel locks (deletion locks them in the opposite order).
+				await this.notesRepository.query('UPDATE note SET "renoteChannelId" = (SELECT "channelId" FROM note WHERE id = $1) WHERE "renoteId" = $1', [note.id]).catch(err => {
+					this.apiLoggerService.logger.error('Failed to refresh edited note references', { noteId: note.id, err });
+				});
+			} else if ((note.fileIds.length > 0) !== (updated.fileIds.length > 0)) {
 				await this.noteCreateService.updateMediaTimelines(updated).catch(err => {
 					this.apiLoggerService.logger.error('Failed to update edited note media timelines', { noteId: note.id, err });
 				});
 			}
 			const packed = await this.noteEntityService.pack(updated, me, { detail: true });
 			this.globalEventService.publishNoteStream(updated, 'updated', {
-				cw: updated.cw, text: updated.text, tags: updated.tags, emojis: packed.emojis,
+				text: updated.text, tags: updated.tags, emojis: packed.emojis,
 				fileIds: updated.fileIds, files: packed.files, reactionAcceptance: updated.reactionAcceptance,
+				channelId: updated.channelId, channel: packed.channel ?? null, visibility: updated.visibility, localOnly: updated.localOnly,
 			});
 
 			// Side-effect failures must not make a successfully saved edit look unsaved.

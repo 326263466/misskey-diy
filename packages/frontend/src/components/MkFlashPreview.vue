@@ -4,312 +4,366 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkA :to="`/play/${flash.id}`" :class="[$style.root, { [$style.compact]: compact }]">
-	<div :class="$style.head">
-		<div v-if="rank != null" :class="[$style.index, rank <= 3 && $style.topRank]" role="img" :aria-label="i18n.tsx._play.rankLabel({ rank })">
-			<span>#</span>{{ rank }}
+<article :class="[$style.root, { [$style.compact]: compact, [$style.list]: list, [$style.plain]: plain, [$style.directory]: directory }]">
+	<button v-if="directory && !list" type="button" class="_button" :class="$style.visual" :aria-label="flash.title" @click="openFlash">
+		<span :class="$style.glyph" aria-hidden="true"><i class="ti ti-apps"></i></span>
+		<span v-if="flash.visibility === 'private'" :class="[$style.chip, $style.visualChip]"><i class="ti ti-link" aria-hidden="true"></i>{{ i18n.ts._play.unlisted }}</span>
+	</button>
+	<button type="button" class="_button" :class="$style.content" :aria-label="flash.title" @click="openFlash">
+		<div :class="$style.head">
+			<div v-if="!directory || list" :class="$style.thumb" aria-hidden="true"><i class="ti ti-apps"></i></div>
+			<div :class="$style.nameGroup">
+				<div :class="$style.name"><Mfm :text="flash.title" :plain="true" :nowrap="false"/></div>
+				<span v-if="flash.visibility === 'private' && (!directory || list)" :class="$style.chip"><i class="ti ti-link" aria-hidden="true"></i>{{ i18n.ts._play.unlisted }}</span>
+			</div>
 		</div>
-		<div v-else :class="$style.thumb" aria-hidden="true">
-			<i class="ti ti-apps"></i>
+		<p :class="$style.summary" :title="flash.summary"><Mfm v-if="flash.summary.trim()" :text="flash.summary" :plain="true" :nowrap="false"/><span v-else>{{ i18n.ts._play.noSummary }}</span></p>
+	</button>
+	<footer :class="$style.meta">
+		<MkA v-if="!compact" :to="userPage(flash.user)" :class="$style.author"><img :class="$style.avatar" :src="avatarUrl" alt=""/><MkUserName :class="$style.authorName" :user="flash.user" :nowrap="true"/></MkA>
+		<div :class="$style.statistics">
+			<span :class="$style.likes" :title="i18n.ts.numberOfLikes"><i :class="flash.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'" aria-hidden="true"></i>{{ i18n.tsx._play.likesCount({ count: number(flash.likedCount) }) }}</span>
+			<span :class="$style.updatedAt">{{ i18n.ts.updatedAt }} <MkTime :time="flash.updatedAt"/></span>
 		</div>
-		<span :class="$style.play" aria-hidden="true"><i class="ti ti-player-play"></i></span>
-	</div>
-	<div :class="$style.body">
-		<div :class="$style.name">
-			<span :class="$style.nameText"><Mfm :text="flash.title" :plain="true" :nowrap="true"/></span>
-			<span v-if="flash.visibility === 'private'" :class="$style.chip" :title="i18n.ts.private"><i class="ti ti-lock" aria-hidden="true"></i>{{ i18n.ts.private }}</span>
-		</div>
-		<p v-if="flash.summary" :class="$style.summary" :title="flash.summary"><Mfm :text="flash.summary" :plain="true" :nowrap="true"/></p>
-		<div :class="$style.meta">
-			<span v-if="!compact" :class="$style.author"><img :class="$style.avatar" :src="avatarUrl" alt=""/><MkUserName :user="flash.user" :nowrap="true"/></span>
-			<span :title="i18n.ts.numberOfLikes"><i :class="flash.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'" aria-hidden="true"></i>{{ flash.likedCount }}</span>
-			<span :class="$style.updatedAt"><MkTime :time="flash.updatedAt"/></span>
-		</div>
-	</div>
-</MkA>
+	</footer>
+</article>
 </template>
 
 <script lang="ts" setup>
 import { computed } from 'vue';
 import * as Misskey from 'misskey-js';
+import { userPage } from '@@/js/user.js';
 import { i18n } from '@/i18n.js';
 import { getUserAvatar } from '@/utility/get-user-avatar.js';
 import { useGlobalEvent } from '@/events.js';
+import number from '@/filters/number.js';
+import { openFlash as openFlashDialog } from '@/utility/flash-dialog.js';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	flash: Misskey.entities.Flash;
-	/** 热门列表的名次 */
-	rank?: number;
 	/** 作者推荐栏已展示作者，卡片不再重复作者信息。 */
 	compact?: boolean;
-}>();
+	list?: boolean;
+	plain?: boolean;
+	/** 目录卡片与集市共用封面和紧凑排版。 */
+	directory?: boolean;
+}>(), {
+	plain: false,
+});
 
 const emit = defineEmits<{
 	(ev: 'deleted'): void;
 }>();
 
 const avatarUrl = computed(() => getUserAvatar(props.flash.user).avatarUrl);
+
+function openFlash(event: MouseEvent) {
+	const returnFocusTo = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+	openFlashDialog(props.flash, { returnFocusTo });
+}
+
 useGlobalEvent('flashDeleted', id => {
 	if (id === props.flash.id) emit('deleted');
 });
 </script>
 
 <style lang="scss" module>
-// 目录式卡片：序号或图标负责定位，标题和摘要负责扫读，点击进入详情。
 .root {
+	--app-text-secondary: color-mix(in srgb, var(--MI_THEME-fg) 80%, var(--MI_THEME-panel));
+	--app-border: color-mix(in srgb, var(--MI_THEME-fg) 8%, var(--MI_THEME-panel));
+	--app-icon-size: 48px;
+	--app-head-gap: 12px;
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
+	gap: 14px;
 	width: 100%;
 	height: 100%;
 	min-width: 0;
-	padding: 14px 16px;
+	min-height: 200px;
+	padding: var(--MI-cardPadding);
 	box-sizing: border-box;
-	border: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent);
+	border: 1px solid var(--app-border);
 	border-radius: var(--MI-cardRadius);
 	background: var(--MI_THEME-panel);
 	color: var(--MI_THEME-fg);
+	box-shadow: 0 1px 3px color-mix(in srgb, var(--MI_THEME-shadow) 25%, transparent);
+	transition: border-color .18s ease, box-shadow .18s ease;
+
+	&:hover, &:focus-within {
+		border-color: color-mix(in srgb, var(--MI_THEME-accent) 32%, var(--MI_THEME-panel));
+		box-shadow: 0 5px 16px color-mix(in srgb, var(--MI_THEME-shadow) 55%, transparent);
+	}
+}
+
+.content {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+	color: inherit;
+	text-align: start;
 	text-decoration: none;
-	transition:
-		background-color .18s ease,
-		border-color .18s ease,
-		box-shadow .18s ease;
-
-	&:hover {
-		text-decoration: none;
-		background: var(--MI_THEME-panelHighlight);
-		border-color: color-mix(in srgb, var(--MI_THEME-accent) 28%, var(--MI_THEME-fg) 8%);
-		box-shadow: 0 4px 16px color-mix(in srgb, var(--MI_THEME-shadow) 35%, transparent);
-
-		.play {
-			color: var(--MI_THEME-accent);
-			background: color-mix(in srgb, var(--MI_THEME-accent) 18%, transparent);
-			opacity: 1;
-		}
-	}
-
-	&:active {
-		background: color-mix(in srgb, var(--MI_THEME-panelHighlight) 72%, var(--MI_THEME-panel));
-	}
-
-	&:focus {
-		outline: none;
-	}
-
-	&:focus-visible {
-		outline: 2px solid var(--MI_THEME-focus);
-		outline-offset: 2px;
-	}
+	&:hover { text-decoration: none; }
+	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 4px; border-radius: var(--MI-radius); }
 }
 
 .head {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
+	gap: var(--app-head-gap);
+	min-width: 0;
 }
 
-.index,
 .thumb {
 	display: grid;
 	place-items: center;
 	flex-shrink: 0;
-	width: 42px;
-	height: 42px;
+	width: var(--app-icon-size);
+	height: var(--app-icon-size);
 	box-sizing: border-box;
-	border-radius: var(--MI-radius);
-}
-
-.index {
-	border: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 9%, transparent);
-	background: var(--MI_THEME-panelHighlight);
-	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: 1.1em;
-	font-weight: 800;
-	font-variant-numeric: tabular-nums;
-	letter-spacing: -.04em;
-
-	> span {
-		margin-right: 1px;
-		color: currentColor;
-		font-size: .55em;
-		font-weight: 700;
-		vertical-align: .22em;
-	}
-}
-
-.topRank {
-	border-color: color-mix(in srgb, var(--MI_THEME-accent) 20%, transparent);
-	background: color-mix(in srgb, var(--MI_THEME-accent) 12%, var(--MI_THEME-panelHighlight));
+	border-radius: calc(var(--MI-radius) * 1.5);
+	background: linear-gradient(145deg, var(--MI_THEME-accentedBg), color-mix(in srgb, var(--MI_THEME-accent) 5%, var(--MI_THEME-panelHighlight)));
 	color: var(--MI_THEME-accent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--MI_THEME-accent) 12%, transparent);
+	font-size: 23px;
 }
 
-.thumb {
-	background: color-mix(in srgb, var(--MI_THEME-accent) 12%, var(--MI_THEME-panelHighlight));
-	color: var(--MI_THEME-accent);
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--MI_THEME-fg) 7%, transparent);
-	font-size: 18px;
-}
-
-.body {
+.nameGroup {
 	flex: 1;
 	display: flex;
 	flex-direction: column;
-	gap: 7px;
+	gap: 4px;
 	min-width: 0;
 }
 
 .name {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	min-width: 0;
-	font-size: 1.05em;
-	font-weight: 700;
-	line-height: 1.4;
-}
-
-.nameText {
-	min-width: 0;
+	display: -webkit-box;
 	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	color: var(--MI_THEME-fgHighlighted);
+	font-size: 1.14rem;
+	font-weight: 600;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
 }
 
 .chip {
-	flex-shrink: 0;
+	align-self: flex-start;
 	display: inline-flex;
 	align-items: center;
 	gap: 3px;
 	padding: 1px 6px;
-	border-radius: 6px;
+	border-radius: var(--MI-radius);
 	background: var(--MI_THEME-panelHighlight);
-	color: var(--MI_THEME-fgTransparent);
-	font-size: .76em;
-	font-weight: 600;
-}
-
-.rank {
-	color: var(--MI_THEME-accent);
-	font-variant-numeric: tabular-nums;
+	color: var(--app-text-secondary);
+	font-size: .79rem;
+	line-height: 1.5;
 }
 
 .summary {
 	display: -webkit-box;
-	min-height: 3em;
+	min-height: 3.2em;
 	margin: 0;
 	overflow: hidden;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
-	color: var(--MI_THEME-fgTransparent);
-	font-size: .86em;
-	line-height: 1.5;
+	color: var(--app-text-secondary);
+	font-size: 1rem;
+	line-height: 1.6;
 	overflow-wrap: anywhere;
 }
 
 .meta {
 	display: flex;
-	align-items: center;
-	gap: 4px 9px;
+	flex-direction: column;
+	gap: 6px;
 	min-width: 0;
 	margin-top: auto;
-	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: .78em;
-	line-height: 1.45;
-
-	> span {
-		display: inline-flex;
-		flex-shrink: 0;
-		align-items: center;
-		gap: 4px;
-		white-space: nowrap;
-	}
+	padding-top: 10px;
+	border-top: var(--MI-divider);
+	color: var(--app-text-secondary);
+	font-size: .86rem;
+	line-height: 1.5;
 }
 
-.meta > .author {
-	flex-shrink: 1;
+.author {
+	display: inline-flex;
+	align-self: flex-start;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
 	min-width: 0;
 	overflow: hidden;
+	color: var(--app-text-secondary);
+	font-size: .93rem;
+	&:hover { color: var(--MI_THEME-link); text-decoration: underline; }
+	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
 }
+
+.authorName { overflow: hidden; text-overflow: ellipsis; }
 
 .avatar {
 	flex-shrink: 0;
-	width: 17px;
-	height: 17px;
+	width: 20px;
+	height: 20px;
 	border-radius: 50%;
 }
 
-.updatedAt {
-	margin-inline-start: auto;
+.statistics {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px 10px;
+	min-width: 0;
+	> span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+	> .likes { flex-wrap: nowrap; gap: var(--MI-iconTextGap); white-space: nowrap; }
 }
 
-.play {
-	display: grid;
-	flex-shrink: 0;
-	place-items: center;
-	width: 32px;
-	height: 32px;
-	border-radius: 50%;
-	background: color-mix(in srgb, var(--MI_THEME-accent) 10%, transparent);
-	color: var(--MI_THEME-accent);
-	font-size: 14px;
-	opacity: .75;
-	transition: color .18s ease, background-color .18s ease, opacity .18s ease;
-}
+.likes { color: var(--MI_THEME-fg); font-variant-numeric: tabular-nums; }
+.likes > i { color: var(--MI_THEME-accent); }
+.likes > :global(.ti-heart-filled) { color: var(--MI_THEME-love); }
+.updatedAt { margin-inline-start: auto; }
 
 .compact {
-	gap: 8px;
+	--app-icon-size: 32px;
+	--app-head-gap: 8px;
+	gap: 10px;
 	height: auto;
-	padding: 12px;
+	min-height: 0;
+	padding: var(--MI-cardPadding);
 
 	.thumb {
-		width: 30px;
-		height: 30px;
-		font-size: 15px;
-	}
-
-	.play {
-		width: 26px;
-		height: 26px;
-		font-size: 12px;
+		font-size: 16px;
 	}
 
 	.name {
-		font-size: 1em;
+		font-size: 1rem;
 	}
 
 	.summary {
 		min-height: 0;
+		font-size: .93rem;
+	}
+	.meta { padding-top: 8px; font-size: .79rem; }
+	.content { gap: 8px; }
+}
+
+.list {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(160px, 210px);
+	align-items: center;
+	gap: 24px;
+	height: auto;
+	min-height: 0;
+	padding: var(--MI-cardPadding);
+	.content { gap: 4px; }
+	.summary { min-height: 0; margin-inline-start: calc(var(--app-icon-size) + var(--app-head-gap)); }
+	.meta { margin-top: 0; padding-top: 0; border-top: 0; }
+	.statistics { justify-content: flex-start; }
+	.updatedAt { margin-inline-start: 0; }
+}
+
+.root.plain {
+	height: auto;
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+
+	&:hover,
+	&:focus-within {
+		box-shadow: none;
 	}
 }
 
-@media (max-width: 520px) {
-	.root {
-		padding: 12px;
-	}
+.root.directory {
+	min-height: 0;
+	border: 0;
+	box-shadow: none;
+	transition: none;
 
-	.index,
-	.thumb {
-		width: 40px;
-		height: 40px;
+	&:hover,
+	&:focus-within {
+		box-shadow: none;
 	}
+}
 
-	.index {
-		font-size: 1.05em;
-	}
+.directory:not(.list) {
+	gap: 0;
+	padding: 0;
+	overflow: hidden;
 
-	.thumb {
-		font-size: 17px;
-	}
+	.content { gap: 5px; padding: var(--MI-cardPadding); }
+	.name { font-size: 1em; }
+	.summary { min-height: 0; font-size: .85em; }
+	.meta { margin-top: auto; padding: 0 var(--MI-cardPadding) var(--MI-cardPadding); border-top: 0; }
+	.author { font-size: .85em; }
+	.statistics { font-size: .85em; }
+	.content:focus-visible { outline-offset: -3px; }
+}
 
-	.updatedAt {
-		margin-inline-start: 0;
+.visual {
+	position: relative;
+	display: grid;
+	place-items: center;
+	aspect-ratio: 16 / 9;
+	background: radial-gradient(circle at 20% 20%, var(--MI_THEME-accentedBg), transparent 70%), linear-gradient(135deg, var(--MI_THEME-panelHighlight), var(--MI_THEME-panel));
+	width: 100%;
+
+	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -3px; }
+}
+
+.glyph {
+	display: grid;
+	place-items: center;
+	color: var(--MI_THEME-accent);
+	font-size: 40px;
+}
+
+.visualChip {
+	position: absolute;
+	inset: 8px auto auto 8px;
+	background: color-mix(in srgb, var(--MI_THEME-panel) 82%, transparent);
+}
+
+.directory.list {
+	gap: 12px;
+	padding: var(--MI-cardPadding);
+	.name { font-size: 1em; }
+	.summary { font-size: .85em; }
+}
+
+@container (max-width: 600px) {
+	.list { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+	.list .meta { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-top: 10px; border-top: var(--MI-divider); }
+	.list .author { flex: 1 1 100px; }
+	.list .statistics { flex: 1 1 150px; }
+}
+
+@container flash-directory (max-width: 520px) {
+	.directory:not(.list) {
+		display: grid;
+		grid-template-columns: 112px minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr) auto;
+		.visual { grid-column: 1; grid-row: 1 / 3; aspect-ratio: auto; }
+		.content { grid-column: 2; }
+		.meta { grid-column: 2; }
+		.glyph { font-size: 32px; }
 	}
+}
+
+@container flash-directory (max-width: 360px) {
+	.directory:not(.list) { grid-template-columns: 92px minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.root,
-	.play {
+	.root.directory {
 		transition: none;
 	}
 }

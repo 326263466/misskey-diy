@@ -8,6 +8,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { NoteLikeService } from '@/core/NoteLikeService.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { ApiError } from '@/server/api/error.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 
 export const meta = {
 	tags: ['notes'],
@@ -22,7 +23,7 @@ export const meta = {
 		},
 	},
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -30,16 +31,14 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'Like',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
 		noteId: { type: 'string', format: 'misskey:id' },
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
+		...paginationParams,
 	},
 	required: ['noteId'],
 } as const;

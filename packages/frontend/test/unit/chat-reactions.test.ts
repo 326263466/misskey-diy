@@ -12,7 +12,7 @@ import XMessage from '@/pages/chat/XMessage.vue';
 import { i18n } from '@/i18n.js';
 
 const mocks = vi.hoisted(() => ({
-	api: vi.fn(),
+	api: vi.fn().mockResolvedValue([]),
 	alert: vi.fn(),
 	toast: vi.fn(),
 	picker: vi.fn(),
@@ -23,6 +23,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/i.js', () => ({ $i: mocks.me, ensureSignin: () => mocks.me }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: mocks.api }));
+vi.mock('@/router.js', () => ({ useRouter: () => ({ pushByPath: vi.fn() }) }));
+vi.mock('@/store.js', () => ({ store: { s: { enablePreferencesAutoCloudBackup: false } } }));
+vi.mock('@/preferences/utility.js', () => ({ cloudBackup: vi.fn() }));
 vi.mock('@/utility/reaction-picker.js', () => ({ reactionPicker: { show: mocks.picker } }));
 vi.mock('@/utility/sound.js', () => ({ playMisskeySfx: mocks.sound }));
 vi.mock('@/os.js', () => ({ alert: mocks.alert, toast: mocks.toast, contextMenu: mocks.contextMenu, popup: vi.fn(() => ({ dispose: vi.fn() })) }));
@@ -204,5 +207,37 @@ describe('chat message reactions', () => {
 		expect(mocks.toast).toHaveBeenLastCalledWith(i18n.ts.somethingHappened, 'error');
 		expect(view.getByRole('button', { name: reactionLabel(':cat:', 2) }).getAttribute('aria-pressed')).toBe('true');
 		expect(view.message.reactions).toEqual(reactions);
+	});
+
+	test('非成员审核保留回应展示和内容菜单，禁用消息写入口', async () => {
+		const reactions = [{ reaction: '😀', user: alice }];
+		const view = renderMessage([...reactions]);
+		await view.rerender({ readonly: true, canCompose: true, canEdit: true });
+		const reaction = view.getByRole('button', { name: reactionLabel('grinning', 1) });
+		expect((reaction as HTMLButtonElement).disabled).toBe(true);
+		expect(view.queryByRole('button', { name: i18n.ts._chat.addReaction })).toBeNull();
+		await fireEvent.click(reaction);
+		await fireEvent.contextMenu(view.container.querySelector('[data-chat-bubble]')!);
+		const labels = mocks.contextMenu.mock.lastCall![0].map((item: { text?: string }) => item.text);
+		expect(labels).toContain(i18n.ts.copyContent);
+		for (const label of [i18n.ts.reply, i18n.ts.quote, i18n.ts._chat.mentionSender, i18n.ts._chat.addReaction]) expect(labels).not.toContain(label);
+		mocks.contextMenu.mockClear();
+		await fireEvent.contextMenu(view.container.querySelector('mk-avatar-stub')!);
+		expect(mocks.contextMenu).not.toHaveBeenCalled();
+		view.message.fromUserId = me.id;
+		view.message.fromUser = me;
+		await nextTick();
+		await fireEvent.contextMenu(view.container.querySelector('[data-chat-bubble]')!);
+		const ownLabels = mocks.contextMenu.mock.lastCall![0].map((item: { text?: string }) => item.text);
+		expect(ownLabels).not.toContain(i18n.ts.delete);
+		expect(ownLabels).not.toContain(i18n.ts._chat.editMessage);
+		view.message.isPoke = true;
+		await nextTick();
+		expect(view.queryByRole('button', { name: i18n.ts._chat.withdrawPoke })).toBeNull();
+		expect(view.message.reactions).toEqual(reactions);
+		expect(mocks.api).not.toHaveBeenCalled();
+		expect(mocks.picker).not.toHaveBeenCalled();
+		expect(view.emitted('compose')).toBeUndefined();
+		expect(view.emitted('poke')).toBeUndefined();
 	});
 });

@@ -7,8 +7,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="$style.root">
 	<!-- 高度按比例预留，加载前后不改变布局。 -->
 	<div :class="$style.chart" :style="{ aspectRatio: String(aspectRatio ?? 2.5) }">
-		<MkEChart :option="option" :ariaLabel="ariaLabel"/>
+		<MkError v-if="failed && chartData == null" @retry="fetchAndRender"/>
+		<MkEChart v-else :option="option" :ariaLabel="ariaLabel"/>
 	</div>
+	<div v-if="failed && chartData != null" role="alert" :class="$style.error"><span>{{ i18n.ts._dashboard.refreshFailed }}</span><MkButton small :disabled="fetching" @click="fetchAndRender">{{ i18n.ts.retry }}</MkButton></div>
 	<div v-if="fetching" :class="$style.fetching">
 		<MkLoading/>
 	</div>
@@ -36,7 +38,6 @@ export type ChartSrc =
 	| 'instance-ff'
 	| 'instance-ff-total'
 	| 'instance-drive-usage'
-	| 'instance-drive-usage-total'
 	| 'instance-drive-files'
 	| 'instance-drive-files-total'
 	| 'per-user-notes'
@@ -49,13 +50,13 @@ export type ChartSrc =
 <script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
+import { dateOnlyFormat } from '@@/js/intl-const.js';
+import MkButton from '@/components/MkButton.vue';
 import MkEChart from '@/components/MkEChart.vue';
 import { misskeyApiGet } from '@/utility/misskey-api.js';
-import { areaGradient, chartColors, chartGrid } from '@/utility/echarts.js';
-import date, { dateOnly } from '@/filters/date.js';
+import { areaGradient, chartColors, chartGrid, echarts } from '@/utility/echarts.js';
 import bytes from '@/filters/bytes.js';
 import number from '@/filters/number.js';
-import { formatChartDate } from '@/utility/chart-date.js';
 import { i18n } from '@/i18n.js';
 
 const props = withDefaults(defineProps<{
@@ -105,25 +106,34 @@ type ChartData = {
 	bytes?: boolean;
 };
 
+type ChartQuery = { limit: number; span: 'hour' | 'day'; offset: number };
+
 const sum = (...arr: number[][]) => arr.reduce((r, a) => r.map((b, i) => a[i] + b));
 const negate = (arr: number[]) => arr.map((x) => -x);
 // 各数据源直接沿用接口数组，渲染时再统一配上日期。
 const values = (arr: number[]) => arr;
 
-// eslint-disable-next-line vue/no-setup-props-reactivity-loss
-const now = props.nowForChromatic != null ? new Date(props.nowForChromatic) : new Date();
-const chartData = shallowRef<ChartData | null>(null);
+// 数据与请求时的日期基准一起更新，跨日切换或失败时不重新标记旧数据。
+const chartData = shallowRef<(ChartData & { asOf: Date; span: 'hour' | 'day'; limit: number }) | null>(null);
 const fetching = ref(true);
+const failed = ref(false);
 let request = 0;
 let disposed = false;
+let controller: AbortController | null = null;
+
+const locale = dateOnlyFormat.resolvedOptions().locale;
+const shortDate = new Intl.DateTimeFormat(locale, { month: 'numeric', day: 'numeric', timeZone: 'UTC' });
+const fullDate = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'UTC' });
+const fullTime = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', timeZone: 'UTC' });
 
 const getDate = (ago: number) => {
-	const y = now.getFullYear();
-	const m = now.getMonth();
-	const d = now.getDate();
-	const h = now.getHours();
+	const now = chartData.value?.asOf ?? new Date();
+	const y = now.getUTCFullYear();
+	const m = now.getUTCMonth();
+	const d = now.getUTCDate();
+	const h = now.getUTCHours();
 
-	return props.span === 'day' ? new Date(y, m, d - ago) : new Date(y, m, d, h - ago);
+	return new Date((chartData.value?.span ?? props.span) === 'day' ? Date.UTC(y, m, d - ago) : Date.UTC(y, m, d, h - ago));
 };
 
 const ariaLabel = computed(() => chartData.value?.series.map(x => x.name).join('，') ?? '');
@@ -133,8 +143,8 @@ const formatValue = (value: number) => chartData.value?.bytes ? bytes(value * 10
 // 按天看时横轴标日期；按小时看时零点标日期，其余标整点。
 function axisLabel(value: number) {
 	const time = new Date(value);
-	if (props.span === 'day' || (time.getHours() === 0 && time.getMinutes() === 0)) return formatChartDate(value);
-	return `${time.getHours()}:00`;
+	if ((chartData.value?.span ?? props.span) === 'day' || time.getUTCHours() === 0) return shortDate.format(value);
+	return `${time.getUTCHours()}:00`;
 }
 
 const option = computed(() => {
@@ -149,23 +159,25 @@ const option = computed(() => {
 	const series = (data?.series ?? []).map((x, index) => {
 		const color = colorOf(x.color, index);
 		// 接口数据从新到旧，画图时从旧到新。
-		const points = x.data.slice(0, props.limit).map((value, ago) => [getDate(ago).getTime(), value]).reverse();
+		const points = x.data.slice(0, data?.limit ?? props.limit).map((value, ago) => [getDate(ago).getTime(), value]).reverse();
+		const stack = props.stacked && x.type === 'area' ? 'total' : undefined;
 		if (props.bar) {
 			return {
-				type: 'bar', name: x.name, data: points, stack: props.stacked ? 'total' : undefined,
-				barMaxWidth: 12, itemStyle: { color, borderRadius: props.stacked ? 0 : [2, 2, 0, 0] },
+				type: 'bar', name: x.name, data: points, stack,
+				barMaxWidth: 12, itemStyle: { color, borderRadius: stack ? 0 : [2, 2, 0, 0] },
 				emphasis: { focus: 'series' },
 			};
 		}
 		return {
-			type: 'line', name: x.name, data: points, stack: props.stacked ? 'total' : undefined,
-			smooth: 0.3, smoothMonotone: 'x', showSymbol: false, symbolSize: 6,
+			type: 'line', name: x.name, data: points, stack,
+			showSymbol: false, symbolSize: 6,
 			lineStyle: { width: 2, color, type: x.dashed ? 'dashed' : 'solid' }, itemStyle: { color },
 			// 多条面积叠在一起时降低填充，避免互相遮住。
 			areaStyle: x.type === 'area' ? { color: areaGradient(color, (data?.series.length ?? 0) > 3 ? 0.15 : 0.25) } : undefined,
 		};
 	});
 	return {
+		useUTC: true,
 		// 详细模式底部留出图例位置。
 		grid: { ...chartGrid, left: props.detailed ? 4 : 0, right: props.detailed ? 12 : 0, top: 8, bottom: props.detailed ? 32 : 0 },
 		legend: props.detailed ? {
@@ -177,8 +189,8 @@ const option = computed(() => {
 			axisPointer: { type: props.bar ? 'shadow' : 'line' },
 			formatter: (params: { axisValue: number; marker: string; seriesName: string; value: [number, number] }[]) => {
 				const time = params[0]?.axisValue;
-				const title = time == null ? '' : props.span === 'day' ? dateOnly(time) : date(time);
-				const rows = params.map(item => `<div style="display:flex;gap:16px;justify-content:space-between"><span>${item.marker}${item.seriesName}</span><b>${formatValue(item.value[1])}</b></div>`);
+				const title = time == null ? '' : `${(data?.span ?? props.span) === 'day' ? fullDate.format(time) : fullTime.format(time)} (UTC)`;
+				const rows = params.map(item => `<div style="display:flex;gap:16px;justify-content:space-between"><span>${item.marker}${echarts.format.encodeHTML(item.seriesName)}</span><b>${formatValue(item.value[1])}</b></div>`);
 				return `<div style="margin-bottom:4px;opacity:.7">${title}</div>${rows.join('')}`;
 			},
 		},
@@ -192,14 +204,15 @@ const option = computed(() => {
 		},
 		yAxis: {
 			type: 'value',
+			minInterval: data?.bytes ? undefined : 1,
 			axisLabel: { show: props.detailed, formatter: formatValue },
 			splitLine: { show: props.detailed },
 		},
 		series,
 	};
 });
-const fetchFederationChart = async (): Promise<ChartData | null> => {
-	const raw = await misskeyApiGet('charts/federation', { limit: props.limit, span: props.span });
+const fetchFederationChart = async (query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
+	const raw = await misskeyApiGet('charts/federation', query, signal);
 	return {
 		series: [{
 			name: i18n.ts._chartSeries.federationReceived,
@@ -248,8 +261,8 @@ const fetchFederationChart = async (): Promise<ChartData | null> => {
 	};
 };
 
-const fetchApRequestChart = async (): Promise<ChartData | null> => {
-	const raw = await misskeyApiGet('charts/ap-request', { limit: props.limit, span: props.span });
+const fetchApRequestChart = async (query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
+	const raw = await misskeyApiGet('charts/ap-request', query, signal);
 	return {
 		series: [{
 			name: i18n.ts._dashboard.apIn,
@@ -270,8 +283,8 @@ const fetchApRequestChart = async (): Promise<ChartData | null> => {
 	};
 };
 
-const fetchNotesChart = async (type: 'local' | 'remote' | 'combined'): Promise<ChartData | null> => {
-	const raw = await misskeyApiGet('charts/notes', { limit: props.limit, span: props.span });
+const fetchNotesChart = async (type: 'local' | 'remote' | 'combined', query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
+	const raw = await misskeyApiGet('charts/notes', query, signal);
 	return {
 		series: [{
 			name: i18n.ts.all,
@@ -317,8 +330,8 @@ const fetchNotesChart = async (type: 'local' | 'remote' | 'combined'): Promise<C
 	};
 };
 
-const fetchNotesTotalChart = async (): Promise<ChartData | null> => {
-	const raw = await misskeyApiGet('charts/notes', { limit: props.limit, span: props.span });
+const fetchNotesTotalChart = async (query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
+	const raw = await misskeyApiGet('charts/notes', query, signal);
 	return {
 		series: [{
 			name: i18n.ts._chartSeries.combined,
@@ -336,8 +349,8 @@ const fetchNotesTotalChart = async (): Promise<ChartData | null> => {
 	};
 };
 
-const fetchUsersChart = async (total: boolean): Promise<ChartData | null> => {
-	const raw = await misskeyApiGet('charts/users', { limit: props.limit, span: props.span });
+const fetchUsersChart = async (total: boolean, query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
+	const raw = await misskeyApiGet('charts/users', query, signal);
 	return {
 		series: [{
 			name: i18n.ts._chartSeries.combined,
@@ -364,8 +377,8 @@ const fetchUsersChart = async (total: boolean): Promise<ChartData | null> => {
 	};
 };
 
-const fetchActiveUsersChart = async (): Promise<ChartData | null> => {
-	const raw = await misskeyApiGet('charts/active-users', { limit: props.limit, span: props.span });
+const fetchActiveUsersChart = async (query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
+	const raw = await misskeyApiGet('charts/active-users', query, signal);
 	return {
 		series: [{
 			name: i18n.ts._chartSeries.activeReadWrite,
@@ -407,8 +420,8 @@ const fetchActiveUsersChart = async (): Promise<ChartData | null> => {
 	};
 };
 
-const fetchDriveChart = async (): Promise<ChartData | null> => {
-	const raw = await misskeyApiGet('charts/drive', { limit: props.limit, span: props.span });
+const fetchDriveChart = async (query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
+	const raw = await misskeyApiGet('charts/drive', query, signal);
 	return {
 		bytes: true,
 		series: [{
@@ -443,8 +456,8 @@ const fetchDriveChart = async (): Promise<ChartData | null> => {
 	};
 };
 
-const fetchDriveFilesChart = async (): Promise<ChartData | null> => {
-	const raw = await misskeyApiGet('charts/drive', { limit: props.limit, span: props.span });
+const fetchDriveFilesChart = async (query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
+	const raw = await misskeyApiGet('charts/drive', query, signal);
 	return {
 		series: [{
 			name: i18n.ts.all,
@@ -478,11 +491,11 @@ const fetchDriveFilesChart = async (): Promise<ChartData | null> => {
 	};
 };
 
-const fetchInstanceRequestsChart = async (): Promise<ChartData | null> => {
+const fetchInstanceRequestsChart = async (query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
 	const host = props.args?.host;
 	if (host == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/instance', { host: host, limit: props.limit, span: props.span });
+	const raw = await misskeyApiGet('charts/instance', { host, ...query }, signal);
 	return {
 		series: [{
 			name: i18n.ts._dashboard.apIn,
@@ -503,11 +516,11 @@ const fetchInstanceRequestsChart = async (): Promise<ChartData | null> => {
 	};
 };
 
-const fetchInstanceUsersChart = async (total: boolean): Promise<ChartData | null> => {
+const fetchInstanceUsersChart = async (total: boolean, query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
 	const host = props.args?.host;
 	if (host == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/instance', { host: host, limit: props.limit, span: props.span });
+	const raw = await misskeyApiGet('charts/instance', { host, ...query }, signal);
 	return {
 		series: [{
 			name: i18n.ts.users,
@@ -521,11 +534,11 @@ const fetchInstanceUsersChart = async (total: boolean): Promise<ChartData | null
 	};
 };
 
-const fetchInstanceNotesChart = async (total: boolean): Promise<ChartData | null> => {
+const fetchInstanceNotesChart = async (total: boolean, query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
 	const host = props.args?.host;
 	if (host == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/instance', { host: host, limit: props.limit, span: props.span });
+	const raw = await misskeyApiGet('charts/instance', { host, ...query }, signal);
 	return {
 		series: [{
 			name: i18n.ts.notes,
@@ -539,14 +552,14 @@ const fetchInstanceNotesChart = async (total: boolean): Promise<ChartData | null
 	};
 };
 
-const fetchInstanceFfChart = async (total: boolean): Promise<ChartData | null> => {
+const fetchInstanceFfChart = async (total: boolean, query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
 	const host = props.args?.host;
 	if (host == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/instance', { host: host, limit: props.limit, span: props.span });
+	const raw = await misskeyApiGet('charts/instance', { host, ...query }, signal);
 	return {
 		series: [{
-			name: i18n.ts.following,
+			name: i18n.ts.instanceFollowing,
 			type: 'area',
 			color: 0,
 			data: values(total
@@ -554,7 +567,7 @@ const fetchInstanceFfChart = async (total: boolean): Promise<ChartData | null> =
 				: sum(raw.following.inc, negate(raw.following.dec)),
 			),
 		}, {
-			name: i18n.ts.followers,
+			name: i18n.ts.instanceFollowers,
 			type: 'area',
 			color: 1,
 			data: values(total
@@ -565,30 +578,27 @@ const fetchInstanceFfChart = async (total: boolean): Promise<ChartData | null> =
 	};
 };
 
-const fetchInstanceDriveUsageChart = async (total: boolean): Promise<ChartData | null> => {
+const fetchInstanceDriveUsageChart = async (query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
 	const host = props.args?.host;
 	if (host == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/instance', { host: host, limit: props.limit, span: props.span });
+	const raw = await misskeyApiGet('charts/instance', { host, ...query }, signal);
 	return {
 		bytes: true,
 		series: [{
-			name: i18n.ts.driveUsage,
+			name: i18n.ts._instanceCharts.cacheSize,
 			type: 'area',
 			color: 0,
-			data: values(total
-				? sum(raw.drive.incUsage)
-				: sum(raw.drive.incUsage, negate(raw.drive.decUsage)),
-			),
+			data: values(sum(raw.drive.incUsage, negate(raw.drive.decUsage))),
 		}],
 	};
 };
 
-const fetchInstanceDriveFilesChart = async (total: boolean): Promise<ChartData | null> => {
+const fetchInstanceDriveFilesChart = async (total: boolean, query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
 	const host = props.args?.host;
 	if (host == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/instance', { host: host, limit: props.limit, span: props.span });
+	const raw = await misskeyApiGet('charts/instance', { host, ...query }, signal);
 	return {
 		series: [{
 			name: i18n.ts._chartSeries.driveFiles,
@@ -602,11 +612,11 @@ const fetchInstanceDriveFilesChart = async (total: boolean): Promise<ChartData |
 	};
 };
 
-const fetchPerUserNotesChart = async (): Promise<ChartData | null> => {
+const fetchPerUserNotesChart = async (query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
 	const userId = props.args?.user?.id;
 	if (userId == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/user/notes', { userId: userId, limit: props.limit, span: props.span });
+	const raw = await misskeyApiGet('charts/user/notes', { userId, ...query }, signal);
 	const all: ChartData['series'] = props.args?.withoutAll ? [] : [{
 		name: i18n.ts.all,
 		type: 'line',
@@ -638,11 +648,11 @@ const fetchPerUserNotesChart = async (): Promise<ChartData | null> => {
 	};
 };
 
-const fetchPerUserPvChart = async (): Promise<ChartData | null> => {
+const fetchPerUserPvChart = async (query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
 	const userId = props.args?.user?.id;
 	if (userId == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/user/pv', { userId: userId, limit: props.limit, span: props.span });
+	const raw = await misskeyApiGet('charts/user/pv', { userId, ...query }, signal);
 	return {
 		series: [{
 			name: i18n.ts._chartSeries.uniquePvUser,
@@ -668,11 +678,11 @@ const fetchPerUserPvChart = async (): Promise<ChartData | null> => {
 	};
 };
 
-const fetchPerUserFollowingChart = async (): Promise<ChartData | null> => {
+const fetchPerUserFollowingChart = async (query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
 	const userId = props.args?.user?.id;
 	if (userId == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/user/following', { userId: userId, limit: props.limit, span: props.span });
+	const raw = await misskeyApiGet('charts/user/following', { userId, ...query }, signal);
 	return {
 		series: [{
 			name: i18n.ts.local,
@@ -686,11 +696,11 @@ const fetchPerUserFollowingChart = async (): Promise<ChartData | null> => {
 	};
 };
 
-const fetchPerUserFollowersChart = async (): Promise<ChartData | null> => {
+const fetchPerUserFollowersChart = async (query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
 	const userId = props.args?.user?.id;
 	if (userId == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/user/following', { userId: userId, limit: props.limit, span: props.span });
+	const raw = await misskeyApiGet('charts/user/following', { userId, ...query }, signal);
 	return {
 		series: [{
 			name: i18n.ts.local,
@@ -704,11 +714,11 @@ const fetchPerUserFollowersChart = async (): Promise<ChartData | null> => {
 	};
 };
 
-const fetchPerUserDriveChart = async (): Promise<ChartData | null> => {
+const fetchPerUserDriveChart = async (query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> => {
 	const userId = props.args?.user?.id;
 	if (userId == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/user/drive', { userId: userId, limit: props.limit, span: props.span });
+	const raw = await misskeyApiGet('charts/user/drive', { userId, ...query }, signal);
 	return {
 		bytes: true,
 		series: [{
@@ -718,41 +728,40 @@ const fetchPerUserDriveChart = async (): Promise<ChartData | null> => {
 		}, {
 			name: i18n.ts._chartSeries.dec,
 			type: 'area',
-			data: values(raw.decSize),
+			data: values(negate(raw.decSize)),
 		}],
 	};
 };
 
-async function fetchData(): Promise<ChartData | null> {
+async function fetchData(query: ChartQuery, signal: AbortSignal): Promise<ChartData | null> {
 	switch (props.src) {
-		case 'federation': return fetchFederationChart();
-		case 'ap-request': return fetchApRequestChart();
-		case 'users': return fetchUsersChart(false);
-		case 'users-total': return fetchUsersChart(true);
-		case 'active-users': return fetchActiveUsersChart();
-		case 'notes': return fetchNotesChart('combined');
-		case 'local-notes': return fetchNotesChart('local');
-		case 'remote-notes': return fetchNotesChart('remote');
-		case 'notes-total': return fetchNotesTotalChart();
-		case 'drive': return fetchDriveChart();
-		case 'drive-files': return fetchDriveFilesChart();
-		case 'instance-requests': return fetchInstanceRequestsChart();
-		case 'instance-users': return fetchInstanceUsersChart(false);
-		case 'instance-users-total': return fetchInstanceUsersChart(true);
-		case 'instance-notes': return fetchInstanceNotesChart(false);
-		case 'instance-notes-total': return fetchInstanceNotesChart(true);
-		case 'instance-ff': return fetchInstanceFfChart(false);
-		case 'instance-ff-total': return fetchInstanceFfChart(true);
-		case 'instance-drive-usage': return fetchInstanceDriveUsageChart(false);
-		case 'instance-drive-usage-total': return fetchInstanceDriveUsageChart(true);
-		case 'instance-drive-files': return fetchInstanceDriveFilesChart(false);
-		case 'instance-drive-files-total': return fetchInstanceDriveFilesChart(true);
+		case 'federation': return fetchFederationChart(query, signal);
+		case 'ap-request': return fetchApRequestChart(query, signal);
+		case 'users': return fetchUsersChart(false, query, signal);
+		case 'users-total': return fetchUsersChart(true, query, signal);
+		case 'active-users': return fetchActiveUsersChart(query, signal);
+		case 'notes': return fetchNotesChart('combined', query, signal);
+		case 'local-notes': return fetchNotesChart('local', query, signal);
+		case 'remote-notes': return fetchNotesChart('remote', query, signal);
+		case 'notes-total': return fetchNotesTotalChart(query, signal);
+		case 'drive': return fetchDriveChart(query, signal);
+		case 'drive-files': return fetchDriveFilesChart(query, signal);
+		case 'instance-requests': return fetchInstanceRequestsChart(query, signal);
+		case 'instance-users': return fetchInstanceUsersChart(false, query, signal);
+		case 'instance-users-total': return fetchInstanceUsersChart(true, query, signal);
+		case 'instance-notes': return fetchInstanceNotesChart(false, query, signal);
+		case 'instance-notes-total': return fetchInstanceNotesChart(true, query, signal);
+		case 'instance-ff': return fetchInstanceFfChart(false, query, signal);
+		case 'instance-ff-total': return fetchInstanceFfChart(true, query, signal);
+		case 'instance-drive-usage': return fetchInstanceDriveUsageChart(query, signal);
+		case 'instance-drive-files': return fetchInstanceDriveFilesChart(false, query, signal);
+		case 'instance-drive-files-total': return fetchInstanceDriveFilesChart(true, query, signal);
 
-		case 'per-user-notes': return fetchPerUserNotesChart();
-		case 'per-user-pv': return fetchPerUserPvChart();
-		case 'per-user-following': return fetchPerUserFollowingChart();
-		case 'per-user-followers': return fetchPerUserFollowersChart();
-		case 'per-user-drive': return fetchPerUserDriveChart();
+		case 'per-user-notes': return fetchPerUserNotesChart(query, signal);
+		case 'per-user-pv': return fetchPerUserPvChart(query, signal);
+		case 'per-user-following': return fetchPerUserFollowingChart(query, signal);
+		case 'per-user-followers': return fetchPerUserFollowersChart(query, signal);
+		case 'per-user-drive': return fetchPerUserDriveChart(query, signal);
 
 		default: return null;
 	}
@@ -760,22 +769,36 @@ async function fetchData(): Promise<ChartData | null> {
 
 async function fetchAndRender() {
 	const current = ++request;
+	controller?.abort();
+	controller = new AbortController();
+	const asOf = new Date(props.nowForChromatic ?? Date.now());
+	const span = props.span;
+	const limit = props.limit;
+	// 接口取游标的下一桶；桶起点前 1ms 同时锁定首尾日期。
+	const offset = Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate(), span === 'hour' ? asOf.getUTCHours() : 0) - 1;
 	fetching.value = true;
-	const result = await fetchData();
-	// 切换数据源时只采用最后一次请求的结果。
-	if (disposed || current !== request) return;
-	chartData.value = result;
-	fetching.value = false;
+	failed.value = false;
+	try {
+		const result = await fetchData({ limit, span, offset }, AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]));
+		if (disposed || current !== request) return;
+		chartData.value = result ? { ...result, asOf, span, limit } : null;
+	} catch {
+		if (!disposed && current === request) failed.value = true;
+	} finally {
+		if (!disposed && current === request) fetching.value = false;
+	}
 }
 
-watch(() => [props.src, props.span], fetchAndRender);
+watch(() => [props.src, props.span, props.limit, props.args?.host, props.args?.user?.id, props.args?.withoutAll, props.nowForChromatic], () => { void fetchAndRender(); });
 
 onMounted(() => {
-	fetchAndRender();
+	void fetchAndRender();
 });
 
 onUnmounted(() => {
 	disposed = true;
+	request++;
+	controller?.abort();
 });
 </script>
 
@@ -787,6 +810,16 @@ onUnmounted(() => {
 .chart {
 	width: 100%;
 	min-height: 0;
+}
+
+.error {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: var(--MI-marginHalf);
+	color: var(--MI_THEME-error);
+	font-size: .85em;
 }
 
 .fetching {

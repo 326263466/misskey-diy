@@ -10,6 +10,10 @@ const ignoreElements = [
 	'style',
 ];
 
+function shouldIgnoreElement(el: HTMLElement): boolean {
+	return ignoreElements.includes(el.tagName.toLowerCase()) || el.hasAttribute('data-toast-host');
+}
+
 function containsFocusTrappedElements(el: HTMLElement): boolean {
 	return Array.from(focusTrapElements).some((focusTrapElement) => {
 		return el.contains(focusTrapElement);
@@ -42,8 +46,9 @@ function getHighestZIndexElement(): { el: HTMLElement; zIndex: number; } | null 
 	};
 }
 
-function releaseFocusTrap(el: HTMLElement): void {
-	focusTrapElements.delete(el);
+function releaseFocusTrap(el: HTMLElement, ancestor = false): void {
+	// 恢复祖先节点时保留仍打开的父弹窗，不能把它的焦点锁一起删除。
+	if (!ancestor) focusTrapElements.delete(el);
 	if (el.inert === true) {
 		el.inert = false;
 	}
@@ -59,7 +64,8 @@ function releaseFocusTrap(el: HTMLElement): void {
 				(
 					highestZIndexElement == null ||
 					siblingEl === highestZIndexElement.el ||
-					siblingEl.contains(highestZIndexElement.el)
+					siblingEl.contains(highestZIndexElement.el) ||
+					highestZIndexElement.el.contains(siblingEl)
 				)
 			) {
 				siblingEl.inert = false;
@@ -67,14 +73,15 @@ function releaseFocusTrap(el: HTMLElement): void {
 				highestZIndexElement != null &&
 				siblingEl !== highestZIndexElement.el &&
 				!siblingEl.contains(highestZIndexElement.el) &&
-				!ignoreElements.includes(siblingEl.tagName.toLowerCase())
+				!highestZIndexElement.el.contains(siblingEl) &&
+				!shouldIgnoreElement(siblingEl)
 			) {
 				siblingEl.inert = true;
 			} else {
 				siblingEl.inert = false;
 			}
 		});
-		releaseFocusTrap(el.parentElement);
+		releaseFocusTrap(el.parentElement, true);
 	}
 }
 
@@ -114,7 +121,7 @@ export function focusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEl
 					hasInteractionWithOtherFocusTrappedEls === false ||
 					(!focusTrapElements.has(siblingEl) && !containsFocusTrappedElements(siblingEl))
 				) &&
-				!ignoreElements.includes(siblingEl.tagName.toLowerCase())
+				!shouldIgnoreElement(siblingEl)
 			) {
 				siblingEl.inert = true;
 			}

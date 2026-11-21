@@ -11,6 +11,7 @@ import type {
 	UserProfilesRepository,
 } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import type { Packed } from '@/misc/json-schema.js';
 
@@ -22,7 +23,7 @@ export const meta = {
 
 	description: 'Retrieve users who have a birthday on the specified range.',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -45,14 +46,13 @@ export const meta = {
 				},
 			},
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		offset: { type: 'integer', default: 0 },
+		...paginationParams,
 		birthday: {
 			oneOf: [{
 				type: 'object',
@@ -129,9 +129,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			query.select('following.followeeId', 'user_id');
 			query.addSelect('get_birthday_date(followeeProfile.birthday)', 'birthday_date');
 			query.orderBy('birthday_date', 'ASC');
+			query.addOrderBy('following.followeeId', 'ASC');
 
+			const total = await query.clone().getCount();
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
 			const birthdayUsers = await query
-				.offset(ps.offset).limit(ps.limit)
+				.offset((page - 1) * ps.pageSize).limit(ps.pageSize)
 				.getRawMany<{ birthday_date: number; user_id: string }>();
 
 			const users = new Map<string, Packed<'UserLite'>>((
@@ -142,7 +145,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				)
 			).map(u => [u.id, u]));
 
-			return birthdayUsers
+			const items = birthdayUsers
 				.map(item => {
 					const birthday = new Date();
 					birthday.setHours(0, 0, 0, 0);
@@ -162,6 +165,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				})
 				.filter(item => item.user != null)
 				.map(item => item as { id: string; birthday: string; user: Packed<'UserLite'> });
+			return { items, total, page, pageSize: ps.pageSize };
 		});
 	}
 }

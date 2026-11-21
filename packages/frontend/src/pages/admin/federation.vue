@@ -4,50 +4,51 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader contentCard paginationFooter>
+	<template #header-actions>
+		<div class="_adminToolbar _adminHeaderToolbar">
+			<MkInput v-model="host" type="search" class="_adminToolbarField" @compositionstart="searchComposing = true" @compositionend="searchComposing = false">
+				<template #prefix><i class="ti ti-search"></i></template>
+				<template #label>{{ i18n.ts.host }}</template>
+			</MkInput>
+			<MkSelect v-model="state" :items="stateDef" class="_adminToolbarField">
+				<template #label>{{ i18n.ts.state }}</template>
+			</MkSelect>
+			<MkSelect v-model="sort" :items="sortDef" class="_adminToolbarField" style="--admin-fieldWidth: 200px;">
+				<template #label>{{ i18n.ts.sort }}</template>
+			</MkSelect>
+		</div>
+	</template>
 	<div class="_pageBody">
 		<div class="_gaps">
 			<div class="_adminPanel">
-				<div class="_adminToolbar">
-					<MkInput v-model="host" type="search" class="_adminToolbarField">
-						<template #prefix><i class="ti ti-search"></i></template>
-						<template #label>{{ i18n.ts.host }}</template>
-					</MkInput>
-					<MkSelect v-model="state" :items="stateDef" class="_adminToolbarField">
-						<template #label>{{ i18n.ts.state }}</template>
-					</MkSelect>
-					<MkSelect v-model="sort" :items="sortDef" class="_adminToolbarField" style="--admin-fieldWidth: 200px;">
-						<template #label>{{ i18n.ts.sort }}</template>
-					</MkSelect>
-				</div>
-
-				<MkPagination v-slot="{items}" :paginator="paginator" pageEmpty>
+				<MkPagination v-slot="{items}" :paginator="paginator" pageEmpty inPageFooter>
 					<div class="_adminTableContainer">
 						<table class="_adminTable">
 							<thead>
 								<tr>
 									<th scope="col">{{ i18n.ts.instance }}</th>
-									<th scope="col">{{ i18n.ts.software }}</th>
 									<th scope="col">{{ i18n.ts.state }}</th>
+									<th scope="col">{{ i18n.ts.software }}</th>
+									<th scope="col">{{ i18n.ts.version }}</th>
 									<th scope="col" class="_adminTableNumber">{{ i18n.ts.users }}</th>
 									<th scope="col" class="_adminTableNumber">{{ i18n.ts.notes }}</th>
-									<th scope="col" class="_adminTableNumber">{{ i18n.ts.following }}</th>
-									<th scope="col" class="_adminTableNumber">{{ i18n.ts.followers }}</th>
+									<th scope="col" class="_adminTableNumber">{{ i18n.ts.instanceFollowing }}</th>
+									<th scope="col" class="_adminTableNumber">{{ i18n.ts.instanceFollowers }}</th>
 									<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
 								</tr>
 							</thead>
 							<tbody>
 								<tr v-for="instance in items" :key="instance.id">
 									<td class="_adminTableMain">
-										<MkA :class="$style.instance" :to="`/instance-info/${instance.host}`" behavior="window">
-											<MkInstanceCardMini :class="$style.instanceCard" :instance="instance"/>
+										<MkA class="_adminTableIdentity" :to="`/instance-info/${instance.host}`" behavior="window" :title="instance.name ?? instance.host">
+											<img class="_adminTableAvatar" :src="getProxiedImageUrlNullable(instance.iconUrl ?? instance.faviconUrl, 'preview') ?? '/client-assets/dummy.png'" alt="" loading="lazy" decoding="async"/>
+											<span class="_adminTableText" :title="instance.host">{{ instance.host }}</span>
 										</MkA>
 									</td>
-									<td>
-										<div>{{ instance.softwareName || '?' }}</div>
-										<div v-if="instance.softwareVersion" class="_adminTableSecondary _monospace">{{ instance.softwareVersion }}</div>
-									</td>
 									<td><span class="_adminTableStatus" :style="{ '--admin-statusColor': instance.isBlocked ? 'var(--MI_THEME-error)' : instance.isSuspended || instance.isNotResponding ? 'var(--MI_THEME-warn)' : instance.isSilenced ? 'var(--MI_THEME-fgTransparentWeak)' : 'var(--MI_THEME-success)' }">{{ getStatus(instance) }}</span></td>
+									<td><span class="_adminTableText" :title="instance.softwareName ?? undefined">{{ instance.softwareName || '-' }}</span></td>
+									<td><span class="_adminTableText _monospace" :title="instance.softwareVersion ?? undefined">{{ instance.softwareVersion || '-' }}</span></td>
 									<td class="_adminTableNumber">{{ number(instance.usersCount) }}</td>
 									<td class="_adminTableNumber">{{ number(instance.notesCount) }}</td>
 									<td class="_adminTableNumber">{{ number(instance.followingCount) }}</td>
@@ -70,16 +71,17 @@ import { computed, markRaw, ref } from 'vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkPagination from '@/components/MkPagination.vue';
-import MkInstanceCardMini from '@/components/MkInstanceCardMini.vue';
+import { getProxiedImageUrlNullable } from '@/utility/media-proxy.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { useSearchQuery } from '@/composables/use-search-query.js';
 import number from '@/filters/number.js';
 
 const host = ref('');
-const searchHost = useSearchQuery(host);
+const searchComposing = ref(false);
+const searchHost = useSearchQuery(host, undefined, searchComposing);
 const {
 	model: state,
 	def: stateDef,
@@ -107,18 +109,17 @@ const {
 		{ label: `${i18n.ts.notes} (${i18n.ts.ascendingOrder})`, value: '-notes' },
 		{ label: `${i18n.ts.users} (${i18n.ts.descendingOrder})`, value: '+users' },
 		{ label: `${i18n.ts.users} (${i18n.ts.ascendingOrder})`, value: '-users' },
-		{ label: `${i18n.ts.following} (${i18n.ts.descendingOrder})`, value: '+following' },
-		{ label: `${i18n.ts.following} (${i18n.ts.ascendingOrder})`, value: '-following' },
-		{ label: `${i18n.ts.followers} (${i18n.ts.descendingOrder})`, value: '+followers' },
-		{ label: `${i18n.ts.followers} (${i18n.ts.ascendingOrder})`, value: '-followers' },
+		{ label: `${i18n.ts.instanceFollowing} (${i18n.ts.descendingOrder})`, value: '+following' },
+		{ label: `${i18n.ts.instanceFollowing} (${i18n.ts.ascendingOrder})`, value: '-following' },
+		{ label: `${i18n.ts.instanceFollowers} (${i18n.ts.descendingOrder})`, value: '+followers' },
+		{ label: `${i18n.ts.instanceFollowers} (${i18n.ts.ascendingOrder})`, value: '-followers' },
 		{ label: `${i18n.ts.registeredAt} (${i18n.ts.descendingOrder})`, value: '+firstRetrievedAt' },
 		{ label: `${i18n.ts.registeredAt} (${i18n.ts.ascendingOrder})`, value: '-firstRetrievedAt' },
 	],
 	initialValue: '+pubSub',
 });
-const paginator = markRaw(new Paginator('federation/instances', {
-	limit: 10,
-	offsetMode: true,
+const paginator = markRaw(new PagedPaginator('federation/instances', {
+	pageSize: 20,
 	computedParams: computed(() => ({
 		sort: sort.value,
 		host: searchHost.value !== '' ? searchHost.value : null,
@@ -151,41 +152,8 @@ function getStatus(instance: Misskey.entities.FederationInstance) {
 	return i18n.ts._instanceStatus.alive;
 }
 
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
-
 definePage(() => ({
 	title: i18n.ts.federation,
 	icon: 'ti ti-whirl',
 }));
 </script>
-
-<style lang="scss" module>
-.instance {
-	display: block;
-	min-width: 220px;
-	max-width: 340px;
-
-	&:hover {
-		text-decoration: none;
-	}
-}
-
-.instance .instanceCard.instanceCard {
-	padding: 0;
-	background: transparent;
-	background-image: none;
-	border-radius: 0;
-
-	> :global(.icon) {
-		width: 32px;
-		height: 32px;
-		flex-shrink: 0;
-	}
-
-	> :global(.body) {
-		font-size: inherit;
-	}
-}
-</style>

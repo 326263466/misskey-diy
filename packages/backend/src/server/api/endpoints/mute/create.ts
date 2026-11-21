@@ -5,6 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
+import { IsNull, MoreThan } from 'typeorm';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { MutingsRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
@@ -84,21 +85,21 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			// Check if already muting
 			const exist = await this.mutingsRepository.exists({
-				where: {
-					muterId: muter.id,
-					muteeId: mutee.id,
-				},
+				where: [
+					{ muterId: muter.id, muteeId: mutee.id, expiresAt: IsNull() },
+					{ muterId: muter.id, muteeId: mutee.id, expiresAt: MoreThan(new Date()) },
+				],
 			});
 
 			if (exist) {
 				throw new ApiError(meta.errors.alreadyMuting);
 			}
 
-			if (ps.expiresAt && ps.expiresAt <= Date.now()) {
+			if (ps.expiresAt != null && ps.expiresAt <= Date.now()) {
 				return;
 			}
 
-			await this.userMutingService.mute(muter, mutee, ps.expiresAt ? new Date(ps.expiresAt) : null);
+			await this.userMutingService.mute(muter, mutee, ps.expiresAt != null ? new Date(ps.expiresAt) : null);
 		});
 	}
 }

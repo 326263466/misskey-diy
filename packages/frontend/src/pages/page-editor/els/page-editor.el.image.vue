@@ -42,6 +42,7 @@ const file = ref<Misskey.entities.DriveFile | null>(null);
 
 async function choose() {
 	chooseDriveFile({ multiple: false }).then((fileResponse) => {
+		if (fileResponse.length === 0) return;
 		file.value = fileResponse[0];
 		emit('update:modelValue', {
 			...props.modelValue,

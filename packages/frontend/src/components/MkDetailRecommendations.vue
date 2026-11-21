@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <section v-if="items.length > 0" class="_panel" :class="$style.root" :aria-labelledby="titleId">
 	<h2 :id="titleId" :class="$style.title">{{ i18n.ts._article.recommendedArticles }}</h2>
 	<ol :class="$style.list">
-		<li v-for="item in items" :key="item.id">
+		<li v-for="item in items" :key="item.id" :ref="el => setItemElement(item.id, el)">
 			<MkA :to="item.to" :class="$style.item">
 				<span :class="$style.text">{{ item.text }}</span>
 				<span :class="$style.meta">
@@ -22,9 +22,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, useId, watch } from 'vue';
+import { computed, inject, ref, shallowReactive, useId, watch } from 'vue';
 import type * as Misskey from 'misskey-js';
 import { i18n } from '@/i18n.js';
+import { DI } from '@/di.js';
+import { useArticleExposure } from '@/composables/use-article-engagement.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { articleBody } from '@/utility/article.js';
 
@@ -44,6 +46,18 @@ const props = defineProps<{
 
 const titleId = useId();
 const items = ref<Item[]>([]);
+const itemElements = shallowReactive(new Map<string, HTMLElement>());
+const pageActive = inject(DI.pageActive, ref(true));
+
+for (let index = 0; index < LIMIT; index++) {
+	const item = computed(() => items.value[index] ?? null);
+	useArticleExposure(item, () => item.value ? itemElements.get(item.value.id) ?? null : null, pageActive);
+}
+
+function setItemElement(id: string, element: unknown): void {
+	if (element instanceof HTMLElement) itemElements.set(id, element);
+	else itemElements.delete(id);
+}
 
 function articleItem(article: Misskey.entities.Page): Item {
 	const text = article.title.trim() || article.summary?.trim() || articleBody(article).replace(/\s+/gu, ' ').trim().slice(0, 80);
@@ -55,7 +69,12 @@ watch(() => props.excludeId, async (excludeId, _previous, onCleanup) => {
 	onCleanup(() => controller.abort());
 	items.value = [];
 	try {
-		const result = (await misskeyApi('articles/list', { sort: 'recommended', limit: LIMIT + 1 }, undefined, controller.signal)).map(articleItem);
+		const result = (await misskeyApi('articles/list', {
+			sort: 'recommended',
+			sourceArticleId: excludeId,
+			recommendationId: crypto.randomUUID(),
+			limit: LIMIT,
+		}, undefined, controller.signal)).map(articleItem);
 		if (controller.signal.aborted) return;
 		items.value = result.filter(item => item.id !== excludeId).slice(0, LIMIT);
 	} catch {

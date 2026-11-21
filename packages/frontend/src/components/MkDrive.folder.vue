@@ -5,9 +5,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div
-	:class="[$style.root, { [$style.draghover]: draghover }]"
-	draggable="true"
+	:class="[$style.root, { [$style.draghover]: draghover, [$style.disabled]: isDisabled }]"
+	role="button"
+	:tabindex="isDisabled ? -1 : 0"
+	:aria-label="folder.name"
+	:aria-disabled="isDisabled"
+	:draggable="canManage && !isDisabled"
 	:title="title"
+	@click="onClick"
+	@keydown.enter.self.prevent="onClick"
+	@keydown.space.self.prevent="onClick"
 	@contextmenu.stop="onContextmenu"
 	@dragover.prevent.stop="onDragover"
 	@dragenter.prevent="onDragenter"
@@ -16,15 +23,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@dragstart="onDragstart"
 	@dragend="onDragend"
 >
-	<svg :class="[$style.shape]" viewBox="0 0 200 150" preserveAspectRatio="none" aria-hidden="true">
-		<path d="M190,25C195.523,25 200,29.477 200,35C200,58.415 200,116.585 200,140C200,145.523 195.523,150 190,150C155.86,150 44.14,150 10,150C4.477,150 0,145.523 0,140C0,112.727 0,37.273 0,10C0,4.477 4.477,0 10,-0C26.642,0 59.332,0 70.858,0C73.51,-0 76.054,1.054 77.929,2.929C82.74,7.74 92.26,17.26 97.071,22.071C98.946,23.946 101.49,25 104.142,25C118.808,25 168.535,25 190,25Z" style="fill:var(--MI_THEME-accentedBg);"/>
-	</svg>
-	<div :class="$style.name">{{ folder.name }}</div>
+	<div :class="$style.thumbnail">
+		<svg :class="$style.shape" viewBox="0 0 200 150" aria-hidden="true">
+			<path d="M190,25C195.523,25 200,29.477 200,35C200,58.415 200,116.585 200,140C200,145.523 195.523,150 190,150C155.86,150 44.14,150 10,150C4.477,150 0,145.523 0,140C0,112.727 0,37.273 0,10C0,4.477 4.477,0 10,-0C26.642,0 59.332,0 70.858,0C73.51,-0 76.054,1.054 77.929,2.929C82.74,7.74 92.26,17.26 97.071,22.071C98.946,23.946 101.49,25 104.142,25C118.808,25 168.535,25 190,25Z" style="fill:var(--MI_THEME-accentedBg);"/>
+		</svg>
+		<div :class="$style.name">{{ folder.name }}</div>
+	</div>
 	<div v-if="prefer.s.uploadFolder == folder.id" :class="$style.upload">
 		{{ i18n.ts.uploadFolder }}
 	</div>
-	<button v-if="selectMode" class="_button" :class="$style.checkboxWrapper" @click.prevent.stop="checkboxClicked">
-		<div :class="[$style.checkbox, { [$style.checked]: isSelected, 'ti ti-check': isSelected }]"></div>
+	<button v-if="selectMode" type="button" class="_button" :class="$style.selectButton" :disabled="isDisabled" :aria-label="isSelected ? i18n.ts.unselectFolder : i18n.ts.selectFolder" :aria-pressed="isSelected" @click.prevent.stop="toggleSelection">
+		<i v-if="isSelected" class="ti ti-check" :class="$style.selectionIcon" aria-hidden="true"></i>
+		<span v-else>{{ i18n.ts.selectFolder }}</span>
 	</button>
 </div>
 </template>
@@ -48,15 +58,21 @@ const props = withDefaults(defineProps<{
 	folder: Misskey.entities.DriveFolder;
 	isSelected?: boolean;
 	selectMode?: boolean;
+	isDisabled?: boolean;
+	canManage?: boolean;
 }>(), {
 	isSelected: false,
 	selectMode: false,
+	isDisabled: false,
+	canManage: true,
 });
 
 const emit = defineEmits<{
+	(ev: 'click', clickEvent: MouseEvent | KeyboardEvent): void;
 	(ev: 'chosen', v: Misskey.entities.DriveFolder): void;
 	(ev: 'unchose', v: Misskey.entities.DriveFolder): void;
 	(ev: 'upload', files: File[], folder: Misskey.entities.DriveFolder): void;
+	(ev: 'moveFiles', files: Misskey.entities.DriveFile[], folder: Misskey.entities.DriveFolder | null): void;
 	(ev: 'dragstart'): void;
 	(ev: 'dragend'): void;
 }>();
@@ -66,7 +82,13 @@ const isDragging = ref(false);
 
 const title = computed(() => props.folder.name);
 
-function checkboxClicked() {
+function onClick(ev: MouseEvent | KeyboardEvent) {
+	if (props.isDisabled) return;
+	emit('click', ev);
+}
+
+function toggleSelection() {
+	if (props.isDisabled) return;
 	if (props.isSelected) {
 		emit('unchose', props.folder);
 	} else {
@@ -76,6 +98,10 @@ function checkboxClicked() {
 
 function onDragover(ev: DragEvent) {
 	if (!ev.dataTransfer) return;
+	if (props.isDisabled || !props.canManage) {
+		ev.dataTransfer.dropEffect = 'none';
+		return;
+	}
 
 	// 自分自身がドラッグされている場合
 	if (isDragging.value) {
@@ -84,7 +110,7 @@ function onDragover(ev: DragEvent) {
 		return;
 	}
 
-	const isFile = ev.dataTransfer.items[0].kind === 'file';
+	const isFile = ev.dataTransfer.items[0]?.kind === 'file';
 	if (isFile || checkDragDataType(ev, ['driveFiles', 'driveFolders'])) {
 		switch (ev.dataTransfer.effectAllowed) {
 			case 'all':
@@ -108,6 +134,7 @@ function onDragover(ev: DragEvent) {
 }
 
 function onDragenter() {
+	if (props.isDisabled || !props.canManage) return;
 	if (!isDragging.value) draghover.value = true;
 }
 
@@ -118,11 +145,12 @@ function onDragleave() {
 function onDrop(ev: DragEvent) {
 	draghover.value = false;
 
-	if (!ev.dataTransfer) return;
+	if (props.isDisabled || !props.canManage || !ev.dataTransfer) return;
+	const targetFolder = props.folder;
 
 	// ファイルだったら
 	if (ev.dataTransfer.files.length > 0) {
-		emit('upload', Array.from(ev.dataTransfer.files), props.folder);
+		emit('upload', Array.from(ev.dataTransfer.files), targetFolder);
 		return;
 	}
 
@@ -130,16 +158,7 @@ function onDrop(ev: DragEvent) {
 	{
 		const droppedData = getDragData(ev, 'driveFiles');
 		if (droppedData != null) {
-			misskeyApi('drive/files/move-bulk', {
-				fileIds: droppedData.map(f => f.id),
-				folderId: props.folder.id,
-			}).then(() => {
-				globalEvents.emit('driveFilesUpdated', droppedData.map(x => ({
-					...x,
-					folderId: props.folder.id,
-					folder: props.folder,
-				})));
-			});
+			emit('moveFiles', droppedData, targetFolder);
 		}
 	}
 	//#endregion
@@ -151,16 +170,16 @@ function onDrop(ev: DragEvent) {
 			const droppedFolder = droppedData[0];
 
 			// 移動先が自分自身ならreject
-			if (droppedFolder.id === props.folder.id) return;
+			if (droppedFolder.id === targetFolder.id) return;
 
 			misskeyApi('drive/folders/update', {
 				folderId: droppedFolder.id,
-				parentId: props.folder.id,
+				parentId: targetFolder.id,
 			}).then(() => {
 				globalEvents.emit('driveFoldersUpdated', [droppedFolder].map(x => ({
 					...x,
-					parentId: props.folder.id,
-					parent: props.folder,
+					parentId: targetFolder.id,
+					parent: targetFolder,
 				})));
 			}).catch(err => {
 				switch (err.code) {
@@ -185,6 +204,10 @@ function onDrop(ev: DragEvent) {
 }
 
 function onDragstart(ev: DragEvent) {
+	if (props.isDisabled || !props.canManage) {
+		ev.preventDefault();
+		return;
+	}
 	if (!ev.dataTransfer) return;
 
 	ev.dataTransfer.effectAllowed = 'move';
@@ -201,50 +224,78 @@ function onDragend() {
 	emit('dragend');
 }
 
-function rename() {
+function rename(folder = props.folder) {
+	if (props.isDisabled || !props.canManage) return;
 	os.inputText({
 		title: i18n.ts.renameFolder,
 		placeholder: i18n.ts.inputNewFolderName,
-		default: props.folder.name,
+		default: folder.name,
+		minLength: 1,
+		maxLength: 200,
 	}).then(({ canceled, result: name }) => {
-		if (canceled) return;
-		misskeyApi('drive/folders/update', {
-			folderId: props.folder.id,
+		if (canceled || name === folder.name || name.trim().length === 0) return;
+		os.apiWithDialog('drive/folders/update', {
+			folderId: folder.id,
 			name: name,
-		}).then(() => {
-			globalEvents.emit('driveFoldersUpdated', [{
-				...props.folder,
-				name: name,
-			}]);
-		});
+		}).then(updated => {
+			globalEvents.emit('driveFoldersUpdated', [updated]);
+			os.toast(i18n.ts.saved, 'success');
+		}, () => {});
 	});
 }
 
-function move() {
-	selectDriveFolder(null).then(({ canceled, folders }) => {
-		if (canceled || (folders[0] && folders[0].id === props.folder.id)) return;
-
-		misskeyApi('drive/folders/update', {
-			folderId: props.folder.id,
-			parentId: folders[0] ? folders[0].id : null,
-		}).then(() => {
-			globalEvents.emit('driveFoldersUpdated', [{
-				...props.folder,
-				parentId: folders[0] ? folders[0].id : null,
-				parent: folders[0] ?? null,
-			}]);
+async function move(folder = props.folder) {
+	if (props.isDisabled || !props.canManage) return;
+	const canSelectFolder = (destination: Misskey.entities.DriveFolder | null) => {
+		if ((destination?.id ?? null) === (folder.parentId ?? null)) return false;
+		for (let ancestor = destination; ancestor != null; ancestor = ancestor.parent ?? null) {
+			if (ancestor.id === folder.id) return false;
+		}
+		return true;
+	};
+	try {
+		const { canceled, folders } = await selectDriveFolder(folder.parentId ?? null, {
+			title: i18n.ts.move,
+			okText: i18n.ts._drive.moveHere,
+			canSelectFolder,
 		});
-	});
+		if (canceled || props.isDisabled || !props.canManage) return;
+		const destination = folders[0] ?? null;
+		if (!canSelectFolder(destination)) return;
+		const updated = await os.apiWithDialog('drive/folders/update', {
+			folderId: folder.id,
+			parentId: destination?.id ?? null,
+		}, undefined, {
+			dbeb024837894013aed44279f9199740: {
+				text: i18n.ts.circularReferenceFolder,
+			},
+		});
+		globalEvents.emit('driveFoldersUpdated', [updated]);
+		os.toast(i18n.ts.moved, 'success');
+	} catch {
+		// 公共弹窗已显示失败原因。
+	}
 }
 
-function deleteFolder() {
+async function deleteFolder(folder = props.folder) {
+	if (props.isDisabled || !props.canManage) return;
+	const { canceled } = await os.confirm({
+		type: 'warning',
+		title: i18n.tsx._drive.deleteFolderConfirm({ name: folder.name }),
+		text: i18n.ts._dialog.deleteFolderDescription,
+		okText: i18n.ts.delete,
+		cancelText: i18n.ts.cancel,
+	});
+	if (canceled) return;
+
 	misskeyApi('drive/folders/delete', {
-		folderId: props.folder.id,
+		folderId: folder.id,
 	}).then(() => {
-		if (prefer.s.uploadFolder === props.folder.id) {
+		if (prefer.s.uploadFolder === folder.id) {
 			prefer.commit('uploadFolder', null);
 		}
-		globalEvents.emit('driveFoldersDeleted', [props.folder]);
+		globalEvents.emit('driveFoldersDeleted', [folder]);
+		os.toast(i18n.ts.deleteSucceeded, 'success');
 	}).catch(err => {
 		switch (err.id) {
 			case 'b0fc8a17-963c-405d-bfbc-859a487295e1':
@@ -263,14 +314,14 @@ function deleteFolder() {
 	});
 }
 
-function onContextmenu(ev: PointerEvent) {
+function getMenu(folder = props.folder): MenuItem[] {
 	let menu: MenuItem[] = [];
 	if (deviceKind !== 'smartphone' && window.innerWidth > 500) menu.push({
 		text: i18n.ts.openInWindow,
 		icon: 'ti ti-app-window',
 		action: async () => {
 			const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkDriveWindow.vue').then(x => x.default), {
-				initialFolder: props.folder,
+				initialFolder: folder,
 			}, {
 				closed: () => dispose(),
 			});
@@ -279,37 +330,56 @@ function onContextmenu(ev: PointerEvent) {
 	menu.push({
 		text: i18n.ts.rename,
 		icon: 'ti ti-forms',
-		action: rename,
+		action: () => rename(folder),
 	}, {
 		text: i18n.ts.move,
-		icon: 'ti ti ti-folder-symlink',
-		action: move,
+		icon: 'ti ti-folder-symlink',
+		action: () => move(folder),
 	}, { type: 'divider' }, {
 		text: i18n.ts.delete,
 		icon: 'ti ti-trash',
 		danger: true,
-		action: deleteFolder,
+		action: () => deleteFolder(folder),
 	});
 	if (prefer.s.devMode) {
 		menu = menu.concat([{ type: 'divider' }, {
 			icon: 'ti ti-hash',
 			text: i18n.ts.copyFolderId,
 			action: () => {
-				copyToClipboard(props.folder.id);
+				copyToClipboard(folder.id);
 			},
 		}]);
 	}
-	os.contextMenu(menu, ev);
+	return menu;
+}
+
+function onContextmenu(ev: PointerEvent) {
+	if (props.isDisabled || !props.canManage) return;
+	os.contextMenu(getMenu(), ev);
 }
 </script>
 
 <style lang="scss" module>
 .root {
 	position: relative;
-	height: 90px;
-	padding: 24px 16px;
+	padding: 8px 0 6px;
+	border-radius: 8px;
 	box-sizing: border-box;
 	cursor: pointer;
+	outline-offset: -2px;
+
+	&:hover:not(.disabled) {
+		background: var(--MI_THEME-panelHighlight);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+	}
+
+	&.disabled {
+		cursor: not-allowed;
+		opacity: 0.5;
+	}
 
 	&.draghover {
 		&::after {
@@ -326,61 +396,64 @@ function onContextmenu(ev: PointerEvent) {
 	}
 }
 
-.shape {
-	position: absolute;
-	top: 0;
-	left: 0;
-	width: 100%;
-	height: 100%;
+.thumbnail {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 110px;
+	height: 110px;
+	margin: auto;
 	pointer-events: none;
 }
 
-.checkboxWrapper {
+.shape {
+	width: 110px;
+	height: 82.5px;
+}
+
+.selectButton {
 	position: absolute;
-	border-radius: 50%;
-	bottom: 2px;
-	right: 2px;
+	top: 0;
+	right: 0;
+	display: grid;
+	place-items: center;
+	min-width: 44px;
+	min-height: 44px;
 	padding: 8px;
 	box-sizing: border-box;
+	font-size: 0.8em;
 
-	> .checkbox {
-		position: relative;
-		width: 18px;
-		height: 18px;
-		background: var(--MI_THEME-panel);
-		border: solid 2px var(--MI_THEME-divider); // divider-exempt: folder checkbox outline
-		border-radius: 4px;
-		box-sizing: border-box;
-
-		&.checked {
-			border-color: var(--MI_THEME-accent);
-			background: var(--MI_THEME-accent);
-
-			&::before {
-				position: absolute;
-				top: 50%;
-				left: 50%;
-				transform: translate(-50%, -50%);
-				color: var(--MI_THEME-fgOnAccent);
-				font-size: 12px;
-				line-height: 18px;
-			}
-		}
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: -2px;
 	}
+}
 
-	&:hover {
-		background: var(--MI_THEME-accentedBg);
-	}
+.selectionIcon {
+	color: var(--MI_THEME-accent);
+	font-size: 18px;
 }
 
 .name {
-	position: relative;
-	font-size: 0.9em;
+	position: absolute;
+	bottom: 24px;
+	left: 8px;
+	right: 8px;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	font-size: 82%;
+	line-height: 1.3;
+	text-align: center;
+	word-break: break-all;
+	color: var(--MI_THEME-fg);
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .upload {
-	position: relative;
+	margin-top: 4px;
 	font-size: 0.8em;
-	text-align: right;
+	text-align: center;
 }
 </style>

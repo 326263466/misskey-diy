@@ -5,6 +5,7 @@ import {
 	DriveFile,
 	DriveFolder,
 	Note,
+	Page,
 	Notification,
 	Signin,
 	User,
@@ -44,6 +45,7 @@ export type Channels = {
 			followed: (payload: UserDetailed | UserLite) => void; // 他人が自分をフォローしたとき
 			unfollow: (payload: UserDetailed) => void; // 自分が他人をフォロー解除したとき
 			meUpdated: (payload: UserDetailed) => void;
+			userRemarkUpdated: (payload: { userId: string; remarkName: string | null }) => void;
 			pageEvent: (payload: PageEvent) => void;
 			urlUploadFinished: (payload: { marker: string; file: DriveFile; }) => void;
 			readAllNotifications: () => void;
@@ -109,6 +111,32 @@ export type Channels = {
 		};
 		events: {
 			note: (payload: Note) => void;
+		};
+		receives: null;
+	};
+	article: {
+		params: null;
+		events: {
+			ready: (payload: null) => void;
+			updated: (payload: Page) => void;
+			unavailable: (payload: { id: string }) => void;
+			retry: (payload: { id: string }) => void;
+		};
+		receives: {
+			subscribe: { id: string };
+			unsubscribe: { id: string };
+			refresh: { id: string };
+		};
+	};
+	articleTimeline: {
+		params: {
+			categoryId?: string;
+			tag?: string;
+			following?: boolean;
+		};
+		events: {
+			article: (payload: Page) => void;
+			ready: (payload: null) => void;
 		};
 		receives: null;
 	};
@@ -319,7 +347,7 @@ export type NoteUpdatedEvent = { id: Note['id'] } & ({
 	body: null;
 } | {
 	type: 'updated';
-	body: Pick<Note, 'text' | 'cw'> & Partial<Pick<Note, 'tags' | 'emojis' | 'fileIds' | 'files' | 'reactionAcceptance'>>;
+	body: Pick<Note, 'text'> & Partial<Pick<Note, 'tags' | 'emojis' | 'fileIds' | 'files' | 'reactionAcceptance' | 'channelId' | 'channel' | 'localOnly' | 'visibility'>>;
 } | {
 	type: 'replied' | 'unreplied' | 'renoted' | 'unrenoted';
 	body: {
@@ -357,6 +385,7 @@ export type NoteUpdatedEvent = { id: Note['id'] } & ({
 });
 
 export type BroadcastEvents = {
+	loginRequired: (payload: { loginRequired: true }) => void;
 	noteUpdated: (payload: NoteUpdatedEvent) => void;
 	emojiAdded: (payload: EmojiAdded) => void;
 	emojiUpdated: (payload: EmojiUpdated) => void;

@@ -4,11 +4,11 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import type { UserListsRepository, UserListFavoritesRepository, UserListMembershipsRepository } from '@/models/_.js';
+import type { UserListsRepository, UserListMembershipsRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 import { UserListEntityService } from '@/core/entities/UserListEntityService.js';
 import { DI } from '@/di-symbols.js';
-import { QueryService } from '@/core/QueryService.js';
 import { ApiError } from '../../../error.js';
 
 export const meta = {
@@ -26,7 +26,7 @@ export const meta = {
 		},
 	},
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		items: {
 			type: 'object',
@@ -53,19 +53,15 @@ export const meta = {
 				},
 			},
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
+		...paginationParams,
 		listId: { type: 'string', format: 'misskey:id' },
 		forPublic: { type: 'boolean', default: false },
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 30 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
 	},
 	required: ['listId'],
 } as const;
@@ -80,7 +76,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 		private userListMembershipsRepository: UserListMembershipsRepository,
 
 		private userListEntityService: UserListEntityService,
-		private queryService: QueryService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			// Fetch the list
@@ -96,15 +91,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				throw new ApiError(meta.errors.noSuchList);
 			}
 
-			const query = this.queryService.makePaginationQuery(this.userListMembershipsRepository.createQueryBuilder('membership'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
+			const query = this.userListMembershipsRepository.createQueryBuilder('membership')
 				.andWhere('membership.userListId = :userListId', { userListId: userList.id })
 				.innerJoinAndSelect('membership.user', 'user');
 
+			const total = await query.clone().getCount();
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
 			const memberships = await query
-				.limit(ps.limit)
+				.orderBy('membership.id', 'DESC')
+				.skip((page - 1) * ps.pageSize).take(ps.pageSize)
 				.getMany();
 
-			return this.userListEntityService.packMembershipsMany(memberships);
+			const items = await this.userListEntityService.packMembershipsMany(memberships);
+			return { items, total, page, pageSize: ps.pageSize };
 		});
 	}
 }

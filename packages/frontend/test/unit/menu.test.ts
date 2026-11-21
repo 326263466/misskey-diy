@@ -10,8 +10,22 @@ import MkMenu from '@/components/MkMenu.vue';
 import { hotkeyDirective } from '@/directives/hotkey.js';
 import * as os from '@/os.js';
 import type { MenuGrid, MenuItem, MenuParent } from '@/types/menu.js';
+import { openInstanceMenu, openToolsMenu } from '@/ui/_common_/common.js';
+import { i18n } from '@/i18n.js';
 
 const inputDevice = vi.hoisted(() => ({ touch: false, pointerType: 'mouse' }));
+const access = vi.hoisted(() => ({ user: null as null | { isAdmin: boolean; isModerator: boolean; policies: { canManageCustomEmojis: boolean; canManageAvatarDecorations: boolean; canInvite: boolean } } }));
+vi.mock('@/i.js', () => ({
+	get $i() { return access.user; },
+	get iAmAdmin() { return access.user?.isAdmin ?? false; },
+	get iAmModerator() { return !!(access.user?.isAdmin || access.user?.isModerator); },
+}));
+vi.mock('@/instance.js', () => ({ instance: { name: 'Test site', disableRegistration: false } }));
+vi.mock('@/store.js', () => ({ store: { s: { realtimeMode: false } } }));
+vi.mock('@/pages/timeline.vue', () => ({ default: {} }));
+vi.mock('@/pages/articles/index.vue', () => ({ default: {} }));
+vi.mock('@/pages/timeline/index.vue', () => ({ default: {} }));
+vi.mock('@/pages/_error_.vue', () => ({ default: {} }));
 vi.mock('@/utility/touch.js', () => ({
 	get isTouchUsing() { return inputDevice.touch; },
 	get lastPointerType() { return inputDevice.pointerType; },
@@ -35,6 +49,52 @@ afterEach(() => {
 	inputDevice.pointerType = 'mouse';
 	vi.unstubAllGlobals();
 	vi.mocked(os.popupMenu).mockReset();
+	access.user = null;
+});
+
+describe('management tool access', () => {
+	const roles = [
+		{ name: 'guest', user: null, emojis: false, decorations: false },
+		{ name: 'member', user: { isAdmin: false, isModerator: false, policies: { canManageCustomEmojis: false, canManageAvatarDecorations: false, canInvite: false } }, emojis: false, decorations: false },
+		{ name: 'moderator without delegated policies', user: { isAdmin: false, isModerator: true, policies: { canManageCustomEmojis: false, canManageAvatarDecorations: false, canInvite: false } }, emojis: false, decorations: false },
+		{ name: 'emoji manager', user: { isAdmin: false, isModerator: false, policies: { canManageCustomEmojis: true, canManageAvatarDecorations: false, canInvite: false } }, emojis: true, decorations: false },
+		{ name: 'decoration manager', user: { isAdmin: false, isModerator: false, policies: { canManageCustomEmojis: false, canManageAvatarDecorations: true, canInvite: false } }, emojis: false, decorations: true },
+		{ name: 'admin', user: { isAdmin: true, isModerator: false, policies: { canManageCustomEmojis: false, canManageAvatarDecorations: false, canInvite: false } }, emojis: true, decorations: true },
+	];
+
+	test.each(roles)('public tools stay public-only for $name', ({ user }) => {
+		access.user = user;
+		const event = { currentTarget: document.createElement('button') } as unknown as PointerEvent;
+		openToolsMenu(event);
+		expect(vi.mocked(os.popupMenu).mock.lastCall?.[0]).toMatchObject([{ type: 'link', to: '/scratchpad' }, { type: 'link', to: '/api-console' }, { type: 'link', to: '/clicker' }]);
+		openInstanceMenu(event);
+		const menu = vi.mocked(os.popupMenu).mock.lastCall![0];
+		const tools = menu.find(item => item && typeof item === 'object' && 'type' in item && item.type === 'parent' && item.text === i18n.ts.tools) as MenuParent;
+		expect(tools.children).toMatchObject([{ type: 'link', to: '/scratchpad' }, { type: 'link', to: '/api-console' }, { type: 'link', to: '/clicker' }]);
+	});
+
+	test.each(roles)('direct routes enforce permissions for $name', async ({ user, emojis, decorations }) => {
+		access.user = user;
+		vi.resetModules();
+		const { ROUTE_DEF } = await import('@/router.definition.js');
+		const routes = ROUTE_DEF as readonly { path: string; notFound?: boolean; loginRequired?: boolean; children?: readonly { path: string; notFound?: boolean }[] }[];
+		const apiConsole = routes.find(item => item.path === '/api-console')!;
+		expect(apiConsole.notFound).not.toBe(true);
+		expect(apiConsole.loginRequired).toBe(true);
+		const scratchpad = routes.find(item => item.path === '/scratchpad')!;
+		expect(scratchpad.notFound).not.toBe(true);
+		expect(scratchpad.loginRequired).not.toBe(true);
+		for (const [path, allowed] of [['/custom-emojis-manager', emojis], ['/avatar-decorations', decorations]] as const) {
+			const route = routes.find(item => item.path === path)!;
+			expect(route.loginRequired).toBe(true);
+			expect(route.notFound).toBe(!allowed);
+		}
+		const admin = routes.find(item => item.path === '/admin')!;
+		expect(admin.notFound).toBe(!user?.isAdmin && !user?.isModerator);
+		for (const [path, allowed] of [['/emojis', emojis], ['/emojis2', emojis], ['/avatar-decorations', decorations]] as const) {
+			expect(admin.children?.find(item => item.path === path)?.notFound).toBe(!allowed);
+		}
+	});
 });
 
 describe('menu opening pointer protection', () => {

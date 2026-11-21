@@ -11,7 +11,7 @@ import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
 import { TelemetryService } from '@/core/telemetry/TelemetryService.js';
 import { CheckModeratorsActivityProcessorService } from '@/queue/processors/CheckModeratorsActivityProcessorService.js';
-import { SearchIndexService } from '@/core/SearchIndexService.js';
+import { SearchIndexProcessorService, searchIndexBackoff } from './processors/SearchIndexProcessorService.js';
 import { runQueueJob } from './queue-job-runner.js';
 import { UserWebhookDeliverProcessorService } from './processors/UserWebhookDeliverProcessorService.js';
 import { SystemWebhookDeliverProcessorService } from './processors/SystemWebhookDeliverProcessorService.js';
@@ -82,6 +82,7 @@ function getJobInfo(job: Bull.Job | undefined, increment = false): string {
 export class QueueProcessorService implements OnApplicationShutdown {
 	private logger: Logger;
 	private systemQueueWorker: Bull.Worker;
+	private searchIndexQueueWorker: Bull.Worker | null = null;
 	private dbQueueWorker: Bull.Worker;
 	private deliverQueueWorker: Bull.Worker;
 	private inboxQueueWorker: Bull.Worker;
@@ -134,7 +135,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		private checkModeratorsActivityProcessorService: CheckModeratorsActivityProcessorService,
 		private cleanProcessorService: CleanProcessorService,
 		private cleanRemoteNotesProcessorService: CleanRemoteNotesProcessorService,
-		private searchIndexService: SearchIndexService,
+		private searchIndexProcessorService: SearchIndexProcessorService,
 	) {
 		this.logger = this.queueLoggerService.logger;
 
@@ -169,7 +170,9 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		{
 			const processer = (job: Bull.Job) => {
 				switch (job.name) {
-					case 'syncSearchIndex': return this.searchIndexService.process();
+					// 兼容旧队列的待执行任务及手动重试，只转交，不在系统 worker 中同步。
+					case 'checkSearchIndex':
+					case 'syncSearchIndex': return this.searchIndexProcessorService.request();
 					case 'tickCharts': return this.tickChartsProcessorService.process();
 					case 'resyncCharts': return this.resyncChartsProcessorService.process();
 					case 'cleanCharts': return this.cleanChartsProcessorService.process();
@@ -202,6 +205,8 @@ export class QueueProcessorService implements OnApplicationShutdown {
 				);
 			}, {
 				...baseWorkerOptions(this.config, QUEUE.SYSTEM),
+				// 旧同步任务仍可能携带自定义重试配置。
+				settings: { backoffStrategy: searchIndexBackoff },
 				autorun: false,
 			});
 
@@ -210,6 +215,40 @@ export class QueueProcessorService implements OnApplicationShutdown {
 				.on('completed', (job, result) => logger.debug(`completed(${result}) id=${job.id}`))
 				.on('error', (err: Error) => logger.error(`error ${err.name}: ${err.message}`, { e: renderError(err) }))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
+		}
+		//#endregion
+
+		//#region searchIndex
+		if (this.config.fulltextSearch.provider === 'meilisearch') {
+			const logger = this.logger.createSubLogger('searchIndex');
+			this.searchIndexQueueWorker = new Bull.Worker(QUEUE.SEARCH_INDEX, job => runQueueJob(
+				this.telemetryService,
+				'Queue: SearchIndex: ' + job.name,
+				() => {
+					switch (job.name) {
+						case 'checkSearchIndex': return this.searchIndexProcessorService.check();
+						case 'syncSearchIndex': return this.searchIndexProcessorService.process();
+						default: throw new Error(`unrecognized job type ${job.name} for searchIndex`);
+					}
+				},
+				err => {
+					logger.error(`failed(${err.name}: ${err.message}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
+					this.telemetryService.captureMessage(`Queue: SearchIndex: ${job.name}: ${err.name}: ${err.message}`, {
+						level: 'error',
+						extra: { job, err },
+					});
+				},
+			), {
+				...baseWorkerOptions(this.config, QUEUE.SEARCH_INDEX),
+				autorun: false,
+				concurrency: 1,
+				settings: { backoffStrategy: searchIndexBackoff },
+			});
+			this.searchIndexQueueWorker
+				.on('active', job => logger.debug(`active id=${job.id}`))
+				.on('completed', (job, result) => logger.debug(`completed(${result}) id=${job.id}`))
+				.on('error', (err: Error) => logger.error(`error ${err.name}: ${err.message}`, { e: renderError(err) }))
+				.on('stalled', jobId => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
 
@@ -555,6 +594,10 @@ export class QueueProcessorService implements OnApplicationShutdown {
 	public async start(): Promise<void> {
 		await Promise.all([
 			this.systemQueueWorker.run(),
+			(async () => {
+				await this.searchIndexProcessorService.start();
+				await this.searchIndexQueueWorker?.run();
+			})(),
 			this.dbQueueWorker.run(),
 			this.deliverQueueWorker.run(),
 			this.inboxQueueWorker.run(),
@@ -569,8 +612,10 @@ export class QueueProcessorService implements OnApplicationShutdown {
 
 	@bindThis
 	public async stop(): Promise<void> {
+		await this.searchIndexProcessorService.stop();
 		await Promise.all([
 			this.systemQueueWorker.close(),
+			this.searchIndexQueueWorker?.close(),
 			this.dbQueueWorker.close(),
 			this.deliverQueueWorker.close(),
 			this.inboxQueueWorker.close(),

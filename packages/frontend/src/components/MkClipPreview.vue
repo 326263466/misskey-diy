@@ -4,8 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkA :to="`/clips/${clip.id}`" :class="$style.link">
-	<div :class="$style.root" class="_panel _gaps_s">
+<MkA :to="`/clips/${clip.id}`" :class="[$style.link, { [$style.plain]: plain }]">
+	<div :class="[$style.root, { _panel: !plain }]" class="_gaps_s">
 		<b><Mfm :text="clip.name" :plain="true" :nowrap="true"/></b>
 		<div :class="$style.description">
 			<div v-if="clip.description"><Mfm :text="clip.description" :plain="true" :nowrap="true"/></div>
@@ -32,8 +32,10 @@ import number from '@/filters/number.js';
 const props = withDefaults(defineProps<{
 	clip: Misskey.entities.Clip;
 	noUserInfo?: boolean;
+	plain?: boolean;
 }>(), {
 	noUserInfo: false,
+	plain: false,
 });
 
 const remaining = computed(() => {
@@ -61,6 +63,17 @@ const remaining = computed(() => {
 
 .root {
 	padding: var(--MI-cardPadding);
+}
+
+.plain {
+	.root { padding: 0; }
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 2px;
+
+		.root { box-shadow: none; }
+	}
 }
 
 .divider {

@@ -1,62 +1,62 @@
-# 明示依頼時に CHANGELOG.md の Unreleased セクションを更新する
+# 明确请求时更新 CHANGELOG.md 的 Unreleased 章节
 
-ユーザーから CHANGELOG 編集を明示的に依頼された場合だけ読む書式リファレンス。
-通常の実装・修正では編集しない。
+仅在用户明确要求编辑 CHANGELOG 时阅读的格式参考。
+通常的实现和修复不编辑它。
 
-## セクション構造
+## 章节结构
 
-`## Unreleased` 配下に **3 つのサブセクション** が用意されている:
+`## Unreleased` 下有 **3 个子章节**：
 
-- `### General` — 共通 / 横断的な変更
-- `### Client` — `packages/frontend` 系
-- `### Server` — `packages/backend` 系
+- `### General` — 通用 / 跨领域的变更
+- `### Client` — `packages/frontend` 相关
+- `### Server` — `packages/backend` 相关
 
-## エントリ書式
+## 条目格式
 
-該当サブセクションに `- <Prefix>: <概要>` の形式で追加。Prefix は先頭大文字。
+以 `- <Prefix>: <概要>` 格式添加到对应子章节。Prefix 首字母大写。
 
 ```text
-- Enhance: ノートの詳細表示での公開範囲の表示を改善
-- Fix: 通知が約10秒遅延する問題を修正
-- Feat: 新機能の追加
+- Enhance: 改进帖子详情中的可见范围显示
+- Fix: 修复通知延迟约 10 秒的问题
+- Feat: 添加新功能
 ```
 
 | Prefix | 用途 |
 |---|---|
-| `Feat:` | 新機能の追加 |
-| `Enhance:` | 既存機能の改善 |
-| `Fix:` | バグ修正 |
-| `Note:` | 機能変更ではないが利用者に知らせたい事項 (設定の初期化・config 項目の追加・非互換な挙動変更など) |
+| `Feat:` | 添加新功能 |
+| `Enhance:` | 改进现有功能 |
+| `Fix:` | 修复缺陷 |
+| `Note:` | 非功能变更，但希望告知用户的事项（设置重置、添加 config 项、不兼容的行为变化等） |
 
-`Note:` は Feat / Enhance / Fix のような変更そのものではなく、「アップデート後に利用者が知っておくべき注意」を伝えるためのもの (例: `- Note: アップデート後、サウンドに関する設定が初期化されます`)。該当サブセクション内に `- Note: ...` として置く。リリースによっては `## <version>` 直下に `### Note` 専用サブセクションを設ける形もある (既存履歴に両パターンあり)。新規追加時は近傍の既存エントリの書き方に合わせる。
+`Note:` 用于传达“更新后用户应了解的注意事项”，而非 Feat / Enhance / Fix 这样的变更本身（例：`- Note: 更新后，声音相关设置将重置`）。放在对应子章节中，格式为 `- Note: ...`。有些版本也会在 `## <version>` 下单独设置 `### Note` 子章节（现有历史记录中两种形式都有）。新增时应遵循附近已有条目的写法。
 
-## 触ってはいけない範囲
+## 不应修改的范围
 
-- `## Unreleased` **以外** のセクション (過去リリース) は変更しない
-- `## Unreleased` の見出しと 3 つの空サブセクション骨格自体は維持する (リリーススクリプトが期待する構造)
+- 不修改 `## Unreleased` **以外**的章节（过去版本）
+- 保留 `## Unreleased` 标题及 3 个空子章节的骨架（发布脚本依赖此结构）
 
-## 作業手順 (手で書く場合)
+## 操作步骤（手动填写时）
 
-1. `CHANGELOG.md` を開いて `## Unreleased` セクションを探す
-2. 対象サブセクション (`### General` / `### Client` / `### Server`) の状態を確認
-   - **空 (placeholder のみ)**: 見出し直下に `-` 単独行のみがある → これを `- Feat: ...` 等で **置換**
-   - **既存エントリあり**: `- Enhance: ...` / `- Fix: ...` 等の行が 1 つ以上ある → 既存エントリ群の **末尾** に **追記**
-3. 順序入れ替えはしない (差分レビューしやすさのため)
-4. `git diff CHANGELOG.md` で 1 行のみ追加されていることを確認
+1. 打开 `CHANGELOG.md`，找到 `## Unreleased` 章节
+2. 确认目标子章节（`### General` / `### Client` / `### Server`）的状态
+   - **为空（仅有 placeholder）**：标题下只有一行单独的 `-` → 用 `- Feat: ...` 等**替换**
+   - **已有条目**：已有 1 行或多行 `- Enhance: ...` / `- Fix: ...` 等 → 在已有条目的 **末尾** **追加**
+3. 不调整顺序（便于审查差异）
+4. 使用 `git diff CHANGELOG.md` 确认只添加了 1 行
 
-## 例
+## 示例
 
-| 引数イメージ | 結果 |
+| 参数示例 | 结果 |
 |---|---|
-| server, `Fix: 通知が遅延する問題を修正` | `### Server` 末尾に `- Fix: 通知が遅延する問題を修正` を追記 |
-| client, `Enhance: ノートの表示を改善` | `### Client` 末尾に `- Enhance: ノートの表示を改善` を追記 |
-| general, `Feat: 新機能の追加` | `### General` の placeholder `-` を `- Feat: 新機能の追加` で置換 |
+| server, `Fix: 修复通知延迟的问题` | 在 `### Server` 末尾追加 `- Fix: 修复通知延迟的问题` |
+| client, `Enhance: 改进帖子显示` | 在 `### Client` 末尾追加 `- Enhance: 改进帖子显示` |
+| general, `Feat: 添加新功能` | 将 `### General` 的 placeholder `-` 替换为 `- Feat: 添加新功能` |
 
-## コミットメッセージ書式との違い
+## 与提交消息格式的区别
 
-CHANGELOG とコミットメッセージは **書式が異なる**:
+CHANGELOG 与提交消息的**格式不同**：
 
-- CHANGELOG: `- Enhance: ノートの表示を改善` (先頭大文字の英語 Prefix + コロン + 日本語本文)
-- コミットメッセージ: `enhance(frontend): improve note display` (小文字 + スコープ + コロン + 英語本文。詳細は [CONTRIBUTING.md](../../../../../CONTRIBUTING.md))
+- CHANGELOG: `- Enhance: ノートの表示を改善`（首字母大写的英文 Prefix + 冒号 + 日文正文）
+- 提交消息: `enhance(frontend): improve note display`（小写 + 作用域 + 冒号 + 英文正文。详情见 [CONTRIBUTING.md](../../../../../CONTRIBUTING.md)）
 
-両方を 1 つの PR で更新するときに混同しないこと。
+在同一个 PR 中更新两者时，不要混淆。

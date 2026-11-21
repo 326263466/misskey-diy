@@ -5,14 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div v-if="enabled && draftTokens.length" ref="root" :class="$style.root" :aria-label="i18n.ts._topics.title" role="group">
-	<span :class="$style.label"><i class="ti ti-hash" aria-hidden="true"></i>{{ i18n.ts._topics.title }}</span>
 	<span v-if="tags.length > MAX_TOPICS" role="alert" :class="$style.limit">{{ i18n.ts._topics.singleLimit }}</span>
 	<span v-for="token in draftTokens" :key="token.key" :class="[$style.chip, { [$style.invalidChip]: !token.valid }]">
-		<i v-if="!token.valid" class="ti ti-alert-triangle" :title="i18n.ts._topics.invalid" aria-hidden="true"></i>
+		<i :class="[$style.icon, token.valid ? 'ti ti-hash' : 'ti ti-alert-triangle']" :title="token.valid ? undefined : i18n.ts._topics.invalid" aria-hidden="true"></i>
 		<span :class="$style.name" :title="token.valid ? `#${token.label}` : `${token.label}\n${i18n.ts._topics.invalid}`">{{ token.label }}</span>
 		<button type="button" class="_button" :class="$style.remove" :disabled="disabled" :aria-label="i18n.tsx._topics.remove({ tag: token.label })" data-topic-remove @click="remove(token.key)"><i class="ti ti-x" aria-hidden="true"></i></button>
 	</span>
-	<button type="button" class="_button" :class="$style.add" :disabled="disabled || tags.length >= MAX_TOPICS" :aria-label="i18n.ts._topics.add" aria-haspopup="dialog" :aria-expanded="isOpen" @click="open($event.currentTarget as HTMLElement)"><i class="ti ti-plus" aria-hidden="true"></i></button>
 </div>
 </template>
 
@@ -58,27 +56,42 @@ function open(target: HTMLElement): void {
 		selected,
 		disabled: toRef(props, 'disabled'),
 	}, {
-		choose: add,
+		choose: chooseTopic,
+		remove: removeFromPicker,
 		closed: close,
 	});
 	disposePicker = dispose;
 }
 
-function add(value: string): void {
-	if (props.disabled || !isOpen.value || selected.value.length >= MAX_TOPICS) return;
+function chooseTopic(value: string): void {
+	if (props.disabled || !isOpen.value) return;
 	const tag = parseTopic(value);
 	if (tag == null || selected.value.some(existing => topicKey(existing) === topicKey(tag))) return;
-	model.value = [enabled.value ? model.value.trim() : '', `#${tag}`].filter(Boolean).join(' ');
+	// 替换有效话题，保留旧草稿中的无效原词，供用户继续处理。
+	const invalidTokens = enabled.value ? model.value.split(/\s+/u).filter(raw => raw && parseTopic(raw) == null) : [];
+	model.value = [...invalidTokens, `#${tag}`].join(' ');
 	enabled.value = true;
+}
+
+function removeTopic(key: string): string {
+	// Keep untouched draft tokens verbatim instead of rewriting the entire draft.
+	const remaining = model.value.split(/\s+/u).filter(value => topicKey(parseTopic(value) ?? value) !== key).join(' ').trim();
+	model.value = remaining;
+	if (remaining === '') enabled.value = false;
+	return remaining;
+}
+
+function removeFromPicker(value: string): void {
+	if (props.disabled || !isOpen.value) return;
+	const tag = parseTopic(value);
+	if (tag == null || !selected.value.some(existing => topicKey(existing) === topicKey(tag))) return;
+	if (removeTopic(topicKey(tag)) === '') emit('empty');
 }
 
 function remove(key: string): void {
 	if (props.disabled) return;
 	const index = draftTokens.value.findIndex(token => token.key === key);
-	// Keep untouched draft tokens verbatim instead of rewriting the entire draft.
-	const remaining = model.value.split(/\s+/u).filter(value => topicKey(parseTopic(value) ?? value) !== key).join(' ').trim();
-	model.value = remaining;
-	if (remaining === '') enabled.value = false;
+	const remaining = removeTopic(key);
 	void nextTick(() => {
 		if (remaining === '') { emit('empty'); return; }
 		const buttons = root.value?.querySelectorAll<HTMLButtonElement>('[data-topic-remove]');
@@ -94,27 +107,15 @@ defineExpose({ open });
 <style lang="scss" module>
 .root {
 	display: flex;
+	flex: 0 1 auto;
 	align-items: center;
 	flex-wrap: wrap;
 	gap: 6px;
 	min-width: 0;
 	max-height: 130px;
-	margin-top: 6px;
-	padding: 10px 12px;
 	overflow-y: auto;
-	border: 1px solid color-mix(in srgb, var(--MI_THEME-hashtag) 16%, transparent);
-	border-radius: var(--MI-radius);
-	background: color-mix(in srgb, var(--MI_THEME-hashtag) 5%, var(--MI_THEME-panel));
-	font-size: .85em;
-}
-
-.label {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	margin-inline-end: 3px;
-	color: var(--MI_THEME-fgTransparentWeak);
-	font-weight: 600;
+	font-size: 13px;
+	line-height: 1.25;
 }
 
 .limit { width: 100%; color: var(--MI_THEME-error); }
@@ -122,13 +123,18 @@ defineExpose({ open });
 .chip {
 	display: inline-flex;
 	align-items: center;
-	max-width: min(100%, 220px);
+	gap: 4px;
+	flex: 0 1 auto;
+	max-width: 100%;
 	min-width: 0;
-	border-radius: 7px;
-	padding-inline-start: 8px;
-	color: var(--MI_THEME-hashtag);
-	background: color-mix(in srgb, var(--MI_THEME-hashtag) 10%, var(--MI_THEME-panel));
+	box-sizing: border-box;
+	padding: 2px 6px;
+	border-radius: calc(var(--MI-radius) / 3);
+	color: var(--MI_THEME-fgTransparentWeak);
+	background: var(--MI_THEME-buttonBg);
 }
+
+.icon { flex-shrink: 0; font-size: 12px; color: inherit; }
 
 .name {
 	min-width: 0;
@@ -138,25 +144,22 @@ defineExpose({ open });
 }
 
 .invalidChip {
-	gap: 4px;
 	color: var(--MI_THEME-warn);
-	background: color-mix(in srgb, var(--MI_THEME-warn) 12%, var(--MI_THEME-panel));
-	.remove { color: inherit; }
+	background: color-mix(in srgb, var(--MI_THEME-warn) 8%, var(--MI_THEME-panel));
+	.icon, .remove { color: inherit; }
 }
 
-.remove, .add {
+.remove {
 	display: grid;
 	place-items: center;
 	flex-shrink: 0;
-	width: 30px;
-	height: 30px;
-	border-radius: 7px;
-	color: var(--MI_THEME-hashtag);
+	width: 20px;
+	height: 20px;
+	color: inherit;
+	> i { font-size: 12px; }
 
-	&:enabled:hover { background: color-mix(in srgb, var(--MI_THEME-hashtag) 14%, transparent); }
-	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
+	&:enabled:hover { background: var(--MI_THEME-buttonHoverBg); }
+	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
 	&:disabled { opacity: .4; }
 }
-
-.add { border: 1px dashed color-mix(in srgb, var(--MI_THEME-hashtag) 35%, transparent); }
 </style>

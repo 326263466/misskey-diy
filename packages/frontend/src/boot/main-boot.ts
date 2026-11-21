@@ -33,18 +33,20 @@ import { isBirthday } from '@/utility/is-birthday.js';
 import { initializeUserStatisticsSync } from '@/composables/use-user-statistics.js';
 import { globalEvents } from '@/events.js';
 import { isChatConversationViewing } from '@/utility/chat-conversations.js';
+import { readPostComposerSession } from '@/utility/post-composer-session.js';
 
 export async function mainBoot() {
 	const { isClientUpdated } = await common(async () => {
 		let uiStyle = ui;
 		const searchParams = new URLSearchParams(window.location.search);
 
-		if (!$i) uiStyle = !instance.requireSetup && instance.clientOptions.openGuestAccess === true ? 'universal' : 'visitor';
+		if (!$i) uiStyle = instance.requireSetup || instance.loginRequired ? 'visitor' : 'universal';
 
 		if (searchParams.has('zen')) uiStyle = 'zen';
 		if (uiStyle === 'deck' && prefer.s['deck.useSimpleUiForNonRootPages'] && window.location.pathname !== '/') uiStyle = 'zen';
 
 		if (searchParams.has('ui')) uiStyle = searchParams.get('ui');
+		if (!$i && (instance.requireSetup || instance.loginRequired)) uiStyle = 'visitor';
 
 		let rootComponent: Component;
 		switch (uiStyle) {
@@ -65,9 +67,14 @@ export async function mainBoot() {
 		return createApp(rootComponent);
 	});
 
+	if (!$i && !instance.loginRequired) useStream();
 	reactionPicker.init();
 	emojiPicker.init();
-	initializeUserStatisticsSync();
+	if ($i) {
+		const savedComposer = readPostComposerSession($i.id);
+		if (savedComposer) void post({ ...savedComposer.props, resumeDraft: savedComposer.draft, initialMinimized: savedComposer.minimized });
+	}
+	if ($i || !instance.loginRequired) initializeUserStatisticsSync();
 
 	if (isClientUpdated && $i) {
 		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkUpdated.vue')), {}, {
@@ -330,8 +337,11 @@ export async function mainBoot() {
 				});
 			});
 
+			main.on('chatReadState', state => {
+				updateCurrentAccount({ hasUnreadChatMessages: state.hasUnreadChatMessages });
+			});
+
 			main.on('newChatMessage', message => {
-				updateCurrentAccount({ hasUnreadChatMessages: true });
 				sound.playMisskeySfx('chatMessage');
 				if (!message.isPoke || $i == null || message.pokeUserId !== $i.id || $i.onlineStatusOverride === 'doNotDisturb') return;
 				// 正在看这个会话时由会话内提示，不再重复弹出。

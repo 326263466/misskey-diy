@@ -10,7 +10,7 @@ import { EventEmitter } from 'eventemitter3';
 import lightTheme from '@@/themes/_light.json5';
 import darkTheme from '@@/themes/_dark.json5';
 import { version } from '@@/js/config.js';
-import { getBuiltinThemes, parseThemeCode, themeProps, compile } from '@@/js/theme.js';
+import { getBuiltinThemes, themeProps, compile } from '@@/js/theme.js';
 import type { Theme, CompiledTheme } from '@@/js/theme.js';
 import { deepClone } from '@/utility/clone.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -115,6 +115,8 @@ class ThemeManager extends EventEmitter<ThemeManagerEvents> {
 		// 通常hiddenな時に呼ばれることはないが、iOSのPWAだとアプリ切り替え時に(何故か)hiddenな状態で(何故か)一瞬デバイスのダークモード判定が変わりapplyThemeが呼ばれる場合がある
 		// 启动遮罩存在时直接应用主题，避免过渡快照保留旧的波浪画面。
 		if (
+			prefer.s.animation &&
+			!window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
 			window.document.startViewTransition != null &&
 			window.document.visibilityState === 'visible' &&
 			window.document.getElementById('splash') == null
@@ -248,6 +250,7 @@ export async function removeTheme(theme: Theme): Promise<void> {
 }
 
 export async function installTheme(code: string): Promise<void> {
+	const { parseThemeCode } = await import('@@/js/theme-code.js');
 	const theme = parseThemeCode(code);
 	if (theme == null) return;
 	await addTheme(theme);

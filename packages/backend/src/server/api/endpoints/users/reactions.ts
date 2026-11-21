@@ -12,8 +12,10 @@ import { DI } from '@/di-symbols.js';
 import { CacheService } from '@/core/CacheService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { RoleService } from '@/core/RoleService.js';
-import { isUserRelated } from '@/misc/is-user-related.js';
 import { ApiError } from '../../error.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { paginationControlParams, applyPaginationControls, paginateQuery } from '@/server/api/pagination-query.js';
+import { IdService } from '@/core/IdService.js';
 
 export const meta = {
 	tags: ['users', 'reactions'],
@@ -22,7 +24,7 @@ export const meta = {
 
 	description: 'Show all reactions this user made.',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -30,7 +32,7 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'NoteReactionWithNote',
 		},
-	},
+	}),
 
 	errors: {
 		reactionsNotPublic: {
@@ -50,11 +52,8 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		userId: { type: 'string', format: 'misskey:id' },
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
+		...paginationParams,
+		...paginationControlParams,
 	},
 	required: ['userId'],
 } as const;
@@ -73,10 +72,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private noteReactionEntityService: NoteReactionEntityService,
 		private queryService: QueryService,
 		private roleService: RoleService,
+		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const blockedUserIds = me ? await this.cacheService.getBlockedUserIds(me.id) : new Set<string>();
-			if (blockedUserIds.has(ps.userId)) return [];
+			if (blockedUserIds.has(ps.userId)) return { items: [], total: 0, page: 1, pageSize: ps.pageSize };
 			const iAmModerator = me ? await this.roleService.isModerator(me) : false; // Moderators can see reactions of all users
 			if (!iAmModerator) {
 				const user = await this.cacheService.findUserById(ps.userId);
@@ -92,8 +92,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const userIdsWhoMeMuting = me ? await this.cacheService.userMutingsCache.fetch(me.id) : new Set<string>();
 
-			const query = this.queryService.makePaginationQuery(this.noteReactionsRepository.createQueryBuilder('reaction'),
-				ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
+			const query = this.noteReactionsRepository.createQueryBuilder('reaction')
 				.andWhere('reaction.userId = :userId', { userId: ps.userId })
 				.leftJoinAndSelect('reaction.note', 'note')
 				.leftJoinAndSelect('note.user', 'user')
@@ -103,6 +102,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.leftJoinAndSelect('renote.user', 'renoteUser');
 
 			this.queryService.generateVisibilityQuery(query, me);
+			this.queryService.generateContentVisibilityQuery(query, me);
+			this.queryService.generateDeletedReplyQuery(query);
+			query.andWhere('note.deletedBy IS NULL');
 			this.queryService.generateBlockedHostQueryForNote(query);
 			this.queryService.generateSuspendedUserQueryForNote(query);
 			if (me) {
@@ -110,16 +112,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				this.queryService.generateBlockedUserQueryForNotes(query, me, { noteColumn: 'renote' });
 			}
 
-			const reactions = (await query
-				.limit(ps.limit)
-				.getMany()).filter(reaction => {
-				if (reaction.note?.userId === ps.userId) return true; // we can see reactions to note of requesting user
-				if (me && isUserRelated(reaction.note, userIdsWhoMeMuting)) return false;
-
-				return true;
-			});
-
-			return await this.noteReactionEntityService.packManyWithNote(reactions, me);
+			if (userIdsWhoMeMuting.size > 0) {
+				// 自己作品上的表情仍可见，其他作品在计数前排除与屏蔽用户的关联。
+				query.andWhere(`(note.userId = :reactionOwner OR (
+					note.userId NOT IN (:...mutedIds)
+					AND (note.replyUserId IS NULL OR note.replyUserId = note.userId OR note.replyUserId NOT IN (:...mutedIds))
+					AND (note.renoteUserId IS NULL OR note.renoteUserId = note.userId OR note.renoteUserId NOT IN (:...mutedIds))
+				))`, { reactionOwner: ps.userId, mutedIds: [...userIdsWhoMeMuting] });
+			}
+			applyPaginationControls(query, ps, this.idService);
+			const result = await paginateQuery(query, ps);
+			return { ...result, items: await this.noteReactionEntityService.packManyWithNote(result.items, me) };
 		});
 	}
 }

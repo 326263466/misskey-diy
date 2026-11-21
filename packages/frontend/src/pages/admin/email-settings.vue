@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard :tabs="headerTabs">
+<PageWithHeader contentCard>
 	<div class="_pageBody">
 		<SearchMarker path="/admin/email-settings" :label="i18n.ts.emailServer" :keywords="['email']" icon="ti ti-mail">
 			<div class="_gaps_m">
@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</SearchMarker>
 
 					<SearchMarker>
-						<FormSection>
+						<FormSection first>
 							<template #label><SearchLabel>{{ i18n.ts.smtpConfig }}</SearchLabel></template>
 
 							<div class="_gaps_m">
@@ -73,7 +73,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="_pageFooter _formActions">
 				<div class="_buttons">
 					<MkButton primary rounded @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
-					<MkButton rounded @click="testEmail"><i class="ti ti-send"></i> {{ i18n.ts.testEmail }}</MkButton>
+					<MkButton rounded :disabled="!canTestEmail" @click="testEmail"><i class="ti ti-send"></i> {{ i18n.ts.testEmail }}</MkButton>
 				</div>
 			</div>
 		</div>
@@ -82,7 +82,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from 'vue';
+import { computed, ref } from 'vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkInput from '@/components/MkInput.vue';
 import FormInfo from '@/components/MkInfo.vue';
@@ -105,6 +105,33 @@ const smtpPort = ref(meta.smtpPort);
 const smtpUser = ref(meta.smtpUser);
 const smtpPass = ref(meta.smtpPass);
 
+function getSettings() {
+	return {
+		enableEmail: enableEmail.value,
+		email: email.value,
+		smtpSecure: smtpSecure.value,
+		smtpHost: smtpHost.value,
+		smtpPort: smtpPort.value,
+		smtpUser: smtpUser.value,
+		smtpPass: smtpPass.value,
+	};
+}
+
+// 未入力を表す値（null・空文字・数値欄を空にしたときの NaN）を同じものとして比べる
+function normalizeSettingValue(value: unknown) {
+	if (value === '' || (typeof value === 'number' && Number.isNaN(value))) return null;
+	return value;
+}
+
+// 配信テストは保存済みの設定で行われるため、未保存の変更がある間や、SMTP サーバーが保存されていない間はテストできないようにする
+// メール配信が無効だと送信されずに正常終了し、テストが成功したように見えるため、配信が無効な間もテストできないようにする
+const savedSettings = ref(getSettings());
+const hasUnsavedChanges = computed(() => {
+	const current = getSettings();
+	return (Object.keys(current) as (keyof typeof current)[]).some(key => normalizeSettingValue(current[key]) !== normalizeSettingValue(savedSettings.value[key]));
+});
+const canTestEmail = computed(() => !hasUnsavedChanges.value && savedSettings.value.enableEmail && (savedSettings.value.smtpHost ?? '').trim() !== '');
+
 async function testEmail() {
 	const { canceled, result: destination } = await os.inputText({
 		title: i18n.ts.recipient,
@@ -125,21 +152,13 @@ async function testEmail() {
 }
 
 function save() {
-	os.apiWithDialog('admin/update-meta', {
-		enableEmail: enableEmail.value,
-		email: email.value,
-		smtpSecure: smtpSecure.value,
-		smtpHost: smtpHost.value,
-		smtpPort: smtpPort.value,
-		smtpUser: smtpUser.value,
-		smtpPass: smtpPass.value,
-	}).then(() => {
+	const settings = getSettings();
+	os.apiWithDialog('admin/update-meta', settings).then(() => {
+		savedSettings.value = settings;
 		fetchInstance(true);
 		os.toast(i18n.ts.saved, 'success');
 	}, () => {}); // 失败提示由 apiWithDialog 处理
 }
-
-const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: i18n.ts.emailServer,

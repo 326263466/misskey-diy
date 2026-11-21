@@ -22,6 +22,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:aria-haspopup="pickerType ? 'dialog' : undefined"
 			:placeholder="placeholder"
 			:aria-labelledby="$slots.label ? `${id}-label` : undefined"
+			:aria-describedby="`${id}-caption${counterLimit != null ? ` ${id}-counter` : ''}`"
+			:aria-invalid="overLimit || undefined"
 			:maxlength="maxLength"
 			:pattern="pattern"
 			:autocomplete="autocomplete"
@@ -41,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			@input="onInput"
 		>
 		<MkEmojiInputOverlay v-if="emojiOverlay" :inputElement="inputEl" :text="typeof v === 'string' ? v : null"/>
-		<span v-if="counterLimit != null" class="_inputCounter" :class="[$style.counter, { _inputCounterOver: textLength > counterLimit }]">{{ textLength }} / {{ counterLimit }}</span>
+		<span v-if="counterLimit != null" :id="`${id}-counter`" class="_inputCounter" :class="[$style.counter, { _inputCounterOver: textLength > counterLimit }]">{{ textLength }} / {{ counterLimit }}</span>
 		<datalist v-if="datalist" :id="id">
 			<option v-for="data in datalist" :key="data" :value="data"></option>
 		</datalist>
@@ -52,7 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkDatePicker class="_popup _shadow" :class="$style.pickerPanel" :style="{ maxHeight: maxHeight != null ? `${maxHeight}px` : undefined }" role="dialog" aria-modal="true" :modelValue="String(v ?? '')" :type="pickerType" :min="min" :max="max" :step="step" @update:modelValue="selectDate" @close="closePicker"/>
 		</MkModal>
 	</Teleport>
-	<div :class="$style.caption"><slot name="caption"></slot></div>
+	<div :id="`${id}-caption`" :class="$style.caption"><slot name="caption"></slot></div>
 
 	<MkButton v-if="manualSave && changed" primary :class="$style.save" :disabled="overLimit" @click="updated"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
 </div>
@@ -254,7 +256,7 @@ watch(v, () => {
 	invalid.value = inputEl.value?.validity.badInput ?? true;
 }, { flush: 'sync' });
 
-// 超出计数上限视为无效，表单据此禁用保存；提示只靠计数变红，不额外插入文字。
+// 超出计数上限时复用错误描边与计数提示，并通知表单禁用保存。
 const overLimit = computed(() => counterLimit.value != null && textLength.value > counterLimit.value);
 
 watch([changed, invalid, overLimit], ([newChanged, newInvalid, newOverLimit]) => {

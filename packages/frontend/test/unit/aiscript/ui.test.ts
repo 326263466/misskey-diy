@@ -25,7 +25,8 @@ type ExeResult = {
 	root: AsUiRoot;
 	get: (id: string) => AsUiComponent;
 	outputs: values.Value[];
-}
+};
+
 async function exe(script: string): Promise<ExeResult> {
 	const rootRef = ref<AsUiRoot>();
 	const componentRefs = ref<Ref<AsUiComponent>[]>([]);
@@ -729,7 +730,6 @@ describe('AiScript UI API', () => {
 					rounded: false
 					form: {
 						text: 'b'
-						cw: 'c'
 						visibility: 'public'
 						localOnly: true
 					}
@@ -745,7 +745,6 @@ describe('AiScript UI API', () => {
 				rounded: false,
 				form: {
 					text: 'b',
-					cw: 'c',
 					visibility: 'public',
 					localOnly: true,
 				},
@@ -773,7 +772,6 @@ describe('AiScript UI API', () => {
 				let post_form = Ui:C:postForm({
 					form: {
 						text: 'a'
-						cw: 'b'
 						visibility: 'public'
 						localOnly: true
 					}
@@ -786,7 +784,6 @@ describe('AiScript UI API', () => {
 				id: 'id',
 				form: {
 					text: 'a',
-					cw: 'b',
 					visibility: 'public',
 					localOnly: true,
 				},
@@ -815,7 +812,6 @@ describe('AiScript UI API', () => {
 				id: 'id',
 				form: {
 					text: '',
-					cw: undefined,
 					visibility: undefined,
 					localOnly: undefined,
 				},

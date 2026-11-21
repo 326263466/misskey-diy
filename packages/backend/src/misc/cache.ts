@@ -10,6 +10,7 @@ export class RedisKVCache<T> {
 	private readonly lifetime: number;
 	private readonly memoryCache: MemoryKVCache<T>;
 	private readonly fetcher: (key: string) => Promise<T>;
+	private readonly validator?: (value: T) => boolean;
 	private readonly toRedisConverter: (value: T) => string;
 	private readonly fromRedisConverter: (value: string) => T | undefined;
 
@@ -20,6 +21,7 @@ export class RedisKVCache<T> {
 			lifetime: RedisKVCache<T>['lifetime'];
 			memoryCacheLifetime: number;
 			fetcher: RedisKVCache<T>['fetcher'];
+			validator?: (value: T) => boolean;
 			toRedisConverter: RedisKVCache<T>['toRedisConverter'];
 			fromRedisConverter: RedisKVCache<T>['fromRedisConverter'];
 		},
@@ -27,6 +29,7 @@ export class RedisKVCache<T> {
 		this.lifetime = opts.lifetime;
 		this.memoryCache = new MemoryKVCache(opts.memoryCacheLifetime);
 		this.fetcher = opts.fetcher;
+		this.validator = opts.validator;
 		this.toRedisConverter = opts.toRedisConverter;
 		this.fromRedisConverter = opts.fromRedisConverter;
 	}
@@ -51,17 +54,21 @@ export class RedisKVCache<T> {
 	@bindThis
 	public async get(key: string): Promise<T | undefined> {
 		const memoryCached = this.memoryCache.get(key);
-		if (memoryCached !== undefined) return memoryCached;
+		if (memoryCached !== undefined) {
+			if (this.validator?.(memoryCached) ?? true) return memoryCached;
+			this.memoryCache.delete(key);
+		}
 
 		const cached = await this.redisClient.get(`kvcache:${this.name}:${key}`);
 		if (cached == null) return undefined;
 
 		const value = this.fromRedisConverter(cached);
-		if (value !== undefined) {
+		if (value !== undefined && (this.validator?.(value) ?? true)) {
 			this.memoryCache.set(key, value);
+			return value;
 		}
-
-		return value;
+		await this.redisClient.del(`kvcache:${this.name}:${key}`);
+		return undefined;
 	}
 
 	@bindThis

@@ -1,0 +1,80 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+@mixin root {
+	--checkin-dialog-color: var(--MI-dialogTone, var(--MI_THEME-warn));
+
+	width: 344px;
+	max-width: calc(100vw - 32px);
+	max-height: calc(100dvh - 32px);
+	margin: auto;
+	padding: 0;
+	box-sizing: border-box;
+	overflow-y: auto;
+}
+
+@mixin header {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 16px 20px;
+	background: linear-gradient(110deg, color-mix(in srgb, var(--checkin-dialog-color) 15%, var(--MI_THEME-panel)), color-mix(in srgb, var(--checkin-dialog-color) 5%, var(--MI_THEME-panel)));
+}
+
+@mixin symbol {
+	display: grid;
+	place-items: center;
+	flex-shrink: 0;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--MI-radius);
+	color: color-mix(in srgb, var(--checkin-dialog-color) 78%, var(--MI_THEME-fg));
+	background: color-mix(in srgb, var(--checkin-dialog-color) 13%, var(--MI_THEME-panel));
+	font-size: 22px;
+}
+
+@mixin heading {
+	min-width: 0;
+
+	> h2 {
+		margin: 0;
+		font-size: 18px;
+		font-weight: 650;
+		line-height: 1.4;
+	}
+
+	> time {
+		display: block;
+		margin-top: 2px;
+		color: var(--MI_THEME-fgTransparentWeak);
+		font-size: 12px;
+	}
+}
+
+@mixin body {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 20px;
+	overflow-wrap: anywhere;
+}
+
+@mixin description {
+	margin: 0;
+	font-size: 13px;
+	line-height: 1.6;
+}
+
+@mixin hint {
+	@include description;
+
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+@mixin confirm {
+	min-height: 38px;
+	margin-top: 4px;
+	font-size: 15px;
+}

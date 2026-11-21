@@ -4,34 +4,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="modal" v-slot="{ type, maxHeight }" :anchorElement="anchorElement" :returnFocusTo="anchorElement" align="left" :transparentBg="true" :hasInteractionWithOtherFocusTrappedEls="true" :zPriority="'middle'" @click="close" @esc="close" @opened="focus" @closed="emit('closed')">
-	<section class="_popup _shadow" :class="[$style.root, { [$style.drawer]: type === 'drawer' }]" :style="{ maxHeight: maxHeight ? `min(440px, 70dvh, ${maxHeight}px)` : undefined }" role="dialog" :aria-label="i18n.ts._topics.title">
+<MkModal ref="modal" v-slot="{ maxHeight }" preferType="popup" :anchorElement="anchorElement" :returnFocusTo="anchorElement" :allowSideFlip="false" align="left" :transparentBg="true" :hasInteractionWithOtherFocusTrappedEls="true" :zPriority="'middle'" @click="close" @esc="close" @opened="focus" @closed="onClosed">
+	<section ref="root" class="_popup _shadow" :class="$style.root" :style="{ maxHeight: maxHeight ? `min(320px, 70dvh, ${maxHeight}px)` : undefined, height: closingHeight == null ? undefined : `${closingHeight}px` }" role="dialog" tabindex="-1" :aria-label="i18n.ts._topics.title">
 		<header :class="$style.header">
-			<span :class="$style.title"><i class="ti ti-hash" aria-hidden="true"></i>{{ i18n.ts._topics.title }}<span v-if="selected.length" :class="$style.count">{{ selected.length }}/{{ MAX_TOPICS }}</span></span>
-			<button type="button" class="_button" :class="$style.close" :aria-label="i18n.ts.close" @click="close"><i class="ti ti-x" aria-hidden="true"></i></button>
-		</header>
-		<div :class="$style.searchArea">
 			<div :class="$style.searchBox">
 				<i class="ti ti-search" aria-hidden="true"></i>
-				<input :id="inputId" ref="input" v-model="query" :class="$style.input" :disabled="disabled" :placeholder="i18n.ts._topics.search" :aria-label="i18n.ts._topics.search" role="combobox" aria-autocomplete="list" :aria-expanded="true" :aria-controls="listId" :aria-activedescendant="activeIndex >= 0 && options[activeIndex] ? `${listId}-${activeIndex}` : undefined" :aria-describedby="hintId" autocomplete="off" autocapitalize="off" spellcheck="false" @keydown="onKeydown" @compositionstart="composing = true" @compositionend="composing = false">
+				<input :id="inputId" ref="input" v-model="query" :class="$style.input" :disabled="disabled" :placeholder="i18n.ts._topics.search" :aria-label="i18n.ts._topics.search" role="combobox" aria-autocomplete="list" :aria-expanded="true" :aria-controls="listId" :aria-activedescendant="activeIndex >= 0 && options[activeIndex] ? `${listId}-${activeIndex}` : undefined" :aria-describedby="invalid ? hintId : undefined" :aria-invalid="invalid" autocomplete="off" autocapitalize="off" spellcheck="false" @keydown="onKeydown" @compositionstart="composing = true" @compositionend="composing = false">
 				<MkLoading v-if="loading" inline em :class="$style.loading"/>
 			</div>
-			<p :id="hintId" :class="[$style.hint, { [$style.invalid]: invalid }]">{{ invalid ? i18n.ts._topics.invalid : selected.length >= MAX_TOPICS ? i18n.ts._topics.singleLimit : i18n.ts._topics.hint }}</p>
-		</div>
+			<button v-if="selectedTopic" type="button" class="_button" :class="$style.cancel" :disabled="disabled || composing" :aria-label="i18n.tsx._topics.remove({ tag: selectedTopic })" @click.stop="cancelSelection">{{ i18n.ts.cancel }}</button>
+			<button type="button" class="_button" :class="$style.close" :aria-label="i18n.ts.close" @click="close"><i class="ti ti-x" aria-hidden="true"></i></button>
+		</header>
+		<p v-if="invalid" :id="hintId" :class="[$style.hint, $style.invalid]">{{ i18n.ts._topics.invalid }}</p>
 		<div ref="resultsEl" :class="$style.results">
 			<p v-if="failed" :class="$style.message" role="status">{{ i18n.ts._topics.searchFailed }} <button type="button" class="_textButton" :disabled="disabled" @click="search()">{{ i18n.ts._topics.retry }}</button></p>
-			<p v-else-if="!loading && !invalid && query.trim() && results.length === 0" :class="$style.message" role="status">{{ i18n.ts._topics.empty }}</p>
 			<div :id="listId" role="listbox" :aria-label="i18n.ts._topics.results" :aria-busy="loading">
-				<template v-for="(option, index) in options" :key="`${option.kind}:${topicKey(option.tag)}`">
-					<div v-if="option.kind !== 'trending' && (index === 0 || options[index - 1].kind !== option.kind)" :class="$style.group" aria-hidden="true">{{ groupLabel(option.kind) }}</div>
-					<button :id="`${listId}-${index}`" type="button" class="_button" role="option" tabindex="-1" :aria-selected="isSelected(option.tag)" :disabled="disabled || isSelected(option.tag) || selected.length >= MAX_TOPICS" :aria-disabled="disabled || isSelected(option.tag) || selected.length >= MAX_TOPICS" :class="[$style.option, { [$style.active]: activeIndex === index, [$style.selected]: isSelected(option.tag), [$style.create]: option.kind === 'create' }]" @pointerdown.prevent @pointermove="activeIndex = index" @click="choose(option.tag)">
-						<span :class="[$style.topicIcon, { [$style.recommended]: option.kind === 'trending' }]" aria-hidden="true"><i :class="option.kind === 'trending' ? 'ti ti-thumb-up-filled' : option.kind === 'create' ? 'ti ti-plus' : 'ti ti-hash'"></i></span>
-						<span :class="$style.optionText" :title="option.tag">{{ option.kind === 'create' ? i18n.tsx._topics.create({ tag: option.tag }) : option.tag }}</span>
-						<i v-if="isSelected(option.tag)" class="ti ti-check" :aria-label="i18n.ts._topics.selected"></i>
-					</button>
-				</template>
+				<button v-for="(option, index) in options" :id="`${listId}-${index}`" :key="`${option.kind}:${topicKey(option.tag)}`" type="button" class="_button" role="option" tabindex="-1" :aria-label="option.kind === 'create' ? i18n.tsx._topics.create({ tag: option.tag }) : option.tag" :aria-describedby="`${listId}-${index}-details`" :aria-selected="isSelected(option.tag)" :disabled="disabled" :aria-disabled="disabled" :class="[$style.option, { [$style.active]: activeIndex === index, [$style.selected]: isSelected(option.tag), [$style.create]: option.kind === 'create' }]" @pointerdown.prevent @pointermove="activeIndex = index" @click="choose(option.tag)">
+					<span v-if="option.rank" :class="$style.rank" aria-hidden="true">{{ option.rank }}</span>
+					<span v-else :class="$style.topicIcon" aria-hidden="true"><i :class="option.kind === 'create' ? 'ti ti-plus' : 'ti ti-hash'"></i></span>
+					<span :class="$style.optionText">
+						<span :class="$style.optionName" :title="option.tag">{{ option.kind === 'create' ? i18n.tsx._topics.create({ tag: option.tag }) : `#${option.tag}` }}</span>
+						<span :id="`${listId}-${index}-details`" :class="$style.details" :title="option.details">{{ option.details }}</span>
+					</span>
+					<span v-if="option.bars.length" :class="$style.trend" :title="i18n.ts._topics.trend" aria-hidden="true"><span v-for="(height, barIndex) in option.bars" :key="barIndex" :class="$style.bar" :style="{ height: `${height}%` }"></span></span>
+					<i v-if="isSelected(option.tag)" class="ti ti-check" :class="$style.check" aria-hidden="true"></i>
+				</button>
 			</div>
-			<p v-if="!loading && !failed && !query.trim() && options.length === 0" :class="$style.message">{{ i18n.ts._topics.empty }}</p>
+			<p v-if="!loading && !failed && !invalid && options.length === 0" :class="$style.message" role="status">{{ i18n.ts._topics.empty }}</p>
 		</div>
 	</section>
 </MkModal>
@@ -39,19 +38,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
+import type { TopicTrend } from '@/utility/topic-picker.js';
 import MkModal from '@/components/MkModal.vue';
 import MkLoading from '@/components/global/MkLoading.vue';
+import number from '@/filters/number.js';
 import { i18n } from '@/i18n.js';
-import { MAX_TOPICS, TOPIC_RESULT_LIMIT, TOPIC_SEARCH_DELAY, parseTopic, searchTopics, topicKey, uniqueTopics } from '@/utility/topic-picker.js';
+import { TOPIC_RESULT_LIMIT, TOPIC_SEARCH_DELAY, parseTopic, readTopicTrends, searchTopics, topicKey, uniqueTopics } from '@/utility/topic-picker.js';
 
 const props = withDefaults(defineProps<{
 	anchorElement?: HTMLElement;
 	selected?: string[];
 	disabled?: boolean;
 }>(), { selected: () => [] });
-const emit = defineEmits<{ (ev: 'choose', tag: string): void; (ev: 'closed'): void }>();
+const emit = defineEmits<{ (ev: 'choose', tag: string): void; (ev: 'remove', tag: string): void; (ev: 'closed'): void }>();
 type OptionKind = 'trending' | 'results' | 'create';
+type TopicOption = { tag: string; kind: OptionKind; rank?: number; details: string; bars: number[] };
 const modal = useTemplateRef('modal');
+const root = useTemplateRef('root');
 const input = useTemplateRef('input');
 const resultsEl = useTemplateRef('resultsEl');
 const inputId = useId();
@@ -60,35 +63,69 @@ const hintId = useId();
 const query = ref('');
 const composing = ref(false);
 const results = ref<string[]>([]);
+const trends = ref<TopicTrend[]>([]);
 const loading = ref(false);
 const failed = ref(false);
 const activeIndex = ref(-1);
 const candidate = computed(() => parseTopic(query.value));
 const invalid = computed(() => query.value.trim() !== '' && candidate.value == null);
-const options = computed<{ tag: string; kind: OptionKind }[]>(() => {
+const selectedTopic = computed(() => uniqueTopics(props.selected)[0]);
+const trendByTag = computed(() => new Map(trends.value.map(topic => [topicKey(topic.tag), topic])));
+const options = computed<TopicOption[]>(() => {
 	if (invalid.value || composing.value) return [];
+	const tags = uniqueTopics(results.value).slice(0, TOPIC_RESULT_LIMIT);
 	if (query.value.trim()) {
-		const matches = results.value.map(tag => ({ tag, kind: 'results' as const }));
+		const matches = tags.map(tag => makeOption(tag, 'results'));
 		const tag = candidate.value;
-		return tag && !isSelected(tag) && !results.value.some(result => topicKey(result) === topicKey(tag)) ? [...matches, { tag, kind: 'create' }] : matches;
+		return tag && !isSelected(tag) && !tags.some(result => topicKey(result) === topicKey(tag)) ? [...matches, makeOption(tag, 'create')] : matches;
 	}
-	return uniqueTopics(results.value).slice(0, TOPIC_RESULT_LIMIT).map(tag => ({ tag, kind: 'trending' as const }));
+	return tags.map((tag, index) => makeOption(tag, 'trending', index + 1));
 });
 let timeout: number | undefined;
 let generation = 0;
 let closed = false;
+const closingHeight = ref<number | null>(null);
+let pendingSelection: { type: 'choose' | 'remove'; tag: string } | undefined;
 
 function isSelected(tag: string): boolean { return props.selected.some(selected => topicKey(selected) === topicKey(tag)); }
 
-function groupLabel(kind: OptionKind): string { return kind === 'create' ? i18n.ts._topics.add : i18n.ts._topics[kind]; }
+function makeOption(tag: string, kind: OptionKind, rank?: number): TopicOption {
+	const trend = kind === 'create' ? undefined : trendByTag.value.get(topicKey(tag));
+	const details: string[] = [];
+	if (trend) {
+		if (Number.isFinite(trend.totalUsersCount) && trend.totalUsersCount >= 0) details.push(i18n.tsx._topics.participants({ n: number(trend.totalUsersCount) }));
+		if (Number.isFinite(trend.usersCount) && trend.usersCount >= 0) details.push(i18n.tsx._topics.recentPeak({ n: number(trend.usersCount) }));
+	}
+	const chart = trend?.chart.slice(0, 20) ?? [];
+	const peak = chart.length && chart.every(value => Number.isFinite(value) && value >= 0) ? Math.max(...chart) : 0;
+	// 接口按由近到远返回，反转后让最新统计在右侧；不标注固定时间跨度。
+	const bars = peak > 0 ? [...chart].reverse().map(value => value / peak * 100) : [];
+	return { tag, kind, rank, bars, details: details.join(' · ') || (kind === 'create' ? i18n.ts._topics.createHint : i18n.ts._topics[kind]) };
+}
 
-function focus(): void { if (!closed) input.value?.focus(); }
+function focus(): void {
+	window.requestAnimationFrame(() => {
+		if (!closed && !root.value?.contains(window.document.activeElement)) root.value?.focus({ preventScroll: true });
+	});
+}
 
 function close(): void {
+	if (closed) return;
+	closingHeight.value = root.value?.offsetHeight ?? null;
 	closed = true;
 	generation++;
 	window.clearTimeout(timeout);
 	modal.value?.close();
+}
+
+function onClosed(): void {
+	// Keep the anchor and selected option stable throughout the leave animation.
+	if (!props.disabled && pendingSelection) {
+		if (pendingSelection.type === 'choose') emit('choose', pendingSelection.tag);
+		else emit('remove', pendingSelection.tag);
+	}
+	pendingSelection = undefined;
+	emit('closed');
 }
 
 async function search(): Promise<void> {
@@ -98,9 +135,11 @@ async function search(): Promise<void> {
 	loading.value = true;
 	failed.value = false;
 	try {
-		const tags = await searchTopics(query.value.trim() ? candidate.value! : '');
+		const searchQuery = query.value.trim() ? candidate.value! : '';
+		const [tags, metadata] = await Promise.all([searchTopics(searchQuery), searchQuery ? Promise.resolve(trends.value) : readTopicTrends()]);
 		if (closed || generation !== request) return;
 		results.value = tags;
+		trends.value = metadata;
 		activeIndex.value = -1;
 	} catch {
 		if (closed || generation !== request) return;
@@ -110,7 +149,8 @@ async function search(): Promise<void> {
 	}
 }
 
-watch([query, composing], () => {
+watch([() => query.value.trim(), composing], () => {
+	if (closed) return;
 	generation++;
 	window.clearTimeout(timeout);
 	results.value = [];
@@ -124,17 +164,25 @@ watch([query, composing], () => {
 }, { immediate: true });
 
 function choose(value: string): void {
-	if (props.disabled || closed || composing.value || props.selected.length >= MAX_TOPICS || isSelected(value)) return;
+	if (props.disabled || closed || composing.value) return;
 	const tag = parseTopic(value);
 	if (tag == null) return;
-	emit('choose', tag);
+	if (!isSelected(tag)) pendingSelection = { type: 'choose', tag };
+	close();
+}
+
+function cancelSelection(): void {
+	if (props.disabled || closed || composing.value) return;
+	const tag = selectedTopic.value;
+	if (!tag || !isSelected(tag)) return;
+	pendingSelection = { type: 'remove', tag };
 	close();
 }
 
 function onKeydown(event: KeyboardEvent): void {
 	if (event.isComposing || composing.value || event.keyCode === 229) return;
 	if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
-	if (props.disabled) return;
+	if (props.disabled || closed) return;
 	if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 		event.preventDefault();
 		const direction = event.key === 'ArrowDown' ? 1 : -1;
@@ -154,57 +202,71 @@ onBeforeUnmount(() => { closed = true; generation++; window.clearTimeout(timeout
 </script>
 
 <style lang="scss" module>
+@use '../styles/search.scss' as search;
+
 .root {
+	--MI-topicPicker-muted: var(--MI_THEME-fgTransparentWeak);
+	--MI-topicPicker-hover: color-mix(in srgb, var(--MI_THEME-fg) 8%, var(--MI_THEME-popup));
+	--MI-topicPicker-selected: color-mix(in srgb, var(--MI_THEME-fg) 8%, var(--MI_THEME-popup));
+
 	display: flex;
 	flex-direction: column;
 	box-sizing: border-box;
-	width: min(328px, calc(100vw - 32px));
-	max-height: min(440px, 70dvh);
+	width: min(300px, calc(100vw - 32px));
+	max-height: min(320px, 70dvh);
 	color: var(--MI_THEME-fg);
+	border: var(--MI-divider);
 	overflow: hidden;
+	outline: none;
 }
-.drawer { width: 100%; border-radius: var(--MI-radius) var(--MI-radius) 0 0; }
 .header {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
+	gap: 4px;
 	flex-shrink: 0;
 	box-sizing: border-box;
-	height: 40px;
-	padding: 0 12px 0 16px;
+	padding: 6px;
+	border-bottom: var(--MI-divider);
 }
-.title { display: flex; align-items: center; gap: 6px; color: var(--MI_THEME-accent); font-weight: 700; }
-.count { margin-inline-start: 4px; color: var(--MI_THEME-fgTransparentWeak); font-size: .75em; font-weight: normal; }
-.close { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--MI_THEME-fgTransparentWeak); }
-.close:hover { background: var(--MI_THEME-buttonHoverBg); }
-.close:focus-visible { outline: 2px solid var(--MI_THEME-focus); }
-.searchArea { flex-shrink: 0; padding: 8px 16px 12px; border-bottom: var(--MI-divider); }
+.close { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: calc(var(--MI-radius) / 2); color: var(--MI-topicPicker-muted); }
 .searchBox {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 0 10px;
-	border: 1px solid var(--MI_THEME-inputBorder);
-	border-radius: 8px;
-	background: var(--MI_THEME-bg);
-	color: var(--MI_THEME-fgTransparentWeak);
-
-	&:focus-within { border-color: var(--MI_THEME-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--MI_THEME-accent) 12%, transparent); }
+	--MI-searchHeight: 32px;
+	@include search.container;
+	flex: 1;
+	gap: 6px;
+	padding-inline: 8px;
+	font-size: 13px;
+	> i { @include search.icon; font-size: 14px; }
 }
-.input { min-width: 0; flex: 1; height: 40px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--MI_THEME-fg); font: inherit; font-size: .9em; }
-.input::placeholder { color: var(--MI_THEME-fgTransparentWeak); }
-.hint { margin: 8px 0 0; color: var(--MI_THEME-fgTransparentWeak); font-size: .75em; line-height: 1.5; }
+.input { @include search.input; }
+.hint { margin: 4px 10px; color: var(--MI-topicPicker-muted); font-size: 11px; line-height: 1.4; }
 .invalid { color: var(--MI_THEME-error); }
-.results { box-sizing: border-box; min-height: 0; max-height: calc(46px * 5 + 12px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
-.message { margin: 12px 10px; color: var(--MI_THEME-fgTransparentWeak); font-size: .8em; line-height: 1.5; }
-.group { padding: 8px 10px 4px; color: var(--MI_THEME-fgTransparentWeak); font-size: .7em; font-weight: 600; }
-.option { display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; height: 46px; min-height: 46px; padding: 2px 10px; border-radius: 8px; font-size: .9em; text-align: start; cursor: pointer; }
-.option.active { background: var(--MI_THEME-buttonHoverBg); }
-.option[aria-disabled='true'] { cursor: default; }
-.option.selected { color: var(--MI_THEME-accent); }
-.topicIcon { display: grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; border-radius: 7px; background: color-mix(in srgb, var(--MI_THEME-accent) 10%, transparent); color: var(--MI_THEME-accent); }
-.recommended { width: 20px; height: 20px; border-radius: 3px; background: var(--MI_THEME-accent); color: var(--MI_THEME-fgOnAccent); font-size: 12px; }
-.optionText { min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.create { color: var(--MI_THEME-accent); }
+.results { flex: 0 1 auto; box-sizing: border-box; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.results > [role="listbox"] { display: flex; flex-direction: column; gap: 1px; }
+.cancel { display: grid; place-items: center; flex-shrink: 0; min-height: 28px; padding: 4px 8px; border-radius: calc(var(--MI-radius) / 2); color: var(--MI-topicPicker-muted); font-size: 12px; line-height: 1.4; }
+.message { margin: 12px 8px; color: var(--MI-topicPicker-muted); font-size: 12px; line-height: 1.4; }
+.option { display: flex; align-items: center; flex-shrink: 0; gap: 8px; box-sizing: border-box; width: 100%; min-height: 44px; padding: 4px 10px; font-size: 13px; line-height: 1.4; text-align: start; }
+.close:enabled:hover, .cancel:enabled:hover, .option:enabled:hover, .option.active:enabled { background: var(--MI-topicPicker-hover); }
+.close:focus-visible, .option:focus-visible, .cancel:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
+.option.selected { background: var(--MI-topicPicker-selected); }
+.topicIcon { display: grid; place-items: center; flex-shrink: 0; width: 16px; height: 16px; color: var(--MI-topicPicker-muted); font-size: 14px; }
+.selected .topicIcon, .create .topicIcon { color: inherit; }
+.rank { flex-shrink: 0; width: 16px; color: var(--MI-topicPicker-muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; }
+.optionText { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.optionName, .details { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.details { color: var(--MI-topicPicker-muted); font-size: 11px; line-height: 1.4; }
+.trend { display: flex; align-items: flex-end; flex-shrink: 0; gap: 1px; width: 36px; height: 16px; color: var(--MI-topicPicker-muted); }
+.bar { flex: 1; min-width: 0; background: currentColor; border-radius: 1px 1px 0 0; opacity: .65; }
+.check { display: grid; place-items: center; flex-shrink: 0; width: 16px; height: 16px; font-size: 14px; }
+.create { color: var(--MI_THEME-fg); }
 .loading { flex: none; font-size: .75em; }
+
+@media (pointer: coarse) {
+	.header { padding: 4px 6px; }
+	.close { width: var(--MI-mobileTouchTarget); height: var(--MI-mobileTouchTarget); }
+	.cancel { min-height: var(--MI-mobileTouchTarget); font-size: 14px; }
+	.searchBox { --MI-searchHeight: 40px; font-size: 16px; }
+	.option { min-height: 48px; padding: 6px 10px; font-size: 14px; }
+	.details { font-size: 12px; }
+}
 </style>

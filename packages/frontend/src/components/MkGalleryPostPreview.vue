@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<article class="_panel" :class="$style.root" @pointerenter="enterHover" @pointerleave="leaveHover">
+<article :class="[$style.root, { _panel: !plain, [$style.plain]: plain }]" @pointerenter="enterHover" @pointerleave="leaveHover">
 	<MkA :to="`/gallery/${post.id}`" :class="$style.thumbnail" :aria-label="post.title?.trim() || i18n.ts.noName">
 		<Transition>
 			<MkImgWithBlurhash
@@ -40,9 +40,12 @@ import MkImgWithBlurhash from '@/components/MkImgWithBlurhash.vue';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	post: Misskey.entities.GalleryPost;
-}>();
+	plain?: boolean;
+}>(), {
+	plain: false,
+});
 
 const hover = ref(false);
 const fileCount = computed(() => props.post.files?.length ?? 0);
@@ -62,6 +65,16 @@ function leaveHover(): void {
 .root {
 	min-width: 0;
 	background: var(--MI_THEME-panel);
+}
+
+.root.plain {
+	border-radius: 0;
+	background: transparent;
+
+	.body {
+		padding-inline: 0;
+		padding-block: var(--MI-marginHalf) 0;
+	}
 }
 
 .thumbnail {
@@ -86,7 +99,7 @@ function leaveHover(): void {
 	bottom: var(--MI-marginHalf);
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--MI-iconTextGap);
 	padding: 3px 7px;
 	border-radius: var(--MI-radius);
 	background: color-mix(in srgb, var(--MI_THEME-panel) 90%, transparent);
@@ -95,7 +108,7 @@ function leaveHover(): void {
 	font-variant-numeric: tabular-nums;
 }
 
-.body { display: grid; gap: var(--MI-marginHalf); padding: var(--MI-margin); }
+.body { display: grid; gap: var(--MI-marginHalf); padding: var(--MI-cardPadding); }
 .title {
 	display: -webkit-box;
 	overflow: hidden;
@@ -110,7 +123,7 @@ function leaveHover(): void {
 .meta { display: flex; align-items: center; gap: var(--MI-marginHalf); min-width: 0; color: var(--MI_THEME-fgTransparentWeak); font-size: .85em; }
 .avatar { width: 24px; height: 24px; flex-shrink: 0; }
 .author { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.likes { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; margin-left: auto; font-variant-numeric: tabular-nums; }
+.likes { display: inline-flex; align-items: center; gap: var(--MI-iconTextGap); flex-shrink: 0; margin-left: auto; font-variant-numeric: tabular-nums; }
 .root a:hover { color: var(--MI_THEME-accent); text-decoration: none; }
 .root a:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
 

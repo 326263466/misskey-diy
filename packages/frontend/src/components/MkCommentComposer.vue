@@ -10,13 +10,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-else :class="[$style.avatar, $style.guestAvatar]" aria-hidden="true"><i class="ti ti-user-filled"></i></div>
 	</template>
 	<div :class="$style.editorBody">
-		<div v-if="docked && !expanded" :class="$style.dockRow">
-			<button ref="dockInput" type="button" class="_button" :class="$style.dockInput" :aria-label="label ?? i18n.ts._article.comment" :disabled="disabled || readonly" @click="focus()"><i class="ti ti-pencil" aria-hidden="true"></i><span>{{ text.trim() || placeholder }}</span></button>
+		<div v-if="!$i || (docked && !expanded)" :class="$style.dockRow">
+			<button ref="dockInput" type="button" class="_button" :class="$style.dockInput" :aria-label="!$i ? i18n.ts.login : label ?? i18n.ts._article.comment" :disabled="disabled || readonly" @click="focus()"><i class="ti ti-pencil" aria-hidden="true"></i><span>{{ !$i ? i18n.ts.login : text.trim() || placeholder }}</span></button>
 			<div v-if="$slots.compactActions" :class="$style.dockActions"><slot name="compactActions"></slot></div>
 		</div>
-		<div v-show="!docked || expanded">
+		<div v-if="$i" v-show="!docked || expanded">
 			<slot name="before"></slot>
-			<MkPostFormInput ref="input" v-model="text" v-model:files="files" :maxLength="maxLength" :textLength="textLength" :rows="rows" :disabled="disabled" :readonly="readonly" :label="label" :placeholder="placeholder" :managed="managed" :images="!managed" :emoji="!managed" :autocomplete="autocomplete" @submit="emit('submit')">
+			<MkPostFormInput ref="input" v-model="text" v-model:files="files" :maxLength="maxLength" :maxFiles="COMMENT_FILE_LIMIT" :textLength="textLength" :rows="rows" :disabled="disabled" :readonly="readonly" :label="label" :placeholder="placeholder" :managed="managed" :images="!managed" :emoji="!managed" :autocomplete="autocomplete" attachmentsBefore @submit="emit('submit')">
 				<template v-if="$slots.attachments" #attachments><slot name="attachments"></slot></template>
 				<template v-if="$slots.tools" #tools="{ toolClass }"><slot name="tools" :toolClass="toolClass"></slot></template>
 				<template #actions="{ valid, busy }">
@@ -40,7 +40,9 @@ import type { entities } from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkPostFormInput from '@/components/MkPostFormInput.vue';
 import { $i } from '@/i.js';
+import { pleaseLogin } from '@/utility/please-login.js';
 import { i18n } from '@/i18n.js';
+import { COMMENT_FILE_LIMIT } from '@/types/comments.js';
 
 const props = withDefaults(defineProps<{
 	inline?: boolean;
@@ -74,9 +76,14 @@ const valid = computed(() => input.value?.valid ?? false);
 const inputElement = computed(() => input.value?.inputElement ?? null);
 
 function focus(options: FocusOptions = { preventScroll: true }) {
+	if (props.disabled || props.readonly) return;
+	if (!$i) {
+		void pleaseLogin();
+		return;
+	}
 	if (props.docked && !expanded.value) {
 		expanded.value = true;
-		void nextTick(() => { if (props.docked && expanded.value) input.value?.focus(options); });
+		void nextTick(() => { if (expanded.value) input.value?.focus(options); });
 	} else {
 		input.value?.focus(options);
 	}

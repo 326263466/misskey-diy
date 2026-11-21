@@ -267,6 +267,7 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 	private notFoundPageComponent: Component;
 
 	public navHook: ((fullPath: string, flag?: RouterFlag) => boolean) | null = null;
+	public beforeNavigate: ((resolved: PathResolvedResult) => boolean) | null = null;
 	public beforeLeave: (() => boolean | Promise<boolean>) | null = null;
 	public canNavigate: (() => boolean) | null = null;
 	private leaveDecision: Promise<boolean> | null = null;
@@ -550,6 +551,7 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 
 	/** どうしても必要な場合に使用（パスが確定している場合は `Nirax.push` を使用すること） */
 	public pushByPath(fullPath: string, flag?: RouterFlag | null) {
+		if (!this.checkBeforeNavigate(fullPath)) return;
 		const beforeFullPath = this.currentFullPath;
 		if (fullPath === beforeFullPath) {
 			this.emit('same');
@@ -560,6 +562,10 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 			if (cancel) return;
 		}
 		this.guardNavigation(() => this.pushResolvedPath(fullPath));
+	}
+
+	public checkBeforeNavigate(fullPath: string): boolean {
+		return this.beforeNavigate?.(this.resolveForNavigation(fullPath)) !== false;
 	}
 
 	private guardNavigation(navigate: () => void) {
@@ -618,6 +624,7 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 
 	/** どうしても必要な場合に使用（パスが確定している場合は `Nirax.replace` を使用すること） */
 	public replaceByPath(fullPath: string) {
+		if (!this.checkBeforeNavigate(fullPath)) return;
 		if (fullPath !== this.currentFullPath) {
 			this.guardNavigation(() => this.replaceResolvedPath(fullPath));
 		} else {

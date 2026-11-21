@@ -8,7 +8,7 @@ import { CONTENT_LIMITS } from 'misskey-js';
 import { assertContentLength } from '@/misc/content-limits.js';
 import * as Redis from 'ioredis';
 import * as mfm from 'mfm-js';
-import { Brackets, In, IsNull, type EntityManager, type SelectQueryBuilder } from 'typeorm';
+import { Brackets, In, IsNull, MoreThan, type EntityManager, type SelectQueryBuilder } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { IdService } from '@/core/IdService.js';
@@ -39,6 +39,7 @@ import { LoggerService } from '@/core/LoggerService.js';
 import { getUserOnlineStatusAutoReply } from '@/misc/user-online-status.js';
 import { ChatConversationService, ChatConversationAccessError } from '@/core/ChatConversationService.js';
 import type Logger from '@/logger.js';
+import { applyPaginationControls, paginateQuery } from '@/server/api/pagination-query.js';
 
 export class ChatMessageAccessError extends Error {}
 export class ChatRoomAccessError extends Error {}
@@ -312,7 +313,12 @@ export class ChatService {
 		const packedMessage = await this.chatEntityService.packMessageLiteFor1on1(inserted);
 		await this.restoreConversationForMessage(inserted);
 		const recipientMode = await this.chatConversationService.mode(toUser.id, { userId: fromUser.id });
-		const recipientMuted = await this.mutingsRepository.existsBy({ muterId: toUser.id, muteeId: fromUser.id });
+		const recipientMuted = await this.mutingsRepository.exists({
+			where: [
+				{ muterId: toUser.id, muteeId: fromUser.id, expiresAt: IsNull() },
+				{ muterId: toUser.id, muteeId: fromUser.id, expiresAt: MoreThan(new Date()) },
+			],
+		});
 
 		if (this.userEntityService.isLocalUser(toUser) && recipientMode !== 'blocked' && !recipientMuted) {
 			await this.markUnread(toUser.id, 'user', fromUser.id, message.id);
@@ -334,7 +340,12 @@ export class ChatService {
 		if (this.userEntityService.isLocalUser(toUser) && recipientMode === 'all' && !recipientMuted) {
 			this.scheduleNotification(async () => {
 				if (await this.chatConversationService.mode(toUser.id, { userId: fromUser.id }) !== 'all') return;
-				if (await this.userBlockingService.isBlockedEither(fromUser.id, toUser.id) || await this.mutingsRepository.existsBy({ muterId: toUser.id, muteeId: fromUser.id })) return;
+				if (await this.userBlockingService.isBlockedEither(fromUser.id, toUser.id) || await this.mutingsRepository.exists({
+					where: [
+						{ muterId: toUser.id, muteeId: fromUser.id, expiresAt: IsNull() },
+						{ muterId: toUser.id, muteeId: fromUser.id, expiresAt: MoreThan(new Date()) },
+					],
+				})) return;
 				const marker = await this.redisClient.get(`newUserChatMessageExists:${toUser.id}:${fromUser.id}`);
 
 				if (marker == null) return; // 既読
@@ -401,7 +412,12 @@ export class ChatService {
 
 		const [memberAccess, mutings] = await Promise.all([
 			Promise.all(memberships.map(member => this.userBlockingService.isBlockedEither(fromUser.id, member.userId))),
-			this.mutingsRepository.findBy({ muteeId: fromUser.id }),
+			this.mutingsRepository.find({
+				where: [
+					{ muteeId: fromUser.id, expiresAt: IsNull() },
+					{ muteeId: fromUser.id, expiresAt: MoreThan(new Date()) },
+				],
+			}),
 		]);
 		const mutedRecipients = new Set(mutings.map(muting => muting.muterId));
 		const membershipsOtherThanMe = memberships.filter((member, index) => member.userId !== fromUser.id && member.notificationMode !== 'blocked' && !memberAccess[index] && !mutedRecipients.has(member.userId));
@@ -461,7 +477,12 @@ export class ChatService {
 				const marker = markers[i][1];
 				if (marker == null || !currentRecipients.has(notificationRecipients[i].userId)) continue;
 				if (await this.userBlockingService.isBlockedEither(fromUser.id, notificationRecipients[i].userId)) continue;
-				if (await this.mutingsRepository.existsBy({ muterId: notificationRecipients[i].userId, muteeId: fromUser.id })) continue;
+				if (await this.mutingsRepository.exists({
+					where: [
+						{ muterId: notificationRecipients[i].userId, muteeId: fromUser.id, expiresAt: IsNull() },
+						{ muterId: notificationRecipients[i].userId, muteeId: fromUser.id, expiresAt: MoreThan(new Date()) },
+					],
+				})) continue;
 				if (notificationRecipients[i].userId === pokeTargetId && !await this.claimPokeAlert(pokeTargetId, fromUser.id)) continue;
 				const packedMessageForTo = await this.chatEntityService.packMessageDetailed(inserted, { id: notificationRecipients[i].userId });
 
@@ -819,7 +840,8 @@ export class ChatService {
 	public async userHistory(meId: MiUser['id'], limit: number, offset = 0, otherId?: MiUser['id']): Promise<MiChatMessage[]> {
 		const mutingQuery = this.mutingsRepository.createQueryBuilder('muting')
 			.select('muting.muteeId')
-			.where('muting.muterId = :muterId', { muterId: meId });
+			.where('muting.muterId = :muterId', { muterId: meId })
+			.andWhere('(muting.expiresAt IS NULL OR muting.expiresAt > :mutingNow)', { mutingNow: new Date() });
 		const latestMessages = this.chatMessagesRepository.createQueryBuilder('latestMessage')
 			.select('MAX(latestMessage.id)')
 			.where('(latestMessage.fromUserId = :meId OR latestMessage.toUserId = :meId)', { meId })
@@ -1211,15 +1233,14 @@ export class ChatService {
 	}
 
 	@bindThis
-	public async getReceivedRoomInvitationsWithPagination(userId: MiUser['id'], limit: number, sinceId?: MiChatRoomInvitation['id'] | null, untilId?: MiChatRoomInvitation['id'] | null) {
-		const query = this.queryService.makePaginationQuery(this.chatRoomInvitationsRepository.createQueryBuilder('invitation'), sinceId, untilId)
+	public async getReceivedRoomInvitationsWithPagination(userId: MiUser['id'], params: { page: number; pageSize: number; sort: 'newest' | 'oldest'; date?: number }) {
+		const query = this.chatRoomInvitationsRepository.createQueryBuilder('invitation')
 			.andWhere('invitation.userId = :userId', { userId })
 			.andWhere('invitation.ignored = FALSE')
 			.andWhere('invitation.isRequest = FALSE');
 
-		const invitations = await query.take(limit).getMany();
-
-		return invitations;
+		applyPaginationControls(query, params, this.idService);
+		return paginateQuery(query, params);
 	}
 
 	@bindThis
@@ -1426,6 +1447,7 @@ export class ChatService {
 	public async searchMessages(meId: MiUser['id'], query: string, limit: number, params: {
 		userId?: MiUser['id'] | null;
 		roomId?: MiChatRoom['id'] | null;
+		untilId?: MiChatMessage['id'] | null;
 	}) {
 		const q = this.chatMessagesRepository.createQueryBuilder('message');
 
@@ -1468,6 +1490,7 @@ export class ChatService {
 			q.setParameters(ownedRoomsQuery.getParameters());
 		}
 
+		if (params.untilId) q.andWhere('message.id < :untilId', { untilId: params.untilId });
 		q.andWhere('LOWER(message.text) LIKE :q', { q: `%${ sqlLikeEscape(query.toLowerCase()) }%` });
 		// 私信历史是当事人的记录；群搜索沿用群时间线的个人过滤。
 		const visibleGroupMessages = this.chatMessagesRepository.createQueryBuilder('visibleGroupMessage').select('visibleGroupMessage.id');

@@ -11,22 +11,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 				{{ i18n.ts._userLists.tip }}
 			</MkTip>
 
-			<MkResult v-if="!error && items.length === 0" type="empty" page :loading="fetching">
-				<MkButton primary rounded style="margin: 0 auto;" @click="create"><i class="ti ti-plus"></i> {{ i18n.ts.createList }}</MkButton>
-			</MkResult>
-			<MkLoading v-else-if="fetching" page>
-				<MkButton primary rounded style="margin: 0 auto;" @click="create"><i class="ti ti-plus"></i> {{ i18n.ts.createList }}</MkButton>
-			</MkLoading>
-			<MkError v-else-if="error" page @retry="_fetch_">
-				<MkButton primary rounded style="margin: 0 auto;" @click="create"><i class="ti ti-plus"></i> {{ i18n.ts.createList }}</MkButton>
-			</MkError>
+			<MkButton primary rounded style="margin: 0 auto;" @click="create"><i class="ti ti-plus"></i> {{ i18n.ts.createList }}</MkButton>
+			<MkLoading v-if="fetching && items.length === 0" page data-content-loading/>
+			<MkResult v-else-if="!error && items.length === 0" type="empty" page/>
+			<MkError v-else-if="error && items.length === 0" page @retry="_fetch_"/>
 
 			<div v-else class="_gaps">
-				<MkButton primary rounded style="margin: 0 auto;" @click="create"><i class="ti ti-plus"></i> {{ i18n.ts.createList }}</MkButton>
-				<MkA v-for="list in items" :key="list.id" class="_panel" :class="$style.list" :to="`/timeline/list/${list.id}`">
-					<div style="margin-bottom: 4px;"><Mfm :text="list.name" :plain="true" :nowrap="true"/> <span :class="$style.nUsers">({{ i18n.tsx.nUsers({ n: `${list.userIds!.length}/${$i.policies['userEachUserListsLimit']}` }) }})</span></div>
-					<MkAvatars :userIds="list.userIds!" :limit="10"/>
-				</MkA>
+				<MkError v-if="error" @retry="_fetch_"/>
+				<div :class="$style.lists">
+					<MkA v-for="list in items" :key="list.id" :class="$style.list" :to="`/timeline/list/${list.id}`">
+						<div style="margin-bottom: 4px;"><Mfm :text="list.name" :plain="true" :nowrap="true"/> <span :class="$style.nUsers">({{ i18n.tsx.nUsers({ n: `${list.userIds!.length}/${$i.policies['userEachUserListsLimit']}` }) }})</span></div>
+						<MkAvatars :userIds="list.userIds!" :limit="10"/>
+					</MkA>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -86,6 +83,7 @@ const headerActions = computed(() => [{
 	asFullButton: true,
 	icon: 'ti ti-refresh',
 	text: i18n.ts.reload,
+	loading: fetching.value,
 	handler: () => {
 		userListsCache.delete();
 		_fetch_();
@@ -104,16 +102,24 @@ onActivated(() => {
 </script>
 
 <style lang="scss" module>
+.lists {
+	min-width: 0;
+}
+
 .list {
 	display: block;
-	padding: var(--MI-cardPadding);
-	border: var(--MI-divider);
-	border-radius: 6px;
+	padding-block: var(--MI-margin);
+
+	& + .list { border-top: var(--MI-divider); }
+	&:first-child { padding-top: 0; }
+	&:last-child { padding-bottom: 0; }
 
 	&:hover {
-		border: solid 1px var(--MI_THEME-accent);
+		color: var(--MI_THEME-accent);
 		text-decoration: none;
 	}
+
+	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
 }
 
 .nUsers {

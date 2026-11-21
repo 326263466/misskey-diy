@@ -5,19 +5,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="[$style.tabs, { [$style.centered]: props.centered }]">
-	<div :class="$style.tabsInner">
+	<div class="_tabList" :class="$style.tabsInner">
 		<button
 			v-for="t in tabs"
 			:key="t.key"
 			v-tooltip="t.iconOnly && t.key !== tab ? t.title : undefined"
+			type="button"
 			class="_button _tabUnderline"
 			:class="[$style.tab, {
 				[$style.active]: t.key != null && t.key === tab,
 				[$style.animate]: prefer.s.animation,
 				_tabUnderlineAnimated: prefer.s.animation,
-				_tabUnderlineUpper: tabHighlightUpper,
 			}]"
 			:aria-label="t.title"
+			:aria-pressed="t.key != null && t.key === tab"
 			@mousedown="(ev) => onTabMousedown(t, ev)"
 			@click="(ev) => onTabClick(t, ev)"
 		>
@@ -61,7 +62,6 @@ import { prefer } from '@/preferences.js';
 const props = withDefaults(defineProps<{
 	tabs?: T[];
 	centered?: boolean;
-	tabHighlightUpper?: boolean;
 }>(), {
 	tabs: () => ([] as T[]),
 });
@@ -151,16 +151,15 @@ function afterLeave(el: Element) {
 }
 
 .tabsInner {
-	display: inline-block;
+	display: inline-flex;
 	height: var(--height);
 	white-space: nowrap;
 }
 
 .tab {
-	--MI-tabPaddingInline: 10px;
 	display: inline-block;
 	position: relative;
-	padding: 0 var(--MI-tabPaddingInline);
+	padding: 0;
 	height: 100%;
 	font-weight: normal;
 
@@ -177,7 +176,9 @@ function afterLeave(el: Element) {
 	}
 
 	&.animate > .tabInner {
-		transition: color 0.2s ease;
+		@media (prefers-reduced-motion: no-preference) {
+			transition: color 0.15s ease;
+		}
 	}
 }
 
@@ -195,7 +196,9 @@ function afterLeave(el: Element) {
 	overflow: hidden;
 
 	&.animate {
-		transition: width .15s linear, padding-left .15s linear;
+		@media (prefers-reduced-motion: no-preference) {
+			transition: width .15s ease, padding-left .15s ease;
+		}
 	}
 }
 

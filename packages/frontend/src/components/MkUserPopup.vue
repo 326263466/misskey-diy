@@ -18,10 +18,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		class="_popup _shadow"
 		:style="{ zIndex, top: top + 'px', left: left + 'px', transformOrigin: origin }"
 		:role="interactive ? 'dialog' : undefined"
-		:aria-label="interactive ? (user ? userName(user) : i18n.ts.userInfo) : undefined"
+		:aria-label="interactive ? (user ? (remarkName ?? userName(user)) : i18n.ts.userInfo) : undefined"
 		:tabindex="interactive ? -1 : undefined"
 		@mouseover="!interactive && emit('mouseover')"
-		@mouseleave="!interactive && !menuShown && emit('mouseleave')"
+		@mouseleave="!interactive && !menuShown && !remarkEditing && emit('mouseleave')"
 	>
 		<MkError v-if="error" @retry="fetchUser()"/>
 		<div v-else-if="user != null">
@@ -38,8 +38,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkA>
 				<div :class="$style.title">
 					<div :class="$style.nameRow">
-						<MkA :class="$style.name" :to="userPage(user)"><MkUserName :user="user" :nowrap="false"/></MkA>
-						<span v-if="$i && user.memo" v-tooltip="`${i18n.ts.memo}: ${user.memo}`" :class="$style.memo">{{ user.memo }}</span>
+						<MkUserNameGroup :user="user" :class="$style.profileName">
+							<button v-if="remarkName" type="button" class="_button" :class="$style.name" :disabled="remarkLoading || remarkSaving" :title="`${i18n.ts.name}: ${user.name ?? user.username}`" :aria-label="`${i18n.ts._userIdentity.editRemarkName}: ${remarkName}`" @click="editRemarkName">{{ remarkName }}</button>
+							<MkA v-else :class="$style.name" :to="userPage(user)"><MkUserName :user="user" :nowrap="true"/></MkA>
+						</MkUserNameGroup>
+						<MkUserRoles :user="user" compact/>
 					</div>
 					<div :class="$style.username">
 						<MkAcct :user="user"/>
@@ -72,10 +75,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import MkUserWork from '@/components/MkUserWork.vue';
+import MkUserNameGroup from '@/components/MkUserNameGroup.vue';
+import MkUserRoles from '@/components/MkUserRoles.vue';
 import { userName, userPage } from '@@/js/user.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -91,6 +96,8 @@ import { useUserStatistics } from '@/composables/use-user-statistics.js';
 import { useUserStatisticsVisibility } from '@/composables/use-user-statistics-visibility.js';
 import { useUserProfile } from '@/composables/use-user-profile.js';
 import { usePopupDismissal } from '@/composables/use-popup-dismissal.js';
+import { captureUserRemarkAccount, isUserRemarkAccountCurrent } from '@/composables/use-user-remark.js';
+import { useUserRemarkEditor } from '@/composables/use-user-remark-editor.js';
 
 const props = withDefaults(defineProps<{
 	showing: boolean;
@@ -114,6 +121,8 @@ const zIndex = os.claimZIndex('middle');
 const rootEl = useTemplateRef('rootEl');
 const sourceUser = ref<Misskey.entities.UserDetailed | null>(null);
 const user = useUserProfile(sourceUser);
+const remarkEditor = useUserRemarkEditor(() => user.value?.id, () => props.showing);
+const { name: remarkName, loading: remarkLoading, failed: remarkFailed, saving: remarkSaving, editing: remarkEditing, edit: editRemarkName } = remarkEditor;
 useUserStatistics(sourceUser, { active: useUserStatisticsVisibility(rootEl, computed(() => props.showing)) });
 const top = ref(0);
 const left = ref(0);
@@ -121,10 +130,33 @@ const origin = ref('center top');
 const error = ref(false);
 let menuShown = false;
 let keepOpenAfterMenu = false;
+let profileRevision = 0;
+
+watch(remarkEditing, editing => {
+	if (props.interactive || !props.showing) return;
+	if (editing) emit('mouseover');
+	else resumeHoverDismissal();
+}, { flush: 'sync' });
+
+function resumeHoverDismissal(): void {
+	if (props.interactive) return;
+	void nextTick(() => {
+		if (props.showing && !menuShown && !remarkEditing.value && rootEl.value && !rootEl.value.matches(':hover') && !props.source.matches(':hover')) emit('mouseleave');
+	});
+}
 
 function showMenu(ev: PointerEvent) {
-	if (user.value == null || menuShown) return;
-	const { menu, cleanup } = getUserMenu(user.value);
+	if (!props.showing || user.value == null || menuShown) return;
+	const actions = remarkEditor.captureActions();
+	const { menu, cleanup } = getUserMenu(user.value, undefined, {
+		profileRemark: {
+			name: remarkName.value,
+			busy: remarkLoading.value || remarkSaving.value,
+			failed: remarkFailed.value,
+			edit: () => { keepOpenAfterMenu = true; void actions.edit(); },
+			retry: () => { keepOpenAfterMenu = true; void actions.retry().finally(resumeHoverDismissal); },
+		},
+	});
 	menuShown = true;
 	keepOpenAfterMenu = false;
 	let actioned = false;
@@ -133,37 +165,47 @@ function showMenu(ev: PointerEvent) {
 		onAction: () => {
 			if (actioned) return;
 			actioned = true;
-			if (props.showing) emit('close');
+			if (props.showing && !keepOpenAfterMenu) emit('close');
 		},
 		onBackdropClick: onOutsideClick,
 	}).finally(() => {
 		menuShown = false;
 		cleanup();
-		if (!actioned && !keepOpenAfterMenu && !props.interactive && props.showing && rootEl.value && !rootEl.value.matches(':hover') && !props.source.matches(':hover')) {
-			emit('mouseleave');
-		}
+		if (!actioned || keepOpenAfterMenu) resumeHoverDismissal();
 	});
 }
 
 async function fetchUser() {
-	if (typeof props.q === 'object') {
-		sourceUser.value = props.q;
+	if (!props.showing) return;
+	const request = ++profileRevision;
+	const target = props.q;
+	if (typeof target === 'object') {
+		sourceUser.value = target;
 		error.value = false;
 	} else {
-		const query: Misskey.entities.UsersShowRequest = props.q.startsWith('@') ?
-			Misskey.acct.parse(props.q.substring(1)) :
-			{ userId: props.q };
+		const query: Misskey.entities.UsersShowRequest = target.startsWith('@') ?
+			Misskey.acct.parse(target.substring(1)) :
+			{ userId: target };
+		const account = captureUserRemarkAccount();
 
-		// @ts-expect-error payloadの引数側の型が正常に解決されない
-		misskeyApi('users/show', query).then(res => {
-			if (!props.showing) return;
-			sourceUser.value = res;
+		try {
+			// @ts-expect-error payloadの引数側の型が正常に解決されない
+			const res = await misskeyApi('users/show', query, account?.token ?? null);
+			if (!props.showing || profileRevision !== request || props.q !== target) return;
+			sourceUser.value = isUserRemarkAccountCurrent(account) ? res : { ...res, memo: null };
 			error.value = false;
-		}, () => {
-			error.value = true;
-		});
+		} catch {
+			if (props.showing && profileRevision === request && props.q === target) error.value = true;
+		}
 	}
 }
+
+watch(() => [props.q, props.showing] as const, ([, showing]) => {
+	profileRevision++;
+	sourceUser.value = null;
+	error.value = false;
+	if (showing) void fetchUser();
+}, { immediate: true, flush: 'sync' });
 
 function setPosition() {
 	if (rootEl.value == null) return;
@@ -222,8 +264,6 @@ const ro = new ResizeObserver(() => {
 });
 
 onMounted(() => {
-	fetchUser();
-
 	if (rootEl.value) ro.observe(rootEl.value);
 	setPosition();
 	window.addEventListener('resize', setPosition);
@@ -265,7 +305,7 @@ onUnmounted(() => {
 }
 
 .main {
-	padding: 0 16px 14px;
+	padding: 0 var(--MI-cardPadding) var(--MI-cardPadding);
 }
 
 .avatarLink {
@@ -292,35 +332,33 @@ onUnmounted(() => {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 2px 8px;
+	gap: var(--MI-userIdentityGap);
 	min-width: 0;
 }
 
-.name {
-	font-size: 1.05em;
+.profileName > .name {
+	display: block;
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 100%;
+	color: inherit;
+	font-family: inherit;
+	font-size: inherit;
 	font-weight: bold;
-	word-break: break-all;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 }
 
-// 备注用浅色标签和用户名区分，样式与“关注了你”一致。
-.memo {
-	max-width: 12em;
-	padding: 1px 6px;
-	border-radius: 4px;
-	font-size: .8em;
-	line-height: 1.5;
-	color: var(--MI_THEME-fgTransparent);
-	background: var(--MI_THEME-buttonBg);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+.profileName {
+	font-size: 1.05em;
 }
 
 .username {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 6px;
+	gap: var(--MI-userIdentityGap);
 	margin-top: 2px;
 	font-size: .85em;
 	color: var(--MI_THEME-fgTransparentWeak);

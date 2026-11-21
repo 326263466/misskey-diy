@@ -59,9 +59,9 @@ export class CheckoutService {
 			const order = await this.orderService.create(manager, {
 				buyerId: userId, sellerId, productId, requestId: normalizedRequestId, transactionId: null, sellerTransactionId: null,
 				createdAt: new Date(), quantity, ...quote,
-				receipt: { name: product.name, type: product.type, unit: product.unit, deliveryText: product.deliveryText, version: product.version },
+				receipt: { name: product.name, type: product.type, deliveryText: product.deliveryText, version: product.version },
 			});
-			const payment = await this.paymentService.settle(manager, userId, sellerId, order.id, product.name, quote);
+			const payment = await this.paymentService.settle(manager, userId, sellerId, order.id, quote);
 			await this.orderService.attachPayment(manager, order.id, payment);
 			await this.productService.recordSale(manager, product, quantity);
 			return { productId, quantity, points: payment.points, purchased: true, orderId: order.id, orderNumber: order.number, deliveryText: order.receipt.deliveryText, redemptionCode: order.redemptionCode ? formatRedemptionCode(order.redemptionCode) : null, feeRateBps: order.feeRateBps, platformFee: order.platformFee, sellerAmount: order.sellerAmount };

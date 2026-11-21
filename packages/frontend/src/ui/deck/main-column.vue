@@ -27,12 +27,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { provide, useTemplateRef, ref } from 'vue';
 import { isLink } from '@@/js/is-link.js';
+import { getScrollContainer } from '@@/js/scroll.js';
 import XColumn from './column.vue';
 import type { Column } from '@/deck.js';
 import type { PageMetadata } from '@/page.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
-import { provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
+import { provideDocumentMetadata } from '@/page.js';
 import { mainRouter } from '@/router.js';
 import { prefer } from '@/preferences.js';
 import { DI } from '@/di.js';
@@ -46,11 +47,7 @@ const pageMetadata = ref<null | PageMetadata>(null);
 const rootEl = useTemplateRef('rootEl');
 
 provide(DI.router, mainRouter);
-provideMetadataReceiver((metadataGetter) => {
-	const info = metadataGetter();
-	pageMetadata.value = info;
-});
-provideReactiveMetadata(pageMetadata);
+provideDocumentMetadata(pageMetadata, mainRouter);
 
 /*
 function back() {
@@ -78,7 +75,9 @@ function onContextmenu(ev: PointerEvent) {
 
 function onHeaderClick() {
 	if (!rootEl.value) return;
-	const scrollEl = rootEl.value.querySelector<HTMLElement>('._pageScrollable,._pageScrollableReversed');
+	const activePage = (selector: string) => Array.from(rootEl.value!.querySelectorAll<HTMLElement>(selector)).find(el => el.getClientRects().length > 0 && !el.closest('[data-route-active="false"]'));
+	const pageEl = activePage('._pageScrollable,._pageScrollableReversed') ?? activePage('._routeViewport');
+	const scrollEl = pageEl ? getScrollContainer(pageEl) : null;
 	if (scrollEl) {
 		scrollEl.scrollTo({
 			top: 0,

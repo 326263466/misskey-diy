@@ -14,7 +14,6 @@ export const checkinStatusSchema = {
 		checkedInToday: { type: 'boolean', optional: false, nullable: false },
 		totalDays: { type: 'integer', optional: false, nullable: false },
 		consecutiveDays: { type: 'integer', optional: false, nullable: false },
-		monthlyDays: { type: 'integer', optional: false, nullable: false },
 		lastCheckinDate: { type: 'string', optional: false, nullable: true },
 		checkedInDates: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
 		makeupDates: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
@@ -25,10 +24,8 @@ export const checkinStatusSchema = {
 		makeupCardTarget: { type: 'integer', optional: false, nullable: false },
 		makeupCardFirstRewardClaimed: { type: 'boolean', optional: false, nullable: false },
 		rewardDates: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
-		makeupCardExchangeCost: { type: 'integer', optional: false, nullable: false },
 		makeupEarliestDate: { type: 'string', optional: false, nullable: false },
 		makeupCardLimit: { type: 'integer', optional: false, nullable: false },
-		makeupCardExchangeAvailable: { type: 'boolean', optional: false, nullable: false },
 		achievements: {
 			type: 'array', optional: false, nullable: false,
 			items: {

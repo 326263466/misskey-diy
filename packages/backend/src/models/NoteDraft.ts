@@ -54,11 +54,6 @@ export class MiNoteDraft {
 	})
 	public text: string | null;
 
-	@Column('varchar', {
-		length: 512, nullable: true,
-	})
-	public cw: string | null;
-
 	@Index('IDX_NOTE_DRAFT_USER_ID')
 	@Column({
 		...id(),

@@ -4,12 +4,15 @@
  */
 
 import * as mfm from 'mfm-js';
+import type { entities } from 'misskey-js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { REMOTE_SEARCH_DELAY } from '@/composables/use-search-query.js';
 
 export const MAX_TOPIC_LENGTH = 128;
 export const MAX_TOPICS = 1;
 export const TOPIC_RESULT_LIMIT = 10;
-export const TOPIC_SEARCH_DELAY = 250;
+export const TOPIC_SEARCH_DELAY = REMOTE_SEARCH_DELAY;
+export type TopicTrend = entities.HashtagsTrendResponse[number];
 
 export function topicKey(tag: string): string {
 	return tag.normalize('NFKC').toLowerCase();
@@ -64,8 +67,37 @@ export function createTopicSearch(fetchTopics: (query: string) => Promise<string
 	};
 }
 
-export const searchTopics = createTopicSearch(async query => {
+let trendSnapshot: { expires: number; topics: TopicTrend[] } | undefined;
+let trendRequest: Promise<TopicTrend[]> | undefined;
+
+function copyTopicTrends(topics: TopicTrend[]): TopicTrend[] {
+	return topics.map(topic => ({ ...topic, chart: [...topic.chart] }));
+}
+
+export function readTopicTrends(): Promise<TopicTrend[]> {
+	if (trendSnapshot && trendSnapshot.expires > Date.now()) return Promise.resolve(copyTopicTrends(trendSnapshot.topics));
+	if (!trendRequest) {
+		trendRequest = misskeyApi('hashtags/trend', {}, undefined, AbortSignal.timeout(10_000)).then(values => {
+			const seen = new Set<string>();
+			const topics = values.flatMap(value => {
+				const tag = parseTopic(value.tag);
+				if (tag == null || seen.has(topicKey(tag))) return [];
+				seen.add(topicKey(tag));
+				return [{ ...value, tag, chart: Array.isArray(value.chart) ? [...value.chart] : [] }];
+			}).slice(0, TOPIC_RESULT_LIMIT);
+			trendSnapshot = { topics, expires: Date.now() + 60_000 };
+			return topics;
+		}).finally(() => { trendRequest = undefined; });
+	}
+	return trendRequest.then(copyTopicTrends);
+}
+
+const searchTopicNames = createTopicSearch(async query => {
 	const signal = AbortSignal.timeout(10_000);
-	if (query === '') return (await misskeyApi('hashtags/trend', {}, undefined, signal)).map(item => item.tag);
 	return misskeyApi('hashtags/search', { query, limit: TOPIC_RESULT_LIMIT }, undefined, signal);
 });
+
+export function searchTopics(query: string): Promise<string[]> {
+	// 名称和统计共用热门快照，避免两个缓存各自过期后显示不同批次的数据。
+	return query === '' ? readTopicTrends().then(topics => topics.map(topic => topic.tag)) : searchTopicNames(query);
+}

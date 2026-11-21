@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <span :class="[$style.root, { [$style.custom]: imageUrl && !failed }]" data-red-packet-cover>
 	<img v-if="imageUrl && !failed" :src="imageUrl" alt="" :class="$style.image" @error="failed = true">
 	<span :class="$style.pattern" aria-hidden="true"></span>
-	<span :class="$style.seal" aria-hidden="true"><i class="mi-red-packet"></i></span>
+	<span :class="$style.seal" aria-hidden="true"><i :class="navigationIcons.redPacket"></i></span>
 	<span :class="$style.content"><strong>{{ message || i18n.ts._redPacket.defaultMessage }}</strong><slot></slot></span>
 </span>
 </template>
@@ -15,6 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 
 const props = defineProps<{ imageUrl?: string | null; message?: string }>();
 const failed = ref(false);
@@ -29,9 +30,11 @@ watch(() => props.imageUrl, () => { failed.value = false; });
 	overflow: hidden;
 	display: flex;
 	align-items: center;
-	gap: 18px;
-	min-height: 112px;
-	padding: 20px;
+	gap: var(--MI-redPacketCoverGap, 18px);
+	// 卡片缩小时锁定对应高度，避免文字把横向封面撑高。
+	height: var(--MI-redPacketCoverHeight, auto);
+	min-height: var(--MI-redPacketCoverHeight, 112px);
+	padding: var(--MI-redPacketCoverPadding, 20px);
 	box-sizing: border-box;
 	width: 100%;
 	border-radius: var(--MI-radius);
@@ -61,11 +64,11 @@ watch(() => props.imageUrl, () => { failed.value = false; });
 	position: relative;
 	display: grid;
 	place-items: center;
-	flex: 0 0 54px;
-	height: 54px;
+	flex: 0 0 var(--MI-redPacketSealSize, 54px);
+	height: var(--MI-redPacketSealSize, 54px);
 	border: 1px solid currentColor;
 	border-radius: 50%;
-	font-size: 26px;
+	font-size: var(--MI-redPacketSealFontSize, 26px);
 	transition: background-color 180ms ease, border-color 180ms ease;
 
 	&::before,
@@ -102,7 +105,7 @@ watch(() => props.imageUrl, () => { failed.value = false; });
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: var(--MI-redPacketContentGap, 6px);
 	text-align: start;
 }
 

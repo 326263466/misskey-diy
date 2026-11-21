@@ -12,25 +12,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkTip k="clips">
 			{{ i18n.ts._clip.tip }}
 		</MkTip>
-		<MkPagination :paginator="currentPaginator" class="_gaps" pageEmpty>
-			<template #loading>
-				<MkLoading page>
-					<MkButton v-if="tab === 'my'" primary rounded style="margin: 0 auto;" @click="create"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
-				</MkLoading>
-			</template>
-			<template #error="{ retry }">
-				<MkError page @retry="retry">
-					<MkButton v-if="tab === 'my'" primary rounded style="margin: 0 auto;" @click="create"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
-				</MkError>
-			</template>
-			<template #empty="{ fetching }">
-				<MkResult type="empty" page :loading="fetching">
-					<MkButton v-if="tab === 'my'" primary rounded style="margin: 0 auto;" @click="create"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
-				</MkResult>
-			</template>
+		<MkButton v-if="tab === 'my'" primary rounded @click="create"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
+		<MkPagination :paginator="currentPaginator" pageEmpty inPageFooter :showReload="false">
 			<template #default="{ items }">
-				<MkButton v-if="tab === 'my'" primary rounded @click="create"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
-				<MkClipPreview v-for="item in items" :key="item.id" :clip="item" :noUserInfo="tab === 'my'"/>
+				<div :class="$style.clips">
+					<MkClipPreview v-for="item in items" :key="item.id" :clip="item" :noUserInfo="tab === 'my'" :plain="true" :class="$style.clip"/>
+				</div>
 			</template>
 		</MkPagination>
 	</div>
@@ -48,16 +35,16 @@ import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { clipsCache } from '@/cache.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 
 const tab = ref('my');
 
-const paginator = markRaw(new Paginator('clips/list', {
+const paginator = markRaw(new PagedPaginator('clips/list', {
+	withControl: true,
 }));
 
-const favoritesPaginator = markRaw(new Paginator('clips/my-favorites', {
-	// ページネーションに対応していない
-	noPaging: true,
+const favoritesPaginator = markRaw(new PagedPaginator('clips/my-favorites', {
+	withControl: true,
 }));
 const currentPaginator = computed(() => tab.value === 'favorites' ? favoritesPaginator : paginator);
 
@@ -108,5 +95,15 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.clips {
+	min-width: 0;
+}
 
+.clip {
+	padding-block: var(--MI-margin);
+
+	& + .clip { border-top: var(--MI-divider); }
+	&:first-child { padding-top: 0; }
+	&:last-child { padding-bottom: 0; }
+}
 </style>

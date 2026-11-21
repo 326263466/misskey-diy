@@ -4,12 +4,19 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import type { BlockingsRepository, NotesRepository } from '@/models/_.js';
+import type { NotesRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { DI } from '@/di-symbols.js';
-import { pruneBlockedNoteRelations } from '@/misc/note-comments.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { paginateNoteComments } from '@/server/api/note-comment-pagination.js';
+
+const response = paginationResponse({
+	type: 'array',
+	optional: false, nullable: false,
+	items: { type: 'object', optional: false, nullable: false, ref: 'Note' },
+});
 
 export const meta = {
 	tags: ['notes'],
@@ -17,12 +24,10 @@ export const meta = {
 	requireCredential: false,
 
 	res: {
-		type: 'array',
-		optional: false, nullable: false,
-		items: {
-			type: 'object',
-			optional: false, nullable: false,
-			ref: 'Note',
+		...response,
+		properties: {
+			...response.properties,
+			commentsCount: { type: 'integer', minimum: 0, optional: false, nullable: false, description: 'Total visible reply descendants, including all nested replies.' },
 		},
 	},
 } as const;
@@ -31,11 +36,10 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		noteId: { type: 'string', format: 'misskey:id' },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
+		...paginationParams,
+		sort: { type: 'string', enum: ['newest', 'oldest'], default: 'newest' },
+		recursive: { type: 'boolean', default: false, description: 'Return all visible descendants as one flat page, without traversing invisible parents.' },
+		anchorId: { type: 'string', format: 'misskey:id' },
 	},
 	required: ['noteId'],
 } as const;
@@ -46,29 +50,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
 
-		@Inject(DI.blockingsRepository)
-		private blockingsRepository: BlockingsRepository,
-
 		private noteEntityService: NoteEntityService,
 		private queryService: QueryService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
-				.andWhere('note.replyId = :replyId', { replyId: ps.noteId })
-				.innerJoinAndSelect('note.user', 'user')
-				.leftJoinAndSelect('note.reply', 'reply')
-				.leftJoinAndSelect('note.renote', 'renote')
-				.leftJoinAndSelect('reply.user', 'replyUser')
-				.leftJoinAndSelect('renote.user', 'renoteUser');
-
-			this.queryService.generateVisibilityQuery(query, me);
-			this.queryService.generateBaseNoteFilteringQuery(query, me, { includeDeletedReplies: true });
-
-			const timeline = await query.limit(ps.limit).getMany();
-
-			const notes = await this.noteEntityService.packMany(timeline, me);
-			if (me) await pruneBlockedNoteRelations(notes, this.blockingsRepository, me.id);
-			return notes;
-		});
+		super(meta, paramDef, (ps, me) => paginateNoteComments(this.notesRepository, this.queryService, this.noteEntityService, me, ps));
 	}
 }

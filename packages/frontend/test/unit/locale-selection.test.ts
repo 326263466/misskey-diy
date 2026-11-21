@@ -66,6 +66,7 @@ describe.each([
 				setItem: (key: string, value: string) => storedValues.set(key, value),
 			};
 			const location = { search: '' };
+			const documentElement = { lang: '' };
 			const source = readFileSync(path.resolve(import.meta.dirname, bootPath), 'utf8');
 			await runInNewContext(source, {
 				LANGS: ['en-US', 'fr-FR', 'ja-JP', 'zh-CN', 'zh-TW'],
@@ -74,10 +75,11 @@ describe.each([
 				Intl: intl,
 				location,
 				URLSearchParams,
-				document: { readyState: 'loading', documentElement: {} },
+				document: { readyState: 'loading', documentElement },
 				window: { addEventListener: vi.fn(), location },
 			});
 			expect(storedValues.get('lang')).toBe(expected);
+			expect(documentElement.lang).toBe(expected);
 		});
 	});
 });

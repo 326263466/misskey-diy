@@ -21,7 +21,7 @@ import XStatusbar from './statusbar.statusbar.vue';
 import { genId } from '@/utility/id.js';
 import MkFolder from '@/components/MkFolder.vue';
 import MkButton from '@/components/MkButton.vue';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import { fetchAllPages } from '@/utility/fetch-all-pages.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { prefer } from '@/preferences.js';
@@ -31,7 +31,7 @@ const statusbars = prefer.r.statusbars;
 const userLists = ref<Misskey.entities.UserList[] | null>(null);
 
 onMounted(() => {
-	misskeyApi('users/lists/list').then(res => {
+	fetchAllPages('users/lists/list').then(res => {
 		userLists.value = res;
 	});
 });

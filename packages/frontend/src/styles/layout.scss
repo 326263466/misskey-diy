@@ -3,8 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// 全站布局宽度只在这里定义：style.scss 据此生成 --MI-* 变量供页面使用，
-// 媒体查询无法读取 CSS 变量，断点计算直接引用这里的 SCSS 值，改一处即全局生效。
+@use 'sass:math';
+
+// 尺寸按默认14px字号换算为rem，容器断点与布局一起随字号缩放。
+@function to-rem($value) {
+	@return math.div($value, 14px) * 1rem;
+}
 
 // 列宽：三栏 = 左栏 + 间距 + 中栏 + 间距 + 右栏
 $dockWidth: 180px;
@@ -21,3 +25,36 @@ $headerWidth: 1440px; // 顶栏内侧
 
 $pageNavigationWidth: 220px;
 $bodySideMargin: 16px; // 与 --MI-marginFull 相同
+
+// 独立列延伸到路由视口上下边缘，留白随内容滚动，与首页左右列保持一致。
+// 卡片的背景和圆角仍由内部内容负责，短列保持内容高度。
+@mixin pageColumnScroll($top: 0px) {
+	position: sticky;
+	top: calc(#{$top} - var(--MI-pageScrollInset, 0px));
+	max-height: calc(100cqh + var(--MI-pageScrollInset, 0px) - #{$top});
+	margin-top: calc(-1 * var(--MI-pageScrollInset, 0px));
+	margin-bottom: calc(-1 * var(--MI-pageBottomInset, var(--MI-pageGap)));
+	padding-top: var(--MI-pageScrollInset, 0px);
+	padding-bottom: var(--MI-pageBottomInset, var(--MI-pageGap));
+	box-sizing: border-box;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+
+	&::-webkit-scrollbar { display: none; }
+}
+
+// 两种路由视图在各自的真实滚动层处理顶部留白，页面共享同一延伸范围。
+@mixin routeViewport {
+	--MI-pageScrollReach: var(--MI-pageScrollInset, 0px);
+	margin-top: 0;
+	height: 100%;
+	box-sizing: border-box;
+	padding-top: var(--MI-pageScrollReach);
+	scroll-padding-top: var(--MI-pageScrollReach);
+
+	// 顶部留白由路由视口提供，页面布局本身按内容自然增高。
+	> [data-route-active] > :global(._pageLayout) {
+		padding-top: 0;
+	}
+}

@@ -4,7 +4,6 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { Brackets, type FindOptionsWhere } from 'typeorm';
 import type { NoteReactionsRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { NoteReactionEntityService } from '@/core/entities/NoteReactionEntityService.js';
@@ -13,13 +12,15 @@ import { DI } from '@/di-symbols.js';
 import { QueryService } from '@/core/QueryService.js';
 import { GetterService } from '@/server/api/GetterService.js';
 import { ApiError } from '../../error.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { paginateQuery } from '@/server/api/pagination-query.js';
 
 export const meta = {
 	tags: ['notes', 'reactions'],
 
 	requireCredential: false,
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -27,7 +28,7 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'NoteReaction',
 		},
-	},
+	}),
 
 	errors: {
 		noSuchNote: {
@@ -43,11 +44,7 @@ export const paramDef = {
 	properties: {
 		noteId: { type: 'string', format: 'misskey:id' },
 		type: { type: 'string', nullable: true },
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
+		...paginationParams,
 	},
 	required: ['noteId'],
 } as const;
@@ -73,10 +70,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchNote);
 			}
 
-			const query = this.queryService.makePaginationQuery(this.noteReactionsRepository.createQueryBuilder('reaction'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
+			const query = this.noteReactionsRepository.createQueryBuilder('reaction')
 				.andWhere('reaction.noteId = :noteId', { noteId: note.id })
 				.leftJoinAndSelect('reaction.user', 'user')
-				.leftJoinAndSelect('reaction.note', 'note');
+				.leftJoinAndSelect('reaction.note', 'note')
+				.orderBy('reaction.id', 'DESC');
 			if (me) this.queryService.generateBlockQueryForUsers(query, me);
 
 			if (ps.type) {
@@ -87,9 +85,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				query.andWhere('reaction.reaction = :type', { type });
 			}
 
-			const reactions = await query.limit(ps.limit).getMany();
-
-			return await this.noteReactionEntityService.packMany(reactions, me);
+			const result = await paginateQuery(query, ps);
+			return { ...result, items: await this.noteReactionEntityService.packMany(result.items, me) };
 		});
 	}
 }

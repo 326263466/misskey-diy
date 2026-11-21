@@ -58,7 +58,6 @@ const exampleNote = reactive<Misskey.entities.Note>({
 		badgeRoles: [],
 	},
 	text: 'just setting up my msky',
-	cw: null,
 	visibility: 'public',
 	localOnly: false,
 	reactionAcceptance: null,

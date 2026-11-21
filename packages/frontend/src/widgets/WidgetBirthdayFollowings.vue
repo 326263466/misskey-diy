@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkContainer :style="`height: ${widgetProps.height}px;`" :showHeader="widgetProps.showHeader" :scrollable="true" class="mkw-bdayfollowings">
 	<template #icon><i class="ti ti-cake"></i></template>
 	<template #header>{{ i18n.ts._widgets.birthdayFollowings }}</template>
-	<template #func="{ buttonStyleClass }"><button class="_button _iconButton" :class="buttonStyleClass" @click="fetch"><i class="ti ti-refresh"></i></button></template>
+	<template #func="{ buttonStyleClass }"><button type="button" class="_button _iconButton" :class="buttonStyleClass" :disabled="refreshing" :aria-busy="refreshing || undefined" :aria-label="i18n.ts.reload" @click="fetch"><MkLoading v-if="refreshing" em/><i v-else class="ti ti-refresh" aria-hidden="true"></i></button></template>
 
 	<MkPagination v-slot="{ items }" :paginator="birthdayUsersPaginator">
 		<div>
@@ -40,7 +40,8 @@ import MkContainer from '@/components/MkContainer.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import XUser from './WidgetBirthdayFollowings.user.vue';
 import { i18n } from '@/i18n.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
+import { useLoadingIndicator } from '@/composables/use-loading-indicator.js';
 
 const name = 'birthdayFollowings';
 
@@ -106,9 +107,8 @@ const end = computed(() => {
 	}
 });
 
-const birthdayUsersPaginator = markRaw(new Paginator('users/get-following-users-by-birthday', {
-	limit: 18,
-	offsetMode: true,
+const birthdayUsersPaginator = markRaw(new PagedPaginator('users/get-following-users-by-birthday', {
+	pageSize: 18,
 	computedParams: computed(() => {
 		if (widgetProps.period === 'today') {
 			return {
@@ -133,6 +133,8 @@ const birthdayUsersPaginator = markRaw(new Paginator('users/get-following-users-
 		}
 	}),
 }));
+
+const refreshing = useLoadingIndicator(birthdayUsersPaginator.fetching);
 
 function fetch() {
 	const now = new Date();

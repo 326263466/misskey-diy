@@ -25,7 +25,7 @@ import XRegisterComponent from '@/pages/admin/custom-emojis-manager.register.vue
 type PageMode = 'local' | 'remote' | 'register';
 
 const headerTab = ref<PageMode>('local');
-const toolbarId = useId();
+const toolbarId = `admin-emojis-toolbar-${useId()}`;
 
 // 各标签页把工具栏传送到页头，与标签放在同一行。
 provide('adminEmojisToolbarTarget', `#${toolbarId}`);

@@ -7,7 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
 import _Ajv from 'ajv';
 import { ModuleRef } from '@nestjs/core';
-import { In } from 'typeorm';
+import { In, IsNull, MoreThan } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import type { Packed } from '@/misc/json-schema.js';
@@ -30,6 +30,7 @@ import type {
 	FollowRequestsRepository,
 	MiFollowing,
 	MiMeta,
+	MiRole,
 	MiUserNotePining,
 	MiUserProfile,
 	MutingsRepository,
@@ -83,6 +84,8 @@ export type UserRelation = {
 	isMuted: boolean
 	isRenoteMuted: boolean
 };
+
+type UserBadgeRoleSelection = Pick<MiUserProfile, 'selectedBadgeRoleId' | 'badgeRoleSelectionMade'>;
 
 @Injectable()
 export class UserEntityService implements OnModuleInit {
@@ -213,10 +216,10 @@ export class UserEntityService implements OnModuleInit {
 				},
 			}),
 			this.mutingsRepository.exists({
-				where: {
-					muterId: me,
-					muteeId: target,
-				},
+				where: [
+					{ muterId: me, muteeId: target, expiresAt: IsNull() },
+					{ muterId: me, muteeId: target, expiresAt: MoreThan(new Date()) },
+				],
 			}),
 			this.renoteMutingsRepository.exists({
 				where: {
@@ -282,6 +285,7 @@ export class UserEntityService implements OnModuleInit {
 			this.mutingsRepository.createQueryBuilder('m')
 				.select('m.muteeId')
 				.where('m.muterId = :me', { me })
+				.andWhere('(m.expiresAt IS NULL OR m.expiresAt > :now)', { now: new Date() })
 				.getRawMany<{ m_muteeId: string }>()
 				.then(it => it.map(it => it.m_muteeId)),
 			this.renoteMutingsRepository.createQueryBuilder('m')
@@ -396,6 +400,34 @@ export class UserEntityService implements OnModuleInit {
 		return `${this.config.url}/users/${userId}`;
 	}
 
+	private async getDisplayedBadgeRole(user: MiUser, options: {
+		userProfile?: MiUserProfile;
+		userBadgeRoles?: MiRole[];
+		userBadgeRoleSelection?: UserBadgeRoleSelection | null;
+		freshBadgeRoles?: boolean;
+	}): Promise<MiRole | null> {
+		if (user.host != null && !this.meta.showRoleBadgesOfRemoteUsers) return null;
+		const providedSelection = options.userBadgeRoleSelection ?? options.userProfile;
+		if (providedSelection?.badgeRoleSelectionMade && providedSelection.selectedBadgeRoleId == null) return null;
+		const roles = (options.userBadgeRoles ?? await this.roleService.getUserBadgeRoles(user.id, {
+			user, ...(options.freshBadgeRoles ? { fresh: true } : {}),
+		}))
+			.filter(role => role.isPublic && role.asBadge);
+		if (roles.length === 0) return null;
+
+		const selection = options.userBadgeRoleSelection !== undefined
+			? options.userBadgeRoleSelection
+			: options.userProfile ?? await this.userProfilesRepository.findOne({
+				where: { userId: user.id },
+				select: { selectedBadgeRoleId: true, badgeRoleSelectionMade: true },
+			});
+		if (selection?.badgeRoleSelectionMade) {
+			// 已失效的明确选择不替换成另一枚，也不公开原始 ID。
+			return roles.find(role => role.id === selection.selectedBadgeRoleId) ?? null;
+		}
+		return roles.sort((a, b) => b.displayOrder - a.displayOrder)[0];
+	}
+
 	public async pack<S extends 'MeDetailed' | 'UserDetailedNotMe' | 'UserDetailed' | 'UserLite' = 'UserLite'>(
 		src: MiUser['id'] | MiUser,
 		me?: { id: MiUser['id']; } | null | undefined,
@@ -405,6 +437,10 @@ export class UserEntityService implements OnModuleInit {
 			includeProfessionalProfile?: boolean,
 			userProfile?: MiUserProfile,
 			userProfessionalProfile?: Pick<MiUserProfile, 'company' | 'jobTitle'> | null,
+			userRoles?: MiRole[],
+			userBadgeRoles?: MiRole[],
+			userBadgeRoleSelection?: UserBadgeRoleSelection | null,
+			freshBadgeRoles?: boolean,
 			userRelations?: Map<MiUser['id'], UserRelation>,
 			userMemos?: Map<MiUser['id'], string | null>,
 			pinNotes?: Map<MiUser['id'], MiUserNotePining[]>,
@@ -477,6 +513,16 @@ export class UserEntityService implements OnModuleInit {
 			})) : null;
 
 		const notificationsInfo = isMe && isDetailed ? await this.getNotificationsInfo(user.id) : null;
+		const userRoles = opts.userRoles ?? ((user.host == null || this.meta.showRoleBadgesOfRemoteUsers || isDetailed)
+			? await this.roleService.getUserRoles(user.id, { user, ...(opts.freshBadgeRoles ? { fresh: true } : {}) })
+			: []);
+		const staffRole = user.host != null ? null
+			: this.meta.rootUserId === user.id || userRoles.some(role => role.isAdministrator) ? 'administrator'
+			: userRoles.some(role => role.isModerator) ? 'moderator' : null;
+		const badgeRole = await this.getDisplayedBadgeRole(user, {
+			...opts, userProfile: profile ?? opts.userProfile,
+			userBadgeRoles: opts.userBadgeRoles ?? userRoles.filter(role => role.asBadge),
+		});
 
 		// TODO: 例えば avatarUrl: true など間違った型を設定しても型エラーにならないのをどうにかする(ジェネリクス使わない方法で実装するしかなさそう？)
 		const packed = {
@@ -501,6 +547,8 @@ export class UserEntityService implements OnModuleInit {
 			})) : [],
 			isBot: user.isBot,
 			isCat: user.isCat,
+			staffRole,
+			enableTipping: this.isLocalUser(user) ? user.enableTipping : false,
 			requireSigninToViewContents: user.requireSigninToViewContents === false ? undefined : true,
 			makeNotesFollowersOnlyBefore: user.makeNotesFollowersOnlyBefore ?? undefined,
 			makeNotesHiddenBefore: user.makeNotesHiddenBefore ?? undefined,
@@ -519,16 +567,18 @@ export class UserEntityService implements OnModuleInit {
 				company: professionalProfile?.company ?? null,
 				jobTitle: professionalProfile?.jobTitle ?? null,
 			} : {}),
-			// パフォーマンス上の理由で、明示的に設定しない場合はローカルユーザーのみ取得
-			badgeRoles: (this.meta.showRoleBadgesOfRemoteUsers || user.host == null) ? this.roleService.getUserBadgeRoles(user.id).then((rs) => rs
-				.filter((r) => r.isPublic || iAmModerator)
-				.sort((a, b) => b.displayOrder - a.displayOrder)
-				.map((r) => ({
-					name: r.name,
-					iconUrl: r.iconUrl,
-					displayOrder: r.displayOrder,
-				})),
-			) : undefined,
+			badgeRoles: badgeRole ? [{
+				id: badgeRole.id,
+				name: badgeRole.name,
+				color: badgeRole.color,
+				description: badgeRole.description,
+				isPublic: badgeRole.isPublic,
+				isAdministrator: badgeRole.isAdministrator,
+				isModerator: badgeRole.isModerator,
+				iconUrl: badgeRole.iconUrl,
+				displayOrder: badgeRole.displayOrder,
+			}] : [],
+			selectedBadgeRoleId: badgeRole?.id ?? null,
 
 			...(isDetailed ? {
 				url: profile!.url,
@@ -567,7 +617,7 @@ export class UserEntityService implements OnModuleInit {
 				followingVisibility: profile!.followingVisibility,
 				chatScope: user.chatScope,
 				canChat: this.roleService.getUserPolicies(user.id).then(r => r.chatAvailability === 'available'),
-				roles: this.roleService.getUserRoles(user.id).then(roles => roles.filter(role => role.isPublic).sort((a, b) => b.displayOrder - a.displayOrder).map(role => ({
+				roles: userRoles.filter(role => role.isPublic).sort((a, b) => b.displayOrder - a.displayOrder).map(role => ({
 					id: role.id,
 					name: role.name,
 					color: role.color,
@@ -576,7 +626,7 @@ export class UserEntityService implements OnModuleInit {
 					isModerator: role.isModerator,
 					isAdministrator: role.isAdministrator,
 					displayOrder: role.displayOrder,
-				}))),
+				})),
 				memo: memo,
 				moderationNote: iAmModerator ? (profile!.moderationNote ?? '') : undefined,
 			} : {}),
@@ -689,25 +739,38 @@ export class UserEntityService implements OnModuleInit {
 			);
 		}
 		const _userIds = [...new Set(_users.map(u => u.id))];
+		const uniqueUsers = [...new Map(_users.map(user => [user.id, user])).values()];
+		const schema = (options?.schema ?? 'UserLite') as S;
+		const userRolesMap = await this.roleService.getUserRolesMany(uniqueUsers.filter(user =>
+			user.host == null || this.meta.showRoleBadgesOfRemoteUsers || schema !== 'UserLite'));
+		const badgeRolesMap = new Map(uniqueUsers.map(user => [
+			user.id,
+			(user.host == null || this.meta.showRoleBadgesOfRemoteUsers)
+				? (userRolesMap.get(user.id) ?? []).filter(role => role.asBadge)
+				: [],
+		] as const));
+		const badgeUserIds = _userIds.filter(userId => badgeRolesMap.get(userId)?.some(role => role.isPublic && role.asBadge));
 
 		// -- 実行者の有無や指定スキーマの種別によって要否が異なる値群を取得
 
 		let profilesMap: Map<MiUser['id'], MiUserProfile> = new Map();
-		let professionalProfilesMap: Map<MiUser['id'], Pick<MiUserProfile, 'company' | 'jobTitle'>> = new Map();
+		let professionalProfilesMap: Map<MiUser['id'], Pick<MiUserProfile, 'company' | 'jobTitle'> & UserBadgeRoleSelection> = new Map();
+		let badgeRoleSelectionsMap: Map<MiUser['id'], UserBadgeRoleSelection> = new Map();
 		let userRelations: Map<MiUser['id'], UserRelation> = new Map();
 		let userMemos: Map<MiUser['id'], string | null> = new Map();
 		let pinNotes: Map<MiUser['id'], MiUserNotePining[]> = new Map();
 
-		if (options?.schema != null && options.schema !== 'UserLite') {
+		if (schema !== 'UserLite') {
 			profilesMap = await this.userProfilesRepository.findBy({ userId: In(_userIds) })
 				.then(profiles => new Map(profiles.map(p => [p.userId, p])));
+			badgeRoleSelectionsMap = profilesMap;
 
 			const meId = me ? me.id : null;
 			if (meId) {
-				userMemos = await this.userMemosRepository.findBy({ userId: meId })
-					.then(memos => new Map(memos.map(memo => [memo.targetUserId, memo.memo])));
-
 				if (_userIds.length > 0) {
+					userMemos = await this.userMemosRepository.findBy({ userId: meId, targetUserId: In(_userIds) })
+						.then(memos => new Map(memos.map(memo => [memo.targetUserId, memo.memo])));
+
 					userRelations = await this.getRelations(meId, _userIds);
 					pinNotes = await this.userNotePiningsRepository.createQueryBuilder('pin')
 						.where('pin.userId IN (:...userIds)', { userIds: _userIds })
@@ -731,7 +794,16 @@ export class UserEntityService implements OnModuleInit {
 		} else if (options?.includeProfessionalProfile && _userIds.length > 0) {
 			professionalProfilesMap = await this.userProfilesRepository.find({
 				where: { userId: In(_userIds) },
-				select: { userId: true, company: true, jobTitle: true },
+				select: {
+					userId: true, company: true, jobTitle: true,
+					...(badgeUserIds.length > 0 ? { selectedBadgeRoleId: true, badgeRoleSelectionMade: true } : {}),
+				},
+			}).then(profiles => new Map(profiles.map(profile => [profile.userId, profile])));
+			badgeRoleSelectionsMap = professionalProfilesMap;
+		} else if (badgeUserIds.length > 0) {
+			badgeRoleSelectionsMap = await this.userProfilesRepository.find({
+				where: { userId: In(badgeUserIds) },
+				select: { userId: true, selectedBadgeRoleId: true, badgeRoleSelectionMade: true },
 			}).then(profiles => new Map(profiles.map(profile => [profile.userId, profile])));
 		}
 
@@ -741,8 +813,12 @@ export class UserEntityService implements OnModuleInit {
 				me,
 				{
 					...options,
+					schema,
 					userProfile: profilesMap?.get(u.id),
 					userProfessionalProfile: profilesMap.get(u.id) ?? professionalProfilesMap.get(u.id) ?? null,
+					userRoles: userRolesMap.get(u.id) ?? [],
+					userBadgeRoles: badgeRolesMap.get(u.id) ?? [],
+					userBadgeRoleSelection: badgeRoleSelectionsMap.get(u.id) ?? null,
 					userRelations: userRelations,
 					userMemos: userMemos,
 					pinNotes: pinNotes,

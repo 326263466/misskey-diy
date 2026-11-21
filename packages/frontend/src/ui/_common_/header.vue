@@ -4,33 +4,37 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="$style.root">
-	<div :class="$style.inner">
+<div ref="headerRoot" :class="$style.root">
+	<div ref="headerInner" :class="$style.inner">
 		<button class="_button" :class="$style.logo" :aria-label="instance.name ?? i18n.ts.instance" @click="goHome" @contextmenu.prevent.stop>
 			<img :src="instance.iconUrl || '/favicon.ico'" width="40" height="40" alt="" :class="$style.logoIcon"/>
 			<span :class="$style.logoText">{{ instance.name ?? i18n.ts.instance }}</span>
 		</button>
 
 		<nav :class="$style.nav" :aria-label="i18n.ts.navbar">
-			<MkA class="_tabUnderline" :class="[$style.navItem, { _tabUnderlineAnimated: prefer.s.animation }]" :activeClass="$style.navItemActive" to="/" exact>
-				<span>{{ i18n.ts.home }}</span>
-			</MkA>
-			<MkA class="_tabUnderline" :class="[$style.navItem, { _tabUnderlineAnimated: prefer.s.animation }]" :activeClass="$style.navItemActive" to="/timeline">
-				<span>{{ i18n.ts.timeline }}</span>
-			</MkA>
-			<template v-for="item in navItems" :key="item">
-				<MkA
-					v-if="navbarItemDef[item] != null && navbarItemDef[item].to != null && unref(navbarItemDef[item].show) !== false"
-					class="_tabUnderline"
-					:class="[$style.navItem, { _tabUnderlineAnimated: prefer.s.animation }]"
-					:activeClass="$style.navItemActive"
-					:to="navbarItemDef[item].to"
-				>
-					<span>{{ navbarItemDef[item].title }}</span>
-					<span v-if="navbarItemDef[item].indicated" :class="$style.navItemIndicator" class="_blink"><i class="_indicatorCircle"></i></span>
+			<div :class="$style.navLinks">
+				<MkA :class="$style.navItem" :activeClass="$style.navItemActive" to="/" exact>
+					<i :class="[navigationIcons.home, $style.navIcon]" aria-hidden="true"></i>
+					<span>{{ i18n.ts.home }}</span>
 				</MkA>
-			</template>
-			<button type="button" class="_button" :class="[$style.navItem, $style.navMore]" :aria-label="i18n.ts.more" aria-haspopup="dialog" @click="more">
+				<MkA :class="$style.navItem" :activeClass="$style.navItemActive" to="/timeline">
+					<i :class="[navigationIcons.timeline, $style.navIcon]" aria-hidden="true"></i>
+					<span>{{ i18n.ts.timeline }}</span>
+				</MkA>
+				<template v-for="item in navItems" :key="item">
+					<MkA
+						v-if="navbarItemDef[item] != null && navbarItemDef[item].to != null && unref(navbarItemDef[item].show) !== false"
+						:class="[$style.navItem, $style.primaryNavItem]"
+						:activeClass="$style.navItemActive"
+						:to="navbarItemDef[item].to"
+					>
+						<i :class="[navbarItemDef[item].icon, $style.navIcon]" aria-hidden="true"></i>
+						<span>{{ navbarItemDef[item].title }}</span>
+						<span v-if="navbarItemDef[item].indicated" :class="$style.navItemIndicator" class="_blink"><i class="_indicatorCircle"></i></span>
+					</MkA>
+				</template>
+			</div>
+			<button type="button" class="_button" :class="$style.navItem" :aria-label="i18n.ts.more" aria-haspopup="dialog" @click="more">
 				<span>{{ i18n.ts.more }}</span>
 				<i class="ti ti-chevron-down" :class="[$style.navMoreCaret, { [$style.postCaretOpen]: moreMenuShowing }]" aria-hidden="true"></i>
 				<span v-if="otherNavItemIndicated" :class="$style.navItemIndicator" class="_blink"><i class="_indicatorCircle"></i></span>
@@ -43,8 +47,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i :class="navigationIcons.search" aria-hidden="true"></i>
 				</button>
 				<form :id="searchId" :class="[$style.search, { [$style.searchExpanded]: searchExpanded }]" role="search" @submit.prevent="search">
-					<button v-tooltip="i18n.ts.search" type="submit" class="_button _iconButton" :class="$style.searchIcon" :aria-label="i18n.ts.search" :disabled="searchQuery.trim() === ''" @mousedown.prevent>
-						<i :class="navigationIcons.search" aria-hidden="true"></i>
+					<button ref="searchTypeButton" type="button" class="_button" :class="$style.searchType" :aria-label="`${i18n.ts.search}: ${searchTypeLabel}`" aria-haspopup="menu" :aria-expanded="searchTypeMenuShowing" @click="openSearchTypeMenu">
+						<span>{{ searchTypeLabel }}</span>
+						<i class="ti ti-chevron-down" aria-hidden="true"></i>
 					</button>
 					<input
 						ref="searchInput"
@@ -52,17 +57,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:class="$style.searchText"
 						type="search"
 						enterkeyhint="search"
-						:placeholder="i18n.ts._search.placeholder"
+						:placeholder="i18n.ts.search"
 						:aria-label="i18n.ts.search"
 						aria-keyshortcuts="Control+k Meta+k"
 						@keydown.enter="onSearchEnter"
 					>
-					<kbd :class="$style.searchShortcut" aria-hidden="true">⌘ K</kbd>
+					<button v-tooltip="i18n.ts.search" type="submit" class="_button _iconButton" :class="$style.searchIcon" :aria-label="i18n.ts.search" :disabled="searchQuery.trim() === ''" @mousedown.prevent>
+						<i :class="navigationIcons.search" aria-hidden="true"></i>
+					</button>
 				</form>
 			</div>
 
 			<div v-if="$i" :class="$style.post">
-				<MkA to="/my" class="_button" :class="$style.postMain">{{ i18n.ts._postForm.creatorCenter }}</MkA>
+				<MkA to="/my" class="_button" :class="$style.postMain">
+					<span>{{ i18n.ts._postForm.creatorCenter }}</span>
+				</MkA>
 				<button
 					v-tooltip="i18n.ts.publish"
 					type="button"
@@ -74,6 +83,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:aria-expanded="publishMenuShowing"
 					@click="openPublishMenu"
 				>
+					<span :class="$style.compactPublish">{{ i18n.ts.publish }}</span>
 					<i class="ti ti-chevron-down" :class="[$style.postCaretIcon, { [$style.postCaretOpen]: publishMenuShowing }]" aria-hidden="true"></i>
 				</button>
 			</div>
@@ -95,12 +105,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</span>
 			</button>
 
-			<MkA v-if="$i != null && ($i.isAdmin || $i.isModerator)" v-tooltip="i18n.ts.controlPanel" class="_button" :class="$style.iconButton" :activeClass="$style.iconButtonActive" :aria-label="i18n.ts.controlPanel" to="/admin">
-				<i :class="navigationIcons.controlPanel" aria-hidden="true"></i>
-			</MkA>
-
 			<button v-if="$i != null" v-tooltip="accountTooltip" type="button" class="_button" :class="$style.account" :aria-label="`${i18n.ts.account}: @${$i.username}`" aria-haspopup="menu" :aria-expanded="accountMenuShowing" @click="openAccountMenu" @contextmenu.stop="openAccountLinkMenu">
-				<MkAvatar :user="$i" :class="$style.avatar" title="" imageOnly/>
+				<MkAvatar :user="$i" :class="$style.avatar" title="" indicator :indicatorTooltip="false"/>
 			</button>
 			<div v-else :class="$style.guestActions">
 				<button type="button" class="_button" :class="$style.guestButton" @click="signin">{{ i18n.ts.login }}</button>
@@ -131,6 +137,8 @@ import { pleaseLogin } from '@/utility/please-login.js';
 import { useGlobalEvent } from '@/events.js';
 import { nudgeChatEntry } from '@/utility/chat-conversations.js';
 
+type SearchType = 'article' | 'note' | 'user';
+
 const props = defineProps<{
 	dockHidden?: boolean;
 	chatOpen?: boolean;
@@ -141,6 +149,9 @@ const emit = defineEmits<{
 }>();
 
 const router = useRouter();
+const headerRoot = useTemplateRef<HTMLElement>('headerRoot');
+const headerInner = useTemplateRef<HTMLElement>('headerInner');
+let headerResizeObserver: ResizeObserver | null = null;
 const chatIcon = useTemplateRef('chatIcon');
 useGlobalEvent('chatPoked', () => nudgeChatEntry(chatIcon.value));
 const accountTooltip = computed(() => $i != null ? userName($i) : '');
@@ -150,14 +161,45 @@ let accountMenuCloseRequested: Ref<boolean> | null = null;
 let publishMenuCloseRequested: Ref<boolean> | null = null;
 const searchRoot = useTemplateRef('searchRoot');
 const compactSearchButton = useTemplateRef('compactSearchButton');
+const searchTypeButton = useTemplateRef('searchTypeButton');
 const searchInput = useTemplateRef<HTMLInputElement>('searchInput');
 const searchQuery = ref('');
+const searchType = ref<SearchType>('article');
 const searchExpanded = ref(false);
+const searchTypeMenuShowing = ref(false);
+let searchTypeMenuCloseRequested: Ref<boolean> | null = null;
 const searchId = useId();
 
-watch(() => router.currentRef.value, route => {
-	searchQuery.value = route.route.path === '/search' ? String(route.props.get('query') ?? '') : '';
-}, { immediate: true });
+const searchTypeOptions: { type: SearchType; text: string }[] = [
+	{ type: 'article', text: i18n.ts._article.article },
+	{ type: 'note', text: i18n.ts.notes },
+	{ type: 'user', text: i18n.ts.users },
+];
+const searchTypeLabel = computed(() => searchTypeOptions.find(option => option.type === searchType.value)?.text ?? i18n.ts._article.article);
+
+function openSearchTypeMenu() {
+	if (searchTypeMenuShowing.value) return;
+	const closeRequested = ref(false);
+	searchTypeMenuCloseRequested = closeRequested;
+	searchTypeMenuShowing.value = true;
+	void os.popupMenu(searchTypeOptions.map(option => ({
+		text: option.text,
+		action: () => selectSearchType(option.type),
+	})), searchTypeButton.value, {
+		placement: 'bottom',
+		anchorAlign: 'start',
+		closeRequested,
+		onClosed: () => {
+			searchTypeButton.value?.focus({ preventScroll: true });
+			searchTypeMenuShowing.value = false;
+			searchTypeMenuCloseRequested = null;
+		},
+	});
+}
+
+function selectSearchType(type: SearchType) {
+	searchType.value = type;
+}
 
 function signin() {
 	void pleaseLogin({ message: '' });
@@ -205,26 +247,34 @@ function onSearchKeydown(event: KeyboardEvent) {
 }
 
 function onSearchOutsidePointer(event: PointerEvent) {
+	if (searchTypeMenuShowing.value) return;
 	if (!searchRoot.value?.contains(event.target as Node)) searchExpanded.value = false;
 }
 
 function onSearchFocusOut(event: FocusEvent) {
+	if (searchTypeMenuShowing.value) return;
 	if (!searchRoot.value?.contains(event.relatedTarget as Node | null)) searchExpanded.value = false;
 }
 
 onMounted(() => {
 	window.document.addEventListener('keydown', searchHotkey, { passive: false });
 	window.document.addEventListener('pointerdown', onSearchOutsidePointer);
-	compactNavigationMedia.addEventListener('change', onNavigationMediaChange);
+	syncHeaderLayout();
+	if (headerRoot.value != null) {
+		headerResizeObserver = new ResizeObserver(syncHeaderLayout);
+		headerResizeObserver.observe(headerRoot.value);
+	}
 });
 onBeforeUnmount(() => {
 	if (accountMenuCloseRequested) accountMenuCloseRequested.value = true;
 	if (publishMenuCloseRequested) publishMenuCloseRequested.value = true;
+	if (searchTypeMenuCloseRequested) searchTypeMenuCloseRequested.value = true;
 	accountMenuShowing.value = false;
 	publishMenuShowing.value = false;
 	window.document.removeEventListener('keydown', searchHotkey);
 	window.document.removeEventListener('pointerdown', onSearchOutsidePointer);
-	compactNavigationMedia.removeEventListener('change', onNavigationMediaChange);
+	headerResizeObserver?.disconnect();
+	headerResizeObserver = null;
 });
 
 function goHome() {
@@ -234,17 +284,27 @@ function goHome() {
 function search() {
 	const query = searchQuery.value.trim();
 	if (query === '') return;
-	const params = new URLSearchParams(router.currentRoute.value.path === '/search' ? router.currentRef.value._parsedRoute.queryString ?? '' : '');
-	params.set('q', query);
+	const params = new URLSearchParams({ q: query, type: searchType.value });
+	const focused = window.document.activeElement;
+	if (focused instanceof HTMLElement && searchRoot.value?.contains(focused)) focused.blur();
 	router.pushByPath(`/search?${params.toString()}`);
+	searchQuery.value = '';
+	searchType.value = 'article';
 	searchExpanded.value = false;
 }
 
-const compactNavigationMedia = window.matchMedia('(max-width: 760px)');
-const compactNavigation = ref(compactNavigationMedia.matches);
+const compactNavigation = ref(false);
+const compactControls = ref(false);
 
-function onNavigationMediaChange(event: MediaQueryListEvent) {
-	compactNavigation.value = event.matches;
+function syncHeaderLayout() {
+	if (headerInner.value == null) return;
+	const style = window.getComputedStyle(headerInner.value);
+	const navigation = style.getPropertyValue('--headerCompactNavigation').trim() === '1';
+	const controls = style.getPropertyValue('--headerCompactControls').trim() === '1';
+	if (compactNavigation.value === navigation && compactControls.value === controls) return;
+	compactNavigation.value = navigation;
+	compactControls.value = controls;
+	if (publishMenuCloseRequested) publishMenuCloseRequested.value = true;
 }
 
 const navItems = computed(() => compactNavigation.value ? [] : primaryNavItems);
@@ -257,6 +317,7 @@ const dockShowsMenu = computed(() => !props.dockHidden && router.currentRoute.va
 // “关于”由右下角悬浮按钮提供；聊天页没有悬浮按钮，仍在“更多”中保留。
 const excludedMoreItems = computed(() => new Set([
 	...headerItems.value,
+	'lookup', 'ui',
 	...(router.currentRoute.value.name !== 'chat' ? ['about'] : []),
 	...launchPadExcludedItems,
 	...(dockShowsMenu.value ? [
@@ -277,6 +338,7 @@ const otherNavItemIndicated = computed<boolean>(() => {
 function more(ev: MouseEvent) {
 	const target = getHTMLElementOrNull(ev.currentTarget ?? ev.target);
 	if (target == null) return;
+	syncHeaderLayout();
 	moreMenuShowing.value = true;
 
 	const { dispose } = os.popup(MkLaunchPad, {
@@ -284,6 +346,7 @@ function more(ev: MouseEvent) {
 		anchor: { x: 'center', y: 'bottom' },
 		excludedItems: [...excludedMoreItems.value],
 		includeMenuItems: true,
+		preferredOrder: compactNavigation.value ? primaryNavItems : [],
 	}, {
 		closed: () => {
 			dispose();
@@ -297,22 +360,36 @@ const moreMenuShowing = ref(false);
 const publishMenuShowing = ref(false);
 
 function openPublishMenu(ev: PointerEvent) {
+	syncHeaderLayout();
 	if (publishMenuShowing.value) return;
 	const closeRequested = ref(false);
 	publishMenuCloseRequested = closeRequested;
 	publishMenuShowing.value = true;
 	os.popupMenu([{
-		text: i18n.ts._postForm.post,
+		text: i18n.ts._postForm.writePost,
 		icon: 'ti ti-pencil',
 		action: () => { os.post(); },
 	}, {
 		type: 'link',
-		text: i18n.ts._article.publish,
+		text: i18n.ts._postForm.writeArticle,
 		icon: 'ti ti-article',
 		to: '/articles/new',
-	}], ev.currentTarget ?? ev.target, {
-		align: 'center',
-		anchorAlign: 'center',
+	}, compactControls.value ? {
+		type: 'divider',
+	} : null, compactControls.value ? {
+		type: 'link',
+		text: i18n.ts._postForm.creatorCenter,
+		icon: navigationIcons.creatorCenter,
+		to: '/my',
+	} : null], ev.currentTarget ?? ev.target, {
+		align: 'left',
+		anchorAlign: 'end',
+		style: {
+			fontSize: '1rem',
+			'--menuItemInset': '1.25rem',
+			'--menuItemRadius': '0.571rem',
+			'--menuHoverFg': 'color-mix(in srgb, var(--MI_THEME-fgTransparentWeak) 55%, var(--MI_THEME-fg))',
+		},
 		closeRequested,
 		onClosing: () => {
 			publishMenuShowing.value = false;
@@ -357,28 +434,30 @@ function openAccountLinkMenu(ev: PointerEvent) {
 </script>
 
 <style lang="scss" module>
+@use '../../styles/layout.scss';
+@use '../../styles/navigation-item.scss' as navigation-item;
 @use '../../styles/search.scss' as search;
 
-// 逐级收缩断点
-// header 内侧宽 1440px，低于断点后从左到右依次折叠元素。
-// 各段は「実際に入らなくなる幅」で切る。まだ余白がある段階で畳むと間延びして見える
-$search-shrink-threshold: 1400px; // 默认 200px -> 160px，聚焦 300px -> 200px
-// 検索ボックスを 200px 保ったまま nav 全項目が入る下限 (現在の項目数での実測値)。
-// header の収縮は主体側の三カラム折り畳みとは別問題なので、そちらの閾値には合わせず単独で決める
-$search-collapse-threshold: 1000px; // 只显示图标
-$logo-text-hide-threshold: 860px;
-$post-text-hide-threshold: 760px;
-$compact-navigation-threshold: 760px; // 与 compactNavigation 的媒体查询保持一致
+// 容器断点随根字号缩放，菜单状态从同一 CSS 规则读取。
+$search-shrink-threshold: layout.to-rem(1400px);
+$compact-navigation-threshold: layout.to-rem(1240px);
+$search-collapse-threshold: layout.to-rem(1000px);
+$logo-text-hide-threshold: layout.to-rem(860px);
+$compact-controls-threshold: layout.to-rem(920px);
 
 .root {
+	--MI-globalHeaderControlHeight: #{layout.to-rem(36px)};
 	--headerHeight: var(--MI-globalHeaderHeight);
 	--headerControlHeight: var(--MI-globalHeaderControlHeight);
-	// 头像和图标按钮的悬停圆统一用这个尺寸；图标字号不随之缩小
-	--headerRoundControlSize: 32px;
+	// 搜索、发布和图标按钮在所有屏幕上共用控件尺寸。
+	--headerRoundControlSize: var(--headerControlHeight);
+	--headerIconHoverColor: color-mix(in srgb, var(--MI_THEME-fgTransparentWeak) 55%, var(--MI_THEME-fg));
 
+	container: site-header / inline-size;
 	flex-shrink: 0;
-	height: var(--headerHeight);
+	min-height: var(--headerHeight);
 	box-sizing: border-box;
+	font-size: 1rem;
 	background: var(--MI_THEME-navBg);
 	// 与下方内容之间不做分隔 (无分割线、无阴影)。
 	// 境界を線で描かない代わりに、下のカラム内で position: sticky する要素
@@ -389,57 +468,64 @@ $compact-navigation-threshold: 760px; // 与 compactNavigation 的媒体查询�
 }
 
 .inner {
+	--headerCompactNavigation: 0;
+	--headerCompactControls: 0;
 	// header 内侧比下方三栏主体更宽
 	max-width: var(--MI-headerWidth);
-	height: 100%;
+	min-height: var(--headerHeight);
 	margin: 0 auto;
-	padding: 0 24px;
+	padding: 0 1.714rem;
 	box-sizing: border-box;
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 0.571rem;
 
-	@media (max-width: $compact-navigation-threshold) {
-		padding: 0 12px;
-		gap: 4px;
+	@container site-header (max-width: #{$compact-navigation-threshold}) {
+		--headerCompactNavigation: 1;
+	}
+
+	@container site-header (max-width: #{$compact-controls-threshold}) {
+		--headerCompactControls: 1;
+		padding: 0 0.857rem;
+		gap: 0.286rem;
 	}
 }
 
 .logo {
 	flex-shrink: 1;
-	min-width: 40px;
+	min-width: 2.857rem;
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	height: 48px;
+	gap: 0.571rem;
+	height: 3.429rem;
 	line-height: 1;
-	margin-right: 12px;
-	padding: 0 8px;
+	margin-right: 0.857rem;
+	padding: 0 0.571rem;
 
-	@media (max-width: $compact-navigation-threshold) {
-		min-width: 32px;
-		margin-right: 4px;
-		padding: 0 4px;
+	@container site-header (max-width: #{$compact-controls-threshold}) {
+		min-width: 2.286rem;
+		margin-right: 0.286rem;
+		padding: 0 0.286rem;
 	}
 }
 
 .logoIcon {
-	height: 40px;
-	width: 40px;
+	height: 2.857rem;
+	width: 2.857rem;
 	object-fit: contain;
 	flex-shrink: 0;
 }
 
 .logoText {
 	font-weight: 700;
-	font-size: 1.1em;
-	max-width: 180px;
+	font-size: 1rem;
+	max-width: 12.857rem;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 
-	@media (max-width: $logo-text-hide-threshold) {
+	@container site-header (max-width: #{$logo-text-hide-threshold}) {
 		display: none;
 	}
 }
@@ -448,10 +534,16 @@ $compact-navigation-threshold: 760px; // 与 compactNavigation 的媒体查询�
 	position: relative;
 	display: flex;
 	align-items: center;
+	gap: 0.286rem;
 	min-width: 0;
-	// 幅が足りないとき overflow: hidden だと末尾の項目が完全に到達不能になる
-	// (dock を畳んだ後は header の nav が唯一のナビゲーションなので致命的)。
-	// 横スクロールに切り替えて到達性を確保し、バーだけ隠す
+}
+
+.navLinks {
+	display: flex;
+	align-items: center;
+	gap: 0.286rem;
+	min-width: 0;
+	// 链接可横向滚动，“更多”保留在滚动区外，窄屏也能直接访问。
 	overflow-x: auto;
 	overflow-y: hidden;
 	scrollbar-width: none;
@@ -462,45 +554,50 @@ $compact-navigation-threshold: 760px; // 与 compactNavigation 的媒体查询�
 }
 
 .navItem {
-	--MI-tabPaddingInline: 13px;
-	position: relative;
-	flex-shrink: 0;
-	// 用 line-height 撑高居中会受字体基线度量影响产生偏差，
-	// 改为与 header 内其他元素一致的 flex 居中，统一中心线
-	display: flex;
-	align-items: center;
-	height: var(--headerHeight);
-	padding: 0 var(--MI-tabPaddingInline);
-	font-size: 1.05em;
-	color: var(--MI_THEME-navFg);
-	white-space: nowrap;
+	@include navigation-item.item;
+	height: var(--headerControlHeight);
+	gap: 0.429rem;
+	padding: 0 0.857rem;
+	font-size: 1.08rem;
 
-	@media (max-width: $compact-navigation-threshold) {
-		--MI-tabPaddingInline: 10px;
+	> .navIcon,
+	> .navMoreCaret {
+		color: var(--MI_THEME-fgTransparentWeak);
 	}
 
 	&:hover {
-		text-decoration: none;
-		color: var(--MI_THEME-accent);
+		color: var(--headerIconHoverColor);
+
+		> .navIcon,
+		> .navMoreCaret {
+			color: inherit;
+		}
+	}
+
+	@container site-header (max-width: #{$compact-controls-threshold}) {
+		min-height: 0;
+		padding: 0 0.714rem;
 	}
 
 	&.navItemActive {
-		--MI-tabUnderlineOpacity: 1;
-		--MI-tabUnderlineColor: var(--MI_THEME-navActive);
+		@include navigation-item.active;
 
-		color: var(--MI_THEME-navActive);
-		font-weight: 700;
+		> .navIcon { color: inherit; }
 	}
 }
 
-// 「更多」为动作而非路由，箭头表示有下拉面板
-.navMore {
-	gap: 3px;
+.navIcon {
+	@include navigation-item.icon;
+}
+
+.primaryNavItem {
+	@container site-header (max-width: #{$compact-navigation-threshold}) {
+		display: none;
+	}
 }
 
 .navMoreCaret {
-	flex-shrink: 0;
-	font-size: .85em;
+	@include navigation-item.icon;
 	color: var(--MI_THEME-fgTransparentWeak);
 	pointer-events: none;
 	transition: rotate 0.15s ease-out;
@@ -512,29 +609,37 @@ $compact-navigation-threshold: 760px; // 与 compactNavigation 的媒体查询�
 
 .navItemIndicator {
 	position: absolute;
-	top: 14px;
-	right: 6px;
+	top: 0.286rem;
+	right: 0.429rem;
 	color: var(--MI_THEME-navIndicator);
-	font-size: 8px;
+	font-size: 0.571rem;
 }
 
 .right {
+	--headerIconSize: 1.429rem;
+	--headerIconInset: calc((var(--headerIconSize) - var(--headerRoundControlSize)) / 2);
 	display: flex;
 	align-items: center;
-	gap: 4px;
+	gap: 0.857rem;
 	margin-left: auto;
 	flex-shrink: 0;
+
+	@container site-header (max-width: #{$search-collapse-threshold}) {
+		position: relative;
+		align-self: stretch;
+		padding-inline-start: calc(-1 * var(--headerIconInset));
+	}
+
+	@container site-header (max-width: #{$compact-controls-threshold}) {
+		--headerIconInset: 0px;
+		gap: 0.286rem;
+	}
 }
 
 .searchRoot {
 	flex-shrink: 0;
-	width: 200px;
+	width: layout.to-rem(240px);
 	height: var(--headerControlHeight);
-	margin-right: 8px;
-
-	&:focus-within {
-		width: 300px;
-	}
 
 	&.searchAnimated {
 		@media (prefers-reduced-motion: no-preference) {
@@ -542,17 +647,13 @@ $compact-navigation-threshold: 760px; // 与 compactNavigation 的媒体查询�
 		}
 	}
 
-	@media (max-width: $search-shrink-threshold) {
-		width: 160px;
-
-		&:focus-within {
-			width: 200px;
-		}
+	@container site-header (max-width: #{$search-shrink-threshold}) {
+		width: layout.to-rem(220px);
 	}
 
-	@media (max-width: $search-collapse-threshold) {
+	@container site-header (max-width: #{$search-collapse-threshold}) {
 		width: var(--headerRoundControlSize);
-		margin-right: 4px;
+		margin-inline: var(--headerIconInset);
 
 		&:focus-within {
 			width: var(--headerRoundControlSize);
@@ -566,10 +667,18 @@ $compact-navigation-threshold: 760px; // 与 compactNavigation 的媒体查询�
 	height: var(--headerRoundControlSize);
 	align-items: center;
 	justify-content: center;
-	border-radius: 6px;
+	border-radius: 0.429rem;
 	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: var(--headerIconSize);
 
-	@media (max-width: $search-collapse-threshold) {
+	&:hover { color: var(--headerIconHoverColor); }
+
+	> i {
+		width: var(--headerIconSize);
+		height: var(--headerIconSize);
+	}
+
+	@container site-header (max-width: #{$search-collapse-threshold}) {
 		display: flex;
 	}
 }
@@ -577,16 +686,20 @@ $compact-navigation-threshold: 760px; // 与 compactNavigation 的媒体查询�
 .search {
 	@include search.container;
 	--MI-searchHeight: var(--headerControlHeight);
+	gap: 0.286rem;
+	padding: 0 0.286rem 0 0;
 	width: 100%;
-	font-size: 13.2px;
-	// 相对整个 header 定位，避免展开时挤压导航或从左侧越出视口。
-	@media (max-width: $search-collapse-threshold) {
+	font-size: 1rem;
+	@container site-header (max-width: #{$search-collapse-threshold}) {
+		--MI-inputFill: var(--MI_THEME-popup);
 		display: none;
 		position: absolute;
-		top: calc(100% + 8px);
-		right: 16px;
-		width: min(320px, calc(100vw - 32px));
-		box-shadow: 0 4px 32px var(--MI_THEME-shadow);
+		top: calc(100% + 0.571rem);
+		left: calc(var(--headerRoundControlSize) / 2 - var(--headerIconSize) / 2 - 0.929rem);
+		right: 0;
+		width: auto;
+		max-width: 22.857rem;
+		box-shadow: 0 0.286rem 2.286rem var(--MI_THEME-shadow);
 
 		&.searchExpanded {
 			display: flex;
@@ -594,47 +707,74 @@ $compact-navigation-threshold: 760px; // 与 compactNavigation 的媒体查询�
 	}
 }
 
+.searchType {
+	display: inline-flex;
+	align-items: center;
+	flex-shrink: 0;
+	gap: 0.143rem;
+	height: 100%;
+	min-width: 0;
+	max-width: 5.5rem;
+	padding: 0 0.286rem 0 0.571rem;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font: inherit;
+
+	> span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	> i { font-size: .85em; }
+	&:hover { color: var(--headerIconHoverColor); }
+	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
+}
+
 .search > .searchIcon {
 	@include search.icon;
 	display: flex;
 	align-items: center;
+	font-size: var(--headerIconSize);
+
+	&:enabled:hover { color: var(--headerIconHoverColor); }
+
+	> i {
+		width: var(--headerIconSize);
+		height: var(--headerIconSize);
+	}
 }
 
 .searchText {
 	@include search.input;
 }
 
-.searchShortcut {
-	flex-shrink: 0;
-	padding: 2px 4px;
-	border: var(--MI-divider);
-	border-radius: 4px;
-	font: inherit;
-	font-size: 0.85em;
-	color: var(--MI_THEME-fgTransparentWeak);
-}
-
 .right > .iconButton {
+	--headerIconSize: #{layout.to-rem(24px)};
 	position: relative;
 	display: flex;
+	flex-shrink: 0;
 	align-items: center;
 	justify-content: center;
-	width: var(--headerControlHeight);
-	height: var(--headerControlHeight);
-	border-radius: 10px;
+	width: var(--headerRoundControlSize);
+	height: var(--headerRoundControlSize);
+	// 沿用导航的紧凑间距，点击区域保留完整的控件尺寸。
+	margin-inline: var(--headerIconInset);
+	border-radius: 0.714rem;
 	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: 16px;
+	font-size: var(--headerIconSize);
 	line-height: 1;
 	transition: color .15s ease;
 
 	> i,
 	.notificationIcon > i {
 		font-size: 1em;
+		width: var(--headerIconSize);
+		height: var(--headerIconSize);
 	}
 
 	&:hover {
 		text-decoration: none;
-		color: var(--MI_THEME-fg);
+		color: var(--headerIconHoverColor);
 	}
 
 	&.iconButtonActive {
@@ -651,13 +791,13 @@ $compact-navigation-threshold: 760px; // 与 compactNavigation 的媒体查询�
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 1.28em;
-	height: 1.28em;
+	width: var(--headerIconSize);
+	height: var(--headerIconSize);
 }
 
 .notificationIndicator {
 	position: absolute;
-	top: -4px;
+	top: -0.286rem;
 	left: 50%;
 	transform-origin: top left;
 	pointer-events: none;
@@ -665,24 +805,24 @@ $compact-navigation-threshold: 760px; // 与 compactNavigation 的媒体查询�
 
 .notificationDot {
 	position: absolute;
-	top: -1px;
-	right: -2px;
-	font-size: 7px;
+	top: -0.071rem;
+	right: -0.143rem;
+	font-size: .5rem;
 	color: var(--MI_THEME-indicator);
 	pointer-events: none;
 }
 
 // 全局 ._indicateCounter 的内边距按 em 给，在这个字号下会把单个数字撑成横向椭圆。
-// 这里改成固定尺寸: 一位数收成正圆，多位数由内容撑宽成胶囊
+// 这里单独控制尺寸：一位数收成正圆，多位数由内容撑宽成胶囊。
 .iconButtonCounter {
 	box-sizing: border-box;
 	display: inline-flex;
-	height: 16px;
-	min-width: 16px;
-	padding: 0 3px;
+	height: 1.143rem;
+	min-width: 1.143rem;
+	padding: 0 0.214rem;
 	align-items: center;
 	justify-content: center;
-	font-size: 10px;
+	font-size: 0.714rem;
 	line-height: 1;
 	white-space: nowrap;
 }
@@ -692,19 +832,13 @@ $compact-navigation-threshold: 760px; // 与 compactNavigation 的媒体查询�
 	flex: 0 0 auto;
 	align-items: stretch;
 	height: var(--headerControlHeight);
-	margin-right: 8px;
 	overflow: clip;
-	border-radius: 6px;
+	border-radius: var(--MI-radius);
 	color: var(--MI_THEME-fgOnAccent);
 	background: linear-gradient(90deg, var(--MI_THEME-buttonGradateA), var(--MI_THEME-buttonGradateB));
-	font-size: 1em;
+	font-size: 1rem;
 	font-weight: 600;
 	line-height: 1;
-
-	@media (max-width: $post-text-hide-threshold) {
-		height: var(--headerRoundControlSize);
-		margin-right: 4px;
-	}
 }
 
 .postMain,
@@ -715,73 +849,90 @@ $compact-navigation-threshold: 760px; // 与 compactNavigation 的媒体查询�
 	color: inherit;
 	transition: background-color .15s ease;
 
-	&:hover {
+	&:hover,
+	&[aria-expanded="true"] {
 		text-decoration: none;
 		background-color: color-mix(in srgb, var(--MI_THEME-fgOnAccent) 14%, transparent);
 	}
 
-	&:active { background-color: color-mix(in srgb, var(--MI_THEME-fgOnAccent) 22%, transparent); }
+	&:active {
+		background-color: color-mix(in srgb, var(--MI_THEME-fgOnAccent) 22%, transparent);
+	}
 
 	&:focus-visible {
 		outline: 2px solid var(--MI_THEME-focus);
 		outline-offset: -4px;
-		border-radius: 6px;
+		border-radius: inherit;
 	}
 
 	@media (prefers-reduced-motion: reduce) { transition: none; }
 }
 
 .postMain {
-	padding: 0 12px 0 18px;
-	letter-spacing: 0.04em;
+	padding: 0 0.857rem;
 	white-space: nowrap;
 
-	@media (max-width: $post-text-hide-threshold) {
+	@container site-header (max-width: #{$compact-controls-threshold}) {
 		display: none;
 	}
 }
 
 .postCaret {
 	position: relative;
-	width: 34px;
-	padding-inline-end: 2px;
+	width: 2.286rem;
 
 	&::before {
 		content: '';
 		position: absolute;
-		inset-block: 10px;
+		inset-block: 0.714rem;
 		inset-inline-start: 0;
 		width: 1px;
 		background: color-mix(in srgb, var(--MI_THEME-fgOnAccent) 40%, transparent);
 	}
 
-	@media (max-width: $post-text-hide-threshold) {
-		width: var(--headerRoundControlSize);
-		padding: 0;
+	@container site-header (max-width: #{$compact-controls-threshold}) {
+		width: auto;
+		padding-inline: 1rem;
+		border-radius: inherit;
+
 		&::before { display: none; }
 	}
 }
 
+.compactPublish {
+	display: none;
+
+	@container site-header (max-width: #{$compact-controls-threshold}) {
+		display: inline-flex;
+		align-items: center;
+		font-size: .93rem;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+}
+
 .postCaretIcon {
-	font-size: .9em;
+	@include navigation-item.icon;
 	transition: rotate .2s ease;
 
 	&.postCaretOpen { rotate: 180deg; }
 
+	@container site-header (max-width: #{$compact-controls-threshold}) { display: none; }
 	@media (prefers-reduced-motion: reduce) { transition: none; }
 }
 
 .guestActions {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 0.571rem;
 	flex-shrink: 0;
+	font-size: 1rem;
 }
 
 .guestActions > .guestButton {
 	height: var(--headerControlHeight);
-	padding: 0 10px;
-	border-radius: 6px;
+	padding: 0 0.714rem;
+	border-radius: 0.429rem;
 	white-space: nowrap;
 	color: var(--MI_THEME-accent);
 	background: var(--MI_THEME-accentedBg);
@@ -799,9 +950,8 @@ $compact-navigation-threshold: 760px; // 与 compactNavigation 的媒体查询�
 	flex-shrink: 0;
 	align-items: center;
 	justify-content: center;
-	height: var(--headerControlHeight);
-	width: var(--headerControlHeight);
-	margin-left: 4px;
+	height: layout.to-rem(36px);
+	width: layout.to-rem(36px);
 	padding: 0;
 	border-radius: 999px;
 	font-size: 1em;
@@ -811,8 +961,8 @@ $compact-navigation-threshold: 760px; // 与 compactNavigation 的媒体查询�
 
 .avatar {
 	flex: 0 0 auto;
-	width: var(--headerRoundControlSize);
-	height: var(--headerRoundControlSize);
+	width: layout.to-rem(32px);
+	height: layout.to-rem(32px);
 }
 
 </style>

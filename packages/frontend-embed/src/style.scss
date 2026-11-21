@@ -7,6 +7,7 @@
  */
 
 @use '../../frontend-shared/styles/emoji.scss';
+@use '../../frontend-shared/styles/typography.scss';
 @use '../../frontend-shared/styles/tabler-icons.scss';
 @use '../../frontend-shared/styles/scrollbar.scss';
 @use '../../frontend-shared/styles/image-fade.scss';
@@ -31,7 +32,7 @@ html {
 	accent-color: var(--MI_THEME-accent);
 	overflow: clip;
 	overflow-wrap: break-word;
-	font-family: -apple-system, system-ui, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", sans-serif, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+	font-family: var(--MI-fontFamily);
 	font-size: 14px;
 	line-height: 1.35;
 	text-size-adjust: 100%;
@@ -223,21 +224,6 @@ rt {
 	@extend ._buttons;
 
 	justify-content: center;
-}
-
-._borderButton {
-	@extend ._button;
-	display: block;
-	width: 100%;
-	padding: 10px;
-	box-sizing: border-box;
-	text-align: center;
-	border: var(--MI-divider);
-	border-radius: var(--MI-radius);
-
-	&:active {
-		border-color: var(--MI_THEME-accent);
-	}
 }
 
 ._popup {

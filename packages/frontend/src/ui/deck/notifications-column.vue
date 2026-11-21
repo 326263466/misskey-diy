@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <XColumn :column="column" :isStacked="isStacked" :menu="menu" :refresher="async () => { await notificationsComponent?.reload() }">
-	<template #header><i class="ti ti-bell" style="margin-right: 8px;"></i><Mfm :text="column.name || i18n.ts._deck._columns.notifications" :plain="true" :nowrap="true"/></template>
+	<template #header><i :class="navigationIcons.notifications" style="margin-right: 8px;"></i><Mfm :text="column.name || i18n.ts._deck._columns.notifications" :plain="true" :nowrap="true"/></template>
 
 	<MkStreamingNotificationsTimeline ref="notificationsComponent" :excludeTypes="props.column.excludeTypes"/>
 </XColumn>
@@ -19,6 +19,7 @@ import { updateColumn } from '@/deck.js';
 import MkStreamingNotificationsTimeline from '@/components/MkStreamingNotificationsTimeline.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 
 const props = defineProps<{
 	column: Column;

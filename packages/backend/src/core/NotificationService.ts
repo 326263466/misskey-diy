@@ -9,7 +9,7 @@ import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { ReplyError } from 'ioredis';
 import { DI } from '@/di-symbols.js';
 import type { MiUser } from '@/models/User.js';
-import type { MiNotification } from '@/models/Notification.js';
+import type { MiGroupedNotification, MiNotification } from '@/models/Notification.js';
 import { bindThis } from '@/decorators.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
@@ -20,6 +20,24 @@ import type { Config } from '@/config.js';
 import { UserListService } from '@/core/UserListService.js';
 import { FilterUnionByProperty } from '@/types.js';
 import { trackPromise } from '@/misc/promise-tracker.js';
+import type { Packed } from '@/misc/json-schema.js';
+
+const NOTIFICATION_PAGE_CHUNK_SIZE = 100;
+const NOTIFICATION_PAGE_SCAN_LIMIT = 1000;
+
+type NotificationPageCursor = { id: string; streamId: string };
+type NotificationPageGroup = {
+	value: MiGroupedNotification;
+	last: MiNotification;
+	cursor: NotificationPageCursor;
+};
+
+function compareNotificationStreamIds(a: string, b: string): number {
+	const [aTime, aSequence] = a.split('-').map(value => BigInt(value));
+	const [bTime, bSequence] = b.split('-').map(value => BigInt(value));
+	if (aTime !== bTime) return aTime < bTime ? -1 : 1;
+	return aSequence === bSequence ? 0 : aSequence < bSequence ? -1 : 1;
+}
 
 @Injectable()
 export class NotificationService implements OnApplicationShutdown {
@@ -86,6 +104,15 @@ export class NotificationService implements OnApplicationShutdown {
 	@bindThis
 	public createSystemNotification(notifieeId: MiUser['id'], message: 'welcome') {
 		return this.#createNotificationInternal(notifieeId, 'system', { message });
+	}
+
+	/** 登录审计需要接住通知存储失败，避免后台任务产生未处理的拒绝。 */
+	@bindThis
+	public createLoginNotification(
+		notifieeId: MiUser['id'],
+		data: Omit<FilterUnionByProperty<MiNotification, 'type', 'login'>, 'type' | 'id' | 'createdAt' | 'notifierId'>,
+	) {
+		return this.#createNotificationInternal(notifieeId, 'login', data);
 	}
 
 	async #createNotificationInternal<T extends MiNotification['type']>(
@@ -302,6 +329,151 @@ export class NotificationService implements OnApplicationShutdown {
 		}
 
 		return notifications;
+	}
+
+	/** 按可见行分页，分组的显示 ID 与原始通知游标分别维护。 */
+	@bindThis
+	public async getNotificationsPage(
+		userId: MiUser['id'],
+		{
+			limit = 20,
+			sort,
+			cursor,
+			sinceId,
+			untilId,
+			grouped = true,
+			includeTypes,
+			excludeTypes,
+		}: {
+			limit?: number;
+			sort: 'newest' | 'oldest';
+			cursor?: string;
+			sinceId?: string;
+			untilId?: string;
+			grouped?: boolean;
+			includeTypes?: (MiNotification['type'] | string)[];
+			excludeTypes?: (MiNotification['type'] | string)[];
+		},
+	): Promise<{
+		items: Packed<'Notification'>[];
+		firstCursor: string | null;
+		nextCursor: string | null;
+		hasMore: boolean;
+	}> {
+		const items: Packed<'Notification'>[] = [];
+		const emptyPage = { items, firstCursor: null, nextCursor: null, hasMore: false };
+		const timeline = `notificationTimeline:${userId}`;
+		let sinceTime = sinceId ? this.toXListId(sinceId) : null;
+		let untilTime = untilId ? this.toXListId(untilId) : null;
+		if (cursor) {
+			const cursorTime = this.toXListId(cursor);
+			if (sort === 'oldest') {
+				if (sinceTime == null || compareNotificationStreamIds(cursorTime, sinceTime) > 0) sinceTime = cursorTime;
+			} else {
+				if (untilTime == null || compareNotificationStreamIds(cursorTime, untilTime) < 0) untilTime = cursorTime;
+			}
+		}
+		if (sinceTime != null && untilTime != null && compareNotificationStreamIds(sinceTime, untilTime) >= 0) return emptyPage;
+
+		const lowerBound = sinceTime ? '(' + sinceTime : '-';
+		const latest = await this.redisClient.xrevrange(timeline, untilTime ? '(' + untilTime : '+', lowerBound, 'COUNT', 1);
+		if (latest.length === 0) return emptyPage;
+		// 固定本次范围的最高水位，升序读取时不追赶新到达的通知。
+		const upperBound = latest[0][0];
+		const readRaw = (count: number, after?: string) => sort === 'oldest'
+			? this.redisClient.xrange(timeline, after ? '(' + after : lowerBound, upperBound, 'COUNT', count)
+			: this.redisClient.xrevrange(timeline, after ? '(' + after : upperBound, lowerBound, 'COUNT', count);
+		const included = includeTypes == null ? null : new Set(includeTypes);
+		const excluded = new Set(excludeTypes);
+		let firstCursor: string | null = null;
+		let lastRead: NotificationPageCursor | null = null;
+		let pending: NotificationPageGroup | null = null;
+		let scanned = 0;
+
+		const finish = async (end: NotificationPageCursor) => ({
+			items,
+			firstCursor,
+			nextCursor: end.id,
+			// 预读到但尚未返回的行仍属于下一页，不能推进游标跳过它们。
+			hasMore: lastRead?.streamId !== end.streamId || (await readRaw(1, end.streamId)).length > 0,
+		});
+		const publishGroups = async (groups: NotificationPageGroup[]): Promise<NotificationPageCursor | null> => {
+			if (groups.length === 0) return null;
+			// 旧打包方法声明为原始类型，实际返回的是打包后的通知。
+			const packed = (grouped
+				? await this.notificationEntityService.packGroupedMany(groups.map(group => group.value), userId)
+				: await this.notificationEntityService.packMany(groups.map(group => group.last), userId)) as unknown as Packed<'Notification'>[];
+			const byId = new Map(packed.map(notification => [notification.id, notification]));
+			for (const group of groups) {
+				const notification = byId.get(group.value.id);
+				if (notification == null) continue;
+				items.push(notification);
+				if (items.length === limit) return group.cursor;
+			}
+			return null;
+		};
+
+		while (scanned < NOTIFICATION_PAGE_SCAN_LIMIT) {
+			const count = Math.min(NOTIFICATION_PAGE_CHUNK_SIZE, NOTIFICATION_PAGE_SCAN_LIMIT - scanned);
+			const rows = await readRaw(count, lastRead?.streamId);
+			scanned += rows.length;
+			const closed: NotificationPageGroup[] = [];
+			for (const [streamId, fields] of rows) {
+				const notification = JSON.parse(fields[1]) as MiNotification;
+				const rawCursor = { id: notification.id, streamId };
+				firstCursor ??= notification.id;
+				lastRead = rawCursor;
+				if (included ? !included.has(notification.type) : excluded.has(notification.type)) continue;
+
+				const previous = pending?.last;
+				if (pending && previous?.type === 'reaction' && notification.type === 'reaction' && previous.noteId === notification.noteId) {
+					if (pending.value.type !== 'reaction:grouped') {
+						pending.value = {
+							type: 'reaction:grouped', id: previous.id, createdAt: previous.createdAt, noteId: previous.noteId,
+							reactions: [{ userId: previous.notifierId, reaction: previous.reaction }],
+						};
+					}
+					pending.value.reactions.push({ userId: notification.notifierId, reaction: notification.reaction });
+				} else if (pending && previous?.type === 'renote' && notification.type === 'renote' && previous.targetNoteId === notification.targetNoteId) {
+					if (pending.value.type !== 'renote:grouped') {
+						pending.value = {
+							type: 'renote:grouped', id: previous.id, createdAt: previous.createdAt, noteId: previous.noteId,
+							userIds: [previous.notifierId],
+						};
+					}
+					pending.value.userIds.push(notification.notifierId);
+				} else {
+					if (pending) closed.push(pending);
+					const group = { value: notification, last: notification, cursor: rawCursor };
+					pending = null;
+					if (grouped && (notification.type === 'reaction' || notification.type === 'renote')) {
+						pending = group;
+					} else {
+						closed.push(group);
+					}
+					continue;
+				}
+				// 升序读取需更新最新成员锚点，降序读取的首个成员已是最新。
+				if (sort === 'oldest') {
+					pending.value.id = notification.id;
+					pending.value.createdAt = notification.createdAt;
+					if (notification.type === 'renote' && pending.value.type === 'renote:grouped') pending.value.noteId = notification.noteId;
+				}
+				pending.last = notification;
+				pending.cursor = rawCursor;
+			}
+
+			const exhausted = rows.length < count || scanned === NOTIFICATION_PAGE_SCAN_LIMIT;
+			if (exhausted && pending) {
+				closed.push(pending);
+				pending = null;
+			}
+			const fullPageCursor = await publishGroups(closed);
+			if (fullPageCursor) return finish(fullPageCursor);
+			if (exhausted) return lastRead ? finish(lastRead) : emptyPage;
+		}
+
+		return lastRead ? finish(lastRead) : emptyPage;
 	}
 
 	@bindThis

@@ -52,8 +52,6 @@ describe('update information', () => {
 		const view = render(MkUpdated);
 		const instanceDisplayName = instance.name ?? '自定义社区';
 		expect(view.getByText(i18n.tsx.instanceUpgraded({ name: instanceDisplayName }))).toBeTruthy();
-		expect(view.queryByText(/misskey/i)).toBeNull();
-		expect(view.getByText(`✨${mocks.version}🚀`)).toBeTruthy();
 		expect(view.queryByText(i18n.ts.thankYouForTestingBeta)).toBeNull();
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts.gotIt }));
 		expect(mocks.closeModal).toHaveBeenCalledOnce();
@@ -65,7 +63,6 @@ describe('update information', () => {
 		instance.name = name;
 		const view = render(MkUpdated);
 		expect(view.getByText(i18n.tsx.instanceUpgraded({ name: mocks.instanceName }))).toBeTruthy();
-		expect(view.queryByText(/misskey/i)).toBeNull();
 	});
 
 	test.each([

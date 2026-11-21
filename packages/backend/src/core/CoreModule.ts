@@ -88,6 +88,7 @@ import { UtilityService } from './UtilityService.js';
 import { FileInfoService } from './FileInfoService.js';
 import { SearchService } from './SearchService.js';
 import { SearchIndexService } from './SearchIndexService.js';
+import { RecommendationContentService } from './RecommendationContentService.js';
 import { ClipService } from './ClipService.js';
 import { FeaturedService } from './FeaturedService.js';
 import { FanoutTimelineService } from './FanoutTimelineService.js';
@@ -98,6 +99,7 @@ import { RegistryApiService } from './RegistryApiService.js';
 import { ReversiService } from './ReversiService.js';
 import { PageService } from './PageService.js';
 import { ArticleService } from './ArticleService.js';
+import { ArticleEngagementService } from './ArticleEngagementService.js';
 import { ArticleDraftService } from './ArticleDraftService.js';
 
 import { ChartLoggerService } from './chart/ChartLoggerService.js';
@@ -419,6 +421,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		FlashService,
 		SearchService,
 		SearchIndexService,
+		RecommendationContentService,
 		ClipService,
 		FeaturedService,
 		FanoutTimelineService,
@@ -431,6 +434,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ReversiService,
 		PageService,
 		ArticleService,
+		ArticleEngagementService,
 		ArticleDraftService,
 
 		ChartLoggerService,
@@ -749,6 +753,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		FlashService,
 		SearchService,
 		SearchIndexService,
+		RecommendationContentService,
 		ClipService,
 		FeaturedService,
 		FanoutTimelineService,
@@ -761,6 +766,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ReversiService,
 		PageService,
 		ArticleService,
+		ArticleEngagementService,
 		ArticleDraftService,
 
 		FederationChart,

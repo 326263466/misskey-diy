@@ -11,7 +11,6 @@ export const articleApiErrors = {
 	noSuchComment: { message: 'No such article comment.', code: 'NO_SUCH_COMMENT', id: '2a37812f-941f-477c-8c53-1cfb136d1f4f' },
 	invalidComment: { message: 'Invalid article comment.', code: 'INVALID_COMMENT', id: 'f1373f97-0766-4af8-8f9e-902aca0f2fab' },
 	accessDenied: { message: 'You cannot delete this article comment.', code: 'ACCESS_DENIED', id: 'a6838cce-f08c-4692-ac35-e4b74d835ee0' },
-	yourArticle: { message: 'You cannot like your own article.', code: 'YOUR_ARTICLE', id: 'f75403b5-d1b7-452c-923c-27a2de462e3d' },
 } as const;
 
 export function throwArticleApiError(error: unknown): never {

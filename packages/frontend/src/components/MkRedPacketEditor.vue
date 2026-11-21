@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkRedPacketCover :imageUrl="model.coverUrl"/>
 		<div :class="$style.coverActions">
 				<button v-if="model.coverFileId" type="button" class="_button" :disabled="disabled || uploading" :aria-label="i18n.ts._redPacket.resetCover" :title="i18n.ts._redPacket.resetCover" @click="resetCover"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></button>
-				<button type="button" class="_button" :disabled="disabled || uploading" :aria-label="i18n.ts._redPacket.uploadCover" :title="i18n.ts._redPacket.uploadCover" @click="chooseCover"><i class="ti ti-photo-up" aria-hidden="true"></i></button>
+				<button type="button" class="_button" :disabled="disabled || uploading" :aria-label="i18n.ts._redPacket.uploadCover" :title="i18n.ts._redPacket.uploadCover" @click="chooseCover"><i class="ti ti-upload" aria-hidden="true"></i></button>
 		</div>
 	</div>
 	<input ref="coverInput" type="file" :accept="coverTypes.join(',')" :disabled="disabled || uploading" :aria-label="i18n.ts._redPacket.uploadCover" hidden @change="uploadCover">
@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<fieldset :disabled="disabled" :class="$style.fields">
 		<label v-if="model.kind === 'group'">{{ i18n.ts._redPacket.count }}<input v-model.number="packetCount" type="number" inputmode="numeric" :placeholder="i18n.ts._redPacket.countPlaceholder" min="1" :max="model.audience === 'recipients' ? Math.min(100, model.recipientIds.length) : 100" step="1" required></label>
 		<p v-if="simple && memberCount != null && model.audience === 'room'" :class="$style.memberCount">{{ i18n.tsx._redPacket.roomMembers({ count: memberCount }) }}</p>
-		<label>{{ amountLabel }}<input v-model.number="amount" type="number" inputmode="decimal" placeholder="0.00" :min="model.kind === 'group' && packetType === 'equal' ? 0.01 : 1" :max="model.kind === 'group' && packetType === 'equal' ? Math.floor(100000 / Math.max(1, model.count)) / 100 : 1000" step="0.01" required></label>
+		<label>{{ amountLabel }}<input v-model.number="amount" type="number" inputmode="decimal" placeholder="0.00" :min="model.kind === 'group' && packetType === 'equal' ? 0.01 : 1" :max="model.kind === 'group' && packetType === 'equal' ? Math.floor(100000 / Math.max(1, model.count)) / 100 : 1000" step="0.01" required @keydown="onAmountKeydown"></label>
 		<label v-if="packetType === 'password'" :class="[$style.message, $style.password]" :for="passwordInputId">
 			<span v-if="!simple">{{ i18n.ts._redPacket.password }}</span>
 			<span :class="$style.passwordControl">
@@ -74,9 +74,9 @@ const passwordInputId = useId();
 const coverTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'];
 const uploading = ref(false);
 const fixedDirect = props.fixedAudience && model.value.kind === 'direct' && !props.allowExclusive;
-let groupCount = model.value.kind === 'group' ? model.value.count : 5;
-const fixedAmount = ref((toCoinUnits(model.value.totalCoins) / model.value.count) / 100);
-watch(() => model.value, value => { fixedAmount.value = (toCoinUnits(value.totalCoins) / value.count) / 100; });
+let groupCount = model.value.kind === 'group' ? model.value.count : 0;
+const fixedAmount = ref(model.value.count > 0 ? (toCoinUnits(model.value.totalCoins) / model.value.count) / 100 : 0);
+watch(() => model.value, value => { fixedAmount.value = value.count > 0 ? (toCoinUnits(value.totalCoins) / value.count) / 100 : 0; });
 const packetType = computed(() => model.value.password != null ? 'password' : model.value.kind === 'direct' ? model.value.roomId ? 'exclusive' : 'direct' : model.value.mode);
 const amountLabel = computed(() => {
 	if (props.simple && model.value.kind === 'direct') return i18n.ts._redPacket.amount;
@@ -90,24 +90,34 @@ const modeOptions = computed(() => [
 	...(props.allowExclusive && props.roomId ? [{ value: 'exclusive' as const, label: i18n.ts._redPacket.exclusivePacket }] : []),
 ]);
 const amount = computed({
-	get: () => packetType.value === 'equal' && model.value.kind === 'group' ? fixedAmount.value : model.value.totalCoins,
-	set: value => {
+	get: () => (packetType.value === 'equal' && model.value.kind === 'group' ? fixedAmount.value : model.value.totalCoins) || '',
+	set: (value: number | string) => {
+		const coins = value === '' ? 0 : Number(value);
 		if (packetType.value === 'equal' && model.value.kind === 'group') {
-			fixedAmount.value = value;
-			model.value.totalCoins = fixedTotal(value, model.value.count);
-		} else model.value.totalCoins = value;
+			fixedAmount.value = coins;
+			model.value.totalCoins = fixedTotal(coins, model.value.count);
+		} else model.value.totalCoins = coins;
 	},
 });
 const packetCount = computed({
-	get: () => model.value.count,
-	set: value => {
-		model.value.count = value;
-		if (model.value.mode === 'equal') model.value.totalCoins = fixedTotal(fixedAmount.value, value);
+	get: () => model.value.count || '',
+	set: (value: number | string) => {
+		model.value.count = value === '' ? 0 : Number(value);
+		if (model.value.mode === 'equal') model.value.totalCoins = fixedTotal(fixedAmount.value, model.value.count);
 	},
 });
 
 function fixedTotal(value: number, count: number): number {
 	return isCoinAmount(value) ? toCoinUnits(value) * count / 100 : Number.NaN;
+}
+
+function onAmountKeydown(event: KeyboardEvent): void {
+	if (props.disabled || event.isComposing || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+	event.preventDefault();
+	const input = event.target as HTMLInputElement;
+	// 金额仍允许两位小数，键盘按整积分增减；用整数分避免浮点尾差。
+	const units = toCoinUnits(Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : 0) + (event.key === 'ArrowUp' ? 100 : -100);
+	amount.value = Math.min(Number(input.max), Math.max(Number(input.min), units / 100));
 }
 
 function setMessage(event: Event) {
@@ -228,12 +238,12 @@ function setPacketType(type: 'direct' | 'random' | 'equal' | 'password' | 'exclu
 		if (wasDirect && !props.fixedAudience) {
 			model.value.audience = 'public';
 			model.value.recipientIds = [];
-			model.value.count = 5;
+			model.value.count = 0;
 		}
 		if (type === 'equal') {
-			const count = Math.max(1, model.value.count);
-			const units = Math.round(toCoinUnits(model.value.totalCoins) / count);
-			fixedAmount.value = Math.min(Math.floor(100000 / count), Math.max(Math.ceil(100 / count), units)) / 100;
+			const count = model.value.count;
+			const units = count > 0 ? Math.round(toCoinUnits(model.value.totalCoins) / count) : 0;
+			fixedAmount.value = count > 0 && model.value.totalCoins > 0 ? Math.min(Math.floor(100000 / count), Math.max(Math.ceil(100 / count), units)) / 100 : 0;
 			model.value.totalCoins = fixedTotal(fixedAmount.value, model.value.count);
 		}
 	}
@@ -242,7 +252,7 @@ function setPacketType(type: 'direct' | 'random' | 'equal' | 'password' | 'exclu
 async function addRecipient() {
 	if (props.disabled || props.fixedAudience) return;
 	const user = await os.selectUser({ includeSelf: false, localOnly: true });
-	if (props.disabled || model.value.recipientIds.includes(user.id)) return;
+	if (!user || props.disabled || model.value.recipientIds.includes(user.id)) return;
 	model.value.recipientIds = model.value.kind === 'direct' ? [user.id] : [...model.value.recipientIds, user.id];
 }
 
@@ -259,7 +269,7 @@ defineExpose({ chooseCover, resetCover });
 .recipient { display: flex; flex-wrap: wrap; gap: 8px; font-size: .85em; }
 .heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
 .cover { position: relative; }
-.cover :deep([data-red-packet-cover]) { min-height: 100px; padding: 16px; }
+.cover [data-red-packet-cover] { min-height: 100px; padding: 16px; }
 .coverActions { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
 .coverActions button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--MI-redPacketGold); background: color-mix(in srgb, var(--MI-redPacketEnd) 88%, transparent); }
 .coverActions button:hover:not(:disabled) { background: var(--MI-redPacketEnd); }
@@ -293,8 +303,6 @@ defineExpose({ chooseCover, resetCover });
 	.fields { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 	.fields label { flex-direction: row; align-items: center; gap: 12px; padding: 8px 14px; min-height: 24px; border-radius: 6px; background: var(--MI_THEME-panel); font-size: 15px; }
 	.fields input, .fields input:focus { flex: 1; width: 0; padding: 0; border: none; border-radius: 0; background: transparent; text-align: end; }
-	.fields input[type='number'] { appearance: textfield; }
-	.fields input::-webkit-inner-spin-button { appearance: none; }
 	.fields .message input { text-align: start; }
 	.fields .passwordControl { padding: 0; border: 0; background: transparent; }
 	.refund { padding: 0; background: transparent; }

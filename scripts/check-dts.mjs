@@ -80,7 +80,8 @@ function readTsconfig(tsconfigPath) {
 		throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, '\n'));
 	}
 
-	return ts.parseJsonConfigFileContent(config.config, ts.sys, path.dirname(tsconfigPath));
+	// 使用配置文件位置解析替代的 TypeScript 标准库。
+	return ts.parseJsonConfigFileContent(config.config, ts.sys, path.dirname(tsconfigPath), undefined, tsconfigPath);
 }
 
 function createFormatHost(rootDir) {

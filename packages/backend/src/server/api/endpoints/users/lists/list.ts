@@ -6,6 +6,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { UserListsRepository, UsersRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { IdService } from '@/core/IdService.js';
 import { UserListEntityService } from '@/core/entities/UserListEntityService.js';
 import { ApiError } from '@/server/api/error.js';
 import { DI } from '@/di-symbols.js';
@@ -17,9 +19,9 @@ export const meta = {
 
 	kind: 'read:account',
 
-	description: 'Show all lists that the authenticated user has created.',
+	description: 'List the authenticated user’s lists or a local user’s public lists.',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -27,7 +29,7 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'UserList',
 		},
-	},
+	}),
 	errors: {
 		noSuchUser: {
 			message: 'No such user.',
@@ -50,7 +52,10 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		...paginationParams,
 		userId: { type: 'string', format: 'misskey:id' },
+		sort: { type: 'string', enum: ['newest', 'oldest'], default: 'newest' },
+		date: { type: 'integer', nullable: true, description: 'Exclusive cutoff at the start of the day after the selected date, in milliseconds.' },
 	},
 	required: [],
 } as const;
@@ -65,6 +70,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 		private userListsRepository: UserListsRepository,
 
 		private userListEntityService: UserListEntityService,
+		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			if (typeof ps.userId !== 'undefined') {
@@ -75,14 +81,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				throw new ApiError(meta.errors.invalidParam);
 			}
 
-			const userLists = await this.userListsRepository.findBy(typeof ps.userId === 'undefined' && me !== null ? {
+			const query = this.userListsRepository.createQueryBuilder('list').where(typeof ps.userId === 'undefined' && me !== null ? {
 				userId: me.id,
 			} : {
 				userId: ps.userId,
 				isPublic: true,
 			});
 
-			return await Promise.all(userLists.map(x => this.userListEntityService.pack(x)));
+			if (ps.date != null) {
+				query.andWhere('list.id < :dateBoundary', { dateBoundary: this.idService.getTimeBoundary(ps.date) });
+			}
+			const total = await query.clone().getCount();
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
+			const userLists = await query.orderBy('list.id', ps.sort === 'oldest' ? 'ASC' : 'DESC')
+				.skip((page - 1) * ps.pageSize).take(ps.pageSize).getMany();
+			const items = await Promise.all(userLists.map(x => this.userListEntityService.pack(x)));
+			return { items, total, page, pageSize: ps.pageSize };
 		});
 	}
 }

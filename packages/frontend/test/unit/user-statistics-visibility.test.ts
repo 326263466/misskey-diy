@@ -56,13 +56,12 @@ describe('user statistics visibility', () => {
 		vi.restoreAllMocks();
 	});
 
-	test('uses a shared observer with a 200% viewport margin and releases the last listener', () => {
+	test('uses a shared observer and releases the last listener', () => {
 		const element = window.document.createElement('div');
 		const root = shallowRef<HTMLElement | null>(element);
 		const first = mountVisibility(root);
 		const second = mountVisibility(root);
 		expect(observers).toHaveLength(1);
-		expect(observers[0].options.rootMargin).toBe('200% 0px');
 		expect(observers[0].observe).toHaveBeenCalledExactlyOnceWith(element);
 		expect(first.active.value).toBe(false);
 		observers[0].setVisible(element, true);

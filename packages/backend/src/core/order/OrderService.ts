@@ -4,7 +4,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { DataSource, LessThan, QueryFailedError, type EntityManager } from 'typeorm';
+import { DataSource, QueryFailedError, type EntityManager } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { MiOrder } from '@/models/Order.js';
 import { formatRedemptionCode, generateRedemptionCode } from '@/core/order/redemption-code.js';
@@ -31,19 +31,20 @@ export class OrderService {
 	public async create(manager: EntityManager, values: Omit<MiOrder, 'id' | 'number' | 'redemptionCode'>) {
 		// PostgreSQL 在并发、回滚和进程重启下维护唯一序列；显式转文本绕过 bigint 数值解析。
 		const [{ id }] = await manager.query<{ id: string }[]>('SELECT nextval(\'order_number_seq\')::text AS id');
+		const number = generateOrderNumber({ id, createdAt: values.createdAt });
 		for (let attempt = 0; attempt < 5; attempt++) {
-			const order = manager.create(MiOrder, { ...values, id, number: generateOrderNumber(values), redemptionCode: generateRedemptionCode() });
+			const order = manager.create(MiOrder, { ...values, id, number, redemptionCode: generateRedemptionCode() });
 			try {
-				// 保存点让唯一编号/CDK碰撞可重试，且不会中止外层购买事务。
+				// 兑换码碰撞在保存点内重试，不中止外层购买事务。
 				await manager.transaction(async insertion => { await insertion.insert(MiOrder, order); });
 				return order;
 			} catch (error) {
 				if (!(error instanceof QueryFailedError)) throw error;
 				const { code, constraint } = error.driverError as { code?: string; constraint?: string };
-				if (code !== '23505' || !['IDX_order_number', 'IDX_order_redemption_code'].includes(constraint ?? '')) throw error;
+				if (code !== '23505' || constraint !== 'IDX_order_redemption_code') throw error;
 			}
 		}
-		throw new Error('无法生成唯一的订单号或兑换码。');
+		throw new Error('无法生成唯一的兑换码。');
 	}
 
 	public async attachPayment(manager: EntityManager, orderId: string, payment: { transactionId: string; sellerTransactionId: string | null }) {
@@ -53,7 +54,7 @@ export class OrderService {
 	private pack(order: MiOrder, userId: string) {
 		return {
 			id: order.id, orderNumber: order.number, createdAt: order.createdAt.toISOString(), productId: order.productId,
-			name: order.receipt.name, quantity: order.quantity, total: order.total, unit: order.receipt.unit,
+			name: order.receipt.name, quantity: order.quantity, total: order.total,
 			feeRateBps: order.feeRateBps, platformFee: order.platformFee, sellerAmount: order.sellerAmount,
 			type: order.receipt.type, deliveryText: order.receipt.deliveryText,
 			sellerId: order.sellerId, buyerId: order.buyerId,
@@ -62,11 +63,15 @@ export class OrderService {
 		};
 	}
 
-	public async list(userId: string, limit: number, untilId?: string, mode: 'purchases' | 'sales' = 'purchases') {
-		const rows = await this.db.getRepository(MiOrder).find({
-			where: { ...(mode === 'sales' ? { sellerId: userId } : { buyerId: userId }), ...(untilId ? { id: LessThan(untilId) } : {}) }, order: { id: 'DESC' }, take: limit,
+	public async list(userId: string, requestedPage: number, pageSize: number, mode: 'purchases' | 'sales' = 'purchases') {
+		const repository = this.db.getRepository(MiOrder);
+		const where = mode === 'sales' ? { sellerId: userId } : { buyerId: userId };
+		const total = await repository.countBy(where);
+		const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)));
+		const rows = await repository.find({
+			where, order: { id: 'DESC' }, skip: (page - 1) * pageSize, take: pageSize,
 		});
-		return rows.map(row => this.pack(row, userId));
+		return { items: rows.map(row => this.pack(row, userId)), total, page, pageSize };
 	}
 
 	public async show(userId: string, orderId: string) {

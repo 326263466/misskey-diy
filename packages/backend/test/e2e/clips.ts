@@ -100,21 +100,21 @@ describe('クリップ', () => {
 	};
 
 	const list = async (request: Partial<ApiRequest<'clips/list'>>): Promise<Misskey.entities.Clip[]> => {
-		return successfulApiCall({
+		return (await successfulApiCall({
 			endpoint: 'clips/list',
 			parameters: {},
 			user: alice,
 			...request,
-		});
+		})).items;
 	};
 
 	const usersClips = async (parameters: Misskey.entities.UsersClipsRequest, request: Partial<ApiRequest<'users/clips'>> = {}): Promise<Misskey.entities.Clip[]> => {
-		return await successfulApiCall({
+		return (await successfulApiCall({
 			endpoint: 'users/clips',
 			parameters,
 			user: alice,
 			...request,
-		});
+		})).items;
 	};
 
 	beforeAll(async () => {
@@ -134,8 +134,8 @@ describe('クリップ', () => {
 	afterEach(async () => {
 		// テスト間で影響し合わないように毎回全部消す。
 		for (const user of [alice, bob]) {
-			const list = await api('clips/list', { limit: 11 }, user);
-			for (const clip of list.body) {
+			const list = await api('clips/list', { page: 1, pageSize: 100 }, user);
+			for (const clip of list.body.items) {
 				await api('clips/delete', { clipId: clip.id }, user);
 			}
 		}
@@ -368,7 +368,7 @@ describe('クリップ', () => {
 		const clipLimit = DEFAULT_POLICIES.clipLimit;
 		const clips = await createMany({}, clipLimit);
 		const res = await list({
-			parameters: { limit: clips.length },
+			parameters: { pageSize: clips.length },
 		});
 
 		// 作成responseの配列には順序保障がないのでidでソートして厳密比較
@@ -409,7 +409,7 @@ describe('クリップ', () => {
 		const clips = await createMany({ isPublic: true });
 		const res = await usersClips({
 			userId: alice.id,
-			limit: clips.length,
+			pageSize: clips.length,
 			...parameters,
 		}, {
 			user: (user ?? (() => alice))(),
@@ -426,32 +426,31 @@ describe('クリップ', () => {
 		const aliceClip = await create({ isPublic: true });
 		const res = await usersClips({
 			userId: alice.id,
-			limit: 2,
+			pageSize: 2,
 		});
 		assert.deepStrictEqual(res, [aliceClip]);
 	});
 
-	test('の一覧はID指定で範囲選択ができる', async () => {
+	test('列表可按页码选择范围', async () => {
 		const clips = await createMany({ isPublic: true }, 7);
 		clips.sort(compareBy(s => s.id));
 		const res = await usersClips({
 			userId: alice.id,
-			sinceId: clips[1].id,
-			untilId: clips[5].id,
-			limit: 4,
+			page: 2,
+			pageSize: 3,
+			sort: 'oldest',
 		});
 
 		// Promise.allで返ってくる配列には順序保障がないのでidでソートして厳密比較
 		assert.deepStrictEqual(
 			res.sort(compareBy<Misskey.entities.Clip>(s => s.id)),
-			[clips[2], clips[3], clips[4]], // sinceIdとuntilId自体は結果に含まれない
-			clips[1].id + ' ... ' + clips[3].id + ' with ' + clips.map(s => s.id) + ' vs. ' + res.map(s => s.id));
+			[clips[3], clips[4], clips[5]]);
 	});
 
 	test.each([
 		{ label: 'userId未指定', parameters: { userId: undefined } },
-		{ label: 'limitゼロ', parameters: { limit: 0 } },
-		{ label: 'limit最大+1', parameters: { limit: 101 } },
+		{ label: 'pageSize 为零', parameters: { pageSize: 0 } },
+		{ label: 'pageSize 超过上限', parameters: { pageSize: 101 } },
 	])('の一覧は$labelだと取得できない', async ({ parameters }) => failedApiCall({
 		endpoint: 'users/clips',
 		parameters: {
@@ -512,12 +511,12 @@ describe('クリップ', () => {
 		};
 
 		const myFavorites = async (request: Partial<ApiRequest<'clips/my-favorites'>> = {}): Promise<Misskey.entities.Clip[]> => {
-			return successfulApiCall({
+			return (await successfulApiCall({
 				endpoint: 'clips/my-favorites',
 				parameters: {},
 				user: alice,
 				...request,
-			});
+			})).items;
 		};
 
 		beforeEach(async () => {
@@ -567,8 +566,7 @@ describe('クリップ', () => {
 				await favorite({ clipId: clip.id });
 			}
 
-			// pagenationはない。全部一気にとれる。
-			const favorited = await myFavorites();
+			const favorited = await myFavorites({ parameters: { pageSize: 100 } });
 			assert.strictEqual(favorited.length, clips.length);
 			for (const clip of favorited) {
 				assert.strictEqual(clip.favoritedCount, 1);

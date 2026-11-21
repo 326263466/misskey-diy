@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { watch, version as vueVersion } from 'vue';
+import { nextTick, watch, version as vueVersion } from 'vue';
+import { createHead } from '@unhead/vue/client';
 import { compareVersions } from 'compare-versions';
 import { version, lang, isSafeMode } from '@@/js/config.js';
 import defaultLightTheme from '@@/themes/l-light.json5';
@@ -19,7 +20,7 @@ import { isDeviceDarkmode } from '@/utility/is-device-darkmode.js';
 import { i18n } from '@/i18n.js';
 import { refreshCurrentAccount, login } from '@/accounts.js';
 import { store } from '@/store.js';
-import { fetchInstance, instance } from '@/instance.js';
+import { fetchInstance, instance, initializeSiteAccessUpdates } from '@/instance.js';
 import { updateDeviceKind } from '@/utility/device-kind.js';
 import { reloadChannel } from '@/utility/unison-reload.js';
 import { getUrlWithoutLoginId } from '@/utility/login-id.js';
@@ -40,6 +41,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	initializeInputWheel();
 	const imageFade = initializeImageFade({ animationsEnabled: () => prefer.s.animation });
 	const updateAnimationPreference = () => {
+		window.document.documentElement.dataset.animation = prefer.s.animation ? 'on' : 'off';
 		window.document.documentElement.style.setProperty('--MI-iconCloseTransitionDuration', prefer.s.animation ? '200ms' : '0ms');
 		window.document.documentElement.style.setProperty('--MI-iconCloseHoverRotation', prefer.s.animation ? '90deg' : '0deg');
 		imageFade.refresh();
@@ -51,6 +53,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 		imageFade.disconnect();
 		window.document.documentElement.style.removeProperty('--MI-iconCloseTransitionDuration');
 		window.document.documentElement.style.removeProperty('--MI-iconCloseHoverRotation');
+		delete window.document.documentElement.dataset.animation;
 	});
 	console.info(`v${version}`);
 
@@ -120,19 +123,19 @@ export async function common(createVue: () => Promise<App<Element>>) {
 
 	// 一斉リロード
 	reloadChannel.addEventListener('message', path => {
-		if (path !== null) window.location.href = path;
+		if (path.data !== null) window.location.href = path.data;
 		else window.location.reload();
 	});
 
 	//#region Set lang attr
 	const html = window.document.documentElement;
-	html.setAttribute('lang', 'zh-CN');
+	html.setAttribute('lang', lang);
 	//#endregion
 
 	await store.ready;
 	await deckStore.ready;
 
-	const fetchInstanceMetaPromise = fetchInstance();
+	const fetchInstanceMetaPromise = fetchInstance(!$i);
 
 	fetchInstanceMetaPromise.then(() => {
 		miLocalStorage.setItem('v', instance.version);
@@ -274,7 +277,9 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	});
 
 	await fetchInstanceMetaPromise;
+	initializeSiteAccessUpdates();
 	const app = await createVue();
+	app.use(createHead());
 
 	if (_DEV_) {
 		app.config.performance = true;
@@ -316,7 +321,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	window.onerror = null;
 	window.onunhandledrejection = null;
 
-	// 首个路由渲染完成后再移除服务端 Splash。
+	// 路由组件就绪后显示页面；区域数据加载由各自的加载状态反馈。
 	void waitForSplashReady().then(removeSplash);
 
 	//#region Self-XSS 対策メッセージ
@@ -350,9 +355,11 @@ export async function common(createVue: () => Promise<App<Element>>) {
 }
 
 async function waitForSplashReady() {
+	await nextTick();
 	const timeoutAt = performance.now() + 10000;
 
-	while (window.document.querySelector('#misskey_app [data-splash-gate]') != null && performance.now() < timeoutAt) {
+	while (performance.now() < timeoutAt && [...window.document.querySelectorAll('#misskey_app ._routeViewport [data-splash-gate]')].some(el =>
+		el.getClientRects().length > 0 && !el.closest('[data-route-active="false"], [inert]'))) {
 		await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 	}
 }

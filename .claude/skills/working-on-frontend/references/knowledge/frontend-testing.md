@@ -1,75 +1,59 @@
-# 前端测试（Vitest / Playwright）
+# Frontend 测试 (Vitest / Playwright)
 
-代理在交接和验证记录中统一使用简体中文。命令、路径、代码和已有测试名称保持原样。
-
-Misskey frontend のテスト構成。
-
-遵循 [AGENTS.md](../../../../../AGENTS.md#测试与执行效率)：先看已有覆盖，按风险补最小用例，优先复用现有文件。文案和纯样式默认不新增测试；界面验证优先利用现有页面或 Storybook，不为一次性截图、固定像素和类名断言新建测试。相关检查通过后停止，不自动追加浏览器或全量测试。
+Misskey frontend 的测试结构。
 
 ## Vitest (unit)
 
 ```bash
-# 替换实际文件，可一次传入多个路径；省略路径才会跑整套
-pnpm --filter frontend test test/unit/<file>.test.ts
+pnpm --filter frontend test                # 执行一次
+pnpm --filter frontend test-and-coverage   # 包含覆盖率
 ```
 
-覆盖率仅在明确需要时使用 `test-and-coverage`，不作为每次变更的默认步骤。
+### 分布
 
-### 配置
-
-- 主要位置：`packages/frontend/test/unit/*.test.ts`（如 `i18n.test.ts`、`theme.test.ts`、`is-birthday.test.ts`）
-- ビルドツール周りなど対象コードと隣接させた方が分かりやすいテストは、コードと同じディレクトリに `*.test.ts` として置く (例: [packages/frontend/lib/rollup-plugin-unwind-css-module-class-name.test.ts](../../../../../packages/frontend/lib/rollup-plugin-unwind-css-module-class-name.test.ts))
-- 组件行为也可复用该目录下的 Vue Testing Library 测试；不要为组件另建 `__tests__/` 目录。
-
-## 真实浏览器验证（按需）
-
-happy-dom 无法模拟的焦点、键盘、滚动定位、全屏和媒体交互，优先用现有页面或 Storybook 定向验证；需要自动回归覆盖时复用下述 Playwright E2E。
-
-间距、宽度、居中、圆角、主题配色等纯外观问题不新增浏览器测试，用现有页面、Storybook 或临时截图手动确认，截图不提交。
-
-不要为了界面微调扩展多宽度、主题和动画开关的笛卡尔组合；选能区分风险的代表场景。临时诊断和截图放在测试发现范围之外，交付前清理本任务产物。
+- 主要位置：`packages/frontend/test/*.test.ts` (例：`i18n.test.ts`, `theme.test.ts`, `is-birthday.test.ts`)
+- 对于构建工具等测试，若放在被测代码旁边更容易理解，就在同一目录中以 `*.test.ts` 命名 (例：[packages/frontend/lib/rollup-plugin-unwind-css-module-class-name.test.ts](../../../../../packages/frontend/lib/rollup-plugin-unwind-css-module-class-name.test.ts))
+- 公共组件 (`MkX.vue`) 的单元测试目前较少，未采用 `*.spec.ts` / `__tests__/` 形式 (通过 Storybook + Playwright 覆盖)
 
 ## Playwright E2E
 
-仅在涉及真实前后端流程且较轻验证不足时使用，不是新增功能的固定步骤。测试服务已准备好时，定向运行 `pnpm --filter frontend test:e2e test/e2e/<file>.spec.ts`；下面是需要搭建完整环境时的步骤。
-
-Playwright は **起動済みのテストサーバー** に対して走るため、unit より前提が多い。[.github/workflows/test-frontend.yml](../../../../../.github/workflows/test-frontend.yml) の `e2e` ジョブと同じ手順をローカルで踏む:
+Playwright 针对**已启动的测试服务器**运行，因此比 unit 测试需要更多前提。请在本地遵循与 [.github/workflows/test-frontend.yml](../../../../../.github/workflows/test-frontend.yml) 的 `e2e` job 相同的步骤：
 
 ```bash
-# 1. テスト用 DB / Redis を起動 (テスト用ポート。開発用の compose.local-db.yml ではない)
+# 1. 启动测试用 DB / Redis (使用测试端口，不是开发用 compose.local-db.yml)
 docker compose -f packages/backend/test/compose.yml up -d
 
-# 2. テスト設定を配置 (未作成なら。例示なので、cpコマンドは環境にあったコマンドに適宜読み替えること)
+# 2. 放置测试配置 (若尚未创建。这只是示例，请按环境将 cp 命令替换为合适的命令)
 cp .github/misskey/test.yml .config/test.yml
 
-# 3. 全体ビルド
+# 3. 全量构建
 pnpm build
 
-# 4. テストサーバー起動 + Playwright 実行 (いずれもルートから)
-pnpm e2e                # 内部で pnpm start:test を起動し http://localhost:61812 を待って Playwright を実行
+# 4. 启动测试服务器 + 运行 Playwright (均从仓库根目录执行)
+pnpm e2e                # 内部启动 pnpm start:test，等待 http://localhost:61812 后运行 Playwright
 ```
 
-- 設定: ルート [packages/frontend/playwright.config.ts](../../../../../packages/frontend/playwright.config.ts) で、`packages/frontend/test/e2e/` 配下の `*.spec.ts` を対象にする
-- テスト本体は [packages/frontend/test/e2e/](../../../../../packages/frontend/test/e2e/) 配下に配置する。
+- 配置：根目录的 [packages/frontend/playwright.config.ts](../../../../../packages/frontend/playwright.config.ts)，测试目标为 `packages/frontend/test/e2e/` 下的 `*.spec.ts`
+- 测试本体放在 [packages/frontend/test/e2e/](../../../../../packages/frontend/test/e2e/) 下。
 
-主要 UI 流程（登录、发帖、云盘等）缺少跨层覆盖时考虑 Playwright；已有覆盖充分则复用，不要求每项新功能新增 E2E 文件。
+新 frontend 功能的 E2E 原则上用 Playwright 编写。但范围仅限主要 UI 流程 (login / post / drive etc)，细粒度单元测试通常使用 Vitest 或 Storybook 替代。
 
-## Storybook (視覚確認 + Chromatic 視覚回帰)
+## Storybook (视觉检查 + Chromatic 视觉回归)
 
-詳細は → [storybook.md](storybook.md)。
+详情见 → [storybook.md](storybook.md)。
 
 ```bash
 pnpm --filter frontend storybook-dev      # http://localhost:6006
-pnpm --filter frontend build-storybook    # 静的ビルド
+pnpm --filter frontend build-storybook    # 静态构建
 ```
 
-各コンポーネント横に `*.stories.impl.ts` を併設する慣習 (例: `MkButton.stories.impl.ts`)。Chromatic (`pnpm --filter frontend chromatic`) で視覚回帰チェック。
+通常在各组件旁放置 `*.stories.impl.ts` (例：`MkButton.stories.impl.ts`)。使用 Chromatic (`pnpm --filter frontend chromatic`) 检查视觉回归。
 
-## ローカル DB / Redis
+## 本地 DB / Redis
 
-frontend のテスト種別で DB / Redis の要否が違う:
+frontend 的不同测试类型对 DB / Redis 的要求不同：
 
-- **Vitest (unit)** — DB 不要。ロジック / コンポーネント単体のテストで backend に繋がない (CI の `vitest` ジョブにも `services:` は無い)
-- **Playwright (E2E)** — テストサーバー (`pnpm start:test`) 経由で backend に繋ぐため DB / Redis が必要。**テスト用ポートの [packages/backend/test/compose.yml](../../../../../packages/backend/test/compose.yml)** を使う (上記 Playwright E2E の手順を参照)
+- **Vitest (unit)** — 无需 DB。逻辑 / 组件单元测试不连接 backend (CI 的 `vitest` job 也没有 `services:`)
+- **Playwright (E2E)** — 通过测试服务器 (`pnpm start:test`) 连接 backend，因此需要 DB / Redis。使用**测试端口的 [packages/backend/test/compose.yml](../../../../../packages/backend/test/compose.yml)** (参考上述 Playwright E2E 步骤)
 
-開発用の `compose.local-db.yml` (db `5432` / redis `6379`) は **テストには使わない**。テスト用の `packages/backend/test/compose.yml` (`54312` / `56312`) とはポートが異なり、混同すると接続できない。
+开发用 `compose.local-db.yml` (db `5432` / redis `6379`) **不用于测试**。它与测试用 `packages/backend/test/compose.yml` (`54312` / `56312`) 端口不同，混淆后会无法连接。

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard :tabs="headerTabs">
+<PageWithHeader contentCard>
 	<div class="_pageBody">
 		<SearchMarker path="/admin/settings" :label="i18n.ts.general" :keywords="['general', 'settings']" icon="ti ti-settings">
 			<div class="_gaps_m">
@@ -538,8 +538,6 @@ async function openSetupWizard() {
 		closed: () => dispose(),
 	});
 }
-
-const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: i18n.ts.general,

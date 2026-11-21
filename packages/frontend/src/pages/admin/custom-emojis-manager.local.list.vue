@@ -16,15 +16,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton small danger :disabled="operationBusy || loading || !canInteract || editingItem != null || selectedIds.size === 0" @click="onDeleteButtonClicked">{{ i18n.ts.delete }} ({{ selectedIds.size }})</MkButton>
 			<MkButton small :disabled="operationBusy || !canInteract || editingItem != null || (drafts.size === 0 && selectedIds.size === 0)" @click="onResetButtonClicked">{{ i18n.ts.reset }}</MkButton>
 			<MkButton v-tooltip.noDelay="i18n.ts._customEmojisManager._gridCommon.copySelectionRows" small iconOnly :disabled="selectedIds.size === 0 || !canInteract" :aria-label="i18n.ts._customEmojisManager._gridCommon.copySelectionRows" @click="copySelectedRows"><i class="ti ti-copy" aria-hidden="true"></i></MkButton>
-			<MkButton v-tooltip.noDelay="i18n.ts.reload" small iconOnly :wait="loading" :disabled="operationBusy || !canInteract" :aria-label="i18n.ts.reload" @click="refreshCustomEmojis"><i class="ti ti-refresh" aria-hidden="true"></i></MkButton>
+			<MkButton v-tooltip.noDelay="i18n.ts.reload" small iconOnly :wait="loading" :minWait="400" :disabled="operationBusy || !canInteract" :aria-label="i18n.ts.reload" @click="refreshCustomEmojis"><i class="ti ti-refresh" aria-hidden="true"></i></MkButton>
 			<MkButton v-tooltip.noDelay="i18n.ts._customEmojisManager._gridCommon.registrationLogs" small iconOnly :disabled="!canInteract" :aria-label="i18n.ts._customEmojisManager._gridCommon.registrationLogs" @click="logsOpening = true"><i class="ti ti-notes" aria-hidden="true"></i></MkButton>
 		</div>
 	</Teleport>
-	<div class="_adminPanelInset">
-		<MkLoading v-if="!initialized && loading"/>
-		<MkError v-else-if="loadError" @retry="loadPage"/>
-		<MkResult v-else-if="visibleItems.length === 0" type="empty" :text="i18n.ts._customEmojisManager._local._list.emojisNothing"/>
-		<ul v-else :class="$style.gallery" :aria-label="i18n.ts._customEmojisManager._local.tabTitleList">
+	<MkPagination :paginator="paginator" :disabled="operationBusy || !canInteract" :autoLoad="!operationBusy" :pullToRefresh="false">
+		<template #empty><MkResult type="empty" :text="i18n.ts._customEmojisManager._local._list.emojisNothing"/></template>
+		<template #default><ul :class="$style.gallery" :aria-label="i18n.ts._customEmojisManager._local.tabTitleList">
 			<li v-for="item in visibleItems" :key="item.id" :class="[$style.emojiItem, { [$style.changedItem]: drafts.has(item.id), [$style.selectedItem]: selectedIds.has(item.id), [$style.invalidItem]: validationErrors.get(item.id) != null }]" @contextmenu="onRowContextMenu(item, $event)">
 				<input type="checkbox" :class="[$style.checkbox, $style.itemCheckbox]" :checked="selectedIds.has(item.id)" :disabled="operationBusy || loading || !canInteract" :aria-label="`${i18n.ts.delete}: ${item.name}`" @change="toggleSelection(item.id, $event)"/>
 				<button type="button" class="_button" :class="$style.preview" :disabled="operationBusy || loading || !canInteract" :aria-label="`${i18n.ts.details}: ${item.name}`" aria-haspopup="dialog" @click="openEditor(item, $event, true)"><img :src="item.url" :alt="item.name" loading="lazy"/></button>
@@ -36,13 +34,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<p v-if="validationErrors.get(item.id)" :class="$style.validationError">{{ validationErrors.get(item.id) }}</p>
 				</div>
 			</li>
-		</ul>
-	</div>
-	<MkPaginationBar v-if="initialized" v-model:page="currentPage" v-model:pageSize="pageSize" :items="visibleItems" :total="totalCount" :disabled="operationBusy || loading || !canInteract"/>
+		</ul></template>
+	</MkPagination>
 </div>
 <Teleport to="#misskey-popups" defer>
 	<XSearch v-if="searchWindowOpening" :query="searchQuery" @queryUpdated="searchQuery = $event" @search="onSearchRequest" @closed="onSearchClosed"/>
-	<MkModalWindow v-if="bulkEditorOpening" ref="bulkEditorWindow" :width="820" :height="620" :closeOnBackdrop="false" @close="closeBulkEditor" @esc="closeBulkEditor" @closed="onBulkEditorClosed">
+	<MkModalWindow v-if="bulkEditorOpening" ref="bulkEditorWindow" :width="820" :height="620" autoHeight :closeOnBackdrop="false" @close="closeBulkEditor" @esc="closeBulkEditor" @closed="onBulkEditorClosed">
 		<template #header>{{ i18n.ts.edit }} ({{ bulkItems.length }})</template>
 		<div :class="$style.bulkEditor"><MkGrid :data="bulkItems" :settings="bulkGridSettings" :class="$style.bulkGrid" v-on="bulkGridEvents"/></div>
 		<template #footer><div class="_buttons"><MkButton small primary :disabled="bulkEditorClosing || !bulkValid || !canInteract" @click="applyBulkEditor">{{ i18n.ts.apply }}</MkButton><MkButton small @click="closeBulkEditor">{{ i18n.ts.cancel }}</MkButton></div></template>
@@ -83,7 +80,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</MkModalWindow>
 	<MkModalWindow v-if="logsOpening" ref="logsWindow" :width="740" :height="580" autoHeight @close="logsWindow?.close()" @esc="logsWindow?.close()" @closed="logsOpening = false">
 		<template #header>{{ i18n.ts._customEmojisManager._gridCommon.registrationLogs }}</template>
-		<div class="_spacer _spacerCard"><XRegisterLogs :logs="requestLogs"/></div>
+		<div class="_spacer _spacerCard"><XRegisterLogs :logs="requestLogs" inModal/></div>
 	</MkModalWindow>
 </Teleport>
 </template>
@@ -108,7 +105,7 @@ export type EmojiSearchQuery = {
 </script>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, inject, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, defineAsyncComponent, inject, markRaw, nextTick, onActivated, onDeactivated, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { RequestLogItem } from '@/pages/admin/custom-emojis-manager.impl.js';
 import type { CellValue } from '@/components/grid/cell.js';
@@ -122,9 +119,11 @@ import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
-import MkPaginationBar, { DEFAULT_PAGE_SIZE } from '@/components/MkPaginationBar.vue';
+import MkPagination from '@/components/MkPagination.vue';
+import { DEFAULT_PAGE_SIZE } from '@/components/MkPaginationBar.vue';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { selectFile } from '@/utility/drive.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { DI } from '@/di.js';
@@ -160,12 +159,6 @@ const root = useTemplateRef('root');
 const pageActive = inject(DI.pageActive, ref(true));
 const componentActive = ref(true);
 const canInteract = computed(() => pageActive.value && componentActive.value);
-const initialized = ref(false);
-const loading = ref(true);
-const loadError = ref(false);
-const currentPage = ref(1);
-const pageSize = ref(DEFAULT_PAGE_SIZE);
-const totalCount = ref(0);
 const operationBusy = ref(false);
 
 // 草稿和删除选择按 ID 保存；翻页、筛选和重新请求只替换当前可见行。
@@ -200,11 +193,24 @@ let searchFocusTarget: HTMLElement | null = null;
 const logsOpening = ref(false);
 const logsWindow = useTemplateRef('logsWindow');
 const requestLogs = ref<RequestLogItem[]>([]);
-let appliedQuery = buildQuery(searchQuery.value);
-let appliedSort: Misskey.entities.V2AdminEmojiListRequest['sortKeys'];
-let controller: AbortController | null = null;
-let requestRevision = 0;
-let interrupted = false;
+const appliedParams = ref<Misskey.entities.V2AdminEmojiListRequest>({ query: buildQuery(searchQuery.value) });
+const paginator = markRaw(new PagedPaginator('v2/admin/emoji/list', {
+	pageSize: DEFAULT_PAGE_SIZE,
+	computedParams: computed(() => appliedParams.value),
+}));
+const loading = paginator.fetching;
+watch(paginator.response, result => {
+	if (!result) return;
+	for (const emoji of result.items) {
+		// 不用最新响应覆盖未提交草稿的基线，避免刷新把失败编辑抹掉。
+		if (!drafts.value.has(emoji.id)) originals.value.set(emoji.id, fromEmoji(emoji));
+	}
+	visibleIds.value = result.items.map(emoji => emoji.id);
+	const visible = new Set(visibleIds.value);
+	for (const id of originals.value.keys()) {
+		if (!visible.has(id) && !drafts.value.has(id) && !selectedIds.value.has(id)) originals.value.delete(id);
+	}
+});
 
 function copyItem(item: EmojiItem): EmojiItem {
 	return { ...item, roleIdsThatCanBeUsedThisEmojiAsReaction: item.roleIdsThatCanBeUsedThisEmojiAsReaction.map(role => ({ ...role })), omittedUpdateFields: item.omittedUpdateFields?.slice() };
@@ -248,68 +254,21 @@ function buildQuery(query: EmojiSearchQuery): Misskey.entities.V2AdminEmojiListR
 }
 
 function cancelLoad() {
-	interrupted ||= loading.value;
-	requestRevision++;
-	controller?.abort();
-	controller = null;
-	loading.value = false;
+	paginator.invalidate();
 }
 
-// 加载 currentPage；页码和条数由分页组件双向绑定。
 async function loadPage() {
-	if (!canInteract.value) {
-		interrupted = true;
-		return;
-	}
-	controller?.abort();
-	const currentController = new AbortController();
-	controller = currentController;
-	const request = ++requestRevision;
-	interrupted = false;
-	loading.value = true;
-	loadError.value = false;
-	const target = currentPage.value;
-	try {
-		const result = await misskeyApi('v2/admin/emoji/list', { query: appliedQuery, sortKeys: appliedSort, limit: pageSize.value, page: target }, undefined, currentController.signal);
-		if (request !== requestRevision || !canInteract.value) return;
-		const lastPage = Math.max(1, result.allPages);
-		if (target > lastPage) {
-			// 改页码后由 watch 重新加载最后一页。
-			currentPage.value = lastPage;
-			return;
-		}
-		for (const emoji of result.emojis) {
-			// 不用最新响应覆盖未提交草稿的基线，避免刷新把失败编辑抹掉。
-			if (!drafts.value.has(emoji.id)) originals.value.set(emoji.id, fromEmoji(emoji));
-		}
-		visibleIds.value = result.emojis.map(emoji => emoji.id);
-		const visible = new Set(visibleIds.value);
-		for (const id of originals.value.keys()) {
-			if (!visible.has(id) && !drafts.value.has(id) && !selectedIds.value.has(id)) originals.value.delete(id);
-		}
-		totalCount.value = result.allCount;
-		initialized.value = true;
-	} catch {
-		if (request === requestRevision && !currentController.signal.aborted) {
-			loadError.value = true;
-			initialized.value = true;
-		}
-	} finally {
-		if (request === requestRevision) {
-			loading.value = false;
-			controller = null;
-		}
-	}
+	if (canInteract.value) await paginator.reload();
 }
 
 function refreshCustomEmojis() { return loadPage(); }
 
 function onSearchRequest() {
 	if (operationBusy.value || !canInteract.value) return;
-	appliedQuery = buildQuery(searchQuery.value);
-	appliedSort = searchQuery.value.sortOrders.map(({ key, direction }) => `${direction}${key}`) as Misskey.entities.V2AdminEmojiListRequest['sortKeys'];
-	if (currentPage.value !== 1) currentPage.value = 1;
-	else void loadPage();
+	appliedParams.value = {
+		query: buildQuery(searchQuery.value),
+		sortKeys: searchQuery.value.sortOrders.map(({ key, direction }) => `${direction}${key}`) as Misskey.entities.V2AdminEmojiListRequest['sortKeys'],
+	};
 }
 
 function openSearchWindow(event: PointerEvent) {
@@ -753,12 +712,8 @@ watch(canInteract, active => {
 		bulkItems.value = [];
 		bulkEditorBase.clear();
 		bulkFocusTarget = null;
-	} else if (interrupted) {
-		void loadPage();
 	}
 }, { flush: 'sync' });
-watch([currentPage, pageSize], () => { void loadPage(); });
-onMounted(() => { void loadPage(); });
 onActivated(() => { componentActive.value = true; });
 onDeactivated(() => { componentActive.value = false; });
 onUnmounted(() => { componentActive.value = false; cancelLoad(); });

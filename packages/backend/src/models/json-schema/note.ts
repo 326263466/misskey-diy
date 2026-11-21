@@ -43,10 +43,6 @@ export const packedNoteSchema = {
 			type: 'string',
 			optional: false, nullable: true,
 		},
-		cw: {
-			type: 'string',
-			optional: true, nullable: true,
-		},
 		userId: {
 			type: 'string',
 			optional: false, nullable: false,
@@ -258,6 +254,7 @@ export const packedNoteSchema = {
 		repliesCount: {
 			type: 'number',
 			optional: false, nullable: false,
+			description: 'Number of visible reply descendants, including all nested replies.',
 		},
 		viewsCount: { type: 'integer', optional: false, nullable: false },
 		favoritesCount: { type: 'integer', optional: false, nullable: false },

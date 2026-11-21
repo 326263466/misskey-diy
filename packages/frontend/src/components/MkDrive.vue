@@ -4,25 +4,32 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkStickyContainer :class="[$style.root, { [$style.contentCard]: contentCard, _panel: contentCard }]">
+<MkStickyContainer :class="[$style.root, { [$style.contentCard]: contentCard, [$style.autoHeight]: autoHeight, _panel: contentCard }]">
 	<template #header>
 		<nav :class="$style.nav">
+			<button v-if="folder != null || canGoBack" type="button" class="_button" :class="$style.navMenu" :aria-label="i18n.ts.goBack" :disabled="isBusy" @click="goBack"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 			<div :class="$style.navPathScroller">
-				<div :class="$style.navPath" @contextmenu.prevent.stop="() => {}">
+				<div :class="$style.navPath">
 					<XNavFolder
 						:class="[$style.navPathItem, { [$style.navCurrent]: folder == null }]"
 						:parentFolder="folder"
+						:isDisabled="isBusy"
+						:canManage="select !== 'folder'"
 						@click="navigate(null)"
 						@upload="onUploadRequested"
+						@moveFiles="moveFiles"
 					/>
-					<template v-for="f in hierarchyFolders">
+					<template v-for="f in hierarchyFolders" :key="f.id">
 						<span :class="[$style.navPathItem, $style.navSeparator]"><i class="ti ti-chevron-right"></i></span>
 						<XNavFolder
 							:folder="f"
 							:parentFolder="folder"
+							:isDisabled="isBusy"
+							:canManage="select !== 'folder'"
 							:class="[$style.navPathItem]"
 							@click="navigate(f)"
 							@upload="onUploadRequested"
+							@moveFiles="moveFiles"
 						/>
 					</template>
 					<span v-if="folder != null" :class="[$style.navPathItem, $style.navSeparator]"><i class="ti ti-chevron-right"></i></span>
@@ -30,202 +37,80 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 			<div :class="$style.navToolbar">
-				<MkButton :class="$style.navAction" small primary :aria-label="i18n.ts.upload" @click="chooseFileFromPcAndUpload({ multiple: true, folderId: folder?.id })">
+				<MkSelect v-if="contentCard && select !== 'folder'" v-model="sortModeSelect" :items="sortOptions" inline :class="[$style.sortSelect, $style.headerSort]" :disabled="fetching || isBusy" :aria-label="i18n.ts.sort">
+					<template #prefix><i class="ti ti-arrows-sort" aria-hidden="true"></i></template>
+				</MkSelect>
+				<MkButton v-if="select !== 'folder'" :class="$style.navAction" small :aria-label="i18n.ts._drive.upload" :disabled="fetching || isBusy" @click="showUploadOptions">
 					<i class="ti ti-upload" aria-hidden="true"></i>
-					<span :class="$style.navToolbarLabel">{{ i18n.ts.upload }}</span>
+					<span :class="$style.navToolbarLabel">{{ i18n.ts._drive.upload }}</span>
+					<i class="ti ti-chevron-down" aria-hidden="true"></i>
 				</MkButton>
-				<MkButton :class="$style.navAction" small :aria-label="i18n.ts.createFolder" @click="createFolder">
+				<MkButton :class="$style.navAction" small :aria-label="i18n.ts.createFolder" :disabled="fetching || isBusy" @click="createFolder">
 					<i class="ti ti-folder-plus" aria-hidden="true"></i>
 					<span :class="$style.navToolbarLabel">{{ i18n.ts.createFolder }}</span>
 				</MkButton>
-				<button class="_button" :class="$style.navMenu" :aria-label="i18n.ts.more" :disabled="fetching" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 			</div>
 		</nav>
+		<div v-if="select !== 'folder' && (!contentCard || (select == null && selectedFiles.length > 0))" :class="$style.selectionBar">
+			<MkSelect v-if="!contentCard" v-model="sortModeSelect" :items="sortOptions" inline :class="$style.sortSelect" :disabled="fetching || isBusy" :aria-label="i18n.ts.sort">
+				<template #prefix><i class="ti ti-arrows-sort" aria-hidden="true"></i></template>
+			</MkSelect>
+			<MkButton v-if="select == null && selectedFiles.length > 0" :class="$style.navAction" small :disabled="isBusy" @click="moveFiles(selectedFiles)"><i class="ti ti-folder-symlink" aria-hidden="true"></i> {{ i18n.ts.move }}</MkButton>
+			<MkButton v-if="select == null && selectedFiles.length > 0" :class="$style.navAction" small danger :disabled="isBusy" @click="deleteFilesBulk"><i class="ti ti-trash" aria-hidden="true"></i> {{ i18n.ts.delete }}</MkButton>
+		</div>
 	</template>
 
 	<div :class="$style.body">
-		<div v-if="select === 'folder'">
-			<template v-if="folder == null">
-				<MkButton v-if="!isRootSelected" @click="isRootSelected = true">
-					<i class="ti ti-square"></i> {{ i18n.ts.selectFolder }}
-				</MkButton>
-				<MkButton v-else @click="isRootSelected = false">
-					<i class="ti ti-checkbox"></i> {{ i18n.ts.unselectFolder }}
-				</MkButton>
-			</template>
-			<template v-else>
-				<MkButton v-if="!selectedFolders.some(f => f.id === folder!.id)" @click="selectedFolders.push(folder)">
-					<i class="ti ti-square"></i> {{ i18n.ts.selectFolder }}
-				</MkButton>
-				<MkButton v-else @click="selectedFolders = selectedFolders.filter(f => f.id !== folder!.id)">
-					<i class="ti ti-checkbox"></i> {{ i18n.ts.unselectFolder }}
-				</MkButton>
-			</template>
-		</div>
-
+		<MkError v-if="loadFailed" @retry="cd(requestedFolderId)"/>
 		<div
+			v-else
+			class="_pageScrollable"
 			:class="[$style.main, { [$style.fetching]: fetching }]"
 			@dragover.prevent.stop="onDragover"
 			@dragenter="onDragenter"
 			@dragleave="onDragleave"
 			@drop.prevent.stop="onDrop"
-			@contextmenu.stop="onContextmenu"
+			@contextmenu="onSelectionContextmenu"
 		>
-			<div :class="$style.tipContainer">
-				<MkTip k="drive"><div v-html="i18n.ts.driveAboutTip"></div></MkTip>
-			</div>
-
-			<section v-if="foldersPaginator.items.value.length > 0" :class="$style.section">
-				<h2 :class="$style.sectionTitle"><i class="ti ti-folder" aria-hidden="true"></i>{{ i18n.ts.folder }}</h2>
-				<div :class="$style.folders">
-					<XFolder
-						v-for="(f, i) in foldersPaginator.items.value"
-						:key="f.id"
-						v-anim="i"
-						:data-scroll-anchor="f.id"
-						:folder="f"
-						:selectMode="select === 'folder'"
-						:isSelected="selectedFolders.some(x => x.id === f.id)"
-						@chosen="chooseFolder"
-						@unchose="unchoseFolder"
-						@click="navigate(f)"
-						@upload="onUploadRequested"
-						@dragstart="isDragSource = true"
-						@dragend="isDragSource = false"
-					/>
-				</div>
-				<MkButton v-if="foldersPaginator.canFetchOlder.value" :class="$style.loadMore" primary rounded @click="foldersPaginator.fetchOlder()">{{ i18n.ts.loadMore }}</MkButton>
-			</section>
-
-			<section v-if="filesPaginator.items.value.length > 0" :class="$style.section">
-				<h2 :class="$style.sectionTitle"><i class="ti ti-files" aria-hidden="true"></i>{{ i18n.ts.files }}</h2>
-				<template v-if="shouldBeGroupedByDate">
-					<MkStickyContainer v-for="item in filesTimeline" :key="monthKey(item.date)">
-						<template #header>
-							<div :class="$style.date">
-								<button
-									type="button"
-									class="_button"
-									:class="$style.dateToggle"
-									:aria-expanded="!collapsedMonths.has(monthKey(item.date))"
-									:aria-label="`${monthKey(item.date)} ${collapsedMonths.has(monthKey(item.date)) ? i18n.ts._drive.expandGroup : i18n.ts._drive.collapse}`"
-									@click="toggleMonth(item.date)"
-								>
-									<i :class="collapsedMonths.has(monthKey(item.date)) ? 'ti ti-chevron-right' : 'ti ti-chevron-down'" aria-hidden="true"></i>
-									<span>{{ monthKey(item.date) }}</span>
-									<span :class="$style.dateCount">{{ item.items.length }}</span>
-								</button>
-							</div>
-						</template>
-
-						<Transition
-							:enterActiveClass="prefer.s.animation ? $style.folderToggleEnterActive : ''"
-							:leaveActiveClass="prefer.s.animation ? $style.folderToggleLeaveActive : ''"
-							:enterFromClass="prefer.s.animation ? $style.folderToggleEnterFrom : ''"
-							:leaveToClass="prefer.s.animation ? $style.folderToggleLeaveTo : ''"
-						>
-							<div v-show="!collapsedMonths.has(monthKey(item.date))" :class="$style.collapseBody">
-								<div :class="$style.collapseInner">
-									<TransitionGroup
-										tag="div"
-										:enterActiveClass="prefer.s.animation ? $style.transition_files_enterActive : ''"
-										:leaveActiveClass="prefer.s.animation ? $style.transition_files_leaveActive : ''"
-										:enterFromClass="prefer.s.animation ? $style.transition_files_enterFrom : ''"
-										:leaveToClass="prefer.s.animation ? $style.transition_files_leaveTo : ''"
-										:moveClass="prefer.s.animation ? $style.transition_files_move : ''"
-										:class="$style.files"
-									>
-										<XFile
-											v-for="file in item.items" :key="file.id"
-											:data-scroll-anchor="file.id"
-											:file="file"
-											:folder="folder"
-											:isSelected="selectedFiles.some(x => x.id === file.id)"
-											:isDisabled="excludeSensitive && file.isSensitive"
-											@click="onFileClick($event, file)"
-											@dragstart="onFileDragstart(file, $event)"
-											@dragend="isDragSource = false"
-										/>
-									</TransitionGroup>
-								</div>
-							</div>
-						</Transition>
-					</MkStickyContainer>
-				</template>
-				<TransitionGroup
-					v-else
-					tag="div"
-					:enterActiveClass="prefer.s.animation ? $style.transition_files_enterActive : ''"
-					:leaveActiveClass="prefer.s.animation ? $style.transition_files_leaveActive : ''"
-					:enterFromClass="prefer.s.animation ? $style.transition_files_enterFrom : ''"
-					:leaveToClass="prefer.s.animation ? $style.transition_files_leaveTo : ''"
-					:moveClass="prefer.s.animation ? $style.transition_files_move : ''"
-					:class="$style.files"
-				>
-					<XFile
-						v-for="file in filesPaginator.items.value" :key="file.id"
-						:data-scroll-anchor="file.id"
-						:file="file"
-						:folder="folder"
-						:isSelected="selectedFiles.some(x => x.id === file.id)"
-						:isDisabled="excludeSensitive && file.isSensitive"
-						@click="onFileClick($event, file)"
-						@dragstart="onFileDragstart(file, $event)"
-						@dragend="isDragSource = false"
-					/>
-				</TransitionGroup>
-
-				<MkButton
-					v-show="canFetchFiles"
-					v-appear="shouldEnableInfiniteScroll ? fetchMoreFiles : null"
-					:class="$style.loadMore"
-					primary
-					rounded
-					@click="fetchMoreFiles"
-				>
-					{{ i18n.ts.loadMore }}
+			<div v-if="select === 'folder' && multiple" :class="$style.folderSelection">
+				<MkButton :disabled="fetching || isBusy" :aria-pressed="isCurrentFolderSelected" @click="toggleCurrentFolder">
+					<i v-if="isCurrentFolderSelected" class="ti ti-check" aria-hidden="true"></i>
+					{{ isCurrentFolderSelected ? i18n.ts.unselectFolder : i18n.ts.selectFolder }}
 				</MkButton>
-			</section>
-
-			<div v-if="filesPaginator.items.value.length == 0 && foldersPaginator.items.value.length == 0 && !fetching" :class="$style.empty">
-				<div v-if="draghover">{{ i18n.ts.dropHereToUpload }}</div>
-				<div v-if="!draghover && folder == null"><strong>{{ i18n.ts.emptyDrive }}</strong></div>
-				<div v-if="!draghover && folder != null">{{ i18n.ts.emptyFolder }}</div>
 			</div>
+			<slot name="content"><MkDriveContents/></slot>
 		</div>
-		<MkLoading v-if="fetching"/>
+		<MkLoading v-if="fetching && !loadFailed" :class="$style.loading"/>
 		<div v-if="draghover" :class="$style.dropzone"></div>
 	</div>
 
-	<template #footer>
-		<div v-if="isEditMode" :class="$style.footer">
-			<MkButton primary rounded @click="moveFilesBulk()"><i class="ti ti-folder-symlink"></i> {{ i18n.ts.move }}...</MkButton>
-		</div>
-	</template>
 </MkStickyContainer>
 </template>
 
 <script lang="ts" setup>
-import { onBeforeUnmount, onMounted, ref, watch, computed, Transition, TransitionGroup, markRaw } from 'vue';
+import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch, computed, markRaw, provide, inject } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkButton from './MkButton.vue';
+import MkSelect from '@/components/MkSelect.vue';
 import type { MenuItem } from '@/types/menu.js';
 import XNavFolder from '@/components/MkDrive.navFolder.vue';
-import XFolder from '@/components/MkDrive.folder.vue';
-import XFile from '@/components/MkDrive.file.vue';
+import MkDriveContents from '@/components/MkDriveContents.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { useStream } from '@/stream.js';
 import { i18n } from '@/i18n.js';
 import { claimAchievement } from '@/utility/achievements.js';
-import { prefer } from '@/preferences.js';
-import { chooseFileFromPcAndUpload, selectDriveFolder } from '@/utility/drive.js';
+import { chooseFileFromPcAndUpload } from '@/utility/drive.js';
 import { store } from '@/store.js';
 import { makeDateGroupedTimelineComputedRef } from '@/utility/timeline-date-separate.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
 import { checkDragDataType, getDragData, setDragData } from '@/drag-and-drop.js';
 import { getDriveFileMenu } from '@/utility/get-drive-file-menu.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
+import { driveContextKey } from '@/composables/use-drive-context.js';
+import type { DriveContext } from '@/composables/use-drive-context.js';
+import { moveDriveFiles, moveDriveFilesWithDialog } from '@/utility/drive-management.js';
+import { DI } from '@/di.js';
 
 const props = withDefaults(defineProps<{
 	initialFolder?: Misskey.entities.DriveFolder | Misskey.entities.DriveFolder['id'] | null;
@@ -233,17 +118,19 @@ const props = withDefaults(defineProps<{
 	multiple?: boolean;
 	excludeSensitive?: boolean;
 	select?: 'file' | 'folder' | null;
-	forceDisableInfiniteScroll?: boolean;
 	contentCard?: boolean;
+	autoHeight?: boolean;
 	controlledNavigation?: boolean;
+	canGoBack?: boolean;
 }>(), {
 	initialFolder: null,
 	multiple: false,
 	excludeSensitive: false,
 	select: null,
-	forceDisableInfiniteScroll: false,
 	contentCard: false,
+	autoHeight: false,
 	controlledNavigation: false,
+	canGoBack: false,
 });
 
 const emit = defineEmits<{
@@ -252,11 +139,8 @@ const emit = defineEmits<{
 	(ev: 'cd', v: Misskey.entities.DriveFolder | null): void;
 	(ev: 'navigate', folderId: string | null): void;
 	(ev: 'openFile', file: Misskey.entities.DriveFile): void;
+	(ev: 'back'): void;
 }>();
-
-const shouldEnableInfiniteScroll = computed(() => {
-	return !props.forceDisableInfiniteScroll;
-});
 
 const folder = ref<Misskey.entities.DriveFolder | null>(null);
 const hierarchyFolders = ref<Misskey.entities.DriveFolder[]>([]);
@@ -268,13 +152,43 @@ const draghover = ref(false);
 // (自分自身の階層にドロップできないようにするためのフラグ)
 const isDragSource = ref(false);
 
-const isEditMode = ref(false);
+const isBusy = ref(false);
+const pageActive = inject(DI.pageActive, ref(true));
+const componentActive = ref(true);
+const active = computed(() => pageActive.value && componentActive.value);
+onActivated(() => { componentActive.value = true; });
+onDeactivated(() => { componentActive.value = false; });
 
 const selectedFiles = ref<Misskey.entities.DriveFile[]>([]);
 const selectedFolders = ref<Misskey.entities.DriveFolder[]>([]);
 const isRootSelected = ref(false);
+const selectedFileIds = computed(() => new Set(selectedFiles.value.map(file => file.id)));
+const isFileSelectionMode = computed(() => props.select === 'file' || (props.select == null && selectedFiles.value.length > 0));
+const canSelectMultiple = computed(() => props.select === 'file' ? props.multiple : props.select == null);
+const isCurrentFolderSelected = computed(() => folder.value == null ? isRootSelected.value : selectedFolders.value.some(f => f.id === folder.value?.id));
+const folderHistory = ref<(Misskey.entities.DriveFolder | null)[]>([]);
+const canGoBack = computed(() => props.controlledNavigation ? props.canGoBack : folderHistory.value.length > 0);
+let lastSelectedFileId: string | null = null;
+
+function clearSelection() {
+	if (isBusy.value) return;
+	selectedFiles.value = [];
+	lastSelectedFileId = null;
+}
+
+function toggleCurrentFolder() {
+	if (fetching.value || isBusy.value) return;
+	if (folder.value == null) {
+		isRootSelected.value = !isRootSelected.value;
+	} else if (isCurrentFolderSelected.value) {
+		unchoseFolder(folder.value);
+	} else {
+		chooseFolder(folder.value);
+	}
+}
 
 watch(selectedFiles, () => {
+	if (selectedFiles.value.length === 0) lastSelectedFileId = null;
 	emit('changeSelectedFiles', selectedFiles.value);
 }, { deep: true });
 
@@ -282,34 +196,50 @@ watch([selectedFolders, isRootSelected], () => {
 	emit('changeSelectedFolders', isRootSelected.value ? [null, ...selectedFolders.value] : selectedFolders.value);
 });
 
-const fetching = ref(true);
+const initializing = ref(true);
+const loadFailed = ref(false);
+let requestedFolderId: string | null = props.initialFolder && typeof props.initialFolder === 'object' ? props.initialFolder.id : props.initialFolder ?? null;
 
 const sortModeSelect = ref<NonNullable<Misskey.entities.DriveFilesRequest['sort']>>('+createdAt');
+const sortOptions = computed(() => [
+	{ value: '+createdAt' as const, label: `${i18n.ts.registeredDate} (${i18n.ts.descendingOrder})` },
+	{ value: '-createdAt' as const, label: `${i18n.ts.registeredDate} (${i18n.ts.ascendingOrder})` },
+	{ value: '+size' as const, label: `${i18n.ts.size} (${i18n.ts.descendingOrder})` },
+	{ value: '-size' as const, label: `${i18n.ts.size} (${i18n.ts.ascendingOrder})` },
+	{ value: '+name' as const, label: `${i18n.ts.name} (${i18n.ts.descendingOrder})` },
+	{ value: '-name' as const, label: `${i18n.ts.name} (${i18n.ts.ascendingOrder})` },
+]);
 
-const filesPaginator = markRaw(new Paginator('drive/files', {
-	limit: 30,
-	canFetchDetection: 'limit',
-	params: () => ({ // 自動でリロードしたくないためcomputedParamsは使わない
-		folderId: folder.value ? folder.value.id : null,
-		type: props.type,
-		sort: ['-createdAt', '+createdAt'].includes(sortModeSelect.value) ? null : sortModeSelect.value,
-	}),
-}));
-const foldersPaginator = markRaw(new Paginator('drive/folders', {
-	limit: 30,
-	canFetchDetection: 'limit',
-	params: () => ({ // 自動でリロードしたくないためcomputedParamsは使わない
-		folderId: folder.value ? folder.value.id : null,
-	}),
-}));
+const fileParams = { folderId: null as string | null, type: props.type, sort: sortModeSelect.value };
+const folderParams = { folderId: null as string | null };
+const filesPaginator = markRaw(new PagedPaginator('drive/files', { pageSize: 30, params: fileParams }));
+const foldersPaginator = markRaw(new PagedPaginator('drive/folders', { pageSize: 30, params: folderParams }));
+const fetching = computed(() => initializing.value || filesPaginator.fetching.value || foldersPaginator.fetching.value);
 
-const canFetchFiles = computed(() => !fetching.value && (filesPaginator.order.value === 'oldest' ? filesPaginator.canFetchNewer.value : filesPaginator.canFetchOlder.value));
+watch([folder, fetching], () => {
+	if (props.select !== 'folder' || props.multiple) return;
+	selectedFolders.value = !fetching.value && folder.value != null ? [folder.value] : [];
+	isRootSelected.value = !fetching.value && folder.value == null;
+});
+const selectableFiles = computed(() => filesPaginator.items.value.filter(file => !props.excludeSensitive || !file.isSensitive));
+const allLoadedSelected = computed(() => getSelectionState(filesPaginator.items.value) === 'true');
 
-async function fetchMoreFiles() {
-	if (filesPaginator.order.value === 'oldest') {
-		filesPaginator.fetchNewer();
+function getSelectionState(files: Misskey.entities.DriveFile[]): 'true' | 'false' | 'mixed' {
+	const selectable = files.filter(file => !props.excludeSensitive || !file.isSensitive);
+	if (selectable.length === 0) return 'false';
+	const selectedCount = selectable.filter(file => selectedFileIds.value.has(file.id)).length;
+	return selectedCount === selectable.length ? 'true' : selectedCount === 0 ? 'false' : 'mixed';
+}
+
+function toggleFileGroup(files: Misskey.entities.DriveFile[]) {
+	if (!canSelectMultiple.value || fetching.value || isBusy.value) return;
+	const selectable = files.filter(file => !props.excludeSensitive || !file.isSensitive);
+	if (selectable.length === 0) return;
+	if (getSelectionState(selectable) === 'true') {
+		const ids = new Set(selectable.map(file => file.id));
+		selectedFiles.value = selectedFiles.value.filter(file => !ids.has(file.id));
 	} else {
-		filesPaginator.fetchOlder();
+		selectedFiles.value = [...selectedFiles.value, ...selectable.filter(file => !selectedFileIds.value.has(file.id))];
 	}
 }
 
@@ -339,23 +269,41 @@ let initializationId = 0;
 
 async function initialize() {
 	const requestId = ++initializationId;
-	fetching.value = true;
-	await foldersPaginator.reload();
+	loadFailed.value = false;
+	initializing.value = true;
+	fileParams.folderId = folder.value?.id ?? null;
+	fileParams.type = props.type;
+	fileParams.sort = sortModeSelect.value;
+	folderParams.folderId = folder.value?.id ?? null;
+	if (!active.value) return;
+	await foldersPaginator.reset();
 	if (requestId !== initializationId) return;
-	filesPaginator.initialDirection = sortModeSelect.value === '-createdAt' ? 'newer' : 'older';
-	filesPaginator.order.value = sortModeSelect.value === '-createdAt' ? 'oldest' : 'newest';
-	await filesPaginator.reload();
-	if (requestId === initializationId) fetching.value = false;
+	if (foldersPaginator.error.value) {
+		loadFailed.value = true;
+		return;
+	}
+	if (props.select === 'folder') {
+		initializing.value = false;
+		return;
+	}
+	await filesPaginator.reset();
+	if (requestId !== initializationId) return;
+	if (filesPaginator.error.value) loadFailed.value = true;
+	else initializing.value = false;
 }
 
 function onStreamDriveFileCreated(file: Misskey.entities.DriveFile) {
 	if (file.folderId === (folder.value?.id ?? null)) {
-		filesPaginator.unshiftItems([file], false);
+		reloadFiles();
 	}
 }
 
 function onFileDragstart(file: Misskey.entities.DriveFile, ev: DragEvent) {
-	if (isEditMode.value) {
+	if (fetching.value || isBusy.value || (props.excludeSensitive && file.isSensitive)) {
+		ev.preventDefault();
+		return;
+	}
+	if (props.select == null && selectedFiles.value.length > 0) {
 		if (!selectedFiles.value.some(f => f.id === file.id)) {
 			selectedFiles.value.push(file);
 		}
@@ -370,7 +318,7 @@ function onFileDragstart(file: Misskey.entities.DriveFile, ev: DragEvent) {
 }
 
 function onDragover(ev: DragEvent) {
-	if (!ev.dataTransfer) return;
+	if (!ev.dataTransfer || fetching.value || isBusy.value || props.select === 'folder') return;
 
 	// ドラッグ元が自分自身の所有するアイテムだったら
 	if (isDragSource.value) {
@@ -379,7 +327,7 @@ function onDragover(ev: DragEvent) {
 		return;
 	}
 
-	const isFile = ev.dataTransfer.items[0].kind === 'file';
+	const isFile = ev.dataTransfer.items[0]?.kind === 'file';
 	if (isFile || checkDragDataType(ev, ['driveFiles', 'driveFolders'])) {
 		switch (ev.dataTransfer.effectAllowed) {
 			case 'all':
@@ -405,7 +353,7 @@ function onDragover(ev: DragEvent) {
 }
 
 function onDragenter() {
-	if (!isDragSource.value) draghover.value = true;
+	if (!isDragSource.value && !fetching.value && !isBusy.value && props.select !== 'folder') draghover.value = true;
 }
 
 function onDragleave() {
@@ -415,7 +363,7 @@ function onDragleave() {
 function onDrop(ev: DragEvent): void | boolean {
 	draghover.value = false;
 
-	if (!ev.dataTransfer) return;
+	if (!ev.dataTransfer || fetching.value || isBusy.value || props.select === 'folder') return;
 	const targetFolder = folder.value;
 	const targetFolderId = targetFolder?.id ?? null;
 
@@ -431,16 +379,7 @@ function onDrop(ev: DragEvent): void | boolean {
 	{
 		const droppedData = getDragData(ev, 'driveFiles');
 		if (droppedData != null) {
-			misskeyApi('drive/files/move-bulk', {
-				fileIds: droppedData.map(f => f.id),
-				folderId: targetFolderId,
-			}).then(() => {
-				globalEvents.emit('driveFilesUpdated', droppedData.map(x => ({
-					...x,
-					folderId: targetFolderId,
-					folder: targetFolder,
-				})));
-			});
+			moveFiles(droppedData, targetFolder);
 		}
 	}
 	//#endregion
@@ -485,12 +424,28 @@ function onDrop(ev: DragEvent): void | boolean {
 }
 
 function onUploadRequested(files: File[], folder?: Misskey.entities.DriveFolder | null) {
+	if (fetching.value || isBusy.value) return;
 	os.launchUploader(files, {
 		folderId: folder?.id ?? null,
 	});
 }
 
+function showUploadOptions(ev: PointerEvent) {
+	if (fetching.value || isBusy.value) return;
+	os.popupMenu([{
+		text: i18n.ts.upload,
+		icon: 'ti ti-device-desktop',
+		action: () => chooseFileFromPcAndUpload({ multiple: true, folderId: folder.value?.id }),
+	}, {
+		text: i18n.ts.uploadFromUrl,
+		icon: 'ti ti-link',
+		action: urlUpload,
+	}], ev.currentTarget as HTMLElement);
+}
+
 async function urlUpload() {
+	if (fetching.value || isBusy.value) return;
+	const targetFolderId = folder.value?.id;
 	const { canceled, result: url } = await os.inputText({
 		title: i18n.ts.uploadFromUrl,
 		type: 'url',
@@ -498,127 +453,98 @@ async function urlUpload() {
 	});
 	if (canceled || !url) return;
 
-	await os.apiWithDialog('drive/files/upload-from-url', {
-		url: url,
-		folderId: folder.value ? folder.value.id : undefined,
-	});
-
-	os.alert({
-		title: i18n.ts.uploadFromUrlRequested,
-		text: i18n.ts.uploadFromUrlMayTakeTime,
-	});
+	try {
+		await os.apiWithDialog('drive/files/upload-from-url', { url, folderId: targetFolderId });
+		os.alert({ title: i18n.ts.uploadFromUrlRequested, text: i18n.ts.uploadFromUrlMayTakeTime });
+	} catch { /* 公共弹窗已显示失败原因。 */ }
 }
 
 async function createFolder() {
+	if (fetching.value || isBusy.value) return;
+	const parentId = folder.value?.id;
 	const { canceled, result: name } = await os.inputText({
 		title: i18n.ts.createFolder,
 		placeholder: i18n.ts.folderName,
+		minLength: 1,
+		maxLength: 200,
 	});
-	if (canceled || name == null) return;
+	if (canceled || name.trim().length === 0) return;
 
-	const createdFolder = await os.apiWithDialog('drive/folders/create', {
-		name: name,
-		parentId: folder.value ? folder.value.id : undefined,
-	});
-
-	foldersPaginator.unshiftItems([createdFolder], false);
-}
-
-async function renameFolder(folderToRename: Misskey.entities.DriveFolder) {
-	const { canceled, result: name } = await os.inputText({
-		title: i18n.ts.renameFolder,
-		placeholder: i18n.ts.inputNewFolderName,
-		default: folderToRename.name,
-	});
-	if (canceled) return;
-
-	const updatedFolder = await os.apiWithDialog('drive/folders/update', {
-		folderId: folderToRename.id,
-		name: name,
-	});
-
-	globalEvents.emit('driveFoldersUpdated', [updatedFolder]);
-}
-
-function deleteFolder(folderToDelete: Misskey.entities.DriveFolder) {
-	misskeyApi('drive/folders/delete', {
-		folderId: folderToDelete.id,
-	}).then(() => {
-		// 削除時に親フォルダに移動
-		navigate(folderToDelete.parentId);
-		globalEvents.emit('driveFoldersDeleted', [folderToDelete]);
-	}).catch(err => {
-		switch (err.id) {
-			case 'b0fc8a17-963c-405d-bfbc-859a487295e1':
-				os.alert({
-					type: 'error',
-					title: i18n.ts.unableToDelete,
-					text: i18n.ts.hasChildFilesOrFolders,
-				});
-				break;
-			default:
-				os.alert({
-					type: 'error',
-					text: i18n.ts.unableToDelete,
-				});
-		}
-	});
+	try {
+		const createdFolder = await os.apiWithDialog('drive/folders/create', { name, parentId });
+		globalEvents.emit('driveFoldersUpdated', [createdFolder]);
+		os.toast(i18n.ts.saved, 'success');
+	} catch { /* 公共弹窗已显示失败原因。 */ }
 }
 
 function onFileClick(ev: MouseEvent | KeyboardEvent, file: Misskey.entities.DriveFile) {
-	if (props.excludeSensitive && file.isSensitive) return;
-
-	if (ev.shiftKey) {
-		isEditMode.value = true;
-	}
-
-	if (props.select === 'file' || isEditMode.value) {
-		const isAlreadySelected = selectedFiles.value.some(f => f.id === file.id);
-
-		if (isEditMode.value) {
-			if (isAlreadySelected) {
-				selectedFiles.value = selectedFiles.value.filter(f => f.id !== file.id);
+	if (fetching.value || isBusy.value || (props.excludeSensitive && file.isSensitive)) return;
+	if (isFileSelectionMode.value || (props.select == null && (ev.shiftKey || ev.ctrlKey || ev.metaKey))) {
+		if (!canSelectMultiple.value) {
+			selectedFiles.value = [file];
+		} else if (ev.shiftKey && lastSelectedFileId != null) {
+			const start = filesPaginator.items.value.findIndex(item => item.id === lastSelectedFileId);
+			const end = filesPaginator.items.value.findIndex(item => item.id === file.id);
+			if (start >= 0 && end >= 0) {
+				const range = filesPaginator.items.value.slice(Math.min(start, end), Math.max(start, end) + 1);
+				selectedFiles.value = [...selectedFiles.value, ...range.filter(item => !selectedFileIds.value.has(item.id) && (!props.excludeSensitive || !item.isSensitive))];
 			} else {
-				selectedFiles.value.push(file);
-			}
-			return;
-		}
-
-		if (props.multiple) {
-			if (isAlreadySelected) {
-				selectedFiles.value = selectedFiles.value.filter(f => f.id !== file.id);
-			} else {
-				selectedFiles.value.push(file);
+				toggleSelectedFile(file);
 			}
 		} else {
-			if (isAlreadySelected) {
-				//emit('selected', file);
-			} else {
-				selectedFiles.value = [file];
-			}
+			toggleSelectedFile(file);
 		}
+		lastSelectedFileId = file.id;
 	} else if (props.controlledNavigation && props.select == null) {
 		emit('openFile', file);
 	} else {
-		os.popupMenu(getDriveFileMenu(file, folder.value), (ev.currentTarget ?? ev.target ?? undefined) as HTMLElement | undefined);
+		os.popupMenu(getDriveFileMenu(file, () => moveFiles([file])), (ev.currentTarget ?? ev.target ?? undefined) as HTMLElement | undefined);
 	}
 }
 
+function toggleSelectedFile(file: Misskey.entities.DriveFile) {
+	selectedFiles.value = selectedFileIds.value.has(file.id)
+		? selectedFiles.value.filter(item => item.id !== file.id)
+		: [...selectedFiles.value, file];
+	lastSelectedFileId = selectedFiles.value.length > 0 ? file.id : null;
+}
+
+function getSelectionMenu(): MenuItem[] {
+	if (!canSelectMultiple.value) return [];
+	const menu: MenuItem[] = [];
+	if (selectableFiles.value.length > 0) menu.push({
+		text: allLoadedSelected.value ? i18n.ts._drive.unselectAllLoaded : i18n.ts._drive.selectAllLoaded,
+		icon: allLoadedSelected.value ? 'ti ti-square' : 'ti ti-checkbox',
+		action: () => toggleFileGroup(filesPaginator.items.value),
+	});
+	if (selectedFiles.value.length > 0) menu.push({
+		text: i18n.ts._drive.clearSelection,
+		icon: 'ti ti-x',
+		action: clearSelection,
+	});
+	return menu;
+}
+
+function onSelectionContextmenu(ev: PointerEvent) {
+	if (fetching.value || isBusy.value || !canSelectMultiple.value) return;
+	os.contextMenu(getSelectionMenu(), ev);
+}
+
+function onFileContextmenu(ev: PointerEvent, file: Misskey.entities.DriveFile) {
+	if (fetching.value || isBusy.value || (props.excludeSensitive && file.isSensitive)) return;
+	const selectionMenu = getSelectionMenu();
+	if (canSelectMultiple.value) selectionMenu.unshift({
+		text: selectedFileIds.value.has(file.id) ? i18n.ts._drive.unselectFile : i18n.ts.selectFile,
+		icon: selectedFileIds.value.has(file.id) ? 'ti ti-x' : 'ti ti-check',
+		action: () => toggleSelectedFile(file),
+	});
+	os.contextMenu([...selectionMenu, ...(selectionMenu.length > 0 ? [{ type: 'divider' } as const] : []), ...getDriveFileMenu(file, () => moveFiles([file]))], ev);
+}
+
 function chooseFolder(folderToChoose: Misskey.entities.DriveFolder) {
-	const isAlreadySelected = selectedFolders.value.some(f => f.id === folderToChoose.id);
-	if (props.multiple) {
-		if (isAlreadySelected) {
-			selectedFolders.value = selectedFolders.value.filter(f => f.id !== folderToChoose.id);
-		} else {
-			selectedFolders.value.push(folderToChoose);
-		}
-	} else {
-		if (isAlreadySelected) {
-			//emit('selected', folderToChoose);
-		} else {
-			selectedFolders.value = [folderToChoose];
-		}
-	}
+	selectedFolders.value = selectedFolders.value.some(f => f.id === folderToChoose.id)
+		? selectedFolders.value.filter(f => f.id !== folderToChoose.id)
+		: [...selectedFolders.value, folderToChoose];
 }
 
 function unchoseFolder(folderToUnchose: Misskey.entities.DriveFolder) {
@@ -628,14 +554,37 @@ function unchoseFolder(folderToUnchose: Misskey.entities.DriveFolder) {
 let cdId = 0;
 
 function navigate(target?: Misskey.entities.DriveFolder | Misskey.entities.DriveFolder['id' | 'parentId']) {
+	if (isBusy.value) return;
 	const targetId = target && typeof target === 'object' ? target.id : target ?? null;
 	if (props.controlledNavigation) emit('navigate', targetId);
-	else cd(target);
+	else {
+		if (!fetching.value && targetId === requestedFolderId) return;
+		folderHistory.value.push(folder.value);
+		cd(target);
+	}
+}
+
+function goBack() {
+	if (isBusy.value) return;
+	if (props.controlledNavigation) emit('back');
+	else if (folderHistory.value.length > 0) cd(folderHistory.value.pop());
+	else cd(folder.value?.parentId ?? null);
 }
 
 function cd(target?: Misskey.entities.DriveFolder | Misskey.entities.DriveFolder['id' | 'parentId']) {
 	const requestId = ++cdId;
 	initializationId++;
+	filesPaginator.invalidate();
+	foldersPaginator.invalidate();
+	loadFailed.value = false;
+	requestedFolderId = target && typeof target === 'object' ? target.id : target ?? null;
+	if (props.select == null) {
+		selectedFiles.value = [];
+		lastSelectedFileId = null;
+	}
+	collapsedMonths.value = new Set();
+	initializing.value = true;
+	if (!active.value) return;
 	if (!target) {
 		goRoot();
 		return;
@@ -643,9 +592,7 @@ function cd(target?: Misskey.entities.DriveFolder | Misskey.entities.DriveFolder
 		target = target.id;
 	}
 
-	fetching.value = true;
-
-	misskeyApi('drive/folders/show', {
+	os.apiWithDialog('drive/folders/show', {
 		folderId: target,
 	}).then(folderToMove => {
 		if (requestId !== cdId) return;
@@ -660,26 +607,68 @@ function cd(target?: Misskey.entities.DriveFolder | Misskey.entities.DriveFolder
 		if (folderToMove.parent) dive(folderToMove.parent);
 
 		initialize();
+	}, () => {
+		if (requestId === cdId) {
+			loadFailed.value = true;
+			initializing.value = true;
+		}
 	});
 }
 
-async function moveFilesBulk() {
-	if (selectedFiles.value.length === 0) return;
+async function moveFiles(files: Misskey.entities.DriveFile[], destination?: Misskey.entities.DriveFolder | null) {
+	if (fetching.value || isBusy.value || files.length === 0 || !active.value || props.select === 'folder') return;
+	const requestId = cdId;
+	isBusy.value = true;
+	try {
+		const moved = destination === undefined
+			? await moveDriveFilesWithDialog(files, () => requestId === cdId && active.value)
+			: await moveDriveFiles(files, destination);
+		if (requestId === cdId && active.value) removeSelectedFiles(moved);
+	} finally {
+		isBusy.value = false;
+	}
+}
 
-	const { canceled, folders } = await selectDriveFolder(folder.value ? folder.value.id : null);
+async function deleteFilesBulk() {
+	if (isBusy.value || selectedFiles.value.length === 0 || !active.value) return;
+	const files = [...selectedFiles.value];
+	const requestId = cdId;
+	isBusy.value = true;
+	try {
+		const { canceled } = await os.confirm({
+			type: 'warning',
+			title: i18n.tsx._drive.deleteFilesConfirm({ count: files.length }),
+			text: i18n.ts._dialog.deleteFileDescription,
+			okText: i18n.ts.delete,
+			cancelText: i18n.ts.cancel,
+		});
+		if (canceled || requestId !== cdId || !active.value) return;
+		let deletedCount = 0;
+		for (let offset = 0; offset < files.length; offset += 5) {
+			const batch = files.slice(offset, offset + 5);
+			const results = await Promise.allSettled(batch.map(file => misskeyApi('drive/files/delete', { fileId: file.id })));
+			const deleted = batch.filter((_, index) => results[index].status === 'fulfilled');
+			deletedCount += deleted.length;
+			removeSelectedFiles(deleted);
+			if (deleted.length > 0) globalEvents.emit('driveFilesDeleted', deleted);
+		}
+		if (deletedCount === files.length) {
+			os.toast(i18n.ts.deleteSucceeded, 'success');
+		} else {
+			await os.alert({
+				type: 'error',
+				title: i18n.ts.unableToDelete,
+				text: i18n.tsx._drive.partialDelete({ deleted: deletedCount, failed: files.length - deletedCount }),
+			});
+		}
+	} finally {
+		isBusy.value = false;
+	}
+}
 
-	if (canceled) return;
-
-	await os.apiWithDialog('drive/files/move-bulk', {
-		fileIds: selectedFiles.value.map(f => f.id),
-		folderId: folders[0] ? folders[0].id : null,
-	});
-
-	globalEvents.emit('driveFilesUpdated', selectedFiles.value.map(x => ({
-		...x,
-		folderId: folders[0] ? folders[0].id : null,
-		folder: folders[0] ?? null,
-	})));
+function removeSelectedFiles(files: Misskey.entities.DriveFile[]) {
+	const ids = new Set(files.map(file => file.id));
+	selectedFiles.value = selectedFiles.value.filter(file => !ids.has(file.id));
 }
 
 function goRoot() {
@@ -691,164 +680,89 @@ function goRoot() {
 	initialize();
 }
 
-function getMenu(includeQuickActions = true) {
-	const menu: MenuItem[] = [];
-
-	menu.push({
-		text: i18n.ts.addFile,
-		type: 'label',
-	});
-
-	if (includeQuickActions) {
-		menu.push({
-			text: i18n.ts.upload,
-			icon: 'ti ti-upload',
-			action: () => {
-				chooseFileFromPcAndUpload({
-					multiple: true,
-					folderId: folder.value?.id,
-				});
-			},
-		});
-	}
-
-	menu.push({
-		text: i18n.ts.fromUrl,
-		icon: 'ti ti-link',
-		action: () => { urlUpload(); },
-	}, { type: 'divider' }, {
-		text: folder.value ? folder.value.name : i18n.ts.drive,
-		type: 'label',
-	});
-
-	menu.push({
-		type: 'parent',
-		text: i18n.ts.sort,
-		icon: 'ti ti-arrows-sort',
-		children: [{
-			text: `${i18n.ts.registeredDate} (${i18n.ts.descendingOrder})`,
-			icon: 'ti ti-sort-descending-letters',
-			action: () => { sortModeSelect.value = '+createdAt'; },
-			active: sortModeSelect.value === '+createdAt',
-		}, {
-			text: `${i18n.ts.registeredDate} (${i18n.ts.ascendingOrder})`,
-			icon: 'ti ti-sort-ascending-letters',
-			action: () => { sortModeSelect.value = '-createdAt'; },
-			active: sortModeSelect.value === '-createdAt',
-		}, {
-			text: `${i18n.ts.size} (${i18n.ts.descendingOrder})`,
-			icon: 'ti ti-sort-descending-letters',
-			action: () => { sortModeSelect.value = '+size'; },
-			active: sortModeSelect.value === '+size',
-		}, {
-			text: `${i18n.ts.size} (${i18n.ts.ascendingOrder})`,
-			icon: 'ti ti-sort-ascending-letters',
-			action: () => { sortModeSelect.value = '-size'; },
-			active: sortModeSelect.value === '-size',
-		}, {
-			text: `${i18n.ts.name} (${i18n.ts.descendingOrder})`,
-			icon: 'ti ti-sort-descending-letters',
-			action: () => { sortModeSelect.value = '+name'; },
-			active: sortModeSelect.value === '+name',
-		}, {
-			text: `${i18n.ts.name} (${i18n.ts.ascendingOrder})`,
-			icon: 'ti ti-sort-ascending-letters',
-			action: () => { sortModeSelect.value = '-name'; },
-			active: sortModeSelect.value === '-name',
-		}],
-	});
-
-	if (folder.value) {
-		menu.push({
-			text: i18n.ts.renameFolder,
-			icon: 'ti ti-forms',
-			action: () => { if (folder.value) renameFolder(folder.value); },
-		}, {
-			text: i18n.ts.deleteFolder,
-			icon: 'ti ti-trash',
-			action: () => { deleteFolder(folder.value as Misskey.entities.DriveFolder); },
-		});
-	}
-
-	if (includeQuickActions) {
-		menu.push({
-			text: i18n.ts.createFolder,
-			icon: 'ti ti-folder-plus',
-			action: () => { createFolder(); },
-		});
-	}
-
-	menu.push({ type: 'divider' }, {
-		type: 'switch',
-		text: i18n.ts.edit,
-		icon: 'ti ti-pointer',
-		ref: isEditMode,
-	});
-
-	return menu;
+function reloadFiles() {
+	if (!initializing.value && active.value && props.select !== 'folder') void filesPaginator.reload();
 }
 
-function showMenu(ev: PointerEvent) {
-	os.popupMenu(getMenu(false), (ev.currentTarget ?? ev.target ?? undefined) as HTMLElement | undefined);
-}
-
-function onContextmenu(ev: PointerEvent) {
-	os.contextMenu(getMenu(), ev);
+function reloadFolders() {
+	if (!initializing.value && active.value) void foldersPaginator.reload();
 }
 
 useGlobalEvent('driveFileCreated', (file) => {
 	if (file.folderId === (folder.value?.id ?? null)) {
-		filesPaginator.unshiftItems([file], false);
+		reloadFiles();
 	}
 });
 
 useGlobalEvent('driveFilesUpdated', (files) => {
-	for (const f of files) {
-		if (filesPaginator.items.value.some(x => x.id === f.id)) {
-			if (f.folderId === (folder.value?.id ?? null)) {
-				filesPaginator.updateItem(f.id, () => f);
-			} else {
-				filesPaginator.removeItem(f.id);
-			}
-		} else {
-			if (f.folderId === (folder.value?.id ?? null)) {
-				filesPaginator.unshiftItems([f], false);
-			}
-		}
-	}
+	const updated = new Map(files.map(file => [file.id, file]));
+	selectedFiles.value = selectedFiles.value.flatMap(file => {
+		const replacement = updated.get(file.id);
+		if (!replacement) return [file];
+		if (props.select == null && replacement.folderId !== (folder.value?.id ?? null)) return [];
+		if (props.excludeSensitive && replacement.isSensitive) return [];
+		return [replacement];
+	});
+	// 移出当前目录的文件可能不在当前页，总数仍需刷新。
+	reloadFiles();
 });
 
 useGlobalEvent('driveFilesDeleted', (files) => {
-	for (const f of files) {
-		filesPaginator.removeItem(f.id);
-	}
+	removeSelectedFiles(files);
+	reloadFiles();
 });
 
 useGlobalEvent('driveFoldersUpdated', (folders) => {
 	for (const f of folders) {
 		if (folder.value?.id === f.id) folder.value = f;
 		hierarchyFolders.value = hierarchyFolders.value.map(parent => parent.id === f.id ? f : parent);
-		if (foldersPaginator.items.value.some(x => x.id === f.id)) {
-			if (f.parentId === (folder.value?.id ?? null)) {
-				foldersPaginator.updateItem(f.id, () => f);
-			} else {
-				foldersPaginator.removeItem(f.id);
-			}
-		} else {
-			if (f.parentId === (folder.value?.id ?? null)) {
-				foldersPaginator.unshiftItems([f], false);
-			}
-		}
 	}
+	reloadFolders();
 });
 
 useGlobalEvent('driveFoldersDeleted', (folders) => {
-	for (const f of folders) {
-		foldersPaginator.removeItem(f.id);
-	}
+	const deletedIds = new Set(folders.map(f => f.id));
+	selectedFolders.value = selectedFolders.value.filter(f => !deletedIds.has(f.id));
+	reloadFolders();
 });
 
 let connection: Misskey.IChannelConnection<Misskey.Channels['drive']> | null = null;
+
+watch(() => props.initialFolder, target => cd(target));
+
+provide(driveContextKey, computed<DriveContext>(() => ({
+	folder: folder.value,
+	files: filesPaginator.items.value,
+	folders: foldersPaginator.items.value,
+	filesPaginator,
+	foldersPaginator,
+	foldersOnly: props.select === 'folder',
+	fetching: fetching.value,
+	shouldBeGroupedByDate: shouldBeGroupedByDate.value,
+	filesTimeline: filesTimeline.value,
+	selectedFileIds: selectedFileIds.value,
+	selectedFolderIds: new Set(selectedFolders.value.map(f => f.id)),
+	isFolderSelectionMode: props.select === 'folder' && props.multiple,
+	canSelectMultiple: canSelectMultiple.value,
+	isFileSelectionMode: isFileSelectionMode.value,
+	excludeSensitive: props.excludeSensitive,
+	isBusy: isBusy.value,
+	collapsedMonths: collapsedMonths.value,
+	monthKey,
+	toggleMonth,
+	getSelectionState,
+	toggleFileGroup,
+	onFileClick,
+	onFileContextmenu,
+	onMoveFiles: moveFiles,
+	onFileDragstart,
+	onFileDragend: () => { isDragSource.value = false; },
+	onFolderClick: navigate,
+	onFolderChoose: chooseFolder,
+	onFolderUnchoose: unchoseFolder,
+	onFolderUpload: onUploadRequested,
+	onFolderDragstart: () => { isDragSource.value = true; },
+})));
 
 onMounted(() => {
 	if (store.s.realtimeMode) {
@@ -856,6 +770,7 @@ onMounted(() => {
 		connection.on('fileCreated', onStreamDriveFileCreated);
 	}
 
+	if (!active.value) return;
 	if (props.initialFolder) {
 		cd(props.initialFolder);
 	} else {
@@ -863,9 +778,27 @@ onMounted(() => {
 	}
 });
 
+watch(active, value => {
+	if (!value) {
+		cdId++;
+		initializationId++;
+		filesPaginator.invalidate();
+		foldersPaginator.invalidate();
+		return;
+	}
+	if (initializing.value || loadFailed.value || requestedFolderId !== (folder.value?.id ?? null)) {
+		cd(requestedFolderId);
+	} else {
+		reloadFolders();
+		reloadFiles();
+	}
+});
+
 onBeforeUnmount(() => {
 	cdId++;
 	initializationId++;
+	filesPaginator.invalidate();
+	foldersPaginator.invalidate();
 	if (connection != null) {
 		connection.dispose();
 	}
@@ -875,71 +808,114 @@ defineExpose({ cd });
 </script>
 
 <style lang="scss" module>
-.transition_files_move,
-.transition_files_enterActive,
-.transition_files_leaveActive {
-	transition: all 0.2s ease;
-}
-.transition_files_enterFrom,
-.transition_files_leaveTo {
-	opacity: 0;
-}
-.transition_files_leaveActive {
-	position: absolute;
+:global(._dialogSurface) .root {
+	background: transparent;
+	.nav, .selectionBar { background: color-mix(in srgb, var(--MI_THEME-panel) 45%, transparent); }
+	.main { background: transparent; }
 }
 
 .root {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	container-type: inline-size;
 	background: var(--MI_THEME-bg);
+
+	> :nth-child(2) {
+		flex: 1 1 0;
+		min-height: 0;
+	}
 }
 
 .contentCard {
 	background: var(--MI_THEME-panel);
 
 	.nav {
+		--MI-toolbarFontSize: 1em;
 		background: var(--MI_THEME-panel);
+		flex-wrap: nowrap;
+		font-size: 1em;
+	}
+
+	.navToolbar {
+		flex: 0 1 auto;
+		min-width: 0;
+		max-width: 100%;
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		scrollbar-width: none;
+
+		> * { flex-shrink: 0; }
+	}
+
+	.navAction,
+	.headerSort {
+		--MI-controlHeight: 32px;
+		min-height: 32px;
+		height: 32px;
+	}
+}
+
+.body {
+	position: relative;
+	height: 100%;
+	min-height: 0;
+}
+
+.autoHeight {
+	height: auto;
+
+	> :nth-child(2) {
+		flex: 0 1 auto;
 	}
 
 	.body {
-		padding: var(--MI-cardPadding);
+		display: grid;
+		height: auto;
+	}
+
+	.main,
+	.loading {
+		grid-area: 1 / 1;
 	}
 
 	.main {
-		min-height: 0;
+		overflow: visible;
 	}
 
-	.tipContainer:not(:empty),
-	.folders,
-	.files {
-		padding: 0;
+	.loading {
+		position: relative;
+		inset: auto;
 	}
+}
 
-	.tipContainer:not(:empty) {
-		margin-bottom: var(--MI-margin);
-	}
+.folderSelection {
+	padding: var(--MI-margin);
+}
 
-	.sectionTitle {
-		padding-inline: 0;
-	}
+.selectionBar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding: 8px var(--MI-margin);
+	font-size: 0.9em;
+	background: var(--MI_THEME-panel);
+	border-bottom: var(--MI-divider);
+}
 
-	.date {
-		padding-inline: 0;
-		background-color: transparent;
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-	}
-
-	.footer {
-		padding-inline: var(--MI-cardPadding);
-	}
-
-	.empty {
-		padding-inline: 0;
-	}
+.sortSelect {
+	--MI-controlHeight: 36px;
+	width: 200px;
+	max-width: 100%;
+	height: 36px;
 }
 
 .nav {
 	--MI-driveNavHeight: var(--MI-pageHeaderHeight);
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
 	width: 100%;
@@ -1013,10 +989,12 @@ defineExpose({ cd });
 .navAction {
 	min-width: var(--MI-mobileTouchTarget);
 	min-height: 36px;
+	height: 36px;
 }
 
 .navToolbar {
 	display: flex;
+	flex-wrap: wrap;
 	flex: 0 0 auto;
 	align-items: center;
 	gap: 6px;
@@ -1026,33 +1004,10 @@ defineExpose({ cd });
 	margin-left: 4px;
 }
 
-.section {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-
-	+ .section {
-		margin-top: 12px;
-	}
-}
-
-.sectionTitle {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	margin: 0;
-	padding: 0 32px;
-	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: 0.9em;
-	font-weight: 600;
-}
-
-.dateCount {
-	opacity: 0.6;
-}
-
 .main {
-	min-height: 100cqh;
+	min-height: 0;
+	background: var(--MI_THEME-panel);
+	border-radius: 0;
 	user-select: none;
 
 	&.fetching {
@@ -1062,61 +1017,7 @@ defineExpose({ cd });
 	}
 }
 
-.dateToggle {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 0;
-}
-
-.folderToggleEnterActive,
-.folderToggleLeaveActive {
-	overflow: clip;
-	transition: grid-template-rows 0.25s !important;
-}
-
-.collapseBody.folderToggleEnterFrom,
-.collapseBody.folderToggleLeaveTo {
-	grid-template-rows: 0fr;
-}
-
-.collapseBody {
-	display: grid;
-	grid-template-rows: 1fr;
-}
-
-.collapseInner {
-	min-height: 0;
-}
-
-.tipContainer:not(:empty) {
-	padding: 16px 32px;
-}
-
-.folders,
-.files {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-	grid-gap: 12px;
-	padding: 16px 32px;
-}
-
-@container (max-width: 600px) {
-	.tipContainer:not(:empty) {
-		padding: 16px;
-	}
-
-	.sectionTitle {
-		padding: 0 16px;
-	}
-
-	.folders,
-	.files {
-		padding: 16px;
-	}
-}
-
-@media (max-width: 600px) {
+@container (max-width: 640px) {
 	.nav {
 		gap: 8px;
 		padding: 0 8px;
@@ -1130,46 +1031,31 @@ defineExpose({ cd });
 		gap: 4px;
 	}
 
-	.navAction { min-height: var(--MI-mobileTouchTarget); }
+	.navAction,
+	.sortSelect {
+		--MI-controlHeight: var(--MI-mobileTouchTarget);
+		height: var(--MI-mobileTouchTarget);
+		min-height: var(--MI-mobileTouchTarget);
+	}
 
 	.navToolbarLabel {
 		display: none;
 	}
+
+	.contentCard .headerSort {
+		width: 160px;
+	}
 }
 
-.date {
-	padding: 8px 16px;
-	font-size: 90%;
-	-webkit-backdrop-filter: var(--MI-blur, blur(8px));
-	backdrop-filter: var(--MI-blur, blur(8px));
-	background-color: color(from var(--MI_THEME-bg) srgb r g b / 0.85);
-}
-
-.loadMore {
-	margin: 16px auto;
-}
-
-.footer {
-	padding: 8px 16px;
-	font-size: 90%;
-	-webkit-backdrop-filter: var(--MI-blur, blur(8px));
-	backdrop-filter: var(--MI-blur, blur(8px));
-	background-color: color(from var(--MI_THEME-bg) srgb r g b / 0.85);
-}
-
-.empty {
-	padding: 16px;
-	text-align: center;
+.loading {
+	position: absolute;
+	inset: 0;
 	pointer-events: none;
-	opacity: 0.5;
 }
 
 .dropzone {
 	position: absolute;
-	left: 0;
-	top: 38px;
-	width: 100%;
-	height: calc(100% - 38px);
+	inset: 0;
 	border: dashed 2px var(--MI_THEME-focus);
 	pointer-events: none;
 }

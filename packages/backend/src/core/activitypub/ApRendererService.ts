@@ -442,8 +442,6 @@ export class ApRendererService {
 			extraHtml = `<br><br><span class="quote-inline">RE: <a href="${escapeHtml(quote)}">${escapeHtml(quote)}</a></span>`;
 		}
 
-		const summary = note.cw === '' ? String.fromCharCode(0x200B) : note.cw;
-
 		const { content, noMisskeyContent } = this.apMfmService.getNoteHtml(note, extraHtml);
 
 		const emojis = await this.getEmojis(note.emojis);
@@ -472,7 +470,6 @@ export class ApRendererService {
 			id: `${this.config.url}/notes/${note.id}`,
 			type: 'Note',
 			attributedTo,
-			summary: summary ?? undefined,
 			content: content ?? undefined,
 			...(noMisskeyContent ? {} : {
 				_misskey_content: text,
@@ -488,7 +485,7 @@ export class ApRendererService {
 			cc,
 			inReplyTo,
 			attachment: files.map(x => this.renderDocument(x)),
-			sensitive: note.cw != null || files.some(file => file.isSensitive),
+			sensitive: files.some(file => file.isSensitive),
 			tag,
 			...asPoll,
 		};

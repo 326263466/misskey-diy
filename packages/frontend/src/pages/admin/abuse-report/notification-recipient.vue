@@ -4,31 +4,32 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader contentCard paginationFooter>
+	<template #header-actions>
+		<div class="_adminToolbar _adminHeaderToolbar">
+			<MkSelect v-model="filterMethod" :items="filterMethodDef" class="_adminToolbarField">
+				<template #label>{{ i18n.ts._abuseReport._notificationRecipient.recipientType }}</template>
+			</MkSelect>
+			<MkInput v-model="filterText" type="search" class="_adminToolbarField">
+				<template #label>{{ i18n.ts._abuseReport._notificationRecipient.keywords }}</template>
+			</MkInput>
+			<div class="_adminToolbarActions">
+				<MkButton @click="onAddButtonClicked">
+					<span class="ti ti-plus" aria-hidden="true"></span> {{ i18n.ts._abuseReport._notificationRecipient.createRecipient }}
+				</MkButton>
+			</div>
+		</div>
+	</template>
 	<div class="_pageBody">
 		<div :class="$style.root" class="_gaps_m">
 			<div class="_adminPanel">
-				<div class="_adminToolbar">
-					<MkSelect v-model="filterMethod" :items="filterMethodDef" class="_adminToolbarField">
-						<template #label>{{ i18n.ts._abuseReport._notificationRecipient.recipientType }}</template>
-					</MkSelect>
-					<MkInput v-model="filterText" type="search" class="_adminToolbarField">
-						<template #label>{{ i18n.ts._abuseReport._notificationRecipient.keywords }}</template>
-					</MkInput>
-					<div class="_adminToolbarActions">
-						<MkButton primary @click="onAddButtonClicked">
-							<span class="ti ti-plus" aria-hidden="true"></span> {{ i18n.ts._abuseReport._notificationRecipient.createRecipient }}
-						</MkButton>
-					</div>
-				</div>
-
-				<MkPaginationBar v-slot="{ items }" v-model:page="page" :items="filteredRecipients">
+				<MkPaginationBar v-slot="{ items }" v-model:page="page" :items="filteredRecipients" inPageFooter>
 					<div class="_adminTableContainer">
 						<table class="_adminTable">
 							<thead>
 								<tr>
-									<th scope="col">{{ i18n.ts._abuseReport._notificationRecipient.recipientType }}</th>
 									<th scope="col">{{ i18n.ts.name }}</th>
+									<th scope="col">{{ i18n.ts._adminTable.channel }}</th>
 									<th scope="col">{{ i18n.ts.recipient }}</th>
 									<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
 								</tr>
@@ -41,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									@edit="onEditButtonClicked"
 									@delete="onDeleteButtonClicked"
 								/>
-								<tr v-if="filteredRecipients.length === 0"><td colspan="4" class="_adminTableEmpty">{{ i18n.ts.nothing }}</td></tr>
+								<tr v-if="filteredRecipients.length === 0"><td colspan="4" class="_adminTableEmpty"><MkResult type="empty"/></td></tr>
 							</tbody>
 						</table>
 					</div>
@@ -83,33 +84,16 @@ const filterText = ref<string>('');
 
 const filteredRecipients = computed(() => {
 	const method = filterMethod.value;
-	const text = filterText.value.trim().length === 0 ? null : filterText.value;
-
-	return recipients.value.filter(it => {
-		if (method ?? text) {
-			if (text) {
-				const keywords = [it.name, it.systemWebhook?.name, it.user?.name, it.user?.username];
-				if (keywords.filter(k => k?.includes(text)).length !== 0) {
-					return true;
-				}
-			}
-
-			if (method) {
-				return it.method.includes(method);
-			}
-
-			return false;
-		}
-
-		return true;
-	});
+	const text = filterText.value.trim().toLowerCase();
+	return recipients.value.filter(recipient =>
+		(method == null || recipient.method === method) &&
+		(text === '' || [recipient.name, recipient.systemWebhook?.name, recipient.user?.name, recipient.user?.username]
+			.some(keyword => keyword?.toLowerCase().includes(text))),
+	);
 });
 const page = ref(1);
 
 watch([filterMethod, filterText], () => { page.value = 1; });
-
-const headerActions = computed(() => []);
-const headerTabs = computed(() => []);
 
 async function onAddButtonClicked() {
 	await showEditor('create');

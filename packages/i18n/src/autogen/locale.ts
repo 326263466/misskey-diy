@@ -64,11 +64,11 @@ export interface Locale extends ILocale {
      */
     "fetchingAsApObject": string;
     /**
-     * OK
+     * 确定
      */
     "ok": string;
     /**
-     * 确定
+     * 知道了
      */
     "gotIt": string;
     /**
@@ -91,6 +91,10 @@ export interface Locale extends ILocale {
      * 没有帖子
      */
     "noNotes": string;
+    /**
+     * 本次推荐已过期，请刷新后继续浏览。
+     */
+    "recommendationExpired": string;
     /**
      * 无通知
      */
@@ -240,7 +244,7 @@ export interface Locale extends ILocale {
      */
     "deleteAndEdit": string;
     /**
-     * 要删除该帖并重新编辑吗？该帖下的所有回应、转发和回复也将被删除。
+     * 删除后重新编辑这篇帖子？原帖的回应、转发和回复也会删除，重新发布后不会恢复。
      */
     "deleteAndEditConfirm": string;
     /**
@@ -312,7 +316,7 @@ export interface Locale extends ILocale {
      */
     "showLess": string;
     /**
-     * 你有新的关注者
+     * 你有新的粉丝
      */
     "youGotNewFollower": string;
     /**
@@ -356,19 +360,19 @@ export interface Locale extends ILocale {
      */
     "download": string;
     /**
-     * 删除“{name}”？所有引用此文件的内容将无法显示它。
+     * 删除文件“{name}”？
      */
     "driveFileDeleteConfirm": ParameterizedString<"name">;
     /**
-     * 要取消对 {name} 的关注吗？
+     * 不再关注 {name}？你可以随时重新关注。
      */
     "unfollowConfirm": ParameterizedString<"name">;
     /**
-     * 要取消对 {name} 的关注申请吗？
+     * 撤回发给 {name} 的关注申请？
      */
     "cancelFollowRequestConfirm": ParameterizedString<"name">;
     /**
-     * 拒绝 {name} 的关注申请？
+     * 拒绝 {name} 的关注申请？对方这次将无法关注你。
      */
     "rejectFollowRequestConfirm": ParameterizedString<"name">;
     /**
@@ -396,11 +400,11 @@ export interface Locale extends ILocale {
      */
     "notes": string;
     /**
-     * 关注中
+     * 关注
      */
     "following": string;
     /**
-     * 关注者
+     * 粉丝
      */
     "followers": string;
     /**
@@ -488,7 +492,7 @@ export interface Locale extends ILocale {
      */
     "cancelFollowRequest": string;
     /**
-     * 输入 Emoji
+     * 输入表情符号
      */
     "enterEmoji": string;
     /**
@@ -572,7 +576,7 @@ export interface Locale extends ILocale {
      */
     "reactionHistory": string;
     /**
-     * Emoji 选择器
+     * 表情符号选择器
      */
     "emojiPicker": string;
     /**
@@ -660,7 +664,7 @@ export interface Locale extends ILocale {
      */
     "blockConfirm": string;
     /**
-     * 确定要取消拉黑吗？
+     * 解除拉黑？双方的关注关系不会自动恢复。
      */
     "unblockConfirm": string;
     /**
@@ -728,7 +732,7 @@ export interface Locale extends ILocale {
      */
     "editWidgetsExit": string;
     /**
-     * 自定义 Emoji
+     * 自定义表情符号
      */
     "customEmojis": string;
     /**
@@ -736,11 +740,11 @@ export interface Locale extends ILocale {
      */
     "customEmojisBeta": string;
     /**
-     * Emoji
+     * 表情符号
      */
     "emoji": string;
     /**
-     * Emoji
+     * 表情符号
      */
     "emojis": string;
     /**
@@ -780,11 +784,11 @@ export interface Locale extends ILocale {
      */
     "cacheRemoteSensitiveFilesDescription": string;
     /**
-     * 标记为 Bot 账户
+     * 标记为机器人账户
      */
     "flagAsBot": string;
     /**
-     * 账户由程序控制时启用。此标记用于识别 Bot，并辅助避免 Bot 间循环互动。
+     * 账户由程序自动运行时启用。此标记用于识别机器人账户，并帮助避免机器人账户之间的循环互动。
      */
     "flagAsBotDescription": string;
     /**
@@ -1072,7 +1076,7 @@ export interface Locale extends ILocale {
      */
     "editProfile": string;
     /**
-     * 确定要删除该帖子吗？
+     * 删除这篇帖子？删除后无法恢复。
      */
     "noteDeleteConfirm": string;
     /**
@@ -1140,11 +1144,11 @@ export interface Locale extends ILocale {
      */
     "notResponding": string;
     /**
-     * 服务器的关注
+     * 关注关系
      */
     "instanceFollowing": string;
     /**
-     * 服务器的关注者
+     * 粉丝关系
      */
     "instanceFollowers": string;
     /**
@@ -1188,7 +1192,7 @@ export interface Locale extends ILocale {
      */
     "featured": string;
     /**
-     * 用户名或用户 ID
+     * 昵称、账号或用户 ID
      */
     "usernameOrUserId": string;
     /**
@@ -1216,11 +1220,11 @@ export interface Locale extends ILocale {
      */
     "removed": string;
     /**
-     * 确定删除“{x}”？
+     * 删除“{x}”？删除后无法恢复。
      */
     "deleteAreYouSure": ParameterizedString<"x">;
     /**
-     * 确定要重置吗？
+     * 重置当前设置？
      */
     "resetAreYouSure": string;
     /**
@@ -1328,7 +1332,7 @@ export interface Locale extends ILocale {
      */
     "notifyNotesDisabled": string;
     /**
-     * 已移除关注者
+     * 已移除粉丝
      */
     "followerRemoved": string;
     /**
@@ -1632,7 +1636,7 @@ export interface Locale extends ILocale {
      */
     "circularReferenceFolder": string;
     /**
-     * 此文件夹不为空，无法删除。
+     * 文件夹里还有文件或子文件夹。请先移走或删除它们，再删除这个文件夹。
      */
     "hasChildFilesOrFolders": string;
     /**
@@ -1732,7 +1736,7 @@ export interface Locale extends ILocale {
      */
     "pages": string;
     /**
-     * 小程序
+     * 微应用
      */
     "play": string;
     /**
@@ -1804,7 +1808,7 @@ export interface Locale extends ILocale {
      */
     "pinnedUsers": string;
     /**
-     * 输入要在“发现”等页面置顶的用户名，每行一个。
+     * 输入要在新用户引导中推荐的用户名，每行一个。
      */
     "pinnedUsersDescription": string;
     /**
@@ -1921,7 +1925,7 @@ export interface Locale extends ILocale {
      */
     "antennaExcludeKeywords": string;
     /**
-     * 排除 Bot 账户
+     * 排除机器人账户
      */
     "antennaExcludeBots": string;
     /**
@@ -1988,26 +1992,6 @@ export interface Locale extends ILocale {
      * 热门用户
      */
     "popularUsers": string;
-    /**
-     * 最近发帖的用户
-     */
-    "recentlyUpdatedUsers": string;
-    /**
-     * 最近注册的用户
-     */
-    "recentlyRegisteredUsers": string;
-    /**
-     * 最近发现的用户
-     */
-    "recentlyDiscoveredUsers": string;
-    /**
-     * 有 {count} 个用户
-     */
-    "exploreUsersCount": ParameterizedString<"count">;
-    /**
-     * 探索 Fediverse
-     */
-    "exploreFediverse": string;
     /**
      * 热门话题
      */
@@ -2129,9 +2113,13 @@ export interface Locale extends ILocale {
      */
     "notFound": string;
     /**
-     * 未找到此 URL 对应的页面。
+     * 内容不存在或已删除
      */
     "notFoundDescription": string;
+    /**
+     * 返回首页
+     */
+    "backToHome": string;
     /**
      * 默认上传文件夹
      */
@@ -2565,6 +2553,10 @@ export interface Locale extends ILocale {
      */
     "newNote": string;
     /**
+     * 查看 {n} 条新帖子
+     */
+    "showNNewNotes": ParameterizedString<"n">;
+    /**
      * 提示音
      */
     "sounds": string;
@@ -2617,7 +2609,7 @@ export interface Locale extends ILocale {
      */
     "renoteDetails": string;
     /**
-     * 选择 Emoji
+     * 选择表情符号
      */
     "chooseEmoji": string;
     /**
@@ -2713,7 +2705,7 @@ export interface Locale extends ILocale {
      */
     "unsetUserAvatar": string;
     /**
-     * 确定清除头像？
+     * 清除当前头像？之后会显示默认头像。
      */
     "unsetUserAvatarConfirm": string;
     /**
@@ -2721,7 +2713,7 @@ export interface Locale extends ILocale {
      */
     "unsetUserBanner": string;
     /**
-     * 确定清除 Banner？
+     * 清除当前横幅？个人资料将不再显示这张横幅。
      */
     "unsetUserBannerConfirm": string;
     /**
@@ -2733,7 +2725,7 @@ export interface Locale extends ILocale {
      */
     "deleteAllFilesConfirm": string;
     /**
-     * 移除来自该服务器的所有关注者
+     * 移除来自该服务器的所有粉丝
      */
     "removeAllFollowing": string;
     /**
@@ -2809,7 +2801,7 @@ export interface Locale extends ILocale {
      */
     "serviceworkerInfo": string;
     /**
-     * 已删除的帖子
+     * 帖子已删除
      */
     "deletedNote": string;
     /**
@@ -2865,7 +2857,7 @@ export interface Locale extends ILocale {
      */
     "author": string;
     /**
-     * 有未保存的更改，确定放弃？
+     * 放弃未保存的修改？这些修改不会保留。
      */
     "leaveConfirm": string;
     /**
@@ -3237,7 +3229,7 @@ export interface Locale extends ILocale {
      */
     "unclip": string;
     /**
-     * 从收藏夹“{name}”移除此帖？
+     * 这篇帖子已在“{name}”中。要从中移除吗？原帖会保留。
      */
     "confirmToUnclipAlreadyClippedNote": ParameterizedString<"name">;
     /**
@@ -3245,7 +3237,7 @@ export interface Locale extends ILocale {
      */
     "removeFromAntenna": string;
     /**
-     * 确定从“{name}”中移除此帖子？
+     * 从“{name}”中移除这篇帖子？原帖会保留。
      */
     "removeNoteFromAntennaConfirm": ParameterizedString<"name">;
     /**
@@ -3293,7 +3285,7 @@ export interface Locale extends ILocale {
      */
     "followingCount": string;
     /**
-     * 关注者数
+     * 粉丝数
      */
     "followersCount": string;
     /**
@@ -3413,11 +3405,11 @@ export interface Locale extends ILocale {
      */
     "developer": string;
     /**
-     * 在“发现”中显示账户
+     * 允许账户出现在用户推荐和公开榜单中
      */
     "makeExplorable": string;
     /**
-     * 关闭后，账户不会显示在“发现”中。
+     * 关闭后，账户不会出现在用户推荐和公开榜单中。
      */
     "makeExplorableDescription": string;
     /**
@@ -3525,7 +3517,7 @@ export interface Locale extends ILocale {
      */
     "saveConfirm": string;
     /**
-     * 确定删除？
+     * 删除这项内容？
      */
     "deleteConfirm": string;
     /**
@@ -3625,7 +3617,7 @@ export interface Locale extends ILocale {
      */
     "goBack": string;
     /**
-     * 确定取消点赞？
+     * 取消这次点赞？
      */
     "unlikeConfirm": string;
     /**
@@ -3921,11 +3913,11 @@ export interface Locale extends ILocale {
      */
     "unresolved": string;
     /**
-     * 移除关注者
+     * 移除粉丝
      */
     "breakFollow": string;
     /**
-     * 确定移除此关注者？
+     * 移除这位粉丝？对方将不再关注你，也可以重新发起关注。
      */
     "breakFollowConfirm": string;
     /**
@@ -3989,7 +3981,7 @@ export interface Locale extends ILocale {
      */
     "followingVisibility": string;
     /**
-     * 关注者列表可见范围
+     * 粉丝列表可见范围
      */
     "followersVisibility": string;
     /**
@@ -4209,11 +4201,11 @@ export interface Locale extends ILocale {
      */
     "numberOfPageCacheDescription": string;
     /**
-     * 确认退出登录？
+     * 退出当前账号？
      */
     "logoutConfirm": string;
     /**
-     * 退出后将清除浏览器中的客户端设置，建议先启用自动备份。
+     * 退出后会清除本浏览器的客户端设置。需要保留设置的话，请先开启自动备份。
      */
     "logoutWillClearClientData": string;
     /**
@@ -4381,7 +4373,7 @@ export interface Locale extends ILocale {
      */
     "caption": string;
     /**
-     * 当前以 Bot 账户登录
+     * 当前以机器人账户登录
      */
     "loggedInAsBot": string;
     /**
@@ -4397,7 +4389,7 @@ export interface Locale extends ILocale {
      */
     "cannotPreview": string;
     /**
-     * 个人资料浏览次数
+     * 资料查看次数（含用户卡片）
      */
     "numberOfProfileView": string;
     /**
@@ -4699,7 +4691,7 @@ export interface Locale extends ILocale {
      */
     "license": string;
     /**
-     * 确定取消收藏？
+     * 取消收藏？之后仍可重新收藏。
      */
     "unfavoriteConfirm": string;
     /**
@@ -4903,7 +4895,7 @@ export interface Locale extends ILocale {
      */
     "initialAccountSetting": string;
     /**
-     * 关注中
+     * 已关注
      */
     "youFollowing": string;
     /**
@@ -4959,6 +4951,10 @@ export interface Locale extends ILocale {
          * 关注
          */
         "following": string;
+        /**
+         * 查看 {n} 篇新文章
+         */
+        "showNNewArticles": ParameterizedString<"n">;
         /**
          * 分类
          */
@@ -5056,11 +5052,15 @@ export interface Locale extends ILocale {
          */
         "chooseCover": string;
         /**
-         * 可上传封面，或按当天日期生成。留空则不显示封面。
+         * 更换封面
+         */
+        "replaceCover": string;
+        /**
+         * 可上传封面，或按当天日期生成。生成的封面保存在当前浏览器，发布时才上传。留空则不显示封面。
          */
         "defaultCoverHint": string;
         /**
-         * 生成默认封面
+         * 生成日期封面
          */
         "generateDefaultCover": string;
         /**
@@ -5136,7 +5136,11 @@ export interface Locale extends ILocale {
          */
         "tags": string;
         /**
-         * 输入关键词搜索已有话题
+         * 选择话题
+         */
+        "selectTags": string;
+        /**
+         * 搜索可选话题
          */
         "tagsHint": string;
         /**
@@ -5152,7 +5156,7 @@ export interface Locale extends ILocale {
          */
         "tagsUnavailable": string;
         /**
-         * 最多 3 个话题，分类最多 1 个
+         * 最多选择 3 个话题
          */
         "tagsLimit": string;
         /**
@@ -5175,6 +5179,10 @@ export interface Locale extends ILocale {
          * 草稿已保存到云端
          */
         "cloudDraftSaved": string;
+        /**
+         * 正文已保存到云端；生成的封面保存在当前浏览器，发布时才上传。
+         */
+        "cloudDraftCoverLocal": string;
         /**
          * 保存中…
          */
@@ -5211,10 +5219,6 @@ export interface Locale extends ILocale {
          * 推荐文章
          */
         "recommendedArticles": string;
-        /**
-         * 本次推荐已过期，请刷新后继续浏览。
-         */
-        "recommendationExpired": string;
         /**
          * 推荐帖子
          */
@@ -5317,11 +5321,15 @@ export interface Locale extends ILocale {
      */
     "rolesThatCanBeUsedThisEmojiAsReactionPublicRoleWarn": string;
     /**
-     * 确定取消回应？
+     * 取消回应
+     */
+    "cancelReaction": string;
+    /**
+     * 撤回这次回应？
      */
     "cancelReactionConfirm": string;
     /**
-     * 确定更改回应？
+     * 更换回应？新回应会替换原来的回应。
      */
     "changeReactionConfirm": string;
     /**
@@ -5537,7 +5545,7 @@ export interface Locale extends ILocale {
      */
     "mutualFollow": string;
     /**
-     * 关注中或关注者
+     * 我关注的人或我的粉丝
      */
     "followingOrFollower": string;
     /**
@@ -5967,7 +5975,7 @@ export interface Locale extends ILocale {
      */
     "remainingN": ParameterizedString<"n">;
     /**
-     * 确定覆盖现有内容？
+     * 覆盖当前内容？现有内容会被替换。
      */
     "overwriteContentConfirm": string;
     /**
@@ -5979,11 +5987,11 @@ export interface Locale extends ILocale {
      */
     "decorate": string;
     /**
-     * 添加 MFM
+     * 文字效果
      */
     "addMfmFunction": string;
     /**
-     * 显示高级 MFM 选择器
+     * 显示文字效果入口
      */
     "enableQuickAddMfmFunction": string;
     /**
@@ -6143,9 +6151,13 @@ export interface Locale extends ILocale {
      */
     "modified": string;
     /**
-     * 放弃更改
+     * 放弃修改
      */
     "discard": string;
+    /**
+     * 继续编辑
+     */
+    "continueEditing": string;
     /**
      * 有 {n} 处更改
      */
@@ -6167,7 +6179,7 @@ export interface Locale extends ILocale {
      */
     "passkeyVerificationSucceededButPasswordlessLoginDisabled": string;
     /**
-     * 给关注者的消息
+     * 给粉丝的消息
      */
     "messageToFollower": string;
     /**
@@ -6239,11 +6251,11 @@ export interface Locale extends ILocale {
      */
     "reactAreYouSure": ParameterizedString<"emoji">;
     /**
-     * 确定将此媒体标记为敏感内容？
+     * 将此媒体标为敏感内容？查看者可能需要点按后才能看到。
      */
     "markAsSensitiveConfirm": string;
     /**
-     * 确定取消敏感内容标记？
+     * 移除敏感内容标记？查看者可能会直接看到这项媒体。
      */
     "unmarkAsSensitiveConfirm": string;
     /**
@@ -6733,7 +6745,7 @@ export interface Locale extends ILocale {
          */
         "fontSansSerif": string;
         /**
-         * 放弃未保存的更改？
+         * 放弃这次图片调整？
          */
         "quitWithoutSaveConfirm": string;
         /**
@@ -6835,7 +6847,7 @@ export interface Locale extends ILocale {
          */
         "invitationChatDisabled": string;
         /**
-         * 对方只允许关注自己的人发起聊天
+         * 对方只允许自己的粉丝发起聊天
          */
         "invitationFollowersOnly": string;
         /**
@@ -6919,7 +6931,7 @@ export interface Locale extends ILocale {
          */
         "moveToAssistant": string;
         /**
-         * 屏蔽群消息
+         * 屏蔽群提醒和未读
          */
         "blockMessages": string;
         /**
@@ -7319,7 +7331,7 @@ export interface Locale extends ILocale {
          */
         "removeMember": string;
         /**
-         * 将 {name} 移出群聊？
+         * 将 {name} 移出群聊？对方将无法继续参与这个群聊。
          */
         "removeMemberConfirm": ParameterizedString<"name">;
         /**
@@ -7487,7 +7499,7 @@ export interface Locale extends ILocale {
          */
         "chatWithThisUser": string;
         /**
-         * 该用户仅允许关注者发起聊天。
+         * 该用户仅允许自己的粉丝发起聊天。
          */
         "thisUserAllowsChatOnlyFromFollowers": string;
         /**
@@ -7516,7 +7528,7 @@ export interface Locale extends ILocale {
              */
             "everyone": string;
             /**
-             * 仅关注者
+             * 仅我的粉丝
              */
             "followers": string;
             /**
@@ -7532,6 +7544,16 @@ export interface Locale extends ILocale {
              */
             "none": string;
         };
+    };
+    "_emojiPicker": {
+        /**
+         * 表情符号
+         */
+        "unicodeTab": string;
+        /**
+         * 自定义
+         */
+        "customTab": string;
     };
     "_emojiPalette": {
         /**
@@ -7629,7 +7651,7 @@ export interface Locale extends ILocale {
          */
         "accessibilityBanner": string;
         /**
-         * 设置内容可见范围、发现页展示和关注审批。
+         * 设置内容可见范围、用户推荐和关注审批。
          */
         "privacyBanner": string;
         /**
@@ -7758,6 +7780,10 @@ export interface Locale extends ILocale {
              */
             "sendOnEnter": string;
         };
+        /**
+         * 自动播放链接预览中的嵌入播放器
+         */
+        "autoplayEmbededPlayerOfUrlPreview": string;
     };
     "_preferencesProfile": {
         /**
@@ -7853,7 +7879,7 @@ export interface Locale extends ILocale {
          */
         "autoAcceptDescription": string;
         /**
-         * 注册未达指定时长的账户的关注将作为关注请求予以保留。这不影响现有的关注者。已开启「自动允许我关注的人的关注请求」的话，对方的关注请求将被自动批准。
+         * 注册未达指定时长的账户的关注将作为关注请求予以保留。这不影响现有的粉丝。已开启「自动允许我关注的人的关注请求」的话，对方的关注请求将被自动批准。
          */
         "description": string;
         /**
@@ -7911,11 +7937,11 @@ export interface Locale extends ILocale {
          */
         "requireSigninToViewContentsDescription3": string;
         /**
-         * 将过去的帖子设为仅关注者可见
+         * 将过去的帖子设为仅粉丝可见
          */
         "makeNotesFollowersOnlyBefore": string;
         /**
-         * 启用后，早于指定日期时间或已发布超过指定时长的帖子将仅对关注者可见。关闭后将恢复原来的可见范围。
+         * 启用后，早于指定日期时间或已发布超过指定时长的帖子将仅对粉丝可见。关闭后将恢复原来的可见范围。
          */
         "makeNotesFollowersOnlyBeforeDescription": string;
         /**
@@ -8191,6 +8217,26 @@ export interface Locale extends ILocale {
         };
     };
     "_announcement": {
+        /**
+         * 归档公告
+         */
+        "archived": string;
+        /**
+         * 仅看未读
+         */
+        "unreadOnly": string;
+        /**
+         * 暂无未读公告
+         */
+        "noUnread": string;
+        /**
+         * 标记已读
+         */
+        "markRead": string;
+        /**
+         * 更新于
+         */
+        "updated": string;
         /**
          * 新公告
          */
@@ -8491,7 +8537,7 @@ export interface Locale extends ILocale {
                  */
                 "home": string;
                 /**
-                 * 仅作者及关注者可见，只有作者可转发。
+                 * 仅作者及粉丝可见，只有作者可转发。
                  */
                 "followers": string;
                 /**
@@ -8770,6 +8816,18 @@ export interface Locale extends ILocale {
          */
         "allowExternalApRedirect_description": string;
         /**
+         * 社区访问
+         */
+        "siteAccess": string;
+        /**
+         * 公开
+         */
+        "publicAccess": string;
+        /**
+         * 必须登录
+         */
+        "loginRequired": string;
+        /**
          * 访客可见内容
          */
         "userGeneratedContentsVisibilityForVisitor": string;
@@ -8815,14 +8873,6 @@ export interface Locale extends ILocale {
              */
             "none": string;
         };
-        /**
-         * 开放访客访问
-         */
-        "openGuestAccess": string;
-        /**
-         * 允许访客浏览和搜索本地及远程公开内容；互动仍需登录。关闭后恢复原访问设置，不影响注册及私密内容权限。
-         */
-        "openGuestAccessDescription": string;
     };
     "_accountMigration": {
         /**
@@ -8855,7 +8905,7 @@ export interface Locale extends ILocale {
          */
         "moveCannotBeUndone": string;
         /**
-         * 迁移后，关注者转向新账户，本账户停止发帖并取消关注。请提前导出关系列表，在新账户导入。不同 ActivityPub 软件的支持情况可能不同。
+         * 迁移后，粉丝转向新账户，本账户停止发帖并取消关注。请提前导出关系列表，在新账户导入。不同 ActivityPub 软件的支持情况可能不同。
          */
         "moveAccountDescription": string;
         /**
@@ -8876,7 +8926,7 @@ export interface Locale extends ILocale {
          */
         "movedAndCannotBeUndone": string;
         /**
-         * 迁移后，关注数和关注者数显示为 0；24 小时后取消所有关注。原关注者仍可查看此账户仅关注者可见的帖子。
+         * 迁移后，关注数和粉丝数显示为 0；24 小时后取消所有关注。原粉丝仍可查看此账户仅粉丝可见的帖子。
          */
         "postMigrationNote": string;
         /**
@@ -9334,7 +9384,7 @@ export interface Locale extends ILocale {
             };
             "_followers1": {
                 /**
-                 * 最初的关注者
+                 * 最初的粉丝
                  */
                 "title": string;
                 /**
@@ -9344,11 +9394,11 @@ export interface Locale extends ILocale {
             };
             "_followers10": {
                 /**
-                 * 十位关注者
+                 * 十位粉丝
                  */
                 "title": string;
                 /**
-                 * 关注者达到 10 人
+                 * 粉丝达到 10 人
                  */
                 "description": string;
             };
@@ -9358,7 +9408,7 @@ export interface Locale extends ILocale {
                  */
                 "title": string;
                 /**
-                 * 关注者达到 50 人
+                 * 粉丝达到 50 人
                  */
                 "description": string;
             };
@@ -9368,7 +9418,7 @@ export interface Locale extends ILocale {
                  */
                 "title": string;
                 /**
-                 * 关注者达到 100 人
+                 * 粉丝达到 100 人
                  */
                 "description": string;
             };
@@ -9378,7 +9428,7 @@ export interface Locale extends ILocale {
                  */
                 "title": string;
                 /**
-                 * 关注者达到 300 人
+                 * 粉丝达到 300 人
                  */
                 "description": string;
             };
@@ -9388,7 +9438,7 @@ export interface Locale extends ILocale {
                  */
                 "title": string;
                 /**
-                 * 关注者达到 500 人
+                 * 粉丝达到 500 人
                  */
                 "description": string;
             };
@@ -9398,7 +9448,7 @@ export interface Locale extends ILocale {
                  */
                 "title": string;
                 /**
-                 * 关注者达到 1000 人
+                 * 粉丝达到 1000 人
                  */
                 "description": string;
             };
@@ -9900,15 +9950,15 @@ export interface Locale extends ILocale {
          */
         "asBadge": string;
         /**
-         * 在用户名旁显示角色图标。
+         * 允许持有者佩戴公开角色的徽章，同时只能佩戴一个。
          */
         "descriptionOfAsBadge": string;
         /**
-         * 在“发现”中显示角色
+         * 公开角色成员
          */
         "isExplorable": string;
         /**
-         * 开启后，此角色的成员列表会显示在“发现”中，并可使用角色时间线。角色需设为公开。
+         * 允许查看此角色的成员列表。角色需设为公开。
          */
         "descriptionOfIsExplorable": string;
         /**
@@ -9939,6 +9989,32 @@ export interface Locale extends ILocale {
          * 仅管理员可为用户分配此角色或取消分配
          */
         "adminOnlyMembers": string;
+        "_publicPage": {
+            /**
+             * 佩戴徽章
+             */
+            "wearBadge": string;
+            /**
+             * 可以拥有多个徽章，同时只佩戴一个。
+             */
+            "singleBadgeHint": string;
+            /**
+             * 已佩戴
+             */
+            "worn": string;
+            /**
+             * 取下
+             */
+            "takeOffBadge": string;
+            /**
+             * 不佩戴
+             */
+            "noBadge": string;
+            /**
+             * 你还没有可以佩戴的徽章。
+             */
+            "noBadges": string;
+        };
         /**
          * 优先级
          */
@@ -10169,7 +10245,7 @@ export interface Locale extends ILocale {
              */
             "isCat": string;
             /**
-             * Bot 用户
+             * 机器人账户
              */
             "isBot": string;
             /**
@@ -10181,7 +10257,7 @@ export interface Locale extends ILocale {
              */
             "isLocked": string;
             /**
-             * 允许在“发现”中显示的用户
+             * 允许公开推荐的用户
              */
             "isExplorable": string;
             /**
@@ -10193,11 +10269,11 @@ export interface Locale extends ILocale {
              */
             "createdMoreThan": string;
             /**
-             * 关注者不多于
+             * 粉丝数不多于
              */
             "followersLessThanOrEq": string;
             /**
-             * 关注者不少于
+             * 粉丝数不少于
              */
             "followersMoreThanOrEq": string;
             /**
@@ -10328,7 +10404,7 @@ export interface Locale extends ILocale {
          */
         "public": string;
         /**
-         * 仅关注者可见
+         * 仅粉丝可见
          */
         "followers": string;
         /**
@@ -10597,7 +10673,7 @@ export interface Locale extends ILocale {
         "testEmailBody": string;
         "_follow": {
             /**
-             * 你有新的关注者
+             * 你有新的粉丝
              */
             "title": string;
         };
@@ -10810,7 +10886,7 @@ export interface Locale extends ILocale {
     };
     "_streamIndicator": {
         /**
-         * 连接已断开，正在重连
+         * 连接中断，正在重连
          */
         "reconnecting": string;
         /**
@@ -10935,6 +11011,26 @@ export interface Locale extends ILocale {
          * 颜色代码格式不正确（示例：#88cc00）
          */
         "invalidColor": string;
+        /**
+         * 最近更新
+         */
+        "recentlyUpdated": string;
+        /**
+         * 最近讨论
+         */
+        "recentDiscussions": string;
+        /**
+         * 暂无可见讨论
+         */
+        "noDiscussions": string;
+        /**
+         * 讨论加载失败
+         */
+        "discussionsLoadFailed": string;
+        /**
+         * 进入频道
+         */
+        "viewChannel": string;
     };
     "_menuDisplay": {
         /**
@@ -11703,19 +11799,19 @@ export interface Locale extends ILocale {
          */
         "write:gallery-likes": string;
         /**
-         * 查看小程序
+         * 查看微应用
          */
         "read:flash": string;
         /**
-         * 编辑小程序
+         * 编辑微应用
          */
         "write:flash": string;
         /**
-         * 查看小程序点赞
+         * 查看微应用点赞
          */
         "read:flash-likes": string;
         /**
-         * 管理小程序点赞
+         * 管理微应用点赞
          */
         "write:flash-likes": string;
         /**
@@ -12633,11 +12729,11 @@ export interface Locale extends ILocale {
          */
         "homeDescription": string;
         /**
-         * 仅关注者
+         * 仅粉丝
          */
         "followers": string;
         /**
-         * 仅关注者可见
+         * 仅粉丝可见
          */
         "followersDescription": string;
         /**
@@ -12663,6 +12759,14 @@ export interface Locale extends ILocale {
          */
         "creatorCenter": string;
         /**
+         * 发帖子
+         */
+        "writePost": string;
+        /**
+         * 写文章
+         */
+        "writeArticle": string;
+        /**
          * 仅在正文下方讨论
          */
         "onlyDiscussUnderPost": string;
@@ -12671,7 +12775,7 @@ export interface Locale extends ILocale {
          */
         "onlyDiscussUnderPostDescription": string;
         /**
-         * 同时转发到我的动态
+         * 同时转发
          */
         "alsoPublishToTimeline": string;
         /**
@@ -12687,7 +12791,7 @@ export interface Locale extends ILocale {
          */
         "visibleUsers": string;
         /**
-         * 存在未上传文件。放弃上传并关闭？
+         * 还有文件没上传完成。继续关闭会取消这些上传，已上传的文件会保留。
          */
         "quitInspiteOfThereAreUnuploadedFilesConfirm": string;
         /**
@@ -12795,9 +12899,29 @@ export interface Locale extends ILocale {
          */
         "draftSaveFailed": string;
         /**
-         * 是否将未发布的内容保存为草稿？
+         * 把未发布的内容存为草稿？之后可以接着编辑。
          */
         "closeDraftConfirm": string;
+        /**
+         * 先退出编辑？
+         */
+        "closeConfirm": string;
+        /**
+         * 未发布的内容不会自动保存。想留到以后再发，请先保存为草稿。
+         */
+        "closeConfirmDescription": string;
+        /**
+         * 退出后会放弃这次修改，已发布的原帖保持不变。
+         */
+        "closeEditConfirmDescription": string;
+        /**
+         * 退出编辑
+         */
+        "exitEditing": string;
+        /**
+         * 继续关闭
+         */
+        "continueClosing": string;
         /**
          * 保存草稿并关闭
          */
@@ -13001,11 +13125,11 @@ export interface Locale extends ILocale {
          */
         "avatarDecorationMax": ParameterizedString<"max">;
         /**
-         * 新关注者消息
+         * 新粉丝消息
          */
         "followedMessage": string;
         /**
-         * 新关注者会看到这条消息；关注审批通过后显示。
+         * 新粉丝会看到这条消息；关注审批通过后显示。
          */
         "followedMessageDescription": string;
         /**
@@ -13143,11 +13267,11 @@ export interface Locale extends ILocale {
          */
         "notesTotal": string;
         /**
-         * 关注/被关注：数量变化
+         * 关注/粉丝关系：数量变化
          */
         "ff": string;
         /**
-         * 关注/被关注者总计
+         * 关注/粉丝关系总数
          */
         "ffTotal": string;
         /**
@@ -13187,7 +13311,7 @@ export interface Locale extends ILocale {
     };
     "_play": {
         /**
-         * 这里的小程序都能直接玩哦
+         * 微应用无需安装，打开就能用
          */
         "tipTitle": string;
         /**
@@ -13195,7 +13319,11 @@ export interface Locale extends ILocale {
          */
         "tip": string;
         /**
-         * 未命名小程序
+         * 喜欢
+         */
+        "likedTab": string;
+        /**
+         * 未命名微应用
          */
         "defaultTitle": string;
         /**
@@ -13221,31 +13349,31 @@ export interface Locale extends ILocale {
             "timeline": string;
         };
         /**
-         * 创建小程序
+         * 创建微应用
          */
         "new": string;
         /**
-         * 编辑小程序
+         * 编辑微应用
          */
         "edit": string;
         /**
-         * 小程序已创建
+         * 微应用已创建
          */
         "created": string;
         /**
-         * 小程序已更新
+         * 微应用已更新
          */
         "updated": string;
         /**
-         * 小程序已删除
+         * 微应用已删除
          */
         "deleted": string;
         /**
-         * 小程序设置
+         * 微应用设置
          */
         "pageSetting": string;
         /**
-         * 编辑此小程序
+         * 编辑此微应用
          */
         "editThisPage": string;
         /**
@@ -13257,11 +13385,11 @@ export interface Locale extends ILocale {
          */
         "restart": string;
         /**
-         * 我的小程序
+         * 我的微应用
          */
         "my": string;
         /**
-         * 喜欢的小程序
+         * 喜欢的微应用
          */
         "liked": string;
         /**
@@ -13269,11 +13397,43 @@ export interface Locale extends ILocale {
          */
         "featured": string;
         /**
-         * 第 {rank} 名
+         * 最新发布
          */
-        "rankLabel": ParameterizedString<"rank">;
+        "latest": string;
         /**
-         * 搜索小程序
+         * 排序方式
+         */
+        "sortLabel": string;
+        /**
+         * 显示方式
+         */
+        "viewLabel": string;
+        /**
+         * 卡片
+         */
+        "cardView": string;
+        /**
+         * 列表
+         */
+        "listView": string;
+        /**
+         * 没有找到相关微应用
+         */
+        "noResults": string;
+        /**
+         * 还没有微应用
+         */
+        "empty": string;
+        /**
+         * 不公开
+         */
+        "unlisted": string;
+        /**
+         * {count} 人喜欢
+         */
+        "likesCount": ParameterizedString<"count">;
+        /**
+         * 搜索微应用
          */
         "searchPlaceholder": string;
         /**
@@ -13289,27 +13449,27 @@ export interface Locale extends ILocale {
          */
         "summary": string;
         /**
-         * 介绍与玩法
+         * 应用介绍
          */
         "introduction": string;
         /**
-         * 介绍小程序的用途、玩法和操作步骤，支持 MFM 格式。
+         * 介绍微应用的用途和操作步骤，支持 MFM 格式。
          */
         "summaryDescription": string;
         /**
-         * 小程序进入详情页后自动运行，按界面提示操作即可。点击“重新开始”可重新运行。
+         * 微应用进入详情页后自动运行，按界面提示操作即可。点击“重新开始”可重新运行。
          */
         "howToPlay": string;
         /**
-         * 作者暂未填写介绍与玩法。
+         * 作者暂未填写应用介绍。
          */
         "noSummary": string;
         /**
-         * 作者的其他小程序
+         * 作者的其他微应用
          */
         "moreFromAuthor": string;
         /**
-         * 作者暂无其他公开小程序。
+         * 作者暂无其他公开微应用。
          */
         "noOtherFlashs": string;
         /**
@@ -13317,13 +13477,13 @@ export interface Locale extends ILocale {
          */
         "sourceOnlyForAuthor": string;
         /**
-         * 设为不公开后，此小程序不显示在个人主页，仍可通过链接访问。
+         * 设为不公开后，此微应用不显示在应用广场和个人主页，仍可通过链接访问。
          */
         "visibilityDescription": string;
     };
     "_pages": {
         /**
-         * 独立页面（Pages）用文本、图片和嵌入帖子制作作品集、活动说明等固定内容。长文请用文章，交互功能请用小程序。
+         * 独立页面（Pages）用文本、图片和嵌入帖子制作作品集、活动说明等固定内容。长文请用文章，交互功能请用微应用。
          */
         "tip": string;
         /**
@@ -13579,6 +13739,10 @@ export interface Locale extends ILocale {
          */
         "reactedToYou": string;
         /**
+         * 回应了你的评论
+         */
+        "reactedToYourComment": string;
+        /**
          * 收到关注申请
          */
         "youReceivedFollowRequest": string;
@@ -13643,9 +13807,13 @@ export interface Locale extends ILocale {
          */
         "notificationWillBeDisplayedLikeThis": string;
         /**
-         * {n} 人回应了
+         * {name}等 {n} 人回应了你的帖子
          */
-        "reactedBySomeUsers": ParameterizedString<"n">;
+        "reactedBySomeUsers": ParameterizedString<"name" | "n">;
+        /**
+         * {name}等 {n} 人回应了你的评论
+         */
+        "reactedCommentBySomeUsers": ParameterizedString<"name" | "n">;
         /**
          * {n} 人点赞了你的帖子
          */
@@ -13688,7 +13856,7 @@ export interface Locale extends ILocale {
              */
             "note": string;
             /**
-             * 新增关注者
+             * 新增粉丝
              */
             "follow": string;
             /**
@@ -13992,6 +14160,14 @@ export interface Locale extends ILocale {
          * 字符数低于下限：{current} / {min}
          */
         "charactersBelow": ParameterizedString<"current" | "min">;
+        /**
+         * 文件会从网盘删除，使用它的帖子等内容可能无法再显示它。此操作无法撤销。
+         */
+        "deleteFileDescription": string;
+        /**
+         * 只能删除空文件夹。如果里面还有内容，请先将它们移走或删除。
+         */
+        "deleteFolderDescription": string;
     };
     "_disabledTimeline": {
         /**
@@ -14146,7 +14322,7 @@ export interface Locale extends ILocale {
              */
             "gallery": string;
             /**
-             * 小程序
+             * 微应用
              */
             "play": string;
             /**
@@ -14457,7 +14633,7 @@ export interface Locale extends ILocale {
          */
         "deletePage": string;
         /**
-         * 删除小程序
+         * 删除微应用
          */
         "deleteFlash": string;
         /**
@@ -15015,11 +15191,11 @@ export interface Locale extends ILocale {
          */
         "title": string;
         /**
-         * 暂时无法连接服务器
+         * 无法连接服务器
          */
         "header": string;
         /**
-         * 请检查网络连接，恢复后会自动重试。
+         * 连接恢复后将自动刷新。
          */
         "description": string;
     };
@@ -15912,13 +16088,41 @@ export interface Locale extends ILocale {
          */
         "savedXPercent": ParameterizedString<"x">;
         /**
-         * 部分文件尚未上传，确定中止？
+         * 关闭上传窗口？
+         */
+        "closeConfirm": string;
+        /**
+         * 尚未完成的上传会取消，已上传的文件会留在网盘。
+         */
+        "closeConfirmDescription": string;
+        /**
+         * 停止这次上传？
          */
         "abortConfirm": string;
         /**
-         * 部分文件尚未上传，是否继续？
+         * 尚未完成的上传会停止，已上传的文件会保留。你可以稍后重新上传。
+         */
+        "abortConfirmDescription": string;
+        /**
+         * 只使用已上传的文件？
          */
         "doneConfirm": string;
+        /**
+         * 返回上传
+         */
+        "returnToUpload": string;
+        /**
+         * 停止上传
+         */
+        "stopUpload": string;
+        /**
+         * 继续上传
+         */
+        "continueUpload": string;
+        /**
+         * 使用已上传
+         */
+        "useUploaded": string;
         /**
          * 文件大小上限为 {x}。
          */
@@ -15994,7 +16198,7 @@ export interface Locale extends ILocale {
          */
         "tip": string;
         /**
-         * 放弃未保存的更改？
+         * 放弃这次水印调整？
          */
         "quitWithoutSaveConfirm": string;
         /**
@@ -16132,7 +16336,7 @@ export interface Locale extends ILocale {
          */
         "addEffect": string;
         /**
-         * 丢弃当前设置并退出？
+         * 放弃这次效果调整？
          */
         "discardChangesConfirm": string;
         /**
@@ -16378,7 +16582,7 @@ export interface Locale extends ILocale {
          */
         "delete": string;
         /**
-         * 确定删除草稿？
+         * 删除这份草稿？草稿内容将无法恢复。
          */
         "deleteAreYouSure": string;
         /**
@@ -16540,6 +16744,22 @@ export interface Locale extends ILocale {
      * 该帖子已被社区管理员删除
      */
     "deletedNoteByCommunity": string;
+    /**
+     * 原帖已删除
+     */
+    "deletedRenote": string;
+    /**
+     * 原帖已被作者删除
+     */
+    "deletedRenoteByAuthor": string;
+    /**
+     * 原帖已被社区管理员删除
+     */
+    "deletedRenoteByCommunity": string;
+    /**
+     * 取消转发失败
+     */
+    "unrenoteFailed": string;
     /**
      * 该评论已被作者删除
      */
@@ -17312,15 +17532,15 @@ export interface Locale extends ILocale {
     };
     "_queue": {
         /**
-         * 已提交执行请求
+         * 任务已加入待执行队列。
          */
         "jobsPromoted": string;
         /**
-         * 已暂停队列
+         * 队列已暂停。
          */
         "queuePaused": string;
         /**
-         * 已恢复队列
+         * 队列已恢复。
          */
         "queueResumed": string;
         /**
@@ -17344,11 +17564,11 @@ export interface Locale extends ILocale {
          */
         "error": string;
         /**
-         * 日志
+         * 运行日志
          */
         "logs": string;
         /**
-         * 任务选项
+         * 执行参数
          */
         "options": string;
         /**
@@ -17384,19 +17604,27 @@ export interface Locale extends ILocale {
          */
         "completed": string;
         /**
-         * 失败
+         * 累计成功
+         */
+        "succeededTotal": string;
+        /**
+         * 自统计开始累计的成功执行次数，不受已完成任务清理影响。
+         */
+        "succeededTotalDescription": string;
+        /**
+         * 执行失败
          */
         "failed": string;
         /**
-         * 最新
+         * 最近执行
          */
         "latest": string;
         /**
-         * 概览：{name}
+         * {name}队列概览
          */
         "overviewOf": ParameterizedString<"name">;
         /**
-         * 任务：{name}
+         * {name}任务列表
          */
         "jobsOf": ParameterizedString<"name">;
         /**
@@ -17412,6 +17640,10 @@ export interface Locale extends ILocale {
              * 系统
              */
             "system": string;
+            /**
+             * 搜索索引
+             */
+            "searchIndex": string;
             /**
              * 投票结束通知
              */
@@ -17450,13 +17682,45 @@ export interface Locale extends ILocale {
             "systemWebhookDeliver": string;
         };
         /**
-         * 提前执行所有延迟任务
+         * 批量提前执行
          */
         "promoteAllJobs": string;
         /**
-         * 提前执行此延迟任务
+         * 提前执行任务
          */
         "promoteJob": string;
+        /**
+         * 重新执行任务
+         */
+        "retryJob": string;
+        /**
+         * 将“{name}”重新加入待执行队列，任务操作可能再次执行。
+         */
+        "retryJobConfirm": ParameterizedString<"name">;
+        /**
+         * 将“{name}”转入待执行队列，不再等待原定执行时间。
+         */
+        "promoteJobConfirm": ParameterizedString<"name">;
+        /**
+         * 将“{name}”队列中的全部延迟任务转入待执行队列，不再等待原定执行时间。
+         */
+        "promoteJobsConfirm": ParameterizedString<"name">;
+        /**
+         * 暂停后，“{name}”队列不再领取新任务，正在执行的任务会继续完成。
+         */
+        "pauseQueueConfirm": ParameterizedString<"name">;
+        /**
+         * 将删除“{name}”及其运行日志，此操作无法撤销。
+         */
+        "removeJobConfirm": ParameterizedString<"name">;
+        /**
+         * 将删除本次“{name}”任务及其日志，无法恢复。后续周期任务仍会按计划创建。
+         */
+        "removeRepeatJobConfirm": ParameterizedString<"name">;
+        /**
+         * 待执行的周期任务不能单独删除。
+         */
+        "scheduledJobCannotRemove": string;
         /**
          * 投递
          */
@@ -17478,27 +17742,31 @@ export interface Locale extends ILocale {
          */
         "emptyQueue": string;
         /**
-         * 刷新视图
+         * 刷新列表
          */
         "refreshView": string;
         /**
-         * 删除任务
+         * 刷新详情
+         */
+        "refreshJob": string;
+        /**
+         * 批量删除任务
          */
         "removeJobs": string;
         /**
-         * 搜索只筛选列表，不限制批量删除范围。请清空搜索后再批量删除，或逐项删除。
+         * 批量删除不受搜索条件限制。请清空搜索后操作，或逐项删除任务。
          */
         "clearSearchToDelete": string;
         /**
-         * 将清除“{name}”队列中所有可清理的任务，包括列表未显示的任务。未完成的任务可能不再执行，确定清空吗？
+         * 将清空“{name}”队列中所有可删除的任务，包括未显示的任务。删除后无法恢复，尚未执行的任务将被取消。
          */
         "clearQueueConfirm": ParameterizedString<"name">;
         /**
-         * 将清除“{name}”队列中所有“{state}”任务，不仅是当前显示的任务。未完成的任务可能不再执行，确定删除吗？
+         * 将删除“{name}”队列中状态为“{state}”的全部可删除任务，包括未显示的任务。删除后无法恢复。
          */
         "removeJobsConfirm": ParameterizedString<"name" | "state">;
         /**
-         * 操作已完成，但刷新队列失败，请刷新查看最新状态。
+         * 操作已完成，但队列状态更新失败，请刷新页面查看。
          */
         "operationQueueRefreshFailed": string;
         /**
@@ -17518,23 +17786,23 @@ export interface Locale extends ILocale {
          */
         "clientsBlocked": string;
         /**
-         * 内存：峰值
+         * 内存峰值
          */
         "memoryPeak": string;
         /**
-         * 内存：总计
+         * 内存总量
          */
         "memoryTotal": string;
         /**
-         * 内存：已用
+         * 已用内存
          */
         "memoryUsed": string;
         /**
-         * 运行时间
+         * 运行时长
          */
         "uptime": string;
         /**
-         * 处理时间
+         * 开始时间
          */
         "processedAt": string;
         /**
@@ -17542,7 +17810,7 @@ export interface Locale extends ILocale {
          */
         "finishedAt": string;
         /**
-         * 耗时
+         * 执行耗时
          */
         "spent": string;
         /**
@@ -17554,15 +17822,23 @@ export interface Locale extends ILocale {
          */
         "attempts": string;
         /**
-         * {current}/{max} 次
+         * {current} / {max} 次
          */
         "attemptsOf": ParameterizedString<"current" | "max">;
         /**
-         * 进度
+         * 执行进度
          */
         "progress": string;
         /**
-         * 数据
+         * 尚未开始
+         */
+        "notStarted": string;
+        /**
+         * 未提供进度
+         */
+        "progressUnavailable": string;
+        /**
+         * 任务数据
          */
         "data": string;
         /**
@@ -17570,7 +17846,7 @@ export interface Locale extends ILocale {
          */
         "dataEdit": string;
         /**
-         * 结果
+         * 执行结果
          */
         "result": string;
         /**
@@ -17578,17 +17854,21 @@ export interface Locale extends ILocale {
          */
         "copyRaw": string;
         /**
-         * 加载日志
+         * 刷新日志
          */
         "loadLogs": string;
         /**
-         * 暂无日志
+         * 暂无运行日志
          */
         "noLogs": string;
         /**
-         * 任务未保存运行日志，或日志已被清理。可查看执行记录或错误堆栈。
+         * 该任务未保存日志，或日志已清理。可查看执行记录和错误堆栈。
          */
         "noLogsDescription": string;
+        /**
+         * 任务尚未开始，暂无运行日志。
+         */
+        "logsNotStarted": string;
         /**
          * 日志加载失败，请重试。
          */
@@ -17598,7 +17878,7 @@ export interface Locale extends ILocale {
          */
         "refreshed": string;
         /**
-         * 刷新失败，保留上次任务详情，请重试。
+         * 详情刷新失败，当前显示上次结果，请重试。
          */
         "refreshFailed": string;
         /**
@@ -17606,7 +17886,7 @@ export interface Locale extends ILocale {
          */
         "operationFailed": string;
         /**
-         * 操作已提交，但刷新详情失败，请刷新查看最新状态。
+         * 操作已完成，但详情更新失败，请刷新查看。
          */
         "operationRefreshFailed": string;
         /**
@@ -17626,35 +17906,51 @@ export interface Locale extends ILocale {
          */
         "jobsRefreshed": string;
         /**
-         * 刷新失败，保留上次任务列表，请重试。
+         * 列表刷新失败，当前显示上次结果，请重试。
          */
         "jobsRefreshFailed": string;
         /**
-         * 刷新失败，保留上次队列状态，请重试。
+         * 队列状态刷新失败，当前显示上次结果，请重试。
          */
         "queueRefreshFailed": string;
         /**
-         * 结束
+         * 执行结束
          */
         "eventFinished": string;
         /**
-         * 开始处理
+         * 开始执行
          */
         "eventProcessed": string;
         /**
-         * 尝试 #{n}
+         * 第 {n} 次尝试
          */
         "eventAttempt": ParameterizedString<"n">;
         /**
-         * 创建
+         * 任务创建
          */
         "eventCreated": string;
         /**
-         * 时间
+         * 发生时间
          */
         "atTime": string;
     };
     "_dashboard": {
+        /**
+         * 欢迎使用 {name}
+         */
+        "welcome": ParameterizedString<"name">;
+        /**
+         * 内容分布
+         */
+        "contentDistribution": string;
+        /**
+         * 内容总数
+         */
+        "totalContent": string;
+        /**
+         * 近 30 天
+         */
+        "last30Days": string;
         /**
          * 本地用户
          */
@@ -17844,7 +18140,7 @@ export interface Locale extends ILocale {
          */
         "retained": string;
         /**
-         * 关注与关注者
+         * 关注与粉丝
          */
         "followsAndFollowers": string;
         /**
@@ -18006,11 +18302,11 @@ export interface Locale extends ILocale {
          */
         "followRemote": string;
         /**
-         * 关注者（本地）
+         * 粉丝（本地）
          */
         "followedLocal": string;
         /**
-         * 关注者（远程）
+         * 粉丝（远程）
          */
         "followedRemote": string;
         /**
@@ -18042,23 +18338,23 @@ export interface Locale extends ILocale {
          */
         "driveFiles": string;
         /**
-         * 独立浏览数（登录用户）
+         * 去重账号数（登录用户）
          */
         "uniquePvUser": string;
         /**
-         * 浏览数（登录用户）
+         * 资料查看次数（登录用户）
          */
         "pvUser": string;
         /**
-         * 独立浏览数（访客）
+         * 去重 IP 数（访客）
          */
         "uniquePvVisitor": string;
         /**
-         * 浏览数（访客）
+         * 资料查看次数（访客）
          */
         "pvVisitor": string;
         /**
-         * 独立浏览数 / 总浏览数
+         * 资料查看统计（按账号或 IP 去重）
          */
         "profileViews": string;
     };
@@ -18112,7 +18408,7 @@ export interface Locale extends ILocale {
     };
     "_topics": {
         /**
-         * 只能添加一个话题。如需更换，请先移除当前话题。
+         * 只能添加一个话题，选择其他话题即可更换。
          */
         "singleLimit": string;
         /**
@@ -18135,6 +18431,22 @@ export interface Locale extends ILocale {
          * 热门话题
          */
         "trending": string;
+        /**
+         * 近期峰值 {n} 人
+         */
+        "recentPeak": ParameterizedString<"n">;
+        /**
+         * 累计 {n} 人参与
+         */
+        "participants": ParameterizedString<"n">;
+        /**
+         * 近期讨论趋势
+         */
+        "trend": string;
+        /**
+         * 发布时使用这个话题
+         */
+        "createHint": string;
         /**
          * 搜索结果
          */
@@ -19116,17 +19428,13 @@ export interface Locale extends ILocale {
          */
         "virtualType": string;
         /**
+         * 虚拟
+         */
+        "virtualFilter": string;
+        /**
          * 商品分类
          */
         "categoryLabel": string;
-        /**
-         * 计量单位
-         */
-        "unitLabel": string;
-        /**
-         * 份
-         */
-        "defaultUnit": string;
         /**
          * 商品图片地址
          */
@@ -19232,7 +19540,7 @@ export interface Locale extends ILocale {
          */
         "reachedLimit": string;
         /**
-         * 每人限购 {count} 件
+         * 限购 {count}
          */
         "limited": ParameterizedString<"count">;
         /**
@@ -19247,6 +19555,18 @@ export interface Locale extends ILocale {
          * 购买成功。
          */
         "redeemSuccess": string;
+        /**
+         * 购买结果
+         */
+        "purchaseResult": string;
+        /**
+         * 订单已保存，交付信息可在订单中查看。
+         */
+        "purchaseResultHint": string;
+        /**
+         * 继续逛集市
+         */
+        "continueShopping": string;
         /**
          * 重试本次购买
          */
@@ -19284,6 +19604,10 @@ export interface Locale extends ILocale {
          */
         "confirmProduct": ParameterizedString<"quantity" | "amount">;
         /**
+         * 确认购买
+         */
+        "confirmPurchase": string;
+        /**
          * 实付积分
          */
         "pointsRedemption": string;
@@ -19295,10 +19619,6 @@ export interface Locale extends ILocale {
          * 积分
          */
         "pointUnit": string;
-        /**
-         * 每{unit}
-         */
-        "pricePerUnit": ParameterizedString<"unit">;
         /**
          * 搜索商品
          */
@@ -19374,9 +19694,13 @@ export interface Locale extends ILocale {
     };
     "_drive": {
         /**
-         * {files} 个文件 · {folders} 个文件夹
+         * 上传
          */
-        "folderInfo": ParameterizedString<"files" | "folders">;
+        "upload": string;
+        /**
+         * {count} 个文件
+         */
+        "fileCount": ParameterizedString<"count">;
         /**
          * 收起
          */
@@ -19385,12 +19709,72 @@ export interface Locale extends ILocale {
          * 展开
          */
         "expandGroup": string;
+        /**
+         * 取消选择文件
+         */
+        "unselectFile": string;
+        /**
+         * 全选已加载文件
+         */
+        "selectAllLoaded": string;
+        /**
+         * 取消全选已加载文件
+         */
+        "unselectAllLoaded": string;
+        /**
+         * 暂无文件
+         */
+        "noFiles": string;
+        /**
+         * 暂无子文件夹
+         */
+        "noFolders": string;
+        /**
+         * 选择 {date} 的文件
+         */
+        "selectDate": ParameterizedString<"date">;
+        /**
+         * 取消选择 {date} 的文件
+         */
+        "unselectDate": ParameterizedString<"date">;
+        /**
+         * 清空选择
+         */
+        "clearSelection": string;
+        /**
+         * 将 {count} 个文件移到哪里？
+         */
+        "moveFilesTitle": ParameterizedString<"count">;
+        /**
+         * 移到这里
+         */
+        "moveHere": string;
+        /**
+         * 删除选中的 {count} 个文件？
+         */
+        "deleteFilesConfirm": ParameterizedString<"count">;
+        /**
+         * 删除文件夹“{name}”？
+         */
+        "deleteFolderConfirm": ParameterizedString<"name">;
+        /**
+         * 已删除 {deleted} 个文件，还有 {failed} 个未能删除。请稍后重试。
+         */
+        "partialDelete": ParameterizedString<"deleted" | "failed">;
+        /**
+         * 已移动 {moved} 个文件，还有 {failed} 个未能移动。请稍后重试。
+         */
+        "partialMove": ParameterizedString<"moved" | "failed">;
     };
     "_wallet": {
         /**
          * 积分
          */
         "title": string;
+        /**
+         * 对方已关闭打赏。
+         */
+        "tippingDisabled": string;
         /**
          * 积分概览
          */
@@ -19478,7 +19862,7 @@ export interface Locale extends ILocale {
          */
         "columnRelatedId": string;
         /**
-         * 创建时间
+         * 业务创建时间
          */
         "columnCreatedAt": string;
         /**
@@ -19529,54 +19913,6 @@ export interface Locale extends ILocale {
          * 可用积分
          */
         "points": string;
-        /**
-         * 积分兑换（已停用）
-         */
-        "exchange": string;
-        /**
-         * 积分账户已经统一，不再提供兑换功能。
-         */
-        "exchangeDescription": string;
-        /**
-         * 积分兑换已停用
-         */
-        "exchangeRate": string;
-        /**
-         * 积分兑换已停用
-         */
-        "pointsPerCoin": string;
-        /**
-         * 积分兑换已停用。
-         */
-        "exchangePointStep": string;
-        /**
-         * 积分兑换已停用。
-         */
-        "invalidExchangeAmount": string;
-        /**
-         * 兑换积分数
-         */
-        "exchangePoints": string;
-        /**
-         * 可得积分：{coins}
-         */
-        "exchangeAmount": ParameterizedString<"coins">;
-        /**
-         * 积分兑换已停用。
-         */
-        "exchangeConfirm": string;
-        /**
-         * 积分兑换已停用。
-         */
-        "exchangeDisabled": string;
-        /**
-         * 积分兑换已停用。
-         */
-        "exchangeSuccess": string;
-        /**
-         * 积分兑换已停用。
-         */
-        "exchangeConfirmed": string;
         /**
          * 请输入不超过可用积分的正整数。
          */
@@ -19674,26 +20010,6 @@ export interface Locale extends ILocale {
          */
         "adminTitle": string;
         /**
-         * 积分兑换（已停用）
-         */
-        "exchangeTitle": string;
-        /**
-         * 积分兑换已停用
-         */
-        "exchangeEnabled": string;
-        /**
-         * 兑换设置已停用
-         */
-        "rate": string;
-        /**
-         * 积分账户已经统一，不再使用兑换汇率。
-         */
-        "legacyExchangeRate": string;
-        /**
-         * 积分兑换已停用。
-         */
-        "invalidRate": string;
-        /**
          * 调整积分
          */
         "adjust": string;
@@ -19742,11 +20058,11 @@ export interface Locale extends ILocale {
          */
         "localUserRequired": string;
         /**
-         * 名称
+         * 交易类型
          */
         "columnName": string;
         /**
-         * 积分
+         * 积分变动
          */
         "columnPoints": string;
         /**
@@ -19929,10 +20245,6 @@ export interface Locale extends ILocale {
              */
             "redemptionReward": string;
             /**
-             * 兑换补签卡
-             */
-            "checkinMakeupExchange": string;
-            /**
              * 管理员发放积分
              */
             "checkinAdminGrant": string;
@@ -19964,6 +20276,48 @@ export interface Locale extends ILocale {
              * 红包退回
              */
             "redPacketRefund": string;
+        };
+        "_listTypes": {
+            /**
+             * 积分调整
+             */
+            "adminAdjustment": string;
+            /**
+             * 红包结算
+             */
+            "redPacketReservationRelease": string;
+            /**
+             * 转账结算
+             */
+            "transferReservationRelease": string;
+            /**
+             * 兑换码奖励
+             */
+            "redemptionReward": string;
+            /**
+             * 积分发放
+             */
+            "checkinAdminGrant": string;
+            /**
+             * 积分收回
+             */
+            "checkinAdminRevoke": string;
+            /**
+             * 商品购买
+             */
+            "orderPayment": string;
+            /**
+             * 商品售出
+             */
+            "orderIncome": string;
+            /**
+             * 期初积分
+             */
+            "pointsOpeningBalance": string;
+            /**
+             * 账户合并
+             */
+            "pointsUnification": string;
         };
     };
     "_benefits": {
@@ -20159,10 +20513,6 @@ export interface Locale extends ILocale {
          * 补签卡使用
          */
         "cardsUsed": string;
-        /**
-         * 积分换卡
-         */
-        "pointsExchange": string;
     };
     "_communityRanking": {
         /**
@@ -20344,10 +20694,6 @@ export interface Locale extends ILocale {
          */
         "totalDays": string;
         /**
-         * 所选月份签到
-         */
-        "monthlyDays": string;
-        /**
          * {n} 天
          */
         "days": ParameterizedString<"n">;
@@ -20356,7 +20702,7 @@ export interface Locale extends ILocale {
          */
         "rules": string;
         /**
-         * 每天按 {timeZone} 时区的 00:00 更新，每人每天可签到一次。
+         * 每日按 {timeZone} 时区 00:00 更新，签到一次可得 1 积分。
          */
         "rulesDescription": ParameterizedString<"timeZone">;
         /**
@@ -20372,7 +20718,7 @@ export interface Locale extends ILocale {
          */
         "rankingRule": string;
         /**
-         * 公开榜单仅展示允许在“发现”中显示的本站账户；个人日历仅本人可见。
+         * 公开榜单仅展示允许公开推荐的本站账户；个人日历仅本人可见。
          */
         "privacyRule": string;
         /**
@@ -20480,7 +20826,7 @@ export interface Locale extends ILocale {
          */
         "signInPrompt": string;
         /**
-         * 未签到、连续记录中断或未允许在“发现”中显示的账户可能不参与排名。
+         * 未签到、连续记录中断或未允许公开推荐的账户可能不参与排名。
          */
         "notRankedHelp": string;
         /**
@@ -20520,10 +20866,6 @@ export interface Locale extends ILocale {
          */
         "makeupDate": ParameterizedString<"date">;
         /**
-         * 补签 {date}？消耗 1 张补签卡，恢复连续签到进度，不补发积分。
-         */
-        "makeupConfirm": ParameterizedString<"date">;
-        /**
          * 已补签 {date}，连续签到进度已更新。
          */
         "makeupSuccess": ParameterizedString<"date">;
@@ -20536,15 +20878,19 @@ export interface Locale extends ILocale {
          */
         "makeupFailed": string;
         /**
-         * 没有补签卡。可通过连续签到、积分兑换或兑换码获得。
+         * 暂无补签卡
          */
         "noMakeupCards": string;
+        /**
+         * 记录更新中，请稍后重试。
+         */
+        "statusUpdating": string;
         /**
          * 请选择过去 7 天内且不早于注册日的漏签日期。
          */
         "invalidMakeupDate": string;
         /**
-         * 每张卡可补过去 7 个自然日内的一天，支持跨月。补签恢复连续记录，但补签日不增加赠卡进度，也不补发积分。
+         * 可补过去 7 天，每次消耗 1 张卡，恢复连续记录，不补发积分。
          */
         "makeupRule": string;
         "_history": {
@@ -20556,10 +20902,6 @@ export interface Locale extends ILocale {
              * 获得记录
              */
             "earned": string;
-            /**
-             * 兑换记录
-             */
-            "exchange": string;
             /**
              * 使用记录
              */
@@ -20581,10 +20923,6 @@ export interface Locale extends ILocale {
              */
             "makeupDate": string;
             /**
-             * 消耗积分
-             */
-            "pointsSpent": string;
-            /**
              * 已使用
              */
             "used": string;
@@ -20596,10 +20934,6 @@ export interface Locale extends ILocale {
              * 已收回
              */
             "revoked": string;
-            /**
-             * 积分兑换
-             */
-            "sourceExchange": string;
             /**
              * 签到奖励
              */
@@ -20617,7 +20951,7 @@ export interface Locale extends ILocale {
              */
             "sourceUnknown": string;
             /**
-             * 历史余额为开始追踪时的持有数量，原获得时间和来源未记录。
+             * 历史补签卡保留，可正常用于补签。
              */
             "legacyDescription": string;
             /**
@@ -20638,25 +20972,9 @@ export interface Locale extends ILocale {
          */
         "cardLimitExceeded": string;
         /**
-         * 补签卡：{n} 张
-         */
-        "makeupCardsCount": ParameterizedString<"n">;
-        /**
-         * 待补签
-         */
-        "pendingMakeup": string;
-        /**
-         * 补签卡不足
-         */
-        "noMakeupCardsTitle": string;
-        /**
          * 连续正常签到首次满 7 天赠 1 张，此后每满 30 天赠 1 张。本轮目标 {target} 天；断签重置未完成进度，补签不计入赠卡进度。
          */
         "cardRewardRule": ParameterizedString<"target">;
-        /**
-         * 本轮连续签到 {current} / {target} 天
-         */
-        "cardRewardProgress": ParameterizedString<"current" | "target">;
         /**
          * 已获赠补签卡
          */
@@ -20682,13 +21000,37 @@ export interface Locale extends ILocale {
          */
         "makeupExpired": string;
         /**
-         * 已恢复连续记录，不补发积分
+         * 签到奖励
          */
-        "makeupNoPoints": string;
+        "rewardPreview": string;
         /**
          * 奖励
          */
-        "rewardPreview": string;
+        "calendarRewardLabel": string;
+        /**
+         * 已领取
+         */
+        "calendarRewardClaimed": string;
+        /**
+         * 补签成功
+         */
+        "makeupSuccessTitle": string;
+        /**
+         * 消耗 1 张补签卡，不补发积分。
+         */
+        "makeupCost": string;
+        /**
+         * 连续签到至 {date}，可获得补签卡。
+         */
+        "rewardPreviewDescription": ParameterizedString<"date">;
+        /**
+         * 达到持有上限时不再发放。
+         */
+        "rewardHoldingHint": string;
+        /**
+         * 首次连续签到满 7 天、之后每满 30 天赠 1 张卡，当前目标 {target} 天，上限 {limit} 张。补签不计赠卡进度；补签卡也可通过系统活动获得。
+         */
+        "cardRewardSummary": ParameterizedString<"target" | "limit">;
         /**
          * 已获得 {n} 张补签卡。
          */
@@ -20706,89 +21048,13 @@ export interface Locale extends ILocale {
          */
         "successStreak": ParameterizedString<"n">;
         /**
-         * 兑换补签卡
-         */
-        "exchangeCard": string;
-        /**
-         * {n} 张补签卡
-         */
-        "exchangeItem": ParameterizedString<"n">;
-        /**
-         * 每月限兑 1 张
-         */
-        "exchangeMonthlyHint": string;
-        /**
-         * 所需积分
-         */
-        "exchangeCostLabel": string;
-        /**
-         * 当前积分 {points}
-         */
-        "exchangeBalance": ParameterizedString<"points">;
-        /**
-         * 还差 {points} 积分
-         */
-        "exchangeInsufficient": ParameterizedString<"points">;
-        /**
-         * 每月限兑 1 张，每张 {cost} 积分。
-         */
-        "exchangeCost": ParameterizedString<"cost">;
-        /**
-         * 立即兑换
-         */
-        "exchangeNow": string;
-        /**
-         * 暂不兑换
-         */
-        "exchangeLater": string;
-        /**
-         * 兑换中…
-         */
-        "exchangingCard": string;
-        /**
-         * 用 {cost} 积分兑换 1 张补签卡？本月限兑换一次。
-         */
-        "exchangeConfirm": ParameterizedString<"cost">;
-        /**
-         * 补签卡不足。可消耗 {cost} 积分兑换 1 张，本月限兑换一次。
-         */
-        "noCardsExchange": ParameterizedString<"cost">;
-        /**
-         * 兑换需要 {cost} 积分。本轮连续正常签到满 {target} 天赠 1 张，当前进度 {current} / {target} 天，补签日不增加进度。
-         */
-        "noPointsForCard": ParameterizedString<"cost" | "target" | "current" | "target">;
-        /**
-         * 兑换需要 {cost} 积分。本轮连续正常签到满 {target} 天赠 1 张，补签日不增加进度。
-         */
-        "noPointsForCardShort": ParameterizedString<"cost" | "target">;
-        /**
-         * 已兑换 1 张补签卡，可在日历中选择要补签的日期。
-         */
-        "cardExchangeSuccess": string;
-        /**
-         * 无法确认兑换结果，请重试。重复操作不会重复扣除积分。
-         */
-        "cardExchangeFailed": string;
-        /**
          * 今天
          */
         "todayLabel": string;
         /**
-         * 持卡不足 {limit} 张时可通过签到获赠或积分兑换；达到上限后不再获赠，也不会补发。卡片不过期，已有卡片保留。
+         * 补签卡可通过系统活动或签到奖励获得。持卡不足 {limit} 张时可通过签到获赠；达到上限后不再获赠，也不会补发。卡片不过期，已有卡片保留。
          */
         "cardHoldingRule": ParameterizedString<"limit">;
-        /**
-         * 已持有至少 {limit} 张补签卡，使用后才能继续兑换。
-         */
-        "cardHoldingLimit": ParameterizedString<"limit">;
-        /**
-         * 本自然月的补签卡兑换额度已用完，下月恢复。
-         */
-        "monthlyExchangeLimit": string;
-        /**
-         * 连续签到 {days} 天，下一目标为 {target} 天。
-         */
-        "streakStageReached": ParameterizedString<"days" | "target">;
     };
     "_channelPicker": {
         /**
@@ -20799,6 +21065,18 @@ export interface Locale extends ILocale {
          * 其他
          */
         "other": string;
+        /**
+         * 推荐频道
+         */
+        "featuredLabel": string;
+        /**
+         * 我的频道
+         */
+        "mineLabel": string;
+        /**
+         * 其他频道
+         */
+        "otherLabel": string;
         /**
          * 搜索频道名称
          */
@@ -20811,6 +21089,30 @@ export interface Locale extends ILocale {
          * 暂无可发布的频道
          */
         "empty": string;
+        /**
+         * 暂无推荐频道
+         */
+        "emptyFeatured": string;
+        /**
+         * 暂无可选的自建或已关注频道
+         */
+        "emptyMine": string;
+        /**
+         * 暂无其他可选频道
+         */
+        "emptyOther": string;
+        /**
+         * 未找到名称匹配的频道
+         */
+        "emptySearch": string;
+        /**
+         * {category}获取失败，请重试。
+         */
+        "loadFailed": ParameterizedString<"category">;
+        /**
+         * 搜索结果
+         */
+        "searchResults": string;
         /**
          * 频道内的帖子公开可见，仅在本站发布。
          */
@@ -20856,19 +21158,19 @@ export interface Locale extends ILocale {
     "confirm": string;
     "_externalLink": {
         /**
-         * 即将离开本站
+         * 打开这个外部网站？
          */
         "title": string;
         /**
-         * 该网站不受本站管理，请注意保护账号和财产安全，谨慎输入个人信息和密码。
+         * 链接会在新标签页打开，安全性无法保证。请先核对地址，并谨慎输入个人信息或密码。
          */
         "description": string;
         /**
-         * 留在本站
+         * 留在这里
          */
         "stay": string;
         /**
-         * 继续访问
+         * 打开网站
          */
         "continue": string;
     };
@@ -20994,7 +21296,7 @@ export interface Locale extends ILocale {
          */
         "title": string;
         /**
-         * 发起转账后冻结金额，对方收款后到账；对方可主动退还，24 小时未收自动退回。
+         * 金额先冻结，收款后到账；24 小时未收自动退回。
          */
         "description": string;
         /**
@@ -21054,11 +21356,11 @@ export interface Locale extends ILocale {
          */
         "refund": string;
         /**
-         * 收到的转账
+         * 收到
          */
         "received": string;
         /**
-         * 发出的转账
+         * 发出
          */
         "sent": string;
         /**
@@ -21292,9 +21594,57 @@ export interface Locale extends ILocale {
          */
         "title": string;
         /**
-         * 查看创作数据、近期文章和积分余额。
+         * 我的帖子
          */
-        "homeDescription": string;
+        "myNotes": string;
+        /**
+         * 我的文章与页面
+         */
+        "myArticles": string;
+        /**
+         * 我的图集
+         */
+        "myGallery": string;
+        /**
+         * 我的微应用
+         */
+        "myFlashs": string;
+        /**
+         * 我的动态
+         */
+        "myActivity": string;
+        /**
+         * 我的网盘
+         */
+        "myDrive": string;
+        /**
+         * 我的收藏
+         */
+        "myFavorites": string;
+        /**
+         * 我的收藏夹
+         */
+        "myClips": string;
+        /**
+         * 我的用户列表
+         */
+        "myLists": string;
+        /**
+         * 我的内容订阅
+         */
+        "myAntennas": string;
+        /**
+         * 我的成就
+         */
+        "myAchievements": string;
+        /**
+         * 允许内容接收打赏
+         */
+        "enableTipping": string;
+        /**
+         * 默认开启；关闭后你发布的内容不显示打赏入口。
+         */
+        "enableTippingDescription": string;
         /**
          * 数据概览
          */
@@ -21308,29 +21658,9 @@ export interface Locale extends ILocale {
          */
         "articleViews": string;
         /**
-         * 文章数据仅统计已公开内容。
-         */
-        "articleStatsScope": string;
-        /**
          * 部分概览数据加载失败，请重试。
          */
         "overviewLoadFailed": string;
-        /**
-         * 近期发布
-         */
-        "recentArticles": string;
-        /**
-         * 暂无公开文章，发布后会显示在这里。
-         */
-        "noRecentArticles": string;
-        /**
-         * 近期文章加载失败，请重试。
-         */
-        "recentArticlesLoadFailed": string;
-        /**
-         * 常用功能
-         */
-        "quickLinks": string;
         /**
          * 积分资产
          */
@@ -21349,6 +21679,10 @@ export interface Locale extends ILocale {
         "purchases": string;
     };
     "_adminMenu": {
+        /**
+         * 搜索菜单
+         */
+        "search": string;
         /**
          * 用户权限
          */
@@ -21413,6 +21747,32 @@ export interface Locale extends ILocale {
          * 性能设置
          */
         "performance": string;
+        "_groups": {
+            /**
+             * 安全与治理
+             */
+            "governance": string;
+            /**
+             * 内容与资源
+             */
+            "content": string;
+            /**
+             * 社区运营
+             */
+            "operations": string;
+            /**
+             * 积分与交易
+             */
+            "commerce": string;
+            /**
+             * 站点与集成
+             */
+            "site": string;
+            /**
+             * 系统运维
+             */
+            "system": string;
+        };
     };
     "_menuGroup": {
         /**
@@ -21455,14 +21815,6 @@ export interface Locale extends ILocale {
          * 系统维护
          */
         "maintenance": string;
-        /**
-         * 内容
-         */
-        "profileContent": string;
-        /**
-         * 动态
-         */
-        "profileActivity": string;
     };
     "_comment": {
         /**
@@ -21532,4 +21884,236 @@ export interface Locale extends ILocale {
          */
         "today": string;
     };
+    "_adminTable": {
+        /**
+         * URL
+         */
+        "url": string;
+        /**
+         * 机器人
+         */
+        "bot": string;
+        /**
+         * 关注审核
+         */
+        "followApproval": string;
+        /**
+         * 角色
+         */
+        "role": string;
+        /**
+         * 人数
+         */
+        "members": string;
+        /**
+         * 帖子数
+         */
+        "posts": string;
+        /**
+         * 注册时间
+         */
+        "registeredAt": string;
+        /**
+         * 创建时间
+         */
+        "createdAt": string;
+        /**
+         * 到期时间
+         */
+        "expiresAt": string;
+        /**
+         * 开始时间
+         */
+        "startsAt": string;
+        /**
+         * 结束时间
+         */
+        "endsAt": string;
+        /**
+         * 分配时间
+         */
+        "assignedAt": string;
+        /**
+         * 创建者
+         */
+        "createdBy": string;
+        /**
+         * 使用者
+         */
+        "usedBy": string;
+        /**
+         * 奖励
+         */
+        "reward": string;
+        /**
+         * 领取
+         */
+        "claims": string;
+        /**
+         * 已读人数
+         */
+        "reads": string;
+        /**
+         * 归档时间
+         */
+        "archiveAt": string;
+        /**
+         * 操作内容
+         */
+        "action": string;
+        /**
+         * 操作人
+         */
+        "actor": string;
+        /**
+         * 时间
+         */
+        "time": string;
+        /**
+         * 原因
+         */
+        "reason": string;
+        /**
+         * 通知方式
+         */
+        "channel": string;
+        /**
+         * 队列
+         */
+        "queue": string;
+    };
+    "_userIdentity": {
+        /**
+         * 仅自己可见
+         */
+        "onlyYou": string;
+        /**
+         * 设置备注名
+         */
+        "addRemarkName": string;
+        /**
+         * 编辑备注名
+         */
+        "editRemarkName": string;
+        /**
+         * 重新加载备注名
+         */
+        "retryRemarkName": string;
+        /**
+         * 备注名最多12字，不能包含换行或控制字符。
+         */
+        "invalidRemarkName": string;
+        /**
+         * 依据本站实际权限显示管理员或审核员身份，更换或摘除个人徽章不会隐藏管理身份。
+         */
+        "staffBadgeDescription": string;
+    };
+    /**
+     * 帖子详情
+     */
+    "noteDetails": string;
+    "_gameDetail": {
+        /**
+         * 返回游戏大厅
+         */
+        "backToGames": string;
+        /**
+         * 开始游戏
+         */
+        "startPlaying": string;
+        /**
+         * 游戏模式
+         */
+        "gameMode": string;
+        /**
+         * 游戏规则
+         */
+        "rules": string;
+        /**
+         * 回到开局
+         */
+        "replayStart": string;
+        /**
+         * 上一步
+         */
+        "replayPrevious": string;
+        /**
+         * 下一步
+         */
+        "replayNext": string;
+        /**
+         * 跳到最后
+         */
+        "replayEnd": string;
+        /**
+         * 对局记录
+         */
+        "matches": string;
+        /**
+         * 这个模式还没有成绩，来试试吧。
+         */
+        "rankingEmpty": string;
+        /**
+         * 排行榜暂时加载失败。
+         */
+        "rankingFailed": string;
+        /**
+         * 落下棋子，用自己的棋子夹住对方，就能将它们翻成自己的颜色。
+         */
+        "reversiRule1": string;
+        /**
+         * 双方交替落子；没有可落的位置时，由对方继续。
+         */
+        "reversiRule2": string;
+        /**
+         * 默认棋子更多的一方获胜；开始前也可以选择棋盘和特殊规则。
+         */
+        "reversiRule3": string;
+    };
+    "_gameExit": {
+        /**
+         * 继续游戏
+         */
+        "continuePlaying": string;
+        /**
+         * 结束本局
+         */
+        "endRound": string;
+        /**
+         * 这局先到这里？
+         */
+        "endRoundTitle": string;
+        /**
+         * 结束后会结算当前成绩，你可以再开一局。
+         */
+        "endRoundDescription": string;
+        /**
+         * 要结束这场对局吗？
+         */
+        "giveUpTitle": string;
+        /**
+         * 投降后本局会判负，且无法撤销。
+         */
+        "giveUpDescription": string;
+        /**
+         * 取消对局
+         */
+        "cancelMatch": string;
+        /**
+         * 取消这场对局？
+         */
+        "cancelMatchTitle": string;
+        /**
+         * 这场尚未开始的对局会关闭，你可以回到大厅重新邀请。
+         */
+        "cancelMatchDescription": string;
+    };
+    /**
+     * 小窗播放
+     */
+    "playInWindow": string;
+    /**
+     * 正在发布草稿。点按即可恢复。
+     */
+    "postComposerDraftRestorable": string;
 }

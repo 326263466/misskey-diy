@@ -12,7 +12,7 @@ vi.mock('@/utility/misskey-api.js', () => ({
 	misskeyApiGet: api.featured,
 	misskeyApi: (endpoint: string, ...args: unknown[]) => endpoint === 'articles/list' ? Promise.resolve([]) : api.recent(endpoint, ...args),
 }));
-vi.mock('@/instance.js', () => ({ instance: { ugcVisibilityForVisitor: 'all' } }));
+vi.mock('@/instance.js', () => ({ instance: { loginRequired: false } }));
 vi.mock('@@/js/scroll.js', () => ({ getScrollContainer: (el: HTMLElement) => el.parentElement }));
 vi.mock('@/components/MkArticlePreview.vue', () => ({ default: {
 	props: ['article'], template: '<article>{{ article.title }}</article>',

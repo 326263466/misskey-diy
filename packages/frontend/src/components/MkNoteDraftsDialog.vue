@@ -19,13 +19,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		{{ props.scheduled ? i18n.ts.scheduled : i18n.ts.drafts }} <template v-if="currentDraftsCount != null">({{ currentDraftsCount }}/{{ $i?.policies.noteDraftLimit }})</template>
 	</template>
 
-	<template #headerActions>
-		<MkPaginationControl :paginator="paginator" inHeader/>
-	</template>
 	<div ref="listEl" class="_spacer _spacerCard" :class="$style.list" :style="{ minHeight: refreshingHeight == null ? undefined : `${refreshingHeight}px` }">
-		<MkPagination :paginator="paginator" :autoLoad="false" :showLoading="false" :pullToRefresh="false">
+		<MkPagination :paginator="paginator" :autoLoad="false" :showLoading="false" :pullToRefresh="false" :paged="false" compactLoadMore>
 			<template #empty>
-				<MkResult type="empty" :text="props.scheduled ? i18n.ts.nothing : i18n.ts._drafts.noDrafts"/>
+				<MkResult type="empty" :text="props.scheduled ? i18n.ts.nothing : i18n.ts._drafts.noDrafts" :class="$style.empty"/>
 			</template>
 
 			<template #default="{ items }">
@@ -76,7 +73,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 										</I18n>
 									</div>
 									<div v-if="draft.channel" class="_nowrap">
-										<i class="ti ti-broadcast"></i> <I18n :src="i18n.ts._drafts.postTo" tag="span">
+										<i :class="navigationIcons.channels"></i> <I18n :src="i18n.ts._drafts.postTo" tag="span">
 											<template #channel><Mfm :text="draft.channel.name" :plain="true" :nowrap="true"/></template>
 										</I18n>
 									</div>
@@ -139,14 +136,14 @@ import { computed, ref, shallowRef, markRaw, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkPagination from '@/components/MkPagination.vue';
-import MkPaginationControl from '@/components/MkPaginationControl.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import * as os from '@/os.js';
 import { $i } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import MkInfo from '@/components/MkInfo.vue';
 
 const props = defineProps<{
@@ -159,8 +156,8 @@ const emit = defineEmits<{
 	(ev: 'closed'): void;
 }>();
 
-const paginator = markRaw(new Paginator('notes/drafts/list', {
-	limit: 10,
+const paginator = markRaw(new PagedPaginator('notes/drafts/list', {
+	params: { sort: 'newest' },
 	computedParams: computed(() => ({ scheduled: props.scheduled ?? false })),
 }));
 
@@ -176,7 +173,7 @@ watch(paginator.fetching, fetching => {
 
 // Mount the window only after its first page is ready, so its opening height is final.
 Promise.all([
-	paginator.init(),
+	paginator.reload(),
 	misskeyApi('notes/drafts/count').then(count => {
 		currentDraftsCount.value = count;
 	}).catch(() => { /* The list remains usable without the quota count. */ }),
@@ -228,6 +225,8 @@ async function cancelSchedule(draft: Misskey.entities.NoteDraft) {
 .list {
 	box-sizing: border-box;
 }
+
+.empty { padding: 0; }
 
 .draft {
 	background: var(--MI_THEME-panel);

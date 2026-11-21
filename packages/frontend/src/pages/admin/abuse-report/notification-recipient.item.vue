@@ -5,23 +5,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <tr>
+	<td class="_adminTableMain"><span class="_adminTableText" :title="entity.name">{{ entity.name }}</span></td>
 	<td><span :class="`ti ${methodIcon}`" aria-hidden="true"></span> {{ methodName }}</td>
-	<td class="_adminTableMain">{{ entity.name }}</td>
 	<td class="_adminTableMain">
-		<div v-if="method === 'email' && user">
-			{{ i18n.ts._abuseReport._notificationRecipient.notifiedUser }}: <MkUserName :user="user"/><template v-if="user.name">({{ user.username }})</template>
+		<div v-if="method === 'email' && user" class="_adminTableText" :title="`@${user.username}`">
+			<MkUserName :user="user"/>
 		</div>
-		<div v-if="method === 'webhook' && systemWebhook">
-			{{ `${i18n.ts._abuseReport._notificationRecipient.notifiedWebhook}: ` + systemWebhook.name }}
+		<div v-if="method === 'webhook' && systemWebhook" class="_adminTableText" :title="systemWebhook.name">
+			{{ systemWebhook.name }}
 		</div>
 	</td>
 	<td class="_adminTableActions">
 		<div class="_adminTableTools">
 			<button type="button" class="_textButton" @click="onEditButtonClicked()">
-				<span class="ti ti-settings" aria-hidden="true"></span> {{ i18n.ts.edit }}
+				 {{ i18n.ts.edit }}
 			</button>
 			<button type="button" class="_textButton" :style="{ color: 'var(--MI_THEME-error)' }" @click="onDeleteButtonClicked()">
-				<span class="ti ti-trash" aria-hidden="true"></span> {{ i18n.ts.delete }}
+				 {{ i18n.ts.delete }}
 			</button>
 		</div>
 	</td>

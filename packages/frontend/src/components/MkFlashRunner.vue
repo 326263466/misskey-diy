@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<!-- 小程序运行区：进入时运行，缓存停用时中止，再次进入时重新开始。 -->
+<!-- 微应用运行区：进入时运行，缓存停用时中止，再次进入时重新开始。 -->
 <div :key="runKey" :class="$style.root">
 	<MkAsUi v-if="root" :component="root" :components="components"/>
 	<MkLoading v-else/>
@@ -162,7 +162,6 @@ defineExpose({ run });
 	display: flex;
 	flex-direction: column;
 	justify-content: center;
-	min-height: 220px;
 	overflow-x: auto;
 }
 </style>

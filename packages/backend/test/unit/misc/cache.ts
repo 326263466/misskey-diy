@@ -4,7 +4,171 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { MemoryKVCache, MemorySingleCache } from '@/misc/cache.js';
+import { CacheService } from '@/core/CacheService.js';
+import { MemoryKVCache, MemorySingleCache, RedisKVCache } from '@/misc/cache.js';
+
+function createRedisMock() {
+	const values = new Map<string, string>();
+	return {
+		values,
+		get: vi.fn(async (key: string) => values.get(key) ?? null),
+		set: vi.fn(async (key: string, value: string) => {
+			values.set(key, value);
+		}),
+		del: vi.fn(async (key: string) => {
+			values.delete(key);
+		}),
+	};
+}
+
+describe('misc:RedisKVCache', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-11-15T00:00:00.000Z'));
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	test('re-fetches a cached value when its validator rejects it', async () => {
+		const redis = createRedisMock();
+		let fetchCount = 0;
+		const cache = new RedisKVCache<string[]>(redis as never, 'test', {
+			lifetime: 60_000,
+			memoryCacheLifetime: 60_000,
+			fetcher: async () => {
+				fetchCount++;
+				return ['live'];
+			},
+			validator: value => value[0] === 'live',
+			toRedisConverter: value => JSON.stringify(value),
+			fromRedisConverter: value => JSON.parse(value) as string[],
+		});
+
+		redis.values.set('kvcache:test:key', JSON.stringify(['expired']));
+		expect(await cache.fetch('key')).toEqual(['live']);
+		expect(fetchCount).toBe(1);
+		expect(redis.values.get('kvcache:test:key')).toBe(JSON.stringify(['live']));
+		cache.dispose();
+	});
+
+	test('re-fetches after an in-memory value reaches its expiry', async () => {
+		const redis = createRedisMock();
+		let fetchCount = 0;
+		const cache = new RedisKVCache<Set<string> & { nextExpiry: number | null }>(redis as never, 'timed', {
+			lifetime: 30 * 60_000,
+			memoryCacheLifetime: 60_000,
+			fetcher: async () => {
+				fetchCount++;
+				return Object.assign(new Set(['user']), { nextExpiry: Date.now() + 1_000 });
+			},
+			validator: value => value.nextExpiry == null || value.nextExpiry > Date.now(),
+			toRedisConverter: value => JSON.stringify({ ids: [...value], nextExpiry: value.nextExpiry }),
+			fromRedisConverter: value => {
+				const parsed = JSON.parse(value) as { ids: string[]; nextExpiry: number | null };
+				return Object.assign(new Set(parsed.ids), { nextExpiry: parsed.nextExpiry });
+			},
+		});
+
+		await cache.fetch('key');
+		expect(fetchCount).toBe(1);
+		// Remove Redis so this fetch exercises the stale in-memory entry directly.
+		redis.values.delete('kvcache:timed:key');
+		vi.advanceTimersByTime(1_001);
+		expect(await cache.fetch('key')).toEqual(new Set(['user']));
+		expect(fetchCount).toBe(2);
+		cache.dispose();
+	});
+
+	test('re-fetches an expired Redis value after the memory entry is gone', async () => {
+		const redis = createRedisMock();
+		let fetchCount = 0;
+		const cache = new RedisKVCache<Set<string> & { nextExpiry: number | null }>(redis as never, 'timedRedis', {
+			lifetime: 30 * 60_000,
+			memoryCacheLifetime: 60_000,
+			fetcher: async () => {
+				fetchCount++;
+				return Object.assign(new Set(['user']), { nextExpiry: Date.now() + 1_000 });
+			},
+			validator: value => value.nextExpiry == null || value.nextExpiry > Date.now(),
+			toRedisConverter: value => JSON.stringify({ ids: [...value], nextExpiry: value.nextExpiry }),
+			fromRedisConverter: value => {
+				const parsed = JSON.parse(value) as { ids: string[]; nextExpiry: number | null };
+				return Object.assign(new Set(parsed.ids), { nextExpiry: parsed.nextExpiry });
+			},
+		});
+
+		await cache.fetch('key');
+		vi.advanceTimersByTime(60_001);
+		expect(await cache.fetch('key')).toEqual(new Set(['user']));
+		expect(fetchCount).toBe(2);
+		cache.dispose();
+	});
+
+	test('keeps unexpired and permanent values cached', async () => {
+		const redis = createRedisMock();
+		let fetchCount = 0;
+		const cache = new RedisKVCache<Set<string> & { nextExpiry: number | null }>(redis as never, 'timedStable', {
+			lifetime: 30 * 60_000,
+			memoryCacheLifetime: 60_000,
+			fetcher: async () => {
+				fetchCount++;
+				return Object.assign(new Set(['user']), { nextExpiry: fetchCount === 1 ? Date.now() + 10_000 : null });
+			},
+			validator: value => value.nextExpiry == null || value.nextExpiry > Date.now(),
+			toRedisConverter: value => JSON.stringify({ ids: [...value], nextExpiry: value.nextExpiry }),
+			fromRedisConverter: value => {
+				const parsed = JSON.parse(value) as { ids: string[]; nextExpiry: number | null };
+				return Object.assign(new Set(parsed.ids), { nextExpiry: parsed.nextExpiry });
+			},
+		});
+
+		await cache.fetch('key');
+		vi.advanceTimersByTime(9_000);
+		await cache.fetch('key');
+		expect(fetchCount).toBe(1);
+		// The permanent value remains valid after the memory lifetime and is read from Redis.
+		vi.advanceTimersByTime(60_001);
+		await cache.fetch('key');
+		expect(fetchCount).toBe(2);
+		vi.advanceTimersByTime(60_001);
+		await cache.fetch('key');
+		expect(fetchCount).toBe(2);
+		cache.dispose();
+	});
+
+	test('refreshes CacheService when an old array cache entry is encountered', async () => {
+		const redis = createRedisMock();
+		const redisForSub = { on: vi.fn(), off: vi.fn() };
+		const queryBuilder = {
+			select: vi.fn().mockReturnThis(),
+			where: vi.fn().mockReturnThis(),
+			andWhere: vi.fn().mockReturnThis(),
+			getMany: vi.fn().mockResolvedValue([{ muteeId: 'active-user', expiresAt: new Date(Date.now() + 10_000) }]),
+		};
+		const mutingsRepository = { createQueryBuilder: vi.fn(() => queryBuilder) };
+		redis.values.set('kvcache:userMutings:muter', JSON.stringify(['legacy-user']));
+
+		const service = new CacheService(
+			redis as never,
+			redisForSub as never,
+			{} as never,
+			{} as never,
+			mutingsRepository as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+		);
+		await expect(service.userMutingsCache.fetch('muter')).resolves.toEqual(new Set(['active-user']));
+		expect(mutingsRepository.createQueryBuilder).toHaveBeenCalledOnce();
+		expect(await service.userMutingsCache.fetch('muter')).toEqual(new Set(['active-user']));
+		expect(mutingsRepository.createQueryBuilder).toHaveBeenCalledOnce();
+		service.dispose();
+		expect(redisForSub.off).toHaveBeenCalledOnce();
+	});
+});
 
 describe('misc:MemoryKVCache', () => {
 	beforeEach(() => {

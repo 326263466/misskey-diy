@@ -34,9 +34,9 @@ export const ServerPage = {
 	args: { items: Array.from({ length: DEFAULT_PAGE_SIZE }, (_, id) => ({ id })), total: 294, page: 1, pageSize: DEFAULT_PAGE_SIZE },
 } satisfies StoryObj<typeof MkPaginationBar>;
 
-export const UnknownTotal = {
+export const Simple = {
 	...Default,
-	args: { items: Array.from({ length: 60 }, (_, id) => ({ id })), page: 3, pageSize: DEFAULT_PAGE_SIZE, hasMore: true, loadMore: async () => false },
+	args: { items: Array.from({ length: 60 }, (_, id) => ({ id })), page: 3, pageSize: DEFAULT_PAGE_SIZE, simple: true },
 } satisfies StoryObj<typeof MkPaginationBar>;
 
 export const Disabled = {

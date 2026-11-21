@@ -89,10 +89,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.cannotTranslateInvisibleNote);
 			}
 
-			let text = note.text ?? '';
-			if (note.cw != null) {
-				text = `${note.cw}\n-----\n${text}`;
-			}
+			const text = note.text ?? '';
 
 			if (text.trim() === '') {
 				return;

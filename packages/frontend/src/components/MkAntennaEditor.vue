@@ -56,6 +56,7 @@ import MkSelect from '@/components/MkSelect.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { fetchAllPages } from '@/utility/fetch-all-pages.js';
 import { i18n } from '@/i18n.js';
 import { deepMerge } from '@/utility/merge.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
@@ -137,7 +138,7 @@ const userLists = ref<Misskey.entities.UserList[] | null>(null);
 
 watch(() => src.value, async () => {
 	if (src.value === 'list' && userLists.value === null) {
-		userLists.value = await misskeyApi('users/lists/list');
+		userLists.value = await fetchAllPages('users/lists/list');
 	}
 });
 
@@ -189,6 +190,7 @@ async function deleteAntenna() {
 
 function addUser() {
 	os.selectUser({ includeSelf: true }).then(user => {
+		if (!user) return;
 		users.value = users.value.trim();
 		users.value += '\n@' + Misskey.acct.toString(user);
 		users.value = users.value.trim();

@@ -88,6 +88,10 @@ export interface MainEventTypes {
 		key: string;
 		value: any | null;
 	};
+	userRemarkUpdated: {
+		userId: MiUser['id'];
+		remarkName: string | null;
+	};
 	driveFileCreated: Packed<'DriveFile'>;
 	readAntenna: MiAntenna;
 	receiveFollowRequest: Packed<'UserLite'>;
@@ -129,13 +133,16 @@ export interface NoteEventTypes {
 		deletedBy?: 'author' | 'community';
 	};
 	updated: {
-		cw: string | null;
 		text: string | null;
 		tags?: string[];
 		emojis?: Packed<'Note'>['emojis'];
 		fileIds?: MiNote['fileIds'];
 		files?: Packed<'Note'>['files'];
 		reactionAcceptance?: MiNote['reactionAcceptance'];
+		channelId?: MiNote['channelId'];
+		channel?: Packed<'Note'>['channel'] | null;
+		visibility?: MiNote['visibility'];
+		localOnly?: MiNote['localOnly'];
 	};
 	reacted: {
 		reaction: string;
@@ -347,6 +354,14 @@ export type GlobalEvents = {
 		name: 'notesStream';
 		payload: Serialized<Packed<'Note'>>;
 	};
+	articles: {
+		name: 'articlesStream';
+		payload: { id: MiPage['id'] };
+	};
+	article: {
+		name: `articleStream:${MiPage['id']}`;
+		payload: { id: MiPage['id'] };
+	};
 	chatUser: {
 		name: `chatUserStream:${MiUser['id']}-${MiUser['id']}`;
 		payload: EventTypesToEventPayload<ChatEventTypes>;
@@ -434,6 +449,16 @@ export class GlobalEventService {
 	@bindThis
 	public publishUserStats(userId: MiUser['id']): void {
 		this.publish(`userStatsStream:${userId}`, null, { id: userId });
+	}
+
+	@bindThis
+	public publishArticle(id: MiPage['id']): void {
+		this.publish('articlesStream', null, { id });
+	}
+
+	@bindThis
+	public publishArticleUpdated(id: MiPage['id']): void {
+		this.publish(`articleStream:${id}`, null, { id });
 	}
 
 	@bindThis

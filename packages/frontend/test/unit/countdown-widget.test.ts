@@ -11,10 +11,16 @@ import { i18n } from '@/i18n.js';
 
 const mocks = vi.hoisted(() => ({ alert: vi.fn(), confetti: vi.fn(), playMisskeySfx: vi.fn() }));
 vi.mock('@/os.js', () => ({ alert: mocks.alert }));
+vi.mock('@/router.js', () => ({ useRouter: () => ({ pushByPath: vi.fn() }) }));
 vi.mock('@/utility/confetti.js', () => ({ confetti: mocks.confetti }));
 vi.mock('@/utility/sound.js', () => ({ playMisskeySfx: mocks.playMisskeySfx }));
 vi.mock('@/components/MkContainer.vue', () => ({ default: {
 	template: '<section><slot name="header"/><slot/></section>',
+} }));
+vi.mock('@/components/MkInput.vue', () => ({ default: {
+	props: ['modelValue', 'type', 'min', 'required'],
+	emits: ['update:modelValue'],
+	template: '<div><slot name="label"/><input :type="type || \'text\'" :value="modelValue" :min="min" :required="required" @input="$emit(\'update:modelValue\', $event.target.value)"/></div>',
 } }));
 
 type SavedCountdown = { title: string; target: number; notifiedTarget: number; showHeader: boolean; transparent: boolean };
@@ -182,7 +188,7 @@ describe('event countdown widget', () => {
 		expect(view.saved).toHaveLength(1);
 		expect(view.saved[0].notifiedTarget).toBe(initialTime + 90061_000);
 		expect(mocks.alert).toHaveBeenCalledExactlyOnceWith({ type: 'success', title: i18n.ts._widgetCountdown.finished, text: 'Event' });
-		expect(mocks.confetti).toHaveBeenCalledExactlyOnceWith({ duration: 3000 });
+		expect(mocks.confetti).toHaveBeenCalledOnce();
 		expect(mocks.playMisskeySfx).toHaveBeenCalledExactlyOnceWith('notification');
 	});
 

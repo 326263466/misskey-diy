@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <tr v-if="table">
-	<td class="_adminTableMain _selectableAtomic _monospace">{{ invite.code }}</td>
+	<td class="_adminTableMain"><span class="_adminTableText _selectableAtomic _monospace" :title="invite.code">{{ invite.code }}</span></td>
 	<td>
 		<span v-if="invite.used" class="_adminTableStatus">{{ i18n.ts.used }}</span>
 		<span v-else-if="isExpired" class="_adminTableStatus" style="--admin-statusColor: var(--MI_THEME-error)">{{ i18n.ts.expired }}</span>
@@ -14,38 +14,29 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<td v-if="moderator">
 		<div v-if="invite.createdBy" class="_adminTableIdentity">
 			<MkAvatar :user="invite.createdBy" class="_adminTableAvatar" link preview/>
-			<div>
-				<MkUserName :user="invite.createdBy" :nowrap="false"/>
-				<div class="_adminTableSecondary _monospace">{{ invite.createdBy.id }}</div>
-			</div>
+			<MkUserName class="_adminTableText" :title="`@${invite.createdBy.username}`" :user="invite.createdBy"/>
 		</div>
 		<span v-else>{{ i18n.ts.system }}</span>
 	</td>
 	<td>
 		<div v-if="invite.used && invite.usedBy" class="_adminTableIdentity">
 			<MkAvatar :user="invite.usedBy" class="_adminTableAvatar" link preview/>
-			<div>
-				<MkUserName :user="invite.usedBy" :nowrap="false"/>
-				<div v-if="moderator" class="_adminTableSecondary _monospace">{{ invite.usedBy.id }}</div>
-			</div>
+			<MkUserName class="_adminTableText" :title="`@${invite.usedBy.username}`" :user="invite.usedBy"/>
 		</div>
 		<span v-else-if="invite.used">{{ i18n.ts.unknown }} ({{ i18n.ts.waitingForMailAuth }})</span>
 		<span v-else class="_adminTableSecondary">{{ i18n.ts.unused }}</span>
 	</td>
-	<td v-if="moderator"><MkTime :time="invite.createdAt" mode="absolute"/></td>
+	<td v-if="moderator"><MkTime :time="invite.createdAt" mode="date"/></td>
 	<td>
-		<MkTime v-if="invite.expiresAt && !invite.used" :time="invite.expiresAt" mode="absolute"/>
+		<MkTime v-if="invite.expiresAt && !invite.used" :time="invite.expiresAt" mode="date"/>
 		<span v-else-if="!invite.used" class="_adminTableSecondary">{{ i18n.ts.noExpirationDate }}</span>
 		<span v-else class="_adminTableSecondary">{{ i18n.ts.none }}</span>
 	</td>
-	<td>
-		<MkTime v-if="invite.usedAt" :time="invite.usedAt" mode="absolute"/>
-		<span v-else class="_adminTableSecondary">{{ i18n.ts.none }}</span>
-	</td>
+	<td><MkTime v-if="invite.usedAt" :time="invite.usedAt" mode="date"/><span v-else class="_adminTableSecondary">-</span></td>
 	<td class="_adminTableActions">
 		<div class="_adminTableTools">
-			<button v-if="!invite.used && !isExpired" type="button" class="_button _textButton" @click="copyInviteCode()"><i class="ti ti-copy" aria-hidden="true"></i> {{ i18n.ts.copy }}</button>
-			<button v-if="!invite.used || moderator" type="button" class="_button _textButton" style="color: var(--MI_THEME-error)" @click="deleteCode()"><i class="ti ti-trash" aria-hidden="true"></i> {{ i18n.ts.delete }}</button>
+			<MkCopyButton v-if="!invite.used && !isExpired" class="_textButton" :text="invite.code" textOnly/>
+			<button v-if="!invite.used || moderator" type="button" class="_button _textButton" style="color: var(--MI_THEME-error)" @click="deleteCode()"> {{ i18n.ts.delete }}</button>
 		</div>
 	</td>
 </tr>
@@ -58,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 	<template #footer>
 		<div class="_buttons">
-			<MkButton v-if="!invite.used && !isExpired" primary rounded @click="copyInviteCode()"><i class="ti ti-copy"></i> {{ i18n.ts.copy }}</MkButton>
+			<MkCopyButton v-if="!invite.used && !isExpired" :text="invite.code" primary/>
 			<MkButton v-if="!invite.used || moderator" danger rounded @click="deleteCode()"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
 		</div>
 	</template>
@@ -109,7 +100,7 @@ import { computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkFolder from '@/components/MkFolder.vue';
 import MkButton from '@/components/MkButton.vue';
-import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
+import MkCopyButton from '@/components/MkCopyButton.vue';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 
@@ -137,9 +128,6 @@ function deleteCode() {
 	}, () => {});
 }
 
-function copyInviteCode() {
-	copyToClipboard(props.invite.code);
-}
 </script>
 
 <style lang="scss" module>

@@ -12,12 +12,12 @@ import { getUserMenu } from '@/utility/get-user-menu.js';
 import { i18n } from '@/i18n.js';
 
 const mocks = vi.hoisted(() => ({
-	qr: vi.fn(), append: vi.fn(), update: vi.fn(),
+	qr: vi.fn(),
 	signin: vi.fn(),
 	popup: vi.fn(), dispose: vi.fn(), close: vi.fn(),
 }));
 
-vi.mock('@@/js/config.js', () => ({ url: 'https://local.example', host: 'local.example' }));
+vi.mock('@@/js/config.js', () => ({ url: 'https://local.example', host: 'local.example', instanceName: 'Local example' }));
 vi.mock('@/i.js', () => ({ $i: null, iAmModerator: false, ensureSignin: mocks.signin }));
 vi.mock('@/instance.js', () => ({ instance: { themeColor: '#86b300', iconUrl: null } }));
 vi.mock('@/os.js', () => ({ popup: mocks.popup }));
@@ -43,11 +43,7 @@ vi.mock('@/components/MkModalWindow.vue', async () => {
 		},
 	}) };
 });
-vi.mock('qr-code-styling', () => ({ default: class {
-	constructor(options: unknown) { mocks.qr(options); }
-	append(element: HTMLElement): void { mocks.append(element); }
-	update(options: unknown): void { mocks.update(options); }
-} }));
+vi.mock('etiket/qr', () => ({ qrcode: mocks.qr }));
 
 const localUser = { id: 'alice', username: 'alice', name: 'Alice', host: null } as Misskey.entities.UserDetailed;
 const remoteUser = { id: 'bob', username: 'bob', name: 'Bob', host: 'social.example' } as Misskey.entities.UserDetailed;
@@ -65,6 +61,7 @@ function renderQr(user?: Misskey.entities.UserDetailed) {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	mocks.qr.mockReturnValue('<svg data-testid="generated-qr"></svg>');
 	mocks.signin.mockReturnValue(localUser);
 	mocks.popup.mockReturnValue({ dispose: mocks.dispose });
 });
@@ -78,30 +75,23 @@ describe('user QR display', () => {
 	])('encodes the selected $acct profile without requiring sign-in', ({ user, acct, url }) => {
 		const view = renderQr(user);
 		expect(view.getByText(acct)).toBeTruthy();
-		expect(mocks.qr).toHaveBeenCalledWith(expect.objectContaining({ data: url }));
+		expect(mocks.qr).toHaveBeenCalledWith(url, expect.objectContaining({ size: 600, margin: 3 }));
 		expect(mocks.signin).not.toHaveBeenCalled();
-		expect(mocks.append).toHaveBeenCalledWith(view.getByRole('img', { name: i18n.ts._qr.showUser }));
+		expect(view.getByRole('img', { name: i18n.ts._qr.showUser }).querySelector('svg')).not.toBeNull();
 	});
 
 	test('keeps the existing current-account page working without a user prop', () => {
 		const view = renderQr();
 		expect(view.getByText('@alice@local.example')).toBeTruthy();
 		expect(mocks.signin).toHaveBeenCalledOnce();
-		expect(mocks.append).toHaveBeenCalledWith(view.getByRole('img', { name: i18n.ts._qr.showUser }));
+		expect(view.getByRole('img', { name: i18n.ts._qr.showUser }).querySelector('svg')).not.toBeNull();
 	});
 
 	test('updates the encoded profile when the displayed user changes', async () => {
 		const view = renderQr(localUser);
 		await view.rerender({ user: remoteUser });
 		expect(view.getByText('@bob@social.example')).toBeTruthy();
-		expect(mocks.update).toHaveBeenCalledWith({ data: 'https://local.example/@bob@social.example' });
-	});
-
-	test('renders the QR code as a non-interactive image', () => {
-		const view = renderQr(remoteUser);
-		const qr = view.getByRole('img', { name: i18n.ts._qr.showUser });
-		expect(view.queryByRole('button', { name: i18n.ts.share })).toBeNull();
-		expect(mocks.append).toHaveBeenCalledWith(qr);
+		expect(mocks.qr).toHaveBeenLastCalledWith('https://local.example/@bob@social.example', expect.objectContaining({ size: 600 }));
 	});
 });
 

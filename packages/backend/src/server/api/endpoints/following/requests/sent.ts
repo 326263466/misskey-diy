@@ -5,7 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { QueryService } from '@/core/QueryService.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 import type { FollowRequestsRepository } from '@/models/_.js';
 import { FollowRequestEntityService } from '@/core/entities/FollowRequestEntityService.js';
 import { DI } from '@/di-symbols.js';
@@ -17,7 +17,7 @@ export const meta = {
 
 	kind: 'read:following',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -41,17 +41,13 @@ export const meta = {
 				},
 			},
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
+		...paginationParams,
 	},
 	required: [],
 } as const;
@@ -63,17 +59,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private followRequestsRepository: FollowRequestsRepository,
 
 		private followRequestEntityService: FollowRequestEntityService,
-		private queryService: QueryService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.followRequestsRepository.createQueryBuilder('request'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
+			const query = this.followRequestsRepository.createQueryBuilder('request')
 				.andWhere('request.followerId = :meId', { meId: me.id });
 
+			const total = await query.clone().getCount();
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
 			const requests = await query
-				.limit(ps.limit)
+				.orderBy('request.id', 'DESC')
+				.skip((page - 1) * ps.pageSize).take(ps.pageSize)
 				.getMany();
 
-			return await this.followRequestEntityService.packMany(requests, me);
+			const items = await this.followRequestEntityService.packMany(requests, me);
+			return { items, total, page, pageSize: ps.pageSize };
 		});
 	}
 }

@@ -84,7 +84,6 @@ import { pleaseLogin } from '@/utility/please-login.js';
 import { useGlobalEvent } from '@/events.js';
 import { nudgeChatEntry } from '@/utility/chat-conversations.js';
 import { DI } from '@/di.js';
-import { instance } from '@/instance.js';
 
 const drawerMenuShowing = defineModel<boolean>('drawerMenuShowing');
 const widgetsShowing = defineModel<boolean>('widgetsShowing');
@@ -103,7 +102,7 @@ const hasGlobalSearch = inject(DI.hasGlobalSearch, ref(false));
 const chatIcon = useTemplateRef('chatIcon');
 useGlobalEvent('chatPoked', () => nudgeChatEntry(chatIcon.value));
 const homeActive = computed(() => !props.chatOpen && (currentPath.value === '/' || currentPath.value.startsWith('/articles/category/') || currentPath.value.startsWith('/articles/tag/')));
-const pageHasSearch = computed(() => hasGlobalSearch.value || pageActive('/search') || homeActive.value && ($i != null || !instance.requireSetup && instance.clientOptions.openGuestAccess === true));
+const pageHasSearch = computed(() => hasGlobalSearch.value || pageActive('/search') || homeActive.value && $i != null);
 const postAvailable = computed(() => !props.chatOpen && (homeActive.value || pathActive('/timeline')));
 
 function pageActive(path: string): boolean {
@@ -139,11 +138,21 @@ const menuIndicated = computed(() => {
 	box-sizing: border-box;
 	border: var(--MI-divider);
 	border-radius: calc(var(--MI-mobileFooterHeight) / 2);
-	background: linear-gradient(180deg, color-mix(in srgb, var(--MI_THEME-navBg) 86%, transparent), color-mix(in srgb, var(--MI_THEME-navBg) 72%, transparent));
-	backdrop-filter: blur(24px) saturate(1.6);
-	-webkit-backdrop-filter: blur(24px) saturate(1.6);
-	box-shadow: inset 0 1px 0 color-mix(in srgb, var(--MI_THEME-fgOnAccent) 60%, transparent), 0 6px 24px color-mix(in srgb, var(--MI_THEME-shadow) 65%, transparent);
 	color: var(--MI_THEME-navFg);
+
+	// Keep the backdrop filter on its own layer so labels and icons render independently.
+	&::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: inherit;
+		background: linear-gradient(180deg, color-mix(in srgb, var(--MI_THEME-navBg) 86%, transparent), color-mix(in srgb, var(--MI_THEME-navBg) 72%, transparent));
+		backdrop-filter: blur(24px) saturate(1.6);
+		-webkit-backdrop-filter: blur(24px) saturate(1.6);
+		box-shadow: inset 0 1px 0 color-mix(in srgb, var(--MI_THEME-fgOnAccent) 60%, transparent), 0 6px 24px color-mix(in srgb, var(--MI_THEME-shadow) 65%, transparent);
+		pointer-events: none;
+	}
 }
 
 .item {

@@ -76,14 +76,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			// Check if expiresAt is past
-			if (ps.expiresAt && ps.expiresAt <= Date.now()) {
+			if (ps.expiresAt != null && ps.expiresAt <= Date.now()) {
 				throw new ApiError(meta.errors.expiresAtIsPast);
 			}
 
 			await this.channelMutingService.mute({
 				requestUserId: me.id,
 				targetChannelId: targetChannel.id,
-				expiresAt: ps.expiresAt ? new Date(ps.expiresAt) : null,
+				expiresAt: ps.expiresAt != null ? new Date(ps.expiresAt) : null,
 			});
 		});
 	}

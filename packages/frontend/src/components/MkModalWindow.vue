@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkModal ref="modal" v-slot="{ type }" :preferType="deviceKind === 'smartphone' ? 'drawer' : 'dialog'" :closeOnBackdrop="closeOnBackdrop" @click="onBgClick" @closed="emit('closed')" @esc="onEsc">
-	<div ref="rootEl" data-popup-boundary :class="[$style.root, { [$style.plainCanvas]: plainCanvas }, type === 'drawer' ? $style.asDrawer : null, autoHeight ? $style.autoHeight : null]" :style="type === 'drawer' ? undefined : rootStyle">
+	<div ref="rootEl" data-popup-boundary class="_dialogSurface" :class="[$style.root, { [$style.plainCanvas]: plainCanvas }, type === 'drawer' ? $style.asDrawer : null, autoHeight ? $style.autoHeight : null]" :style="type === 'drawer' ? undefined : rootStyle">
 		<div :class="[$style.header, { [$style.closeButtonRight]: closeButtonRight }]">
 			<button v-if="withCloseButton" :class="$style.headerButton" class="_button" :aria-label="i18n.ts.close" data-testid="modal-window-close" @click="requestClose"><i class="ti ti-x" aria-hidden="true"></i></button>
 			<span :class="$style.title" data-testid="modal-window-title">
@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</span>
 			<div v-if="withOkButton || $slots.headerActions" :class="[$style.headerActions, { [$style.customHeaderActions]: $slots.headerActions != null }]">
 				<slot name="headerActions"></slot>
-				<MkButton v-if="withOkButton" :class="$style.okButton" primary gradate small rounded :disabled="okButtonDisabled" @click="emit('ok')">{{ i18n.ts.done }} <i class="ti ti-check" aria-hidden="true"></i></MkButton>
+				<MkButton v-if="withOkButton" :class="$style.okButton" primary gradate small :disabled="okButtonDisabled" @click="emit('ok')">{{ i18n.ts.done }}</MkButton>
 			</div>
 		</div>
 		<div :class="$style.body">
@@ -28,11 +28,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, useTemplateRef, getCurrentInstance, inject } from 'vue';
+import { computed, useTemplateRef, getCurrentInstance, inject, provide } from 'vue';
 import MkModal from '@/components/MkModal.vue';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n';
 import { deviceKind } from '@/utility/device-kind.js';
+import { DI } from '@/di.js';
 
 const props = withDefaults(defineProps<{
 	headerIcon?: string;
@@ -68,6 +69,8 @@ const emit = defineEmits<{
 }>();
 
 const modal = useTemplateRef('modal');
+// 弹窗内的列表不复用页面分页底栏。
+provide(DI.pagePaginationFooter, computed(() => null));
 const instance = getCurrentInstance()!;
 const plainCanvas = inject('pagePlainCanvas', false);
 
@@ -102,14 +105,15 @@ defineExpose({
 
 <style lang="scss" module>
 @use '@/styles/window-header.scss' as window-header;
+@use '@/styles/dialog.scss' as dialog;
 
 .root {
+	@include dialog.surface;
 	margin: auto;
 	overflow: hidden;
 	display: flex;
 	flex-direction: column;
 	contain: content;
-	border-radius: var(--MI-radius);
 
 	--MI_THEME-headerHeight: 46px;
 	--MI_THEME-headerHeightNarrow: 40px;
@@ -132,6 +136,10 @@ defineExpose({
 			padding-bottom: env(safe-area-inset-bottom, 0px);
 		}
 
+		&:has(> .footer) {
+			> .body { padding-bottom: 0; }
+		}
+
 		.footer {
 			padding-bottom: max(var(--MI-cardPadding, 18px), env(safe-area-inset-bottom, 0px));
 		}
@@ -139,13 +147,13 @@ defineExpose({
 }
 
 .header {
+	position: relative;
 	display: flex;
 	align-items: center;
 	flex-shrink: 0;
 	min-height: var(--MI_THEME-headerHeight);
-	background: var(--MI_THEME-panel);
+	background: transparent;
 	color: var(--MI_THEME-fg);
-	box-shadow: inset 0 calc(-1 * var(--MI-dividerWidth)) var(--MI-dividerColor);
 	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
 	backdrop-filter: var(--MI-blur, blur(15px));
 
@@ -192,7 +200,7 @@ defineExpose({
 
 .okButton {
 	min-width: 0 !important;
-	padding-inline: 10px !important;
+	padding-inline: 1.25em !important;
 }
 
 .customHeaderActions {
@@ -222,7 +230,7 @@ defineExpose({
 .body {
 	flex: 1;
 	overflow: auto;
-	background: var(--MI_THEME-panel);
+	background: transparent;
 	container-type: size;
 }
 
@@ -237,7 +245,7 @@ defineExpose({
 	flex-shrink: 0;
 	padding: var(--MI-cardPadding, 18px);
 	overflow: clip;
-	background: var(--MI_THEME-panel);
-	border-top: var(--MI-divider);
+	background: color-mix(in srgb, var(--MI_THEME-panel) 45%, transparent);
+	border-top: 0;
 }
 </style>

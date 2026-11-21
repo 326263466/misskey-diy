@@ -9,7 +9,7 @@ import { In } from 'typeorm';
 import { UserSearchService } from '@/core/UserSearchService.js';
 import { SearchIndexService } from '@/core/SearchIndexService.js';
 import { LoggerService } from '@/core/LoggerService.js';
-import { FollowingsRepository, MiUser, UserProfilesRepository, UsersRepository } from '@/models/_.js';
+import { BlockingsRepository, FollowingsRepository, MiUser, MutingsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { DI } from '@/di-symbols.js';
@@ -21,6 +21,8 @@ describe('UserSearchService', () => {
 
 	let usersRepository: UsersRepository;
 	let followingsRepository: FollowingsRepository;
+	let blockingsRepository: BlockingsRepository;
+	let mutingsRepository: MutingsRepository;
 	let idService: IdService;
 	let userProfilesRepository: UserProfilesRepository;
 
@@ -61,6 +63,23 @@ describe('UserSearchService', () => {
 		}
 	}
 
+	async function createBlocking(blocker: MiUser, blockee: MiUser) {
+		await blockingsRepository.insert({
+			id: idService.gen(),
+			blockerId: blocker.id,
+			blockeeId: blockee.id,
+		});
+	}
+
+	async function createMuting(muter: MiUser, mutee: MiUser, expiresAt: Date | null) {
+		await mutingsRepository.insert({
+			id: idService.gen(),
+			muterId: muter.id,
+			muteeId: mutee.id,
+			expiresAt,
+		});
+	}
+
 	async function setActive(users: MiUser[]) {
 		for (const user of users) {
 			await usersRepository.update(user.id, {
@@ -99,6 +118,7 @@ describe('UserSearchService', () => {
 						provide: UserEntityService, useFactory: vi.fn(() => ({
 							// とりあえずIDが返れば確認が出来るので
 							packMany: (value: any) => value,
+							validateLocalUsername: () => true,
 						})),
 					},
 					IdService,
@@ -111,6 +131,8 @@ describe('UserSearchService', () => {
 		usersRepository = app.get(DI.usersRepository);
 		userProfilesRepository = app.get(DI.userProfilesRepository);
 		followingsRepository = app.get(DI.followingsRepository);
+		blockingsRepository = app.get(DI.blockingsRepository);
+		mutingsRepository = app.get(DI.mutingsRepository);
 
 		service = app.get(UserSearchService);
 		idService = app.get(IdService);
@@ -290,6 +312,79 @@ describe('UserSearchService', () => {
 			);
 
 			expect(result).toEqual([alysha, alyson, alyssa].map(x => x.id));
+		});
+
+		test('双方向のブロック相手はユーザ検索から除外する', async () => {
+			await createBlocking(root, alyce);
+			await createBlocking(alycia, root);
+
+			const result = await service.searchByUsernameAndHost(
+				{ username: 'al' },
+				{ limit: 100 },
+				root,
+			);
+
+			expect(result).toEqual([alice, alysha, alyson, alyssa].map(x => x.id));
+		});
+
+		test('普通屏蔽不影响搜索，双向拉黑仍会被过滤（offset）', async () => {
+			await createMuting(root, alyce, new Date(Date.now() + 60_000));
+			await createMuting(root, alycia, new Date(Date.now() - 60_000));
+			await createBlocking(root, alysha);
+			await createBlocking(alyson, root);
+
+			const result = await service.searchByUsernameAndHost(
+				{ username: 'al' },
+				{ limit: 100, offset: 0 },
+				root,
+			);
+
+			expect(result).toEqual([alice, alyce, alycia, alyssa].map(x => x.id));
+		});
+
+		test('普通屏蔽不影响搜索，双向拉黑仍会被过滤（非 offset）', async () => {
+			await createMuting(root, alyce, new Date(Date.now() + 60_000));
+			await createMuting(root, alycia, new Date(Date.now() - 60_000));
+			await createBlocking(root, alysha);
+			await createBlocking(alyson, root);
+
+			const result = await service.searchByUsernameAndHost(
+				{ username: 'al' },
+				{ limit: 100 },
+				root,
+			);
+
+			expect(result).toEqual([alice, alyce, alycia, alyssa].map(x => x.id));
+		});
+	});
+
+	describe('searchSuggestions', () => {
+		test('普通屏蔽不影响建议，双向拉黑仍会在 offset 前过滤', async () => {
+			await createMuting(root, alyce, new Date(Date.now() + 60_000));
+			await createMuting(root, alycia, new Date(Date.now() - 60_000));
+			await createBlocking(root, alysha);
+			await createBlocking(alyson, root);
+
+			const firstPage = await service.searchSuggestions('al', root.id, { limit: 100, offset: 0 });
+			const secondPage = await service.searchSuggestions('al', root.id, { limit: 1, offset: 1 });
+
+			expect(new Set(firstPage.items.map(user => user.id))).toEqual(new Set([alice, alyce, alycia, alyssa].map(x => x.id)));
+			expect(secondPage.items.map(user => user.id)).toEqual(firstPage.items.slice(1, 2).map(user => user.id));
+		});
+	});
+
+	describe('search', () => {
+		test('普通屏蔽不影响搜索，双向拉黑仍按过滤后结果分页', async () => {
+			await createMuting(root, alyce, new Date(Date.now() + 60_000));
+			await createMuting(root, alycia, new Date(Date.now() - 60_000));
+			await createBlocking(root, alysha);
+			await createBlocking(alyson, root);
+
+			const firstPage = await service.search('al', root.id, { page: 1, pageSize: 100, origin: 'combined' });
+			const secondPage = await service.search('al', root.id, { page: 2, pageSize: 1, origin: 'combined' });
+
+			expect(new Set(firstPage.items.map(user => user.id))).toEqual(new Set([alice, alyce, alycia, alyssa].map(x => x.id)));
+			expect(secondPage.items.map(user => user.id)).toEqual(firstPage.items.slice(1, 2).map(user => user.id));
 		});
 	});
 });

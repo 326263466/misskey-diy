@@ -9,8 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #header>{{ i18n.ts._widgets.photos }}</template>
 
 	<div class="">
-		<MkLoading v-if="fetching"/>
-		<div v-else :class="$style.stream">
+		<div v-if="images.length > 0" :class="$style.stream">
 			<div
 				v-for="(image, i) in images" :key="i"
 				class="_imageContainer"
@@ -19,6 +18,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<img class="_imageBackground" :src="thumbnail(image)" alt=""/>
 			</div>
 		</div>
+		<MkLoading v-else-if="fetching"/>
+		<MkError v-else-if="loadFailed" @retry="fetch"/>
+		<MkResult v-else type="empty"/>
 	</div>
 </MkContainer>
 </template>
@@ -65,11 +67,13 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 const connection = useStream().useChannel('main');
 const images = ref<Misskey.entities.DriveFile[]>([]);
 const fetching = ref(true);
+const loadFailed = ref(false);
+let requestInProgress = false;
+let disposed = false;
 
 function onDriveFileCreated(file: Misskey.entities.DriveFile) {
 	if (/^image\/.+$/.test(file.type)) {
-		images.value.unshift(file);
-		if (images.value.length > 9) images.value.pop();
+		images.value = [file, ...images.value.filter(image => image.id !== file.id)].slice(0, 9);
 	}
 }
 
@@ -79,16 +83,32 @@ const thumbnail = (image: Misskey.entities.DriveFile): string => {
 		: image.thumbnailUrl ?? image.url;
 };
 
-misskeyApi('drive/stream', {
-	type: 'image/*',
-	limit: 9,
-}).then(res => {
-	images.value = res;
-	fetching.value = false;
-});
+const fetch = async () => {
+	if (requestInProgress || disposed) return;
+	requestInProgress = true;
+	fetching.value = images.value.length === 0;
+	loadFailed.value = false;
+	try {
+		const res = await misskeyApi('drive/stream', {
+			type: 'image/*',
+			limit: 9,
+		});
+		if (disposed) return;
+		// 请求期间收到的实时图片优先，旧响应不能覆盖它们。
+		const liveIds = new Set(images.value.map(image => image.id));
+		images.value = [...images.value, ...res.filter(image => !liveIds.has(image.id))].slice(0, 9);
+	} catch {
+		if (!disposed) loadFailed.value = true;
+	} finally {
+		if (!disposed) fetching.value = false;
+		requestInProgress = false;
+	}
+};
 
 connection.on('driveFileCreated', onDriveFileCreated);
+void fetch();
 onUnmounted(() => {
+	disposed = true;
 	connection.dispose();
 });
 

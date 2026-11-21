@@ -64,7 +64,7 @@ export class AbuseReportSnapshotService {
 					snapshot.sourceUrl = `${this.config.url}/notes/${note.id}`;
 					if (note.userId !== user.id) throw new Error('INVALID_REPORT_TARGET');
 					const poll = note.hasPoll ? await manager.getRepository(MiPoll).findOneBy({ noteId: note.id }) : null;
-					snapshot.content = [note.cw, note.text, ...(poll?.choices ?? [])].filter(value => value != null && value !== '').join('\n\n');
+					snapshot.content = [note.text, ...(poll?.choices ?? [])].filter(value => value != null && value !== '').join('\n\n');
 					fileIds = [...note.fileIds];
 					await this.captureRedPacket(note.redPacketId, note.userId, snapshot, fileIds, manager);
 					let current = note;
@@ -76,7 +76,7 @@ export class AbuseReportSnapshotService {
 						const author = await manager.getRepository(MiUser).findOneBy({ id: referenced.userId });
 						if (author == null) throw new Error('INVALID_REPORT_TARGET');
 						const referencedPoll = referenced.hasPoll ? await manager.getRepository(MiPoll).findOneBy({ noteId: referenced.id }) : null;
-						const content = `${this.config.url}/notes/${referenced.id}\n@${author.username}${author.host == null ? '' : `@${author.host}`}\n${[referenced.cw, referenced.text, ...(referencedPoll?.choices ?? [])].filter(value => value != null && value !== '').join('\n\n')}`;
+						const content = `${this.config.url}/notes/${referenced.id}\n@${author.username}${author.host == null ? '' : `@${author.host}`}\n${[referenced.text, ...(referencedPoll?.choices ?? [])].filter(value => value != null && value !== '').join('\n\n')}`;
 						snapshot.content = [snapshot.content, content].filter(value => value !== '').join('\n\n');
 						fileIds.push(...referenced.fileIds);
 						await this.captureRedPacket(referenced.redPacketId, referenced.userId, snapshot, fileIds, manager);

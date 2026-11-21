@@ -12,11 +12,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			ref="inputEl"
 			v-model="v"
 			:class="[$style.textarea, { [$style.withRows]: rows != null, _monospace: code, _mfm: !code }]"
-			:rows="rows"
+			:rows="rows ?? 2"
 			:disabled="disabled"
 			:required="required"
 			:readonly="readonly"
 			:placeholder="placeholder"
+			:aria-describedby="`${id}-caption${counterLimit != null && !$slots.counter ? ` ${id}-counter` : ''}`"
+			:aria-invalid="overLimit || undefined"
 			:pattern="pattern"
 			:autocomplete="autocomplete"
 			:spellcheck="spellcheck"
@@ -27,10 +29,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		></textarea>
 		<MkEmojiInputOverlay :inputElement="inputEl" :text="v" :disabled="code"/>
 		<slot name="counter">
-			<span v-if="counterLimit != null" class="_inputCounter" :class="{ _inputCounterOver: textLength > counterLimit }">{{ textLength }} / {{ counterLimit }}</span>
+			<span v-if="counterLimit != null" :id="`${id}-counter`" class="_inputCounter" :class="{ _inputCounterOver: textLength > counterLimit }">{{ textLength }} / {{ counterLimit }}</span>
 		</slot>
 	</div>
-	<div :class="$style.caption"><slot name="caption"></slot></div>
+	<div :id="`${id}-caption`" :class="$style.caption"><slot name="caption"></slot></div>
 	<button v-if="mfmPreview" style="font-size: 0.85em;" class="_textButton" type="button" @click="preview = !preview">{{ i18n.ts.preview }}</button>
 	<div v-if="mfmPreview" v-show="preview" :class="$style.mfmPreview">
 		<Mfm :text="v"/>
@@ -166,7 +168,7 @@ watch(v, () => {
 	invalid.value = inputEl.value?.validity.badInput ?? true;
 });
 
-// 超出计数上限视为无效，表单据此禁用保存；提示只靠计数变红，不额外插入文字。
+// 超出计数上限时复用错误描边与计数提示，并通知表单禁用保存。
 const overLimit = computed(() => counterLimit.value != null && textLength.value > counterLimit.value);
 
 watch([changed, invalid, overLimit], ([newChanged, newInvalid, newOverLimit]) => {
@@ -228,7 +230,7 @@ onUnmounted(() => {
 	width: 100%;
 	min-width: 100%;
 	max-width: 100%;
-	min-height: 130px;
+	min-height: 0;
 	resize: none;
 	margin: 0;
 	padding: 12px;

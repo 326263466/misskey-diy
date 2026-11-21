@@ -88,19 +88,20 @@ export const DialogWithActions = {
 	...Question,
 	args: {
 		...Question.args,
-		text: i18n.ts.areYouSure,
+		title: i18n.ts.leaveConfirm,
+		text: undefined,
 		actions: [
 			{
-				text: i18n.ts.yes,
+				text: i18n.ts.discard,
 				primary: true,
 				callback() {
-					action('YES')();
+					action('DISCARD')();
 				},
 			},
 			{
-				text: i18n.ts.no,
+				text: i18n.ts.continueEditing,
 				callback() {
-					action('NO')();
+					action('CONTINUE_EDITING')();
 				},
 			},
 		],
@@ -113,17 +114,17 @@ export const DialogWithDangerActions = {
 		text: i18n.ts.resetAreYouSure,
 		actions: [
 			{
-				text: i18n.ts.yes,
+				text: i18n.ts.reset,
 				danger: true,
 				primary: true,
 				callback() {
-					action('YES')();
+					action('RESET')();
 				},
 			},
 			{
-				text: i18n.ts.no,
+				text: i18n.ts.cancel,
 				callback() {
-					action('NO')();
+					action('CANCEL')();
 				},
 			},
 		],

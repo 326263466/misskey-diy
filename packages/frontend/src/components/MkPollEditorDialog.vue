@@ -4,15 +4,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="480" :height="680" autoHeight :closeOnBackdrop="false" :closeButtonRight="true" headerIcon="ti ti-chart-arrows" @close="cancel" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :width="480" :height="680" autoHeight :closeOnBackdrop="false" :closeButtonRight="true" :headerIcon="navigationIcons.poll" @close="cancel" @closed="emit('closed')">
 	<template #header>{{ i18n.ts.poll }}</template>
 	<div :class="$style.content">
 		<MkPollEditor v-model="draft"/>
 		<p v-if="validationMessage" role="status" :class="$style.validation">{{ validationMessage }}</p>
 	</div>
 	<template #footer>
-		<div :class="$style.actions">
-			<MkButton v-if="poll != null" danger :class="$style.remove" @click="remove">{{ i18n.ts._poll.removePoll }}</MkButton>
+		<div class="_dialogActions">
+			<MkButton v-if="poll != null" danger @click="remove">{{ i18n.ts._poll.removePoll }}</MkButton>
 			<MkButton @click="cancel">{{ i18n.ts.cancel }}</MkButton>
 			<MkButton primary :disabled="validationMessage != null" @click="save">{{ i18n.ts.save }}</MkButton>
 		</div>
@@ -27,6 +27,7 @@ import MkPollEditor from '@/components/MkPollEditor.vue';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 
 const props = defineProps<{
 	poll: PollEditorModelValue | null;
@@ -85,6 +86,4 @@ function cancel() {
 <style lang="scss" module>
 .content { padding: 20px; }
 .validation { margin: 18px 0 0; font-size: 0.85em; color: var(--MI_THEME-error); }
-.actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-.remove { margin-right: auto; }
 </style>

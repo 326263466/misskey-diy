@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.searchArea">
 			<label :class="$style.searchBox">
 				<i class="ti ti-search" aria-hidden="true"></i>
-				<input ref="input" v-model="query" :class="$style.input" type="search" enterkeyhint="search" :placeholder="i18n.ts._widgetPicker.search" :aria-label="i18n.ts._widgetPicker.search" autocomplete="off" autocapitalize="off" spellcheck="false" @keydown="onSearchKeydown">
+				<input v-model="query" :class="$style.input" type="search" enterkeyhint="search" :placeholder="i18n.ts._widgetPicker.search" :aria-label="i18n.ts._widgetPicker.search" autocomplete="off" autocapitalize="off" spellcheck="false" @keydown="onSearchKeydown">
 			</label>
 		</div>
 		<div ref="resultsEl" :class="$style.results">
@@ -57,6 +57,7 @@ import type { Widget } from '@/components/MkWidgets.vue';
 import MkModal from '@/components/MkModal.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { onSearchKeydown } from '@/utility/search-keydown.js';
 
 const props = defineProps<{
@@ -81,7 +82,7 @@ const icons = {
 	todo: 'ti ti-list-check',
 	pomodoro: 'ti ti-hourglass',
 	countdown: 'ti ti-alarm',
-	notifications: 'ti ti-bell',
+	notifications: navigationIcons.notifications,
 	timeline: 'ti ti-home',
 	calendar: 'ti ti-calendar',
 	rss: 'ti ti-rss',
@@ -104,14 +105,13 @@ const icons = {
 	userList: 'ti ti-users-group',
 	clicker: 'ti ti-hand-click',
 	birthdayFollowings: 'ti ti-cake',
-	chat: 'ti ti-message-circle',
+	chat: navigationIcons.chat,
 	federation: 'ti ti-world',
 	instanceCloud: 'ti ti-cloud',
 } satisfies Record<WidgetName, string>;
 
 const modal = useTemplateRef('modal');
 const dialogEl = useTemplateRef('dialogEl');
-const input = useTemplateRef('input');
 const resultsEl = useTemplateRef('resultsEl');
 const titleId = useId();
 const query = ref('');
@@ -133,10 +133,9 @@ function onMediaChange(event: MediaQueryListEvent): void {
 }
 
 function focus(): void {
-	if (closed.value) return;
-	// Keep the mobile keyboard closed until the user chooses to search.
-	if (mobile.value) dialogEl.value?.focus();
-	else input.value?.focus();
+	window.requestAnimationFrame(() => {
+		if (!closed.value && !dialogEl.value?.contains(window.document.activeElement)) dialogEl.value?.focus({ preventScroll: true });
+	});
 }
 
 function widgetLabel(name: string): string {
@@ -191,7 +190,7 @@ onBeforeUnmount(() => { media.removeEventListener('change', onMediaChange); });
 	flex-direction: column;
 	box-sizing: border-box;
 	width: min(520px, 100%);
-	height: 560px;
+	height: auto;
 	max-height: calc(100dvh - 64px);
 	margin: auto;
 	border-radius: var(--MI-radius);
@@ -202,7 +201,7 @@ onBeforeUnmount(() => { media.removeEventListener('change', onMediaChange); });
 
 .drawer {
 	width: 100%;
-	height: 75dvh;
+	height: auto;
 	max-height: calc(100dvh - 16px);
 	padding-bottom: env(safe-area-inset-bottom, 0px);
 	border-radius: var(--MI-radius) var(--MI-radius) 0 0;
@@ -217,7 +216,7 @@ onBeforeUnmount(() => { media.removeEventListener('change', onMediaChange); });
 	> i { @include search.icon; }
 }
 .input { @include search.input; }
-.results { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px 12px; border-top: var(--MI-divider); }
+.results { min-height: 0; flex: 0 1 auto; overflow-y: auto; overscroll-behavior: contain; border-top: var(--MI-divider); }
 .option { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 12px; border-radius: var(--MI-radius); text-align: start; }
 .icon { width: 28px; flex-shrink: 0; text-align: center; font-size: 1.5em; color: var(--MI_THEME-fgTransparentWeak); }
 .optionText { flex: 1; min-width: 0; overflow-wrap: anywhere; }

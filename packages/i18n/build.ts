@@ -123,6 +123,7 @@ function buildDts(): Promise<unknown> {
 }
 
 async function watchSrc(): Promise<void> {
+	await generateLocaleInterface(_localesDir);
 	const localesWatcher = chokidarWatch(_localesDir, {
 		ignoreInitial: true,
 	});

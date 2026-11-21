@@ -4,23 +4,28 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<section ref="rootEl" class="_panelPadding" :class="[$style.root, { _panel: panel }]" :style="docked ? { paddingBlockEnd: `calc(var(--MI-cardPadding) + ${composerHeight}px)` } : undefined" :aria-label="i18n.ts._article.comment">
-	<h2 v-if="showHeading" :class="$style.heading">{{ i18n.ts._article.comment }} <span v-if="count != null">{{ count }}</span></h2>
+<section ref="rootEl" class="_panelPadding" :class="[$style.root, { _panel: panel }]" :style="docked ? { paddingBlockEnd: `calc(var(--MI-cardPadding) + ${composerHeight}px)` } : undefined" :aria-label="i18n.ts._article.comment" tabindex="-1">
+	<h2 v-if="showHeading" :class="$style.heading">
+		{{ i18n.ts._article.comment }} <span v-if="count != null">{{ count }}</span>
+		<span v-if="showThreads && paginator.items.value.length > 0 && (paginator.fetching.value || paginator.error.value)" :class="$style.headingStatus">
+			<MkLoading v-if="paginator.fetching.value" em/>
+			<button v-else type="button" class="_textButton" :class="$style.retryButton" :disabled="!active || disabled" @click="retry">{{ i18n.ts.retry }}</button>
+		</span>
+	</h2>
 	<Teleport :to="overlayHost ?? 'body'" :disabled="!docked" defer>
 		<div ref="composerEl" :class="{ [$style.composerDock]: docked }" :style="docked ? dockStyle : undefined"><slot name="composer"></slot></div>
 	</Teleport>
 	<div v-if="$slots.actionError" role="alert" :class="$style.error"><slot name="actionError"></slot></div>
-	<div v-show="showThreads" :class="$style.list">
-		<!-- 父评论每页 10 条，用页码翻页，不随滚动无限加载。 -->
-		<MkPaginationBar v-model:page="page" :items="items" :pageSize="COMMENT_PAGE_SIZE" :hasMore="hasMore && active" :loadMore="loadPage" :disabled="loading" simple align="start" @update:page="onPageChange">
-			<template #default="{ items: pageItems }">
-				<div v-if="pageItems.length > 0" ref="threadsEl" :class="$style.threads"><slot :items="pageItems"></slot></div>
-			</template>
-		</MkPaginationBar>
-		<MkLoading v-if="loading && items.length === 0"/>
-		<MkButton v-else-if="error" @click="loadPage">{{ i18n.ts.retry }}</MkButton>
-		<MkCommentEmpty v-else-if="!hasMore && items.length === 0"/>
-	</div>
+	<MkPaginationBar v-show="showThreads" :items="paginator.items.value" :total="paginator.total.value ?? 0" :page="paginator.page.value" :pageSize="paginator.pageSize.value" :disabled="!active || disabled || paginator.fetching.value" simple :inPageFooter="false" @update:page="changePage">
+		<div :class="$style.list" :aria-busy="paginator.fetching.value">
+			<div v-if="paginator.items.value.length > 0" :class="$style.threads"><slot :items="paginator.items.value"></slot></div>
+			<MkCommentEmpty v-else-if="paginator.fetching.value || paginator.error.value || !paginator.hasMore.value">
+				<template v-if="paginator.fetching.value" #status><MkLoading em/><span>{{ i18n.ts.loading }}</span></template>
+				<template v-else-if="paginator.error.value" #status><button type="button" class="_textButton" :class="$style.retryButton" :disabled="!active || disabled" @click="retry">{{ i18n.ts.retry }}</button></template>
+			</MkCommentEmpty>
+			<MkButton v-if="!showHeading && paginator.items.value.length > 0 && paginator.error.value && !paginator.fetching.value" small :class="$style.retry" :disabled="!active || disabled" @click="retry">{{ i18n.ts.retry }}</MkButton>
+		</div>
+	</MkPaginationBar>
 </section>
 </template>
 
@@ -29,25 +34,20 @@ export const COMMENT_PAGE_SIZE = 10;
 </script>
 
 <script lang="ts" setup generic="T">
-import { computed, inject, nextTick, ref, useTemplateRef, watch } from 'vue';
-import { getScrollContainer, getStickyTop } from '@@/js/scroll.js';
-import MkButton from '@/components/MkButton.vue';
+import { computed, inject, ref, useTemplateRef, watch } from 'vue';
 import MkCommentEmpty from '@/components/MkCommentEmpty.vue';
+import MkButton from '@/components/MkButton.vue';
 import MkPaginationBar from '@/components/MkPaginationBar.vue';
+import type { CommentPaginator } from '@/utility/flat-note-replies.js';
 import { i18n } from '@/i18n.js';
 import { DI } from '@/di.js';
 
 const props = withDefaults(defineProps<{
-	/** 已加载的全部父评论，按页切片显示。 */
-	items: T[];
-	/** 加载下一批父评论。 */
-	loadMore: () => Promise<void>;
+	paginator: CommentPaginator<T>;
 	count?: number;
 	showHeading?: boolean;
 	panel?: boolean;
-	loading?: boolean;
-	error?: boolean;
-	hasMore?: boolean;
+	disabled?: boolean;
 	active?: boolean;
 	showThreads?: boolean;
 	composerDocked?: boolean;
@@ -58,14 +58,27 @@ const props = withDefaults(defineProps<{
 	showThreads: true,
 });
 
+const emit = defineEmits<{ (event: 'pageChange'): void }>();
+
+function changePage(page: number): void {
+	if (!props.active || props.disabled || props.paginator.fetching.value) return;
+	emit('pageChange');
+	void props.paginator.setPage(page);
+}
+
+function retry(event: MouseEvent): void {
+	if (!props.active || props.disabled || props.paginator.fetching.value) return;
+	// 重试按钮切成加载状态前保留键盘位置，不滚动页面或在返回后抢焦点。
+	if (window.document.activeElement === event.currentTarget) rootEl.value?.focus({ preventScroll: true });
+	void props.paginator.retry();
+}
+
 const rootEl = useTemplateRef('rootEl');
 const overlayHost = inject(DI.pageOverlayHost, ref(null));
-const threadsEl = useTemplateRef('threadsEl');
 const composerEl = useTemplateRef('composerEl');
 const composerHeight = ref(0);
 const docked = computed(() => props.composerDocked && props.active);
 const dockStyle = ref<Record<string, string>>({});
-const page = ref(1);
 
 // 常驻输入框展开和收起时，列表末尾都保留实际高度，不遮住最后一条评论。
 watch([composerEl, docked], ([element, enabled], _previous, onCleanup) => {
@@ -106,31 +119,7 @@ watch([composerEl, docked], ([element, enabled], _previous, onCleanup) => {
 	});
 }, { flush: 'post' });
 
-// 分页组件翻到未加载的页时调用，返回是否加载到新评论。
-async function loadPage(): Promise<boolean> {
-	const before = props.items.length;
-	await props.loadMore();
-	await nextTick();
-	return !props.error && props.items.length > before;
-}
-
-// 翻页后列表顶部已滚出视口时，回到列表顶部。
-function onPageChange(): void {
-	void nextTick(() => {
-		const el = threadsEl.value;
-		if (!el) return;
-		const container = getScrollContainer(el);
-		const offset = el.getBoundingClientRect().top - (container?.getBoundingClientRect().top ?? 0) - getStickyTop(el, container);
-		if (offset < 0) (container ?? window).scrollTo({ top: offset + (container?.scrollTop ?? window.scrollY) - 16, behavior: 'instant' });
-	});
-}
-
-/** 切到指定评论所在的页，用于发表评论和定位评论。 */
-function revealItem(index: number): void {
-	if (index >= 0) page.value = Math.floor(index / COMMENT_PAGE_SIZE) + 1;
-}
-
-defineExpose({ rootEl, revealItem });
+defineExpose({ rootEl });
 
 defineSlots<{
 	composer?: () => unknown;
@@ -157,10 +146,17 @@ defineSlots<{
 		max-height: max(0px, calc(var(--MI-commentDockMaxHeight) - 16px - var(--MI-dividerWidth) - env(safe-area-inset-bottom, 0px)));
 	}
 }
-.heading { margin: 0; font-size: 1.2em; }
+.heading { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 1.2em; }
 .heading > span { color: var(--MI_THEME-fgTransparentWeak); font-size: .85em; font-weight: normal; }
-.list { display: flex; flex-direction: column; gap: var(--MI-margin); }
+.headingStatus { display: inline-flex; align-items: center; }
+.retryButton { font: inherit; }
+.list { position: relative; display: flex; flex-direction: column; gap: var(--MI-margin); }
 // 线程之间不留间隙，由每条评论的内边距和分割线隔开。
 .threads { display: flex; flex-direction: column; }
+.retry {
+	align-self: flex-start;
+	min-height: 32px;
+	margin-inline-start: calc(var(--MI-commentAvatarSize, 36px) + var(--MI-commentColumnGap, 12px));
+}
 .error { color: var(--MI_THEME-error) !important; }
 </style>

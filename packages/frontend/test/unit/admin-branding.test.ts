@@ -68,16 +68,6 @@ async function mountSetting() {
 	return view;
 }
 
-test('uses technical names and explains when each result image appears', async () => {
-	const view = await mountSetting();
-	for (const label of ['Logo URL', 'APP Icon URL（192 × 192）', 'APP Icon URL（512 × 512）', 'Banner URL', '404 页面图片 URL', '空状态图片 URL', '错误提示图片 URL']) {
-		expect(view.getByLabelText(label)).toBeTruthy();
-	}
-	expect(view.getByText('访问不存在的页面或找不到内容时显示的图片。留空使用默认图标。')).toBeTruthy();
-	expect(view.getByText('列表没有内容、搜索没有结果等空状态下显示的图片。留空使用默认图标。')).toBeTruthy();
-	expect(view.getByText('页面加载失败或发生错误时显示的图片。留空使用默认错误提示。')).toBeTruthy();
-});
-
 test.each([false, true])('only removes inherited links and preserves custom links (custom: %s)', async custom => {
 	if (custom) {
 		mocks.meta.repositoryUrl = 'https://example.com/source';

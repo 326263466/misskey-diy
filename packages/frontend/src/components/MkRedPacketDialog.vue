@@ -4,16 +4,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="360" :height="640" autoHeight :closeOnBackdrop="false" :closeButtonRight="true" headerIcon="mi-red-packet" @close="dismiss" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :width="360" :height="640" autoHeight :closeButtonRight="true" :headerIcon="navigationIcons.redPacket" @close="dismiss" @closed="emit('closed')">
 	<template #header>{{ i18n.ts._redPacket.title }}</template>
 	<div :class="$style.surface">
 		<div :class="$style.coverStage">
-			<button type="button" class="_button" :class="$style.previewButton" :disabled="creating || pending || closing || uploading" :aria-label="i18n.ts._redPacket.uploadCover" @click="editorEl?.chooseCover()">
-				<MkRedPacketCover :class="$style.preview" :imageUrl="draft.coverUrl" :message="draft.message">
-					<span :class="$style.total">{{ Number.isFinite(draft.totalCoins) ? draft.totalCoins.toFixed(2) : '0.00' }} <small>{{ i18n.ts._transfer.coinUnit }}</small></span>
-				</MkRedPacketCover>
-				<span :class="$style.coverHint"><i class="ti ti-photo-up" aria-hidden="true"></i> {{ i18n.ts._redPacket.uploadCover }}</span>
-			</button>
+			<MkRedPacketCover :class="$style.preview" :imageUrl="draft.coverUrl" :message="draft.message">
+				<span :class="$style.total">{{ Number.isFinite(draft.totalCoins) ? draft.totalCoins.toFixed(2) : '0.00' }} <small>{{ i18n.ts._transfer.coinUnit }}</small></span>
+			</MkRedPacketCover>
+			<button type="button" class="_button" :class="$style.coverHint" :disabled="creating || pending || closing || uploading" @click="editorEl?.chooseCover()"><i class="ti ti-upload" aria-hidden="true"></i> {{ i18n.ts._redPacket.uploadCover }}</button>
 			<button v-if="draft.coverFileId" type="button" class="_button _iconButton" :class="$style.resetCover" :disabled="creating || pending || closing || uploading" :aria-label="i18n.ts._redPacket.resetCover" @click="editorEl?.resetCover()"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></button>
 		</div>
 		<div :class="$style.body">
@@ -41,6 +39,7 @@ import { createRedPacketDraft, redPacketValidation, redPacketError, redPacketReq
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { createPendingRequestChannel } from '@/utility/wallet.js';
 import * as os from '@/os.js';
@@ -328,9 +327,8 @@ void loadBalance();
 // 弹窗整体做紧凑：正文、封面和底部按钮的留白同步收紧。
 .body { padding: 14px; }
 .coverStage { position: relative; }
-.previewButton { position: relative; display: block; width: 100%; }
 .preview { min-height: 84px; padding: 14px 24px; border-radius: 0 0 28px 28px; }
-.coverHint { position: absolute; right: 18px; bottom: 10px; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 12px; font-size: 12px; color: var(--MI-redPacketGold); background: color-mix(in srgb, var(--MI-redPacketEnd) 85%, transparent); }
+.coverStage > .coverHint { position: absolute; right: 18px; bottom: 10px; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 12px; font-size: 12px; color: var(--MI-redPacketGold); background: color-mix(in srgb, var(--MI-redPacketEnd) 85%, transparent); }
 .resetCover { position: absolute; right: 12px; top: 10px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--MI-redPacketGold); background: var(--MI-redPacketEnd); }
 .notice { margin-top: 12px; }
 .actions { display: flex; flex-direction: column; align-items: center; gap: 12px; }

@@ -7,18 +7,21 @@ import { Injectable } from '@nestjs/common';
 import { CatalogService } from '@/core/shop/CatalogService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { productIdSchema, productSchema } from '@/server/api/commerce-schema.js';
+import { productSchema } from '@/server/api/commerce-schema.js';
 import { packProducts } from '@/server/api/commerce-presenter.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+
+const response = paginationResponse({ type: 'array', optional: false, nullable: false, items: productSchema });
 
 export const meta = {
 	tags: ['products'], requireCredential: true, kind: 'read:account',
 	limit: { duration: 60000, max: 120 },
 	res: {
-		type: 'object', optional: false, nullable: false,
+		...response,
 		properties: {
+			...response.properties,
 			points: { type: 'number', optional: false, nullable: false },
-			products: { type: 'array', optional: false, nullable: false, items: productSchema },
-			nextId: { ...productIdSchema, optional: false, nullable: true },
+			categories: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
 		},
 	},
 } as const;
@@ -26,8 +29,11 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 100 },
-		untilId: productIdSchema,
+		...paginationParams,
+		query: { type: 'string', maxLength: 100 },
+		type: { type: 'string', enum: ['physical', 'virtual'] },
+		category: { type: 'string', maxLength: 20 },
+		sort: { type: 'string', enum: ['latest', 'priceAsc', 'priceDesc'], default: 'latest' },
 	},
 	required: [],
 } as const;
@@ -39,8 +45,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private userEntityService: UserEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const result = await this.catalogService.list(me.id, ps.limit, ps.untilId);
-			return { ...result, products: await packProducts(result.products, this.catalogService, this.userEntityService, me) };
+			const result = await this.catalogService.list(me.id, ps);
+			return { ...result, items: await packProducts(result.items, this.catalogService, this.userEntityService, me) };
 		});
 	}
 }

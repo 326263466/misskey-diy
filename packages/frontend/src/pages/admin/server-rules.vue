@@ -102,12 +102,6 @@ function remove(id: string): void {
 	margin-right: 8px;
 }
 
-.itemEdit {
-	width: 100%;
-	max-width: 100%;
-	min-width: 100%;
-}
-
 .itemRemove {
 	width: 40px;
 	height: 40px;
@@ -116,7 +110,7 @@ function remove(id: string): void {
 	border-radius: 6px;
 
 	&:hover {
-		background: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.05));
+		background: var(--MI_THEME-buttonHoverBg);
 	}
 }
 

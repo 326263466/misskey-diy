@@ -5,7 +5,7 @@
 
 import * as fs from 'node:fs';
 import { Inject, Injectable } from '@nestjs/common';
-import { In, MoreThan, Not } from 'typeorm';
+import { In, IsNull, MoreThan, Not } from 'typeorm';
 import { format as dateFormat } from 'date-fns';
 import { DI } from '@/di-symbols.js';
 import type { UsersRepository, FollowingsRepository, MutingsRepository } from '@/models/_.js';
@@ -61,9 +61,10 @@ export class ExportFollowingProcessorService {
 
 			let cursor: MiFollowing['id'] | null = null;
 
-			const mutings = job.data.excludeMuting ? await this.mutingsRepository.findBy({
-				muterId: user.id,
-			}) : [];
+			const mutings = job.data.excludeMuting ? await this.mutingsRepository.findBy([
+				{ muterId: user.id, expiresAt: IsNull() },
+				{ muterId: user.id, expiresAt: MoreThan(new Date()) },
+			]) : [];
 
 			while (true) {
 				const followings = await this.followingsRepository.find({

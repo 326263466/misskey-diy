@@ -24,9 +24,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</component>
 			</template>
 			<div :class="$style.divider"></div>
-			<MkA v-if="$i && ($i.isAdmin || $i.isModerator)" v-click-anime v-tooltip="i18n.ts.controlPanel" class="item" :activeClass="$style.active" :aria-label="i18n.ts.controlPanel" to="/admin" :behavior="settingsWindowed ? 'window' : null">
-				<i :class="[$style.itemIcon, navigationIcons.controlPanel]" class="ti-fw"></i>
-			</MkA>
 			<button v-click-anime v-tooltip="i18n.ts.more" :class="$style.item" class="_button" :aria-label="i18n.ts.more" @click="more">
 				<i :class="[$style.itemIcon, navigationIcons.more]" class="ti-fw"></i>
 				<span v-if="otherNavItemIndicated" :class="$style.indicator" class="_blink"><i class="_indicatorCircle"></i></span>

@@ -458,7 +458,7 @@ export class CustomEmojiService implements OnApplicationShutdown {
 
 	@bindThis
 	public async fetchEmojis(
-		params?: {
+		params: {
 			query?: {
 				updatedAtFrom?: string;
 				updatedAtTo?: string;
@@ -475,12 +475,10 @@ export class CustomEmojiService implements OnApplicationShutdown {
 				hostType?: FetchEmojisHostTypes;
 				roleIds?: string[];
 			},
-			sinceId?: string;
-			untilId?: string;
 		},
-		opts?: {
-			limit?: number;
-			page?: number;
+		opts: {
+			pageSize: number;
+			page: number;
 			sortKeys?: FetchEmojisSortKeys[]
 		},
 	) {
@@ -489,7 +487,7 @@ export class CustomEmojiService implements OnApplicationShutdown {
 		}
 
 		const builder = this.emojisRepository.createQueryBuilder('emoji');
-		if (params?.query) {
+		if (params.query) {
 			const q = params.query;
 			if (q.updatedAtFrom) {
 				// noIndexScan
@@ -567,37 +565,25 @@ export class CustomEmojiService implements OnApplicationShutdown {
 			}
 		}
 
-		if (params?.sinceId) {
-			builder.andWhere('emoji.id > :sinceId', { sinceId: params.sinceId });
-		}
-		if (params?.untilId) {
-			builder.andWhere('emoji.id < :untilId', { untilId: params.untilId });
-		}
-
-		if (opts?.sortKeys && opts.sortKeys.length > 0) {
+		if (opts.sortKeys && opts.sortKeys.length > 0) {
 			for (const sortKey of opts.sortKeys) {
 				const direction = sortKey.startsWith('-') ? 'DESC' : 'ASC';
 				const key = sortKey.replace(/^[+-]/, '');
 				builder.addOrderBy(`emoji.${key}`, direction);
 			}
-		} else {
-			builder.addOrderBy('emoji.id', 'DESC');
 		}
+		if (!opts.sortKeys?.some(key => key === '+id' || key === '-id')) builder.addOrderBy('emoji.id', 'DESC');
 
-		const limit = opts?.limit ?? 10;
-		if (opts?.page) {
-			builder.skip((opts.page - 1) * limit);
-		}
-
-		builder.take(limit);
-
-		const [emojis, count] = await builder.getManyAndCount();
+		const total = await builder.clone().getCount();
+		const pageSize = opts.pageSize;
+		const page = Math.min(opts.page, Math.max(1, Math.ceil(total / pageSize)));
+		const items = await builder.skip((page - 1) * pageSize).take(pageSize).getMany();
 
 		return {
-			emojis,
-			count: (count > limit ? emojis.length : count),
-			allCount: count,
-			allPages: Math.ceil(count / limit),
+			items,
+			total,
+			page,
+			pageSize,
 		};
 	}
 

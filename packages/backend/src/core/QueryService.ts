@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { getVisitorContentVisibility } from '@/misc/visitor-content.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { Brackets, ObjectLiteral } from 'typeorm';
 import { DI } from '@/di-symbols.js';
@@ -122,11 +121,24 @@ export class QueryService {
 
 	@bindThis
 	public generateUgcVisibilityQueryForVisitor(q: SelectQueryBuilder<any>): void {
-		if (getVisitorContentVisibility(this.meta) === 'none') {
+		if (this.meta.loginRequired) {
 			q.andWhere('1=0');
-		} else if (getVisitorContentVisibility(this.meta) === 'local') {
-			q.andWhere(`${q.alias}.userHost IS NULL`);
 		}
+	}
+
+	/** 公共统计统一按匿名访问范围筛选；需要连接 note、user、reply、renote 及关联作者。 */
+	@bindThis
+	public generatePublicNoteQueryForVisitor(q: SelectQueryBuilder<any>, now = Date.now()): void {
+		this.generateBaseNoteFilteringQuery(q, null);
+		this.generateUgcVisibilityQueryForVisitor(q);
+		q.andWhere('note.visibility IN (\'public\', \'home\')')
+			.andWhere('user.requireSigninToViewContents = FALSE')
+			.andWhere('user.isDeleted = FALSE');
+
+		const threshold = (column: string): string => `CASE WHEN ${column} <= 0 THEN :visitorNoteNow + (${column})::bigint * 1000 ELSE (${column})::bigint * 1000 END`;
+		// 两种历史设置任一生效都不能公开；无时间限制的作者无需解析每条帖子 ID。
+		q.andWhere(`CASE WHEN user.makeNotesHiddenBefore IS NULL AND user.makeNotesFollowersOnlyBefore IS NULL THEN TRUE ELSE
+			${this.idService.getTimeFromIdSql('note.id')} > GREATEST(${threshold('user.makeNotesHiddenBefore')}, ${threshold('user.makeNotesFollowersOnlyBefore')}) END`, { visitorNoteNow: now });
 	}
 
 	@bindThis
@@ -166,7 +178,8 @@ export class QueryService {
 	public generateMutedUserQuery(q: SelectQueryBuilder<any>, me: { id: MiUser['id'] }, userIdColumn: string): void {
 		const mutingQuery = this.mutingsRepository.createQueryBuilder('muting')
 			.select('muting.muteeId')
-			.where('muting.muterId = :muterId', { muterId: me.id });
+			.where('muting.muterId = :muterId', { muterId: me.id })
+			.andWhere('(muting.expiresAt IS NULL OR muting.expiresAt > :mutingNow)', { mutingNow: new Date() });
 		q.andWhere(new Brackets(qb => {
 			qb.where(`${userIdColumn} IS NULL`).orWhere(`${userIdColumn} NOT IN (${mutingQuery.getQuery()})`);
 		})).setParameters(mutingQuery.getParameters());
@@ -202,7 +215,8 @@ export class QueryService {
 	): void {
 		const mutingQuery = this.mutingsRepository.createQueryBuilder('muting')
 			.select('muting.muteeId')
-			.where('muting.muterId = :muterId', { muterId: me.id });
+			.where('muting.muterId = :muterId', { muterId: me.id })
+			.andWhere('(muting.expiresAt IS NULL OR muting.expiresAt > :mutingNow)', { mutingNow: new Date() });
 
 		if (excludeUserFromMute) {
 			mutingQuery.andWhere('muting.muteeId != :excludeId', { excludeId: excludeUserFromMute });
@@ -256,7 +270,8 @@ export class QueryService {
 	public generateMutedUserQueryForUsers(q: SelectQueryBuilder<any>, me: { id: MiUser['id'] }): void {
 		const mutingQuery = this.mutingsRepository.createQueryBuilder('muting')
 			.select('muting.muteeId')
-			.where('muting.muterId = :muterId', { muterId: me.id });
+			.where('muting.muterId = :muterId', { muterId: me.id })
+			.andWhere('(muting.expiresAt IS NULL OR muting.expiresAt > :mutingNow)', { mutingNow: new Date() });
 
 		q.andWhere(`user.id NOT IN (${ mutingQuery.getQuery() })`);
 
@@ -267,8 +282,7 @@ export class QueryService {
 	public generateVisibilityQuery(q: SelectQueryBuilder<any>, me?: { id: MiUser['id'] } | null): void {
 		// This code must always be synchronized with the checks in NoteEntityService.isVisibleForMe and Stream abstract class Channel.isNoteVisibleForMe.
 		if (me == null) {
-			// TODO: ugcVisibilityForVisitor が local の場合の扱い (付随するリモートのノートを隠して表示するか) を検討する
-			if (getVisitorContentVisibility(this.meta) === 'none') q.andWhere('1=0');
+			if (this.meta.loginRequired) q.andWhere('1=0');
 
 			q.andWhere(new Brackets(qb => {
 				qb
@@ -309,6 +323,43 @@ export class QueryService {
 
 			q.setParameters({ meId: me.id, meIdAsList: [me.id] });
 		}
+	}
+
+	/** 与笔记打包的登录、历史时间和有效公开范围保持一致；需连接 note、user 和 reply。 */
+	@bindThis
+	public generateContentVisibilityQuery(q: SelectQueryBuilder<any>, me?: { id: MiUser['id'] } | null, now = Date.now()): void {
+		if (me == null) {
+			if (this.meta.loginRequired) q.andWhere('1=0');
+			q.andWhere('user.requireSigninToViewContents = FALSE');
+		}
+
+		const createdAt = this.idService.getTimeFromIdSql('note.id');
+		const threshold = (column: string): string => `CASE WHEN ${column} <= 0 THEN :noteContentNow + (${column})::bigint * 1000 ELSE (${column})::bigint * 1000 END`;
+		q.andWhere(new Brackets(qb => {
+			qb.where(`CASE WHEN user.makeNotesHiddenBefore IS NULL THEN TRUE ELSE ${createdAt} > ${threshold('user.makeNotesHiddenBefore')} END`);
+			if (me) qb.orWhere('note.userId = :noteContentViewerId');
+		}));
+		q.andWhere(new Brackets(qb => {
+			qb.where(`(note.visibility IN ('public', 'home') AND (user.makeNotesFollowersOnlyBefore IS NULL OR ${createdAt} > ${threshold('user.makeNotesFollowersOnlyBefore')}))`);
+			if (me) {
+				const followingQuery = this.followingsRepository.createQueryBuilder('contentFollowing')
+					.select('contentFollowing.followeeId')
+					.where('contentFollowing.followerId = :noteContentViewerId');
+				qb.orWhere('note.userId = :noteContentViewerId')
+					.orWhere(new Brackets(specified => {
+						specified.where('note.visibility = \'specified\'').andWhere(':noteContentViewerIds <@ note.visibleUserIds');
+					}))
+					.orWhere(new Brackets(followers => {
+						followers.where('note.visibility IN (\'public\', \'home\', \'followers\')')
+							.andWhere(new Brackets(allowed => {
+								allowed.where('reply.userId = :noteContentViewerId')
+									.orWhere(':noteContentViewerIds <@ note.mentions')
+									.orWhere(`note.userId IN (${followingQuery.getQuery()})`);
+							}));
+					}));
+			}
+		}));
+		q.setParameters({ noteContentNow: now, noteContentViewerId: me?.id ?? null, noteContentViewerIds: me ? [me.id] : [] });
 	}
 
 	@bindThis

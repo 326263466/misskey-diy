@@ -4,18 +4,60 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader class="_standalonePage" hideHeader>
-	<div class="_pageBody" :class="[$style.root, { [$style.still]: !prefer.s.animation }]">
+<PageWithHeader class="_standalonePage" :class="[$style.root, { [$style.still]: !prefer.s.animation }]" hideHeader>
+	<template v-if="!props.productId" #header>
+		<MkPageHeader hideTitle translucentOnScroll :class="$style.pageHeader">
+			<template #content>
+				<div ref="toolbar" :class="[$style.toolbar, { [$style.categoriesExpanded]: categoriesExpanded, [$style.mobileSearchOpen]: mobileSearchOpen }]">
+					<div :class="$style.facets">
+						<div :class="$style.segmented" role="group" :aria-label="i18n.ts._marketplace.productType">
+							<button v-for="option in typeOptions" :key="option.value" type="button" class="_button" :class="[$style.segment, { [$style.active]: productType === option.value }]" :aria-pressed="productType === option.value" @click="productType = option.value">{{ option.label }}</button>
+						</div>
+						<div v-if="categories.length > 0" ref="categoryArea" :class="[$style.categoryArea, { [$style.hasMoreCategories]: categoriesOverflow || categoriesExpanded }]" :style="{ '--categoryColumns': categoryColumnCount, '--categoryOffset': `${categoryOffset}px`, '--categoryTop': `${categoryTop}px` }" @pointerenter="hoverCategories" @pointerleave="leaveCategories" @focusout="onCategoryFocusout" @keydown.esc.stop.prevent="closeCategories(true)">
+							<div :id="categoryListId" ref="categoryList" :class="$style.categoryList" role="group" :aria-label="i18n.ts._marketplace.categoryLabel">
+								<div :class="$style.chips">
+									<button v-for="value in categories.slice(0, visibleCategoryCount)" :key="value" type="button" class="_button" :class="[$style.chip, { [$style.active]: category === value }]" :title="value" :aria-pressed="category === value" @click="category = category === value ? null : value"><span>{{ value }}</span></button>
+								</div>
+								<div v-if="categoriesOverflow" :class="[$style.categoryMore, { [$style.categoriesInstant]: categoriesInstant }]" :inert="!categoriesExpanded" :aria-hidden="!categoriesExpanded">
+									<div :class="$style.categoryMoreInner">
+										<div ref="moreCategoryList" :class="$style.chips">
+											<button v-for="value in categories.slice(visibleCategoryCount)" :key="value" type="button" class="_button" :class="[$style.chip, { [$style.active]: category === value }]" :title="value" :aria-pressed="category === value" @click="category = category === value ? null : value"><span>{{ value }}</span></button>
+										</div>
+									</div>
+								</div>
+							</div>
+							<button v-if="categoriesOverflow || categoriesExpanded" ref="moreCategoriesButton" type="button" class="_button" :class="$style.moreCategories" :aria-label="categoriesExpanded ? i18n.ts.showLess : i18n.ts._marketplace.moreCategories" :aria-expanded="categoriesExpanded" :aria-controls="categoryListId" @click="toggleCategories" @keydown.down.prevent="focusMoreCategories">
+								<i class="ti ti-chevron-down" aria-hidden="true"></i>
+							</button>
+						</div>
+					</div>
+					<div :class="$style.searchRow">
+						<button ref="searchToggle" type="button" class="_button" :class="$style.searchToggle" :aria-label="i18n.ts._marketplace.search" :aria-expanded="mobileSearchOpen" :aria-controls="searchFormId" @click="openMobileSearch"><i class="ti ti-search" aria-hidden="true"></i></button>
+						<form :id="searchFormId" :class="$style.search" role="search" :aria-label="i18n.ts._marketplace.search" @submit.prevent="search" @keydown.esc="closeMobileSearch">
+							<div :class="$style.searchField">
+								<i class="ti ti-search" :class="$style.searchIcon" aria-hidden="true"></i>
+								<input ref="searchInput" v-model="searchQuery" :class="$style.searchInput" type="search" maxlength="100" enterkeyhint="search" :placeholder="i18n.ts._marketplace.search" :aria-label="i18n.ts._marketplace.search" @keydown="onSearchKeydown($event, search)">
+							</div>
+							<button type="submit" class="_button" :class="$style.searchButton" :disabled="searchQuery.trim() === ''">{{ i18n.ts.search }}</button>
+							<button type="button" class="_button" :class="$style.searchClose" :aria-label="i18n.ts.close" @click="closeMobileSearch"><i class="ti ti-x" aria-hidden="true"></i></button>
+						</form>
+						<button type="button" class="_button" :class="[$style.sortButton, { [$style.active]: sort !== 'latest' }]" :aria-label="`${i18n.ts.sort}: ${sortLabel}`" aria-haspopup="menu" :aria-expanded="sortMenuOpen" @click="showSortMenu">
+							<i class="ti ti-arrows-sort" aria-hidden="true"></i>
+							<span>{{ sortLabel }}</span>
+							<i class="ti ti-chevron-down" aria-hidden="true"></i>
+						</button>
+					</div>
+				</div>
+			</template>
+		</MkPageHeader>
+	</template>
+	<div class="_pageBody" :class="$style.content">
 		<div v-if="pendingPurchase" :class="[$style.feedback, $style.pending]">
 			<div role="status" :class="$style.pendingText">
 				<p>{{ i18n.ts._marketplace.pendingResult }}</p>
 				<p>{{ i18n.tsx._marketplace.pendingSummary({ name: pendingPurchase.name, quantity: pendingPurchase.request.quantity, amount: (pendingPurchase.request.expectedPrice * pendingPurchase.request.quantity).toLocaleString() }) }}</p>
 			</div>
 			<MkButton :disabled="purchasing" :wait="purchasing" @click="retryPurchase">{{ i18n.ts._marketplace.retryPurchase }}</MkButton>
-		</div>
-		<div v-if="receipt" ref="receiptEl" :class="$style.receipt" tabindex="-1">
-			<p role="status" :class="[$style.feedback, $style.notice]"><i class="ti ti-circle-check" aria-hidden="true"></i> {{ i18n.ts._marketplace.redeemSuccess }}</p>
-			<XOrder :order="receipt"/>
 		</div>
 		<p v-if="purchaseError" role="alert" :class="[$style.feedback, $style.error]"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{ purchaseError }}</p>
 		<div v-if="storageError" role="alert" :class="[$style.feedback, $style.error]">
@@ -24,7 +66,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 
 		<section v-if="props.productId" :aria-busy="loading || purchasing">
-			<div v-if="loading && !currentProduct" :class="$style.stateCard" role="status">{{ i18n.ts.loading }}</div>
+			<div v-if="loading && !currentProduct" :class="$style.stateCard" role="status" data-content-loading>{{ i18n.ts.loading }}</div>
 			<div v-else-if="loadError" role="alert" :class="$style.stateCard"><MkInfo warn>{{ i18n.ts._marketplace.loadFailed }}</MkInfo><MkButton small @click="load">{{ i18n.ts.retry }}</MkButton></div>
 			<XProductDetail
 				v-else-if="currentProduct"
@@ -44,130 +86,110 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<section v-else :aria-busy="loading || purchasing">
 			<h1 :class="$style.srOnly">{{ i18n.ts._marketplace.title }}</h1>
-			<div :class="$style.toolbar">
-				<div :class="$style.searchRow">
-					<form :class="$style.search" role="search" :aria-label="i18n.ts._marketplace.search" @submit.prevent="search">
-						<i class="ti ti-search" :class="$style.searchIcon" aria-hidden="true"></i>
-						<input v-model="searchQuery" :class="$style.searchInput" type="search" enterkeyhint="search" :placeholder="i18n.ts._marketplace.search" :aria-label="i18n.ts._marketplace.search" @keydown="onSearchKeydown($event, search)">
-						<button type="submit" class="_button" :class="$style.searchButton" :disabled="searchQuery.trim() === ''">{{ i18n.ts.search }}</button>
-					</form>
-					<button type="button" class="_button" :class="[$style.sortButton, { [$style.active]: sort !== 'latest' }]" :aria-label="`${i18n.ts.sort}: ${sortLabel}`" aria-haspopup="menu" :aria-expanded="sortMenuOpen" @click="showSortMenu">
-						<i class="ti ti-arrows-sort" aria-hidden="true"></i>
-						<span>{{ sortLabel }}</span>
-						<i class="ti ti-chevron-down" aria-hidden="true"></i>
-					</button>
-				</div>
-				<div :class="$style.facets">
-					<div :class="$style.segmented" role="group" :aria-label="i18n.ts._marketplace.productType">
-						<button v-for="option in typeOptions" :key="option.value" type="button" class="_button" :class="[$style.segment, { [$style.active]: productType === option.value }]" :aria-pressed="productType === option.value" @click="productType = option.value">{{ option.label }}</button>
-					</div>
-					<div v-if="categories.length > 0" :class="[$style.categoryArea, { [$style.categoriesExpanded]: categoriesExpanded }]">
-						<div :id="categoryListId" ref="categoryList" :class="$style.chips" role="group" :aria-label="i18n.ts._marketplace.categoryLabel">
-							<button v-for="value in categories" :key="value" type="button" class="_button" :class="[$style.chip, { [$style.active]: category === value }]" :aria-pressed="category === value" @click="category = category === value ? null : value">{{ value }}</button>
-						</div>
-						<button v-if="categoriesOverflow || categoriesExpanded" type="button" class="_button" :class="$style.moreCategories" :aria-expanded="categoriesExpanded" :aria-controls="categoryListId" @click="categoriesExpanded = !categoriesExpanded">
-							{{ categoriesExpanded ? i18n.ts.showLess : i18n.ts._marketplace.moreCategories }}<i :class="categoriesExpanded ? 'ti ti-chevron-up' : 'ti ti-chevron-down'" aria-hidden="true"></i>
-						</button>
-					</div>
-				</div>
-			</div>
 
-			<div v-if="loadError" role="alert" :class="$style.stateCard"><i class="ti ti-cloud-off" aria-hidden="true"></i><h2>{{ i18n.ts._marketplace.loadFailed }}</h2><MkButton small @click="load">{{ i18n.ts.retry }}</MkButton></div>
-			<div v-else-if="!listLoaded" :class="$style.loadingState"><MkLoading/></div>
-			<div v-else-if="!products.length" :class="$style.stateCard"><i class="ti ti-shopping-bag" aria-hidden="true"></i><h2>{{ i18n.ts._marketplace.emptyTitle }}</h2></div>
-			<div v-else-if="!cards.length" role="status" :class="$style.stateCard"><i class="ti ti-search-off" aria-hidden="true"></i><h2>{{ i18n.ts._marketplace.noResults }}</h2><MkButton small @click="clearFilters">{{ i18n.ts._marketplace.clearFilters }}</MkButton></div>
-			<div v-else :class="$style.productGrid">
-				<article v-for="{ product, badge } in cards" :key="product.id" :class="[$style.card, { [$style.soldOut]: product.maxQuantity === 0 }]">
-					<MkA :to="`/products/${encodeURIComponent(product.id)}`" :class="$style.visual" :aria-label="i18n.tsx._marketplace.viewProduct({ name: product.name })">
-						<img v-if="product.imageUrl && !failedImages[product.id]" :src="product.imageUrl" alt="" loading="lazy" referrerpolicy="no-referrer" @error="failedImages[product.id] = true">
-						<span v-else :class="$style.glyph" aria-hidden="true"><i :class="icon(product)"></i></span>
-						<span :class="$style.visualBadges">
-							<span :class="$style.typeBadge">{{ typeName(product) }}</span>
-							<span v-if="badge" :class="[$style.statusBadge, $style[badge.tone]]">{{ badge.label }}</span>
-						</span>
-					</MkA>
-					<div :class="$style.body">
-						<div :class="$style.category"><span aria-hidden="true"></span>{{ product.category || typeName(product) }}</div>
-						<h2><MkA :to="`/products/${encodeURIComponent(product.id)}`" :title="product.name">{{ product.name }}</MkA></h2>
-						<p :class="$style.desc" :title="product.description">{{ product.description }}</p>
-						<div :class="$style.cardMeta">
-							<span><i class="ti ti-package" aria-hidden="true"></i> {{ stockInfo(product) }}</span>
-							<span><i :class="product.type === 'physical' ? 'ti ti-truck-delivery' : 'ti ti-bolt'" aria-hidden="true"></i> {{ product.type === 'physical' ? i18n.ts._marketplace.physicalDelivery : i18n.ts._marketplace.automaticDelivery }}</span>
+			<MkPagination :paginator="paginator" :disabled="purchasing" :autoLoad="!purchasing" :pullToRefresh="false" pageEmpty>
+				<template #loading><div :class="$style.loadingState"><MkLoading/></div></template>
+				<template #error="{ retry }"><div role="alert" :class="$style.stateCard"><i class="ti ti-cloud-off" aria-hidden="true"></i><h2>{{ i18n.ts._marketplace.loadFailed }}</h2><MkButton small @click="retry">{{ i18n.ts.retry }}</MkButton></div></template>
+				<template #empty><MkResult type="empty" :text="filtered ? i18n.ts._marketplace.noResults : i18n.ts._marketplace.emptyTitle" page><MkButton v-if="filtered" small @click="clearFilters">{{ i18n.ts._marketplace.clearFilters }}</MkButton></MkResult></template>
+				<template #default><div :class="$style.productGrid">
+					<article v-for="{ product, badge } in cards" :key="product.id" :class="[$style.card, { [$style.soldOut]: product.remainingStock === 0 }]">
+						<MkA :to="`/products/${encodeURIComponent(product.id)}`" :class="$style.visual" :aria-label="i18n.tsx._marketplace.viewProduct({ name: product.name })">
+							<img v-if="product.imageUrl && !failedImages[product.id]" :src="product.imageUrl" alt="" loading="lazy" referrerpolicy="no-referrer" @error="failedImages[product.id] = true">
+							<span v-else :class="$style.glyph" aria-hidden="true"><i :class="icon(product)"></i></span>
+							<span :class="$style.visualBadges">
+								<span :class="$style.typeBadge"><i :class="icon(product)" aria-hidden="true"></i>{{ product.category || typeName(product) }}</span>
+								<span v-if="badge" :class="[$style.statusBadge, $style[badge.tone]]">{{ badge.label }}</span>
+							</span>
+						</MkA>
+						<div :class="$style.body">
+							<h2><MkA :to="`/products/${encodeURIComponent(product.id)}`" :title="product.name">{{ product.name }}</MkA></h2>
+							<p v-if="product.description" :class="$style.desc" :title="product.description">{{ product.description }}</p>
+							<div :class="$style.cardMeta">
+								<span v-if="badge?.tone !== 'badgeWarn'"><i class="ti ti-package" aria-hidden="true"></i> {{ stockInfo(product) }}</span>
+								<span><i :class="product.type === 'physical' ? 'ti ti-truck-delivery' : 'ti ti-bolt'" aria-hidden="true"></i> {{ product.type === 'physical' ? i18n.ts._marketplace.physicalDelivery : i18n.ts._marketplace.automaticDelivery }}</span>
+							</div>
+							<footer :class="$style.footer">
+								<span :class="$style.price"><strong>{{ product.price.toLocaleString() }}</strong><span>{{ i18n.ts._marketplace.pointUnit }}</span></span>
+								<MkButton type="routerLink" :to="`/products/${encodeURIComponent(product.id)}`" primary small :class="$style.redeem">{{ i18n.ts._marketplace.redeemNow }}</MkButton>
+							</footer>
 						</div>
-						<footer :class="$style.footer">
-							<span :class="$style.price"><i class="ti ti-coins" aria-hidden="true"></i><strong>{{ product.price.toLocaleString() }}</strong><span>{{ i18n.ts._marketplace.pointUnit }}</span></span>
-							<button type="button" class="_button" :class="$style.redeem" :disabled="!canPurchase(product)" @click="purchase(product)">{{ purchaseLabel(product) }}</button>
-						</footer>
-					</div>
-				</article>
-			</div>
-			<div v-if="moreError" role="alert" :class="$style.more"><span>{{ i18n.ts._marketplace.loadFailed }}</span><MkButton :disabled="loading || loadingMore || purchasing" @click="loadMore">{{ i18n.ts.retry }}</MkButton></div>
-			<MkLoading v-else-if="loadingMore"/>
-			<div v-else-if="!loading && !purchasing && !loadError && nextId && pageActive" :key="nextId" v-appear="loadMore" :class="$style.sentinel" aria-hidden="true"></div>
+					</article>
+				</div></template>
+			</MkPagination>
 		</section>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
+import { computed, inject, markRaw, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import XProductDetail from './product-detail.vue';
-import XOrder from './order.vue';
+import XPurchaseDialog from './shop.purchase-dialog.vue';
 import MkButton from '@/components/MkButton.vue';
+import MkPageHeader from '@/components/global/MkPageHeader.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkA from '@/components/global/MkA.vue';
+import MkPagination from '@/components/MkPagination.vue';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { DI } from '@/di.js';
 import { onSearchKeydown } from '@/utility/search-keydown.js';
-import { appearDirective as vAppear } from '@/directives/appear.js';
-import { usePageHistoryRestore } from '@/composables/use-page-history-restore.js';
+import { useRouter } from '@/router.js';
 
-type Product = entities.ProductsListResponse['products'][number];
+type Product = entities.ProductsListResponse['items'][number];
 type PendingPurchase = {
 	request: entities.OrdersPurchaseRequest;
 	name: string;
 	type: Product['type'];
 };
-type Receipt = Pick<entities.OrdersListResponse[number], 'id' | 'orderNumber' | 'name' | 'type' | 'quantity' | 'total' | 'deliveryText' | 'redemptionCode'>;
 const props = defineProps<{ productId?: string }>();
 const account = ensureSignin();
+const router = useRouter();
 const storageKey = `order-purchase:${account.id}` as const;
 const pageActive = inject(DI.pageActive, ref(true));
-const historyRestoring = usePageHistoryRestore();
-const products = ref<Product[]>([]);
 const detailProduct = ref<Product | null>(null);
-const currentProduct = computed(() => detailProduct.value?.id === props.productId ? detailProduct.value : products.value.find(product => product.id === props.productId));
-const nextId = ref<string | null>(null);
-const loadingMore = ref(false);
-const moreError = ref(false);
 const points = ref(0);
 const quantities = ref<Record<string, number>>(Object.create(null));
 const failedImages = ref<Record<string, boolean>>(Object.create(null));
-const loading = ref(false);
-// 列表首次成功返回前不判断空状态；之后的后台刷新保留当前列表
-const listLoaded = ref(false);
+const detailLoading = ref(false);
 const purchasing = ref(false);
-const loadError = ref(false);
+const detailLoadError = ref(false);
 const purchaseError = ref('');
 const storageError = ref(false);
-const receipt = ref<Receipt | null>(null);
-const receiptEl = useTemplateRef('receiptEl');
 const pendingPurchase = ref<PendingPurchase | null>(null);
 const query = ref('');
 const searchQuery = ref('');
+const mobileSearchOpen = ref(false);
+const searchFormId = useId();
+const searchInput = useTemplateRef<HTMLInputElement>('searchInput');
+const searchToggle = useTemplateRef<HTMLButtonElement>('searchToggle');
 const sort = ref<'latest' | 'priceAsc' | 'priceDesc'>('latest');
 const sortMenuOpen = ref(false);
 const productType = ref<'all' | Product['type']>('all');
 const category = ref<string | null>(null);
+const paginator = markRaw(new PagedPaginator('products/list', {
+	computedParams: computed(() => ({
+		query: query.value || undefined,
+		type: productType.value === 'all' ? undefined : productType.value,
+		category: category.value ?? undefined,
+		sort: sort.value,
+	})),
+}));
+const products = paginator.items;
+const currentProduct = computed(() => detailProduct.value?.id === props.productId ? detailProduct.value : products.value.find(product => product.id === props.productId));
+const loading = computed(() => paginator.fetching.value || !!props.productId && detailLoading.value);
+const loadError = computed(() => paginator.error.value || !!props.productId && detailLoadError.value);
+const filtered = computed(() => query.value !== '' || productType.value !== 'all' || category.value !== null);
 let active = true;
 let disposed = false;
+let confirming = false;
 let loadGeneration = 0;
 
 function readPending(): PendingPurchase | null {
@@ -208,32 +230,106 @@ function clearPending(requestId: string) {
 restorePending();
 
 // 分类标签再点一次即取消，回到不限分类
-const categories = computed(() => [...new Set(products.value.map(product => product.category).filter(Boolean))]);
+const categories = computed(() => paginator.response.value?.categories ?? []);
+watch(paginator.response, result => {
+	if (!result) return;
+	points.value = result.points;
+	failedImages.value = Object.create(null);
+	if (!pendingPurchase.value) {
+		for (const product of result.items) quantities.value[product.id] = Math.max(1, Math.min(getQuantity(product), product.maxQuantity));
+	}
+});
 
-// 分类默认只占一行，放不下时在右侧显示“更多”，展开后换行显示全部。
+// 按完整按钮计算每行列数，保留最右侧箭头的空间。
 const categoryListId = useId();
-const categoryList = useTemplateRef('categoryList');
-const categoriesExpanded = ref(false);
-const categoriesOverflow = ref(false);
+const toolbar = useTemplateRef<HTMLDivElement>('toolbar');
+const categoryArea = useTemplateRef<HTMLDivElement>('categoryArea');
+const categoryList = useTemplateRef<HTMLDivElement>('categoryList');
+const moreCategoryList = useTemplateRef<HTMLDivElement>('moreCategoryList');
+const moreCategoriesButton = useTemplateRef<HTMLButtonElement>('moreCategoriesButton');
+const categoriesHovered = ref(false);
+const categoriesPinned = ref(false);
+const categoriesInstant = ref(false);
+const categoriesExpanded = computed(() => categoriesHovered.value || categoriesPinned.value);
+const visibleCategoryCount = ref(Infinity);
+const categoryOffset = ref(0);
+const categoryTop = ref(0);
+const categoryColumnCount = computed(() => Math.max(1, Math.min(categories.value.length, visibleCategoryCount.value)));
+const categoriesOverflow = computed(() => categories.value.length > visibleCategoryCount.value);
 const categoryResizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measureCategories);
 
 function measureCategories() {
-	const el = categoryList.value;
-	if (el == null || categoriesExpanded.value) return;
-	categoriesOverflow.value = el.scrollWidth > el.clientWidth + 1;
+	const el = categoryArea.value;
+	if (el == null || el.clientWidth === 0) return;
+	const style = window.getComputedStyle(el);
+	const width = el.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
+	const chipWidth = parseFloat(style.getPropertyValue('--categoryWidth'));
+	const gap = parseFloat(style.columnGap) || 0;
+	const toggleWidth = parseFloat(style.getPropertyValue('--categoryToggleWidth'));
+	let count = Math.max(0, Math.floor((width + gap) / (chipWidth + gap)));
+	if (categoriesExpanded.value || categories.value.length > count) count = Math.max(0, Math.floor((width - toggleWidth) / (chipWidth + gap)));
+	visibleCategoryCount.value = count;
+	if (categoryList.value && toolbar.value) {
+		const listRect = categoryList.value.getBoundingClientRect();
+		const toolbarRect = toolbar.value.getBoundingClientRect();
+		categoryOffset.value = style.direction === 'rtl' ? toolbarRect.right - listRect.right : listRect.left - toolbarRect.left;
+		categoryTop.value = el.getBoundingClientRect().bottom - toolbarRect.top;
+	}
 }
 
-watch(categoryList, (el, previous) => {
+function hoverCategories(event: PointerEvent) {
+	if (event.pointerType !== 'mouse' || !categoriesOverflow.value) return;
+	categoriesInstant.value = false;
+	categoriesHovered.value = true;
+}
+
+function leaveCategories(event: PointerEvent) {
+	if (event.pointerType !== 'mouse') return;
+	categoriesPinned.value = categoriesExpanded.value && categoryArea.value?.querySelector(':focus-visible') != null;
+	categoriesHovered.value = false;
+	if (!categoriesExpanded.value && categoryList.value?.contains(window.document.activeElement)) moreCategoriesButton.value?.focus({ preventScroll: true });
+}
+
+function toggleCategories(event: MouseEvent) {
+	if (categoriesExpanded.value) closeCategories();
+	else categoriesPinned.value = true;
+	if (categoriesExpanded.value && event.detail === 0) void focusMoreCategories();
+}
+
+async function focusMoreCategories() {
+	// 键盘直接展开，让焦点目标立即可见。
+	categoriesInstant.value = true;
+	categoriesPinned.value = true;
+	await nextTick();
+	if (moreCategoryList.value) moreCategoryList.value.scrollTop = 0;
+	moreCategoryList.value?.querySelector('button')?.focus({ preventScroll: true });
+}
+
+function closeCategories(restoreFocus = false) {
+	if (restoreFocus) moreCategoriesButton.value?.focus({ preventScroll: true });
+	categoriesHovered.value = false;
+	categoriesPinned.value = false;
+}
+
+function onCategoryFocusout(event: FocusEvent) {
+	if (!(event.relatedTarget instanceof Node) || !(event.currentTarget as HTMLElement).contains(event.relatedTarget)) closeCategories();
+}
+
+watch(categoryArea, (el, previous) => {
 	if (previous) categoryResizeObserver?.unobserve(previous);
 	if (el) {
 		categoryResizeObserver?.observe(el);
 		measureCategories();
 	}
 }, { flush: 'post' });
+watch(categoryList, (el, previous) => {
+	if (previous) categoryResizeObserver?.unobserve(previous);
+	if (el) categoryResizeObserver?.observe(el);
+}, { flush: 'post' });
 watch([categories, categoriesExpanded], () => { void nextTick(measureCategories); });
 const typeOptions = [
-	{ value: 'all', label: i18n.ts._marketplace.allProducts },
-	{ value: 'virtual', label: i18n.ts._marketplace.virtualType },
+	{ value: 'all', label: i18n.ts.all },
+	{ value: 'virtual', label: i18n.ts._marketplace.virtualFilter },
 	{ value: 'physical', label: i18n.ts._marketplace.physicalType },
 ] as const;
 const sortOptions = [
@@ -245,6 +341,23 @@ const sortLabel = computed(() => sortOptions.find(option => option.value === sor
 
 function search() {
 	query.value = searchQuery.value.trim();
+}
+
+async function openMobileSearch() {
+	closeCategories();
+	mobileSearchOpen.value = true;
+	await nextTick();
+	if (mobileSearchOpen.value && searchInput.value?.getClientRects().length) searchInput.value.focus({ preventScroll: true });
+}
+
+async function closeMobileSearch(event?: MouseEvent | KeyboardEvent) {
+	if (event instanceof KeyboardEvent && event.isComposing) return;
+	if (!mobileSearchOpen.value) return;
+	event?.preventDefault();
+	event?.stopPropagation();
+	mobileSearchOpen.value = false;
+	await nextTick();
+	if (!mobileSearchOpen.value && searchToggle.value?.getClientRects().length) searchToggle.value.focus({ preventScroll: true });
 }
 
 watch(searchQuery, value => {
@@ -266,25 +379,14 @@ async function showSortMenu(ev: MouseEvent) {
 	}
 }
 
-const visibleProducts = computed(() => {
-	const keyword = query.value.trim().toLowerCase();
-	const list = products.value.filter(product =>
-		(keyword === '' || product.name.toLowerCase().includes(keyword) || product.description.toLowerCase().includes(keyword) || product.category.toLowerCase().includes(keyword))
-		&& (productType.value === 'all' || productType.value === product.type)
-		&& (category.value === null || category.value === product.category));
-	if (sort.value === 'latest') return list;
-	return [...list].sort((a, b) => sort.value === 'priceAsc' ? a.price - b.price : b.price - a.price);
-});
-
 function statusBadge(product: Product): { label: string; tone: string } | null {
-	if (product.maxQuantity === 0 && product.unavailableReason === 'sold-out') return { label: i18n.ts._marketplace.soldOut, tone: 'badgeDanger' };
-	if (product.unavailableReason === 'purchase-limit') return { label: i18n.ts._marketplace.reachedLimit, tone: 'badgeDanger' };
+	if (product.remainingStock === 0) return { label: i18n.ts._marketplace.soldOut, tone: 'badgeDanger' };
 	if (product.remainingStock !== null && product.remainingStock <= 5) return { label: i18n.tsx._marketplace.stockRemaining({ count: product.remainingStock }), tone: 'badgeWarn' };
 	if (product.perUserLimit > 0) return { label: i18n.tsx._marketplace.limited({ count: product.perUserLimit }), tone: 'badgeAccent' };
 	return null;
 }
 
-const cards = computed(() => visibleProducts.value.map(product => ({ product, badge: statusBadge(product) })));
+const cards = computed(() => products.value.map(product => ({ product, badge: statusBadge(product) })));
 
 function clearFilters() {
 	query.value = '';
@@ -309,7 +411,7 @@ function getQuantity(product: Product): number {
 }
 
 function setQuantity(product: Product, value: number | Event) {
-	if (pendingPurchase.value || purchasing.value) {
+	if (pendingPurchase.value || purchasing.value || confirming) {
 		if (typeof value !== 'number') (value.target as HTMLInputElement).value = String(getQuantity(product));
 		return;
 	}
@@ -332,62 +434,29 @@ function purchaseLabel(product: Product) {
 	return i18n.ts._marketplace.redeemNow;
 }
 
-function load() { return loadCatalog(false); }
+function load() { return props.productId ? loadDetail() : paginator.reload(); }
 
-async function loadCatalog(preserveCatalog: boolean) {
+async function loadDetail() {
 	if (!active || !pageActive.value) return;
 	const generation = ++loadGeneration;
-	loading.value = true;
-	loadError.value = false;
-	loadingMore.value = false;
-	moreError.value = false;
+	detailLoading.value = true;
+	detailLoadError.value = false;
 	const productId = props.productId;
 	try {
-		const [shop, detail] = await Promise.all([
-			misskeyApi('products/list', {}),
+		const [, detail] = await Promise.all([
+			paginator.reload(),
 			productId ? misskeyApi('products/show', { productId }).catch((error: { code?: string }) => {
 				if (error.code === 'NO_SUCH_MARKETPLACE_PRODUCT') return null;
 				throw error;
 			}) : Promise.resolve(null),
 		]);
 		if (!active || !pageActive.value || generation !== loadGeneration) return;
-		if (preserveCatalog) {
-			const updates = new Map(shop.products.map(product => [product.id, product]));
-			products.value = products.value.map(product => updates.get(product.id) ?? product);
-		} else {
-			products.value = shop.products;
-			nextId.value = shop.nextId;
-			failedImages.value = Object.create(null);
-		}
 		detailProduct.value = detail;
-		points.value = shop.points;
-		listLoaded.value = true;
-		if (!pendingPurchase.value) {
-			for (const product of [...shop.products, ...(detail ? [detail] : [])]) quantities.value[product.id] = Math.max(1, Math.min(getQuantity(product), product.maxQuantity));
-		}
+		if (detail && !pendingPurchase.value) quantities.value[detail.id] = Math.max(1, Math.min(getQuantity(detail), detail.maxQuantity));
 	} catch {
-		if (active && pageActive.value && generation === loadGeneration) loadError.value = true;
+		if (active && pageActive.value && generation === loadGeneration) detailLoadError.value = true;
 	} finally {
-		if (generation === loadGeneration) loading.value = false;
-	}
-}
-
-async function loadMore() {
-	if (!active || !pageActive.value || props.productId || loading.value || loadingMore.value || purchasing.value || loadError.value || !nextId.value) return;
-	const generation = loadGeneration;
-	const untilId = nextId.value;
-	loadingMore.value = true;
-	moreError.value = false;
-	try {
-		const shop = await misskeyApi('products/list', { untilId });
-		if (!active || !pageActive.value || generation !== loadGeneration) return;
-		products.value = [...new Map([...products.value, ...shop.products].map(product => [product.id, product])).values()];
-		nextId.value = shop.nextId !== untilId ? shop.nextId : null;
-		points.value = shop.points;
-	} catch {
-		if (active && pageActive.value && generation === loadGeneration) moreError.value = true;
-	} finally {
-		if (generation === loadGeneration) loadingMore.value = false;
+		if (generation === loadGeneration) detailLoading.value = false;
 	}
 }
 
@@ -405,26 +474,40 @@ function purchaseErrorMessage(cause: unknown): string {
 }
 
 async function purchase(product: Product) {
-	if (!canPurchase(product)) return;
+	if (!props.productId || confirming || !canPurchase(product)) return;
 	if (!navigator.locks || !crypto.randomUUID) {
 		purchaseError.value = i18n.ts._marketplace.securePurchaseUnavailable;
 		return;
 	}
-	purchasing.value = true;
+	confirming = true;
 	const pending: PendingPurchase = {
 		name: product.name, type: product.type,
 		request: { productId: product.id, quantity: getQuantity(product), expectedPrice: product.price, expectedVersion: product.version, requestId: crypto.randomUUID() },
 	};
 	try {
 		const { quantity, expectedPrice } = pending.request;
-		const { canceled } = await os.confirm({ type: 'question', title: pending.name, text: i18n.tsx._marketplace.confirmProduct({ amount: (expectedPrice * quantity).toLocaleString(), quantity: quantity.toLocaleString() }) });
-		if (canceled || !active || !pageActive.value) return;
+		const confirmed = await new Promise<boolean>(resolve => {
+			const { dispose } = os.popup(XPurchaseDialog, {
+				name: pending.name,
+				type: pending.type,
+				imageUrl: product.imageUrl,
+				quantity,
+				price: expectedPrice,
+				points: points.value,
+				returnFocusTo: window.document.activeElement instanceof HTMLElement ? window.document.activeElement : undefined,
+			}, {
+				done: resolve,
+				closed: () => { dispose(); resolve(false); },
+			});
+		});
+		if (!confirmed || !active || !pageActive.value) return;
+		purchasing.value = true;
 		await withPurchaseLock(() => submit(pending, false));
-	} catch (cause) { purchaseError.value = purchaseErrorMessage(cause); } finally { purchasing.value = false; }
+	} catch (cause) { purchaseError.value = purchaseErrorMessage(cause); } finally { confirming = false; purchasing.value = false; }
 }
 
 async function retryPurchase() {
-	if (!active || !pageActive.value || purchasing.value || !pendingPurchase.value) return;
+	if (!active || !pageActive.value || confirming || purchasing.value || !pendingPurchase.value) return;
 	const pending = pendingPurchase.value;
 	purchasing.value = true;
 	try {
@@ -454,20 +537,13 @@ async function submit(pending: PendingPurchase, retrying: boolean) {
 		} catch { storageError.value = true; return; }
 	}
 	purchaseError.value = '';
-	receipt.value = null;
 	try {
 		const result = await misskeyApi('orders/purchase', { ...pending.request });
 		// 离开后被销毁的页面不消费回执，重新进入时仍可用原请求取回发货内容。
 		if (disposed) return;
 		clearPending(pending.request.requestId);
-		receipt.value = {
-			id: result.orderId, orderNumber: result.orderNumber, name: pending.name, type: pending.type,
-			quantity: result.quantity, total: pending.request.expectedPrice * result.quantity, deliveryText: result.deliveryText,
-			redemptionCode: result.redemptionCode,
-		};
 		points.value = result.points;
-		await nextTick();
-		if (active && pageActive.value) receiptEl.value?.focus();
+		if (active && pageActive.value) router.pushByPath(`/orders/${encodeURIComponent(result.orderId)}/result`);
 	} catch (cause) {
 		const code = (cause as { code?: string } | null)?.code ?? '';
 		// 这些错误发生在事务中的幂等查询之后，可确定未成交；认证或限流失败不能证明旧请求未扣款。
@@ -481,7 +557,7 @@ async function submit(pending: PendingPurchase, retrying: boolean) {
 }
 
 function refresh() {
-	if (!active || !pageActive.value || purchasing.value) return;
+	if (!active || !pageActive.value || purchasing.value || loading.value) return;
 	restorePending();
 	void load();
 }
@@ -489,18 +565,17 @@ function refresh() {
 function refreshOnActivation() {
 	if (!active || !pageActive.value || purchasing.value || loading.value) return;
 	restorePending();
-	const preserveCatalog = historyRestoring.value && !props.productId && listLoaded.value && products.value.length > 0;
-	void loadCatalog(preserveCatalog);
+	if (props.productId) void loadDetail();
 }
 
 function onStorage(event: StorageEvent) { if (event.key === storageKey || event.key === null) refresh(); }
 
-function invalidateLoad() { loadGeneration++; loading.value = false; loadingMore.value = false; }
+function invalidateLoad() { loadGeneration++; detailLoading.value = false; paginator.invalidate(); }
 
 function deactivate() { active = false; invalidateLoad(); }
 
 watch(pageActive, value => { if (value) refreshOnActivation(); else invalidateLoad(); });
-watch(() => props.productId, () => { void load(); });
+watch(() => props.productId, productId => { invalidateLoad(); if (productId) void loadDetail(); }, { immediate: true });
 onMounted(() => {
 	window.addEventListener('focus', refresh);
 	window.addEventListener('online', refresh);
@@ -516,7 +591,6 @@ onBeforeUnmount(() => {
 	window.removeEventListener('storage', onStorage);
 	categoryResizeObserver?.disconnect();
 });
-void load();
 definePage(() => ({ title: currentProduct.value?.name ?? i18n.ts._marketplace.title, icon: 'ti ti-shopping-bag' }));
 </script>
 
@@ -527,8 +601,11 @@ definePage(() => ({ title: currentProduct.value?.name ?? i18n.ts._marketplace.ti
 	container-type: inline-size;
 	max-width: var(--MI-pageWidth);
 	margin-inline: auto;
-	padding-bottom: var(--MI-pageBottomInset, 32px);
 	box-sizing: border-box;
+}
+
+.content {
+	padding-bottom: var(--MI-pageBottomInset, 32px);
 }
 
 .srOnly {
@@ -547,42 +624,59 @@ definePage(() => ({ title: currentProduct.value?.name ?? i18n.ts._marketplace.ti
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
-	padding: 12px 16px;
-	margin: 0 0 var(--MI-margin);
+	padding: var(--MI-cardPadding);
+	margin: 0 0 var(--MI-cardGap);
 	border-radius: var(--MI-cardRadius);
 	line-height: 1.6;
 }
 
 .pendingText { flex: 1 1 240px; }
 .pendingText p { margin: 0; overflow-wrap: anywhere; }
-.receipt { margin-bottom: var(--MI-margin); }
-.more { margin-top: var(--MI-margin); display: flex; align-items: center; gap: 12px; }
-.sentinel { height: 1px; }
 
-.notice { color: var(--MI_THEME-success); background: color-mix(in srgb, var(--MI_THEME-success) 10%, var(--MI_THEME-panel)); }
 .error { color: var(--MI_THEME-error); background: color-mix(in srgb, var(--MI_THEME-error) 10%, var(--MI_THEME-panel)); }
 .pending { color: var(--MI_THEME-warn); background: color-mix(in srgb, var(--MI_THEME-warn) 12%, var(--MI_THEME-panel)); }
 
+.pageHeader {
+	--MI-pageHeaderOverflow: visible;
+}
+
 .toolbar {
+	position: relative;
+	z-index: 1;
 	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	margin-bottom: var(--MI-margin);
-	padding: var(--MI-cardPadding);
-	background: var(--MI_THEME-panel);
-	border-radius: var(--MI-cardRadius);
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-width: 0;
 }
 
 .searchRow {
 	display: flex;
-	flex-wrap: wrap;
+	flex: 0 0 436px;
 	align-items: center;
-	gap: 12px;
+	gap: 8px;
+	min-width: 0;
 }
 
 .search {
+	--MI-searchHeight: 30px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: 1;
+	min-width: 0;
+	height: var(--MI-searchHeight);
+	font-size: 1rem;
+}
+
+.searchField {
 	@include search.container;
-	flex: 1 1 240px;
+	flex: 1;
+	gap: 6px;
+	padding: 0 10px;
+	border: var(--MI-divider);
+	border-radius: 999px;
+	background: var(--MI_THEME-panel);
 }
 
 .searchIcon {
@@ -595,6 +689,25 @@ definePage(() => ({ title: currentProduct.value?.name ?? i18n.ts._marketplace.ti
 
 .searchButton {
 	@include search.button;
+	min-width: 60px;
+	height: var(--MI-searchHeight);
+	border-radius: var(--MI-radius);
+	background: transparent;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-weight: normal;
+	&:enabled:hover { background: var(--MI_THEME-panelHighlight); }
+}
+
+.searchToggle, .searchClose {
+	display: none;
+	flex-shrink: 0;
+	place-items: center;
+	width: 30px;
+	height: 30px;
+	border-radius: var(--MI-radius);
+	color: var(--MI_THEME-fgTransparentWeak);
+	&:hover { background: var(--MI_THEME-panelHighlight); }
+	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
 }
 
 .sortButton {
@@ -602,21 +715,22 @@ definePage(() => ({ title: currentProduct.value?.name ?? i18n.ts._marketplace.ti
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	margin-inline-start: auto;
-	height: 32px;
-	padding: 0 12px;
-	border-radius: 4px;
-	color: var(--MI_THEME-fgTransparent);
+	height: 30px;
+	padding: 0 8px;
+	border-radius: var(--MI-radius);
+	color: var(--MI_THEME-fgTransparentWeak);
 	white-space: nowrap;
+	font-size: 1rem;
 
-	&.active { color: var(--MI_THEME-accent); }
-	&:hover { color: var(--MI_THEME-accent); }
+	&.active { background: var(--MI_THEME-panelHighlight); }
+	&:hover { background: var(--MI_THEME-panelHighlight); }
 }
 
 .facets {
 	display: flex;
+	flex: 1;
 	align-items: flex-start;
-	gap: 12px;
+	gap: 8px;
 	min-width: 0;
 }
 
@@ -630,11 +744,12 @@ definePage(() => ({ title: currentProduct.value?.name ?? i18n.ts._marketplace.ti
 .segment {
 	display: inline-flex;
 	align-items: center;
-	height: 32px;
-	padding: 0 14px;
-	border-radius: 4px;
+	height: 30px;
+	padding: 0 8px;
+	border-radius: var(--MI-radius);
 	color: var(--MI_THEME-fgTransparent);
 	white-space: nowrap;
+	font-size: 1rem;
 	transition: color .15s, background .15s;
 
 	&.active {
@@ -644,78 +759,131 @@ definePage(() => ({ title: currentProduct.value?.name ?? i18n.ts._marketplace.ti
 	&:hover { color: var(--MI_THEME-accent); }
 }
 
-// 分类默认只占一行，超出部分隐藏，由右侧“更多”展开
 .categoryArea {
+	--categoryWidth: 76px;
+	--categoryToggleWidth: 30px;
 	display: flex;
 	flex: 1;
 	align-items: flex-start;
 	gap: 8px;
 	min-width: 0;
-	padding-left: 12px;
-	border-left: var(--MI-divider);
+	padding-inline-start: 8px;
+	border-inline-start: var(--MI-divider);
+}
+
+.categoryList {
+	display: flex;
+	flex-direction: column;
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+.hasMoreCategories .categoryList {
+	flex: 1;
 }
 
 .chips {
-	display: flex;
-	flex: 1;
-	align-items: center;
+	display: grid;
+	grid-template-columns: repeat(var(--categoryColumns), minmax(0, var(--categoryWidth)));
 	gap: 8px;
 	min-width: 0;
-	overflow: hidden;
 }
 
-.categoriesExpanded .chips {
-	flex-wrap: wrap;
+.categoryMore {
+	position: absolute;
+	z-index: 1;
+	top: var(--categoryTop);
+	inset-inline: calc(-1 * var(--MI-pageContentPadding, var(--MI-cardPadding)));
+	display: grid;
+	grid-template-rows: 0fr;
+	overflow: clip;
+	visibility: hidden;
+	pointer-events: none;
+	transition: grid-template-rows .25s, visibility 0s .25s;
 
-	.chip {
-		max-width: 100%;
-		min-height: 32px;
-		height: auto;
-		padding-block: 6px;
-		white-space: normal;
-		overflow-wrap: anywhere;
-		text-align: start;
+	&.categoriesInstant { transition: none; }
+}
+
+.categoriesExpanded .categoryMore {
+	grid-template-rows: 1fr;
+	visibility: visible;
+	pointer-events: auto;
+	transition-delay: 0s;
+}
+
+.categoryMoreInner {
+	min-height: 0;
+	overflow: clip;
+	border-radius: 0 0 var(--MI-cardRadius) var(--MI-cardRadius);
+	background: var(--MI_THEME-panel);
+	box-shadow: 0 8px 12px color-mix(in srgb, var(--MI_THEME-shadow) 18%, transparent);
+
+	> .chips {
+		grid-template-columns: repeat(auto-fill, minmax(0, var(--categoryWidth)));
+		padding: 8px var(--MI-pageContentPadding, var(--MI-cardPadding));
+		padding-inline-start: calc(var(--MI-pageContentPadding, var(--MI-cardPadding)) + var(--categoryOffset, 0px));
+		max-height: min(240px, 50vh);
+		overflow-y: auto;
+		scrollbar-width: none;
 	}
+	.chip:focus-visible { outline-offset: -2px; }
 }
 
 .moreCategories {
 	display: inline-flex;
 	flex-shrink: 0;
 	align-items: center;
-	gap: 4px;
-	height: 32px;
-	padding: 0 10px;
-	border-radius: 4px;
-	color: var(--MI_THEME-accent);
+	justify-content: center;
+	width: var(--categoryToggleWidth);
+	height: 30px;
+	border-radius: var(--MI-radius);
+	background: color-mix(in srgb, var(--MI_THEME-fg) 4%, var(--MI_THEME-panel));
+	color: var(--MI_THEME-fgTransparentWeak);
 	white-space: nowrap;
 
-	&:hover { color: var(--MI_THEME-accentHover); }
+	> i { transition: transform .25s; }
+	&[aria-expanded='true'] > i { transform: rotate(180deg); }
+	&:hover { background: var(--MI_THEME-panelHighlight); }
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
 }
 
 .chip {
 	display: inline-flex;
 	align-items: center;
-	flex-shrink: 0;
-	height: 32px;
+	justify-content: center;
+	min-width: 0;
+	height: 30px;
 	box-sizing: border-box;
-	padding: 0 12px;
-	border-radius: 4px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: var(--MI-radius);
+	background: color-mix(in srgb, var(--MI_THEME-fg) 4%, var(--MI_THEME-panel));
 	color: var(--MI_THEME-fgTransparent);
 	white-space: nowrap;
+	text-align: center;
+	font-size: 1rem;
 	transition: color .15s, background .15s;
+
+	> span {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 
 	&.active {
 		color: var(--MI_THEME-accent);
 		background: var(--MI_THEME-accentedBg);
 	}
-	&:hover { color: var(--MI_THEME-accent); }
+	&:hover {
+		color: var(--MI_THEME-accent);
+		background: var(--MI_THEME-panelHighlight);
+	}
 }
 
 .productGrid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
-	gap: var(--MI-margin);
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: var(--MI-cardGap);
 	align-items: stretch;
 }
 
@@ -723,21 +891,19 @@ definePage(() => ({ title: currentProduct.value?.name ?? i18n.ts._marketplace.ti
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
+	box-sizing: border-box;
 	overflow: hidden;
-	border: var(--MI-divider);
-	border-radius: var(--MI-cardRadius);
+	border-radius: var(--MI-radius);
 	background: var(--MI_THEME-panel);
-	box-shadow: 0 2px 8px color-mix(in srgb, var(--MI_THEME-fg) 3%, transparent);
-	transition: box-shadow .2s, transform .2s;
 }
 
 .visual {
 	position: relative;
 	display: grid;
 	place-items: center;
-	aspect-ratio: 3 / 2;
+	aspect-ratio: 16 / 9;
 	overflow: hidden;
-	background: linear-gradient(135deg, var(--MI_THEME-accentedBg), var(--MI_THEME-panelHighlight));
+	background: radial-gradient(circle at 20% 20%, var(--MI_THEME-accentedBg), transparent 70%), linear-gradient(135deg, var(--MI_THEME-panelHighlight), var(--MI_THEME-panel));
 
 	> img {
 		position: absolute;
@@ -745,97 +911,70 @@ definePage(() => ({ title: currentProduct.value?.name ?? i18n.ts._marketplace.ti
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
-		transition: transform .3s;
 	}
 }
 
-.glyph { display: grid; place-items: center; color: var(--MI_THEME-accent); font-size: 48px; }
-.visualBadges { position: absolute; inset: 10px 10px auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
-.typeBadge, .statusBadge { max-width: 100%; padding: 3px 7px; border-radius: calc(var(--MI-radius) / 3); font-size: .8em; font-weight: 600; overflow-wrap: anywhere; }
-.typeBadge { color: var(--MI_THEME-infoWarnFg); background: var(--MI_THEME-infoWarnBg); }
-.badgeDanger { color: var(--MI_THEME-error); background: var(--MI_THEME-panel); }
-.badgeWarn { color: var(--MI_THEME-infoWarnFg); background: var(--MI_THEME-infoWarnBg); }
-.badgeAccent { color: var(--MI_THEME-accent); background: var(--MI_THEME-panel); }
+.glyph { display: grid; place-items: center; color: var(--MI_THEME-accent); font-size: 40px; }
+.visualBadges { position: absolute; inset: 8px 8px auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.typeBadge, .statusBadge { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 7px; box-sizing: border-box; border-radius: 999px; color: var(--MI_THEME-fg); background: color-mix(in srgb, var(--MI_THEME-panel) 82%, transparent); backdrop-filter: blur(12px) saturate(1.4); -webkit-backdrop-filter: blur(12px) saturate(1.4); box-shadow: 0 2px 8px color-mix(in srgb, var(--MI_THEME-fg) 10%, transparent); font-size: .75em; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.badgeDanger { color: var(--MI_THEME-error); }
+.badgeWarn { color: var(--MI_THEME-infoWarnFg); }
+.badgeAccent { color: var(--MI_THEME-accent); }
 .soldOut .visual > img { opacity: .65; }
 
 .body {
 	display: flex;
 	flex-direction: column;
 	flex: 1;
-	gap: 8px;
-	padding: 14px;
+	gap: 5px;
+	padding: var(--MI-cardPadding);
 
 	h2 {
 		overflow: hidden;
 		margin: 0;
-		font-size: 1.05em;
+		font-size: 1em;
 		font-weight: 600;
-		line-height: 1.5;
+		line-height: 1.45;
 	}
 
-	h2 a { display: block; overflow: hidden; color: inherit; text-overflow: ellipsis; white-space: nowrap; }
-}
-
-.category {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	min-width: 0;
-	color: var(--MI_THEME-fgTransparent);
-	font-size: .85em;
-	line-height: 1.4;
-	overflow-wrap: anywhere;
-
-	> span { flex-shrink: 0; width: 5px; height: 5px; border-radius: 50%; background: var(--MI_THEME-accent); }
+	h2 a { display: -webkit-box; overflow: hidden; color: inherit; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 }
 
 .desc {
+	display: -webkit-box;
 	overflow: hidden;
-	min-height: 1.6em;
 	margin: 0;
 	color: var(--MI_THEME-fgTransparent);
-	font-size: .9em;
+	font-size: .85em;
 	line-height: 1.6;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow-wrap: anywhere;
 }
 
 .cardMeta {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 6px 12px;
+	gap: 4px 8px;
 	margin-top: auto;
+	padding-top: 2px;
 	color: var(--MI_THEME-fgTransparent);
-	font-size: .8em;
+	font-size: .75em;
 	line-height: 1.5;
 	overflow-wrap: anywhere;
 
 	> span { display: inline-flex; align-items: center; gap: 4px; }
 }
 
-.footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: var(--MI-divider); }
-.price { display: inline-flex; align-items: center; gap: 6px; color: var(--MI_THEME-accent); font-size: .85em; font-variant-numeric: tabular-nums; }
-.price strong { font-size: 1.4em; font-weight: 600; }
+.footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 2px; }
+.price { display: inline-flex; align-items: baseline; flex-wrap: wrap; min-width: 0; max-width: 100%; gap: 4px; color: var(--MI_THEME-accent); font-size: .85em; font-variant-numeric: tabular-nums; }
+.price strong { font-size: 1.55em; font-weight: 650; line-height: 1.2; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.price > span { color: var(--MI_THEME-fgTransparent); }
 .redeem {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	max-width: 100%;
-	min-height: 32px;
-	padding: 6px 10px;
-	border-radius: calc(var(--MI-radius) / 2);
-	color: var(--MI_THEME-accent);
-	background: var(--MI_THEME-accentedBg);
-	font-size: .85em;
-	font-weight: 600;
-	transition: background .15s;
-
-	&:disabled {
-		color: var(--MI_THEME-fgTransparent);
-		background: var(--MI_THEME-buttonBg);
-		cursor: not-allowed;
-	}
+	flex-shrink: 0;
+	min-width: 0;
+	border-radius: var(--MI-radius);
 }
 
 .segment:focus-visible, .chip:focus-visible, .sortButton:focus-visible, .visual:focus-visible, .body h2 a:focus-visible, .redeem:focus-visible {
@@ -852,7 +991,7 @@ definePage(() => ({ title: currentProduct.value?.name ?? i18n.ts._marketplace.ti
 	justify-content: center;
 	gap: 14px;
 	min-height: 260px;
-	padding: 32px 20px;
+	padding: 32px var(--MI-cardPadding);
 	box-sizing: border-box;
 	border-radius: var(--MI-cardRadius);
 	background: var(--MI_THEME-panel);
@@ -870,27 +1009,68 @@ definePage(() => ({ title: currentProduct.value?.name ?? i18n.ts._marketplace.ti
 }
 
 @media (hover: hover) {
-	.card:hover { transform: translateY(-3px); box-shadow: 0 8px 24px color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent); }
-	.card:hover .visual > img { transform: scale(1.035); }
 	.body h2 a:hover { color: var(--MI_THEME-accent); }
-	.redeem:not(:disabled):hover { background: color-mix(in srgb, var(--MI_THEME-accent) 18%, var(--MI_THEME-panel)); }
 }
 
 .still * { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .root * { transition: none !important; } }
 
+@container (max-width: 900px) {
+	.toolbar { flex-direction: column; }
+	.facets { flex: none; width: 100%; }
+	.searchRow { flex: none; width: min(100%, 436px); align-self: flex-end; }
+	.productGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@container (max-width: 640px) {
+	.productGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container (max-width: 520px) {
+	.productGrid { grid-template-columns: 1fr; }
+	.card { display: grid; grid-template-columns: 112px minmax(0, 1fr); }
+	.visual { aspect-ratio: auto; }
+	.glyph { font-size: 32px; }
+	.visualBadges { justify-content: flex-start; }
+}
+
+@container (max-width: 360px) {
+	.card { grid-template-columns: 92px minmax(0, 1fr); }
+}
+
 @container (max-width: 600px) {
-	.facets {
-		flex-direction: column;
-		align-items: stretch;
+	.toolbar {
+		flex-direction: row;
+		gap: 8px;
+		padding-block: 0;
 	}
 
-	.segmented { align-self: flex-start; }
+	.facets {
+		flex: 1;
+		width: auto;
+		flex-direction: row;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.segmented { align-self: center; }
 
 	.categoryArea {
-		margin-top: 0;
-		padding-left: 0;
-		border-left: none;
+		min-width: 30px;
+		padding-inline-start: 6px;
+	}
+
+	.searchRow { flex: none; width: auto; align-self: auto; gap: 6px; }
+	.search { display: none; }
+	.searchToggle { display: grid; }
+	.sortButton { width: 30px; padding: 0; justify-content: center; }
+	.sortButton > span, .sortButton > i:last-child { display: none; }
+
+	.mobileSearchOpen {
+		.facets, .sortButton, .searchToggle { display: none; }
+		.searchRow { flex: 1; }
+		.search { display: flex; }
+		.searchClose { display: grid; }
 	}
 }
 </style>

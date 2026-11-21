@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { getVisitorContentVisibility } from '@/misc/visitor-content.js';
 import * as WebSocket from 'ws';
 import promiseLimit from 'promise-limit';
 import { ContextIdFactory, ModuleRef, REQUEST } from '@nestjs/core';
@@ -26,6 +25,8 @@ import { HomeTimelineChannel } from '@/server/api/stream/channels/home-timeline.
 import { LocalTimelineChannel } from '@/server/api/stream/channels/local-timeline.js';
 import { HybridTimelineChannel } from '@/server/api/stream/channels/hybrid-timeline.js';
 import { GlobalTimelineChannel } from '@/server/api/stream/channels/global-timeline.js';
+import { ArticleTimelineChannel } from '@/server/api/stream/channels/article-timeline.js';
+import { ArticleChannel } from '@/server/api/stream/channels/article.js';
 import { UserListChannel } from '@/server/api/stream/channels/user-list.js';
 import { ClipChannel } from '@/server/api/stream/channels/clip.js';
 import { HashtagChannel } from '@/server/api/stream/channels/hashtag.js';
@@ -77,6 +78,7 @@ export default class Connection {
 	public userIdsWhoMeMutingRenotes: Set<string> = new Set();
 	public userMutedInstances: Set<string> = new Set();
 	private fetchIntervalId: NodeJS.Timeout | null = null;
+	private siteAccessClosed = false;
 
 	constructor(
 		private moduleRef: ModuleRef,
@@ -140,6 +142,7 @@ export default class Connection {
 		this.subscriber = subscriber;
 
 		this.wsConnection = wsConnection;
+		if (this.closeIfLoginRequired()) return;
 		this.wsConnection.on('message', this.onQueuedWsConnectionMessage);
 
 		this.subscriber.on('broadcast', data => {
@@ -150,6 +153,9 @@ export default class Connection {
 
 	@bindThis
 	private onInternalMessage(data: GlobalEvents['internal']['payload']) {
+		if (data.type === 'metaUpdated' && data.body.after.loginRequired) {
+			this.closeIfLoginRequired(true);
+		}
 		if (!this.user) return;
 		if (data.type === 'mute' || data.type === 'unmute') {
 			if (this.user.id !== data.body.muterId) return;
@@ -181,6 +187,7 @@ export default class Connection {
 
 	@bindThis
 	private async onWsConnectionMessage(data: WebSocket.RawData) {
+		if (this.closeIfLoginRequired()) return;
 		if (this.wsConnection.readyState !== WebSocket.WebSocket.OPEN) return;
 
 		let obj: JsonObject;
@@ -284,9 +291,6 @@ export default class Connection {
 			}
 		}
 
-		// TODO: ugcVisibilityForVisitor が local の場合の扱いを NoteEntityService.shouldHideNote と揃える
-		if (this.user == null && getVisitorContentVisibility(this.meta) === 'none') return;
-
 		this.sendMessageToWs('noteUpdated', {
 			id: data.body.id,
 			type: data.type,
@@ -362,6 +366,7 @@ export default class Connection {
 	 */
 	@bindThis
 	public sendMessageToWs(type: string, payload: JsonObject) {
+		if (this.closeIfLoginRequired() || this.wsConnection.readyState !== WebSocket.WebSocket.OPEN) return;
 		const message = JSON.stringify({
 			type: type,
 			body: payload,
@@ -376,11 +381,22 @@ export default class Connection {
 		this.wsConnection.send(message);
 	}
 
+	private closeIfLoginRequired(required = this.meta.loginRequired): boolean {
+		if (this.user || (!required && !this.siteAccessClosed)) return false;
+		if (!this.siteAccessClosed && this.wsConnection.readyState === WebSocket.WebSocket.OPEN) {
+			this.siteAccessClosed = true;
+			this.wsConnection.send(JSON.stringify({ type: 'loginRequired', body: { loginRequired: true } }));
+			this.wsConnection.close(1008, 'Login required');
+		}
+		return true;
+	}
+
 	/**
 	 * チャンネルに接続
 	 */
 	@bindThis
 	public async connectChannel(id: string, params: JsonObject | undefined, channel: string, pong = false) {
+		if (this.closeIfLoginRequired()) return;
 		if (this.channels.has(id)) {
 			this.disconnectChannel(id);
 		}
@@ -440,6 +456,8 @@ export default class Connection {
 			case 'localTimeline': return LocalTimelineChannel;
 			case 'hybridTimeline': return HybridTimelineChannel;
 			case 'globalTimeline': return GlobalTimelineChannel;
+			case 'articleTimeline': return ArticleTimelineChannel;
+			case 'article': return ArticleChannel;
 			case 'userList': return UserListChannel;
 			case 'clip': return ClipChannel;
 			case 'hashtag': return HashtagChannel;

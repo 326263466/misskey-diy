@@ -46,10 +46,10 @@ function getInstanceIcon(instance: Misskey.entities.FederationInstance): string 
 
 misskeyApiGet('federation/instances', {
 	sort: '+pubSub',
-	limit: 20,
+	pageSize: 20,
 	blocked: false,
 }).then(_instances => {
-	instances.value = _instances;
+	instances.value = _instances.items;
 });
 </script>
 

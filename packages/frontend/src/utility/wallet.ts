@@ -4,23 +4,24 @@
  */
 
 import type { entities } from 'misskey-js';
-import { BroadcastChannel } from 'broadcast-channel';
 import { acct } from '@@/js/user.js';
 import { i18n } from '@/i18n.js';
+import { TypedBroadcastChannel as BroadcastChannel } from '@/utility/typed-broadcast-channel.js';
 
-export type WalletTransaction = entities.IWalletTransactionsResponse[number];
+export type WalletTransaction = entities.IWalletTransactionsResponse['items'][number];
 export type WalletFlow = WalletTransaction['flow'];
 
 /** 只通知其他标签页重读待确认请求，不传请求内容或凭据。 */
 export function createPendingRequestChannel(name: string, onChanged: () => void) {
-	const channel = new BroadcastChannel<'changed'>(name);
+	let channel: BroadcastChannel<'changed'> | null = new BroadcastChannel(name);
 	channel.onmessage = onChanged;
 	return {
 		notify() {
-			if (!channel.isClosed) void channel.postMessage('changed').catch(() => {});
+			channel?.postMessage('changed');
 		},
 		close() {
-			if (!channel.isClosed) void channel.close().catch(() => {});
+			channel?.close();
+			channel = null;
 		},
 	};
 }
@@ -46,22 +47,17 @@ export function walletFlowDescription(flow: WalletFlow): string {
 
 export function walletError(error: unknown): string {
 	switch ((error as { code?: string } | null)?.code) {
-		case 'EXCHANGE_DISABLED': return i18n.ts._wallet.exchangeDisabled;
-		case 'INVALID_EXCHANGE_AMOUNT': return i18n.ts._wallet.invalidExchangeAmount;
-		case 'INSUFFICIENT_CHECKIN_POINTS':
-		case 'INSUFFICIENT_POINTS': return i18n.ts._wallet.insufficientPoints;
+		case 'INSUFFICIENT_CHECKIN_POINTS': return i18n.ts._wallet.insufficientPoints;
 		case 'INSUFFICIENT_BALANCE': return i18n.ts._wallet.insufficientBalance;
 		case 'BALANCE_LIMIT_EXCEEDED': return i18n.ts._wallet.balanceLimit;
-		case 'REQUEST_CONFLICT':
-		case 'REQUEST_ID_CONFLICT': return i18n.ts._wallet.requestConflict;
+		case 'REQUEST_CONFLICT': return i18n.ts._wallet.requestConflict;
 		case 'NO_SUCH_USER':
-		case 'WALLET_NOT_ALLOWED':
-		case 'REMOTE_USER': return i18n.ts._wallet.localUserRequired;
+		case 'WALLET_NOT_ALLOWED': return i18n.ts._wallet.localUserRequired;
 		default: return i18n.ts._wallet.operationFailed;
 	}
 }
 
 /** An explicit validation rejection has no side effects; transport errors remain retryable. */
 export function walletRequestRejected(error: unknown): boolean {
-	return ['EXCHANGE_DISABLED', 'INVALID_EXCHANGE_AMOUNT', 'INSUFFICIENT_POINTS', 'INSUFFICIENT_CHECKIN_POINTS', 'WALLET_NOT_ALLOWED', 'INVALID_AMOUNT', 'INSUFFICIENT_BALANCE', 'BALANCE_LIMIT_EXCEEDED', 'NO_SUCH_USER', 'REMOTE_USER', 'INVALID_PARAM'].includes((error as { code?: string } | null)?.code ?? '');
+	return ['INSUFFICIENT_CHECKIN_POINTS', 'WALLET_NOT_ALLOWED', 'INVALID_AMOUNT', 'INSUFFICIENT_BALANCE', 'BALANCE_LIMIT_EXCEEDED', 'NO_SUCH_USER', 'INVALID_PARAM'].includes((error as { code?: string } | null)?.code ?? '');
 }

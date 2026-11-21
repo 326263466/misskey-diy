@@ -4,23 +4,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="layoutEl" class="_pageLayout" :class="[$style.layout, { _pageLayoutWithSidebar: !narrow }]">
-	<PageWithHeader class="_pageContent" :class="$style.main" :actions="headerActions" :tabs="headerTabs">
+<div ref="layoutEl" class="_pageBody" :class="[$style.layout, { [$style.withSidebar]: !narrow, [$style.withPostFooter]: $i }]">
+	<PageWithHeader :embedded="mobileLayout" pageScroll :class="$style.main" :actions="headerActions" :tabs="headerTabs">
 		<template #header-actions>
-			<MkPaginationControl :paginator="paginator"/>
+			<MkPaginationControl :paginator="paginator" inHeader/>
 		</template>
-		<div class="_pageBody">
+		<div class="_pageBody" :class="$style.timeline">
 			<MkNotesTimeline :paginator="paginator" :withControl="false" pageEmpty/>
 		</div>
 		<template v-if="$i" #footer>
-			<div :class="$style.footer">
-				<div class="_pageFooter">
-					<MkButton rounded primary :class="$style.button" @click="post()"><i class="ti ti-plus"></i>{{ i18n.ts.postToHashtag }}</MkButton>
-				</div>
+			<div class="_postFooter">
+				<MkButton rounded primary @click="post"><i class="ti ti-plus" aria-hidden="true"></i>{{ i18n.ts.postToHashtag }}</MkButton>
 			</div>
 		</template>
 	</PageWithHeader>
-	<aside v-if="!narrow" class="_pageNavigation" :class="$style.sidebar" :aria-label="i18n.ts.hashtags">
+	<aside v-if="!narrow" :class="$style.sidebar" :aria-label="i18n.ts.hashtags">
 		<MkContainer v-if="stats" :class="$style.sideCard">
 			<template #header>{{ i18n.ts._hashtag.stats }}</template>
 			<div :class="[$style.sideBody, $style.statistics]">
@@ -49,7 +47,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, inject, markRaw, shallowRef, useTemplateRef, watch } from 'vue';
+import type { Ref } from 'vue';
 import type * as Misskey from 'misskey-js';
 import type { PageHeaderItem } from '@/types/page-header.js';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
@@ -65,8 +64,10 @@ import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { Paginator } from '@/utility/paginator.js';
 import { usePageNavigationNarrow } from '@/composables/use-page-navigation-narrow.js';
+import { deviceKind } from '@/utility/device-kind.js';
 
 const POPULAR_LIMIT = 5;
+const mobileLayout = inject<Readonly<Ref<boolean>>>('mobileLayout', computed(() => deviceKind === 'smartphone' || window.innerWidth <= 500));
 
 const props = defineProps<{
 	tag: string;
@@ -135,22 +136,43 @@ definePage(() => ({
 <style lang="scss" module>
 @use '../styles/layout.scss' as layout;
 
-.layout:global(._pageLayoutWithSidebar) {
-	// 与频道详情一致：主列与右栏各自滚动，列宽在数据加载前就确定。
-	grid-template-columns: minmax(0, 1fr) layout.$sidebarWidth;
+.layout {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: var(--MI-pageGap);
+}
 
-	> .main {
-		grid-column: 1;
+.withSidebar {
+	grid-template-columns: minmax(0, 1fr) layout.$sidebarWidth;
+}
+
+.main {
+	min-width: 0;
+	container-type: inline-size;
+}
+
+.layout.withPostFooter {
+	padding-bottom: 0;
+
+	.main {
+		--MI-stickyBottom: var(--MI-mobileFooterTopOffset, env(safe-area-inset-bottom, 0px));
+		padding-bottom: var(--MI-stickyBottom);
+	}
+
+	.timeline {
+		// StickyContainer reports the combined height of the action bar and any outer footer.
+		min-height: calc(100cqh - var(--MI-stickyTop, 0px) - var(--MI-stickyBottom, 0px) - var(--MI-mobileFooterTopOffset, 0px));
 	}
 }
 
 .sidebar {
+	@include layout.pageColumnScroll;
 	grid-column: 2;
 	display: flex;
 	flex-direction: column;
-	gap: var(--MI-margin);
-	padding: 0;
-	background: none;
+	gap: var(--MI-cardGap);
+	min-width: 0;
 }
 
 .sideCard {
@@ -159,7 +181,7 @@ definePage(() => ({
 }
 
 .sideBody {
-	padding: 14px var(--MI-cardPadding);
+	padding: var(--MI-cardPadding);
 }
 
 .statistics {
@@ -195,7 +217,7 @@ definePage(() => ({
 
 .tagList {
 	margin: 0;
-	padding: var(--MI-marginHalf);
+	padding: calc(var(--MI-cardPadding) - 6px) var(--MI-marginHalf);
 	list-style: none;
 }
 
@@ -248,17 +270,7 @@ definePage(() => ({
 	color: var(--MI_THEME-fgTransparentWeak);
 }
 
-.footer {
-	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
-	backdrop-filter: var(--MI-blur, blur(15px));
-	background: color(from var(--MI_THEME-bg) srgb r g b / 0.5);
-	border-top: var(--MI-divider);
-	display: flex;
-}
-
-.button {
-	margin: 0 auto;
-}
+.main :has(> :global(._postFooter)) { pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
 	.tagItem { transition: none; }

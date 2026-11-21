@@ -4,11 +4,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="$style.root">
+<div :class="$style.root" :style="{ '--queue-statusColor': statusColor }">
 	<header :class="$style.summary">
 		<div :class="$style.heading">
 			<strong :class="$style.name">{{ currentJob.name }}</strong>
-			<span class="_adminTableStatus" :style="{ '--admin-statusColor': statusColor }">{{ statusLabel }}</span>
+			<span class="_adminTableStatus" :class="$style.status" :style="{ '--admin-statusColor': statusColor }"><i :class="statusIcon" aria-hidden="true"></i> {{ statusLabel }}</span>
 		</div>
 		<div class="_adminTableSecondary _selectable" :class="$style.identity">
 			<span>#{{ currentJob.id }}</span>
@@ -48,9 +48,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #key>{{ i18n.ts._queue.attempts }}</template>
 					<template #value>{{ i18n.tsx._queue.attemptsOf({ current: currentJob.attempts, max: currentJob.opts.attempts }) }}</template>
 				</MkKeyValue>
-				<MkKeyValue v-if="typeof currentJob.progress === 'number'">
+				<MkKeyValue>
 					<template #key>{{ i18n.ts._queue.progress }}</template>
-					<template #value>{{ Math.floor(currentJob.progress) }}%</template>
+					<template #value>{{ progressLabel }}</template>
 				</MkKeyValue>
 			</div>
 			<MkFolder :withSpacer="false">
@@ -96,14 +96,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-else-if="tab === 'logs'" class="_gaps_s" :aria-busy="logsState === 'loading'">
 			<div :class="$style.logToolbar">
 				<strong>{{ i18n.ts._queue.logs }}</strong>
-				<MkButton small :disabled="!interactive || busy != null || logsState === 'loading' || removed" @click="loadLogs"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts._queue.loadLogs }}</MkButton>
+				<MkButton small :disabled="!interactive || busy != null || removed" :wait="logsState === 'loading'" :minWait="400" @click="loadLogs"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts._queue.loadLogs }}</MkButton>
 			</div>
-			<div v-if="logsState === 'loading'" role="status" :class="$style.emptyState"><i class="ti ti-loader-2" aria-hidden="true"></i> {{ i18n.ts.loading }}</div>
+			<div v-if="logsState === 'loading'" :class="$style.emptyState"><MkLoading inline showLabel/></div>
 			<div v-else-if="logsState === 'failed'" role="alert" :class="[$style.message, $style.errorText]">{{ i18n.ts._queue.logsLoadFailed }}</div>
 			<div v-else-if="logsState === 'loaded' && logs.length === 0" role="status" :class="$style.emptyState">
 				<i class="ti ti-file-text" aria-hidden="true"></i>
 				<strong>{{ i18n.ts._queue.noLogs }}</strong>
-				<span class="_adminTableSecondary">{{ i18n.ts._queue.noLogsDescription }}</span>
+				<span class="_adminTableSecondary">{{ hasStarted ? i18n.ts._queue.noLogsDescription : i18n.ts._queue.logsNotStarted }}</span>
 			</div>
 			<pre v-for="(log, index) in logs" :key="index" class="_selectable" :class="$style.log">{{ log }}</pre>
 		</div>
@@ -112,9 +112,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="feedback" :role="feedback.error ? 'alert' : 'status'" :class="[$style.message, feedback.error ? $style.errorText : $style.successText]">{{ feedback.text }}</div>
 		<div class="_buttons" :class="$style.actions">
 			<MkButton small :disabled="!interactive || busy != null || removed" @click="copyRaw"><i class="ti ti-copy" aria-hidden="true"></i> {{ i18n.ts._queue.copyRaw }}</MkButton>
-			<MkButton small :disabled="!interactive || busy != null || removed" :wait="busy === 'refresh'" @click="refresh"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts._queue.refreshView }}</MkButton>
+			<MkButton small :disabled="!interactive || busy != null || removed" :wait="busy === 'refresh'" :minWait="400" @click="refresh"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts._queue.refreshJob }}</MkButton>
 			<MkButton small :disabled="!interactive || busy != null || !canRetry" :wait="busy === 'retry'" @click="retryJob"><i class="ti ti-player-track-next" aria-hidden="true"></i> {{ retryLabel }}</MkButton>
-			<MkButton small danger :disabled="!interactive || busy != null || removed" :wait="busy === 'remove'" :class="$style.removeButton" @click="removeJob"><i class="ti ti-trash" aria-hidden="true"></i> {{ i18n.ts._queue.removeJob }}</MkButton>
+			<MkButton small danger :disabled="!interactive || busy != null || removed || removeDisabledReason != null" :wait="busy === 'remove'" :title="removeDisabledReason" :class="$style.removeButton" @click="removeJob"><i class="ti ti-trash" aria-hidden="true"></i> {{ i18n.ts._queue.removeJob }}</MkButton>
 		</div>
 	</footer>
 </div>
@@ -202,11 +202,30 @@ const statusLabel = computed(() => {
 });
 const statusColor = computed(() => {
 	if (currentJob.value.isFailed && currentJob.value.finishedOn != null) return 'var(--MI_THEME-error)';
-	if (currentJob.value.finishedOn != null || currentJob.value.processedOn != null) return 'var(--MI_THEME-success)';
-	return 'var(--MI_THEME-fgTransparentWeak)';
+	if (currentJob.value.finishedOn != null) return 'var(--MI_THEME-success)';
+	if (currentJob.value.delay > 0) return 'var(--MI_THEME-warn)';
+	if (currentJob.value.processedOn != null) return 'var(--MI_THEME-accent)';
+	return 'var(--MI_THEME-fgTransparent)';
+});
+const statusIcon = computed(() => {
+	if (currentJob.value.finishedOn != null) return currentJob.value.isFailed ? 'ti ti-circle-x' : 'ti ti-circle-check';
+	if (currentJob.value.delay > 0) return 'ti ti-clock';
+	if (currentJob.value.processedOn != null) return 'ti ti-player-play';
+	return 'ti ti-hourglass';
+});
+const hasStarted = computed(() => currentJob.value.processedOn != null || currentJob.value.finishedOn != null || currentJob.value.attempts > 0);
+const progressLabel = computed(() => {
+	if (currentJob.value.finishedOn != null && !currentJob.value.isFailed) return '100%';
+	if (!hasStarted.value) return i18n.ts._queue.notStarted;
+	const progress = currentJob.value.progress;
+	return typeof progress === 'number' && progress > 0 ? `${Math.floor(progress)}%` : i18n.ts._queue.progressUnavailable;
 });
 const canRetry = computed(() => !removed.value && !needsRefresh.value && (currentJob.value.finishedOn != null || currentJob.value.delay > 0));
-const retryLabel = computed(() => currentJob.value.finishedOn != null ? i18n.ts.retry : i18n.ts._queue.promoteJob);
+const removeDisabledReason = computed(() => {
+	if (!hasStarted.value && currentJob.value.opts.repeat != null) return i18n.ts._queue.scheduledJobCannotRemove;
+	return undefined;
+});
+const retryLabel = computed(() => currentJob.value.finishedOn != null ? i18n.ts._queue.retryJob : i18n.ts._queue.promoteJob);
 const tabs = computed(() => [
 	{ key: 'info', title: i18n.ts._queue.info, icon: 'ti ti-info-circle' },
 	{ key: 'timeline', title: i18n.ts._queue.timeline, icon: 'ti ti-timeline-event' },
@@ -300,7 +319,15 @@ async function retryJob() {
 	busy.value = 'retry';
 	feedback.value = null;
 	try {
-		const { canceled } = await os.confirm({ type: 'warning', title: retryLabel.value, text: i18n.ts.areYouSure });
+		const { canceled } = await os.confirm({
+			type: 'warning',
+			title: retryLabel.value,
+			text: currentJob.value.finishedOn != null
+				? i18n.tsx._queue.retryJobConfirm({ name: currentJob.value.name })
+				: i18n.tsx._queue.promoteJobConfirm({ name: currentJob.value.name }),
+			okText: retryLabel.value,
+			cancelText: i18n.ts.cancel,
+		});
 		if (canceled || activeVersion !== version || revision !== interactionRevision || !interactive.value || !canRetry.value) return;
 		await misskeyApi('admin/queue/retry-job', { queue, jobId });
 		if (activeVersion !== version) return;
@@ -318,7 +345,7 @@ async function retryJob() {
 }
 
 async function removeJob() {
-	if (!interactive.value || busy.value != null || removed.value) return;
+	if (!interactive.value || busy.value != null || removed.value || removeDisabledReason.value != null) return;
 	const activeVersion = version;
 	const revision = interactionRevision;
 	const queue = props.queueType;
@@ -326,8 +353,16 @@ async function removeJob() {
 	busy.value = 'remove';
 	feedback.value = null;
 	try {
-		const { canceled } = await os.confirm({ type: 'warning', title: i18n.ts._queue.removeJob, text: i18n.ts.areYouSure });
-		if (canceled || activeVersion !== version || revision !== interactionRevision || !interactive.value) return;
+		const { canceled } = await os.confirm({
+			type: 'warning',
+			title: i18n.ts._queue.removeJob,
+			text: currentJob.value.opts.repeat != null
+				? i18n.tsx._queue.removeRepeatJobConfirm({ name: currentJob.value.name })
+				: i18n.tsx._queue.removeJobConfirm({ name: currentJob.value.name }),
+			okText: i18n.ts._queue.removeJob,
+			cancelText: i18n.ts.cancel,
+		});
+		if (canceled || activeVersion !== version || revision !== interactionRevision || !interactive.value || removeDisabledReason.value != null) return;
 		await misskeyApi('admin/queue/remove-job', { queue, jobId });
 		if (activeVersion !== version) return;
 		removed.value = true;
@@ -361,11 +396,24 @@ async function copyRaw() {
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
-	min-height: 420px;
+	background: var(--MI_THEME-panel);
+	border: var(--MI-divider);
+	border-radius: var(--MI-radius);
 }
 
 .summary {
 	padding: 20px 20px 12px;
+	background: color-mix(in srgb, var(--queue-statusColor) 7%, var(--MI_THEME-panel));
+	border-top: 3px solid var(--queue-statusColor);
+	border-radius: var(--MI-radius) var(--MI-radius) 0 0;
+}
+
+.status {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	background: color-mix(in srgb, var(--queue-statusColor) 14%, var(--MI_THEME-panel));
+	font-weight: 600;
 }
 
 .heading {
@@ -396,9 +444,7 @@ async function copyRaw() {
 }
 
 .content {
-	flex: 1;
 	min-width: 0;
-	min-height: 220px;
 	padding: 16px 20px 20px;
 	overflow-wrap: anywhere;
 }
@@ -457,7 +503,8 @@ async function copyRaw() {
 	z-index: 1;
 	padding: 12px 20px 16px;
 	border-top: var(--MI-divider);
-	background: var(--MI_THEME-panel);
+	background: color-mix(in srgb, var(--MI_THEME-fg) 4%, var(--MI_THEME-panel));
+	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
 }
 
 .actions {

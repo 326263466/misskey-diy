@@ -4,32 +4,36 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_formSwitch" :class="[$style.root, { [$style.disabled]: disabled }]">
+<div class="_formSwitch" :class="[$style.root, { [$style.disabled]: disabled, [$style.animated]: prefer.s.animation }]">
 	<input
 		ref="input"
 		type="checkbox"
+		:checked="checked"
 		:disabled="disabled"
+		:aria-labelledby="!noBody ? `${id}-label` : undefined"
+		:aria-describedby="!noBody ? `${id}-caption` : undefined"
 		:class="$style.input"
-		@click="toggle"
+		@change="onInputChange"
 	>
 	<XButton :class="$style.toggle" :checked="checked" :disabled="disabled" @toggle="toggle"/>
 	<span v-if="!noBody" :class="$style.body">
 		<span :class="$style.label">
-			<span @click="toggle">
+			<span :id="`${id}-label`" @click="toggle">
 				<slot name="label"></slot><slot></slot>
 			</span>
 			<span v-if="helpText" v-tooltip:dialog="helpText" class="_button" :class="$style.help"><i class="ti ti-help-circle"></i></span>
 		</span>
-		<p :class="$style.caption"><slot name="caption"></slot></p>
+		<p :id="`${id}-caption`" :class="$style.caption"><slot name="caption"></slot></p>
 	</span>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { toRefs } from 'vue';
+import { computed, nextTick, unref, useId } from 'vue';
 import type { Ref } from 'vue';
 import XButton from '@/components/MkSwitch.button.vue';
 import { haptic } from '@/utility/haptic.js';
+import { prefer } from '@/preferences.js';
 
 const props = defineProps<{
 	modelValue: boolean | Ref<boolean>;
@@ -43,26 +47,37 @@ const emit = defineEmits<{
 	(ev: 'change', v: boolean): void;
 }>();
 
-const checked = toRefs(props).modelValue;
+const id = useId();
+const checked = computed(() => unref(props.modelValue));
 const toggle = () => {
 	if (props.disabled) return;
-	emit('update:modelValue', !checked.value);
-	emit('change', !checked.value);
+	const value = !checked.value;
+	emit('update:modelValue', value);
+	emit('change', value);
 
 	haptic();
 };
+
+async function onInputChange(ev: Event) {
+	const input = ev.currentTarget as HTMLInputElement;
+	toggle();
+	await nextTick();
+	// 父层可能等待确认或拒绝更新，原生勾选状态以模型为准。
+	input.checked = checked.value;
+}
 </script>
 
 <style lang="scss" module>
 .root {
 	position: relative;
 	display: flex;
-	transition: all 0.2s ease;
 	user-select: none;
 
-	&:hover {
-		> .button {
-			border-color: var(--MI_THEME-inputBorderHover) !important;
+	&.animated {
+		transition: opacity 120ms ease;
+
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
 		}
 	}
 
@@ -89,7 +104,6 @@ const toggle = () => {
 	margin-left: 12px;
 	margin-top: 2px;
 	display: block;
-	transition: inherit;
 	color: var(--MI_THEME-fg);
 }
 
@@ -97,7 +111,10 @@ const toggle = () => {
 	display: block;
 	line-height: 20px;
 	cursor: pointer;
-	transition: inherit;
+
+	.disabled & {
+		cursor: not-allowed;
+	}
 }
 
 .caption {

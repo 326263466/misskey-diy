@@ -4,11 +4,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="layoutEl" class="_pageLayout" :class="[$style.layout, { _pageLayoutWithSidebar: !narrow }]">
-	<PageWithHeader class="_pageContent" :class="$style.main" hideHeader>
+<div ref="layoutEl" class="_pageBody" :class="[$style.layout, { [$style.withSidebar]: !narrow }]">
+	<div :class="$style.main">
 		<MkError v-if="error" @retry="fetchPage()"/>
-		<MkLoading v-else-if="!page"/>
-		<div v-else class="_gaps">
+		<MkLoading v-else-if="!page" page fillHeight data-content-loading/>
+		<div v-else class="_gaps _cardStack">
 			<section class="_panel" :class="$style.hero">
 				<div v-if="page.eyeCatchingImageId" :class="$style.cover">
 					<MkMediaImage
@@ -24,15 +24,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<p v-if="page.summary" :class="$style.summary"><Mfm :text="page.summary" :plain="true"/></p>
 						<div :class="$style.meta">
 							<MkA :to="`/@${username}`" :class="$style.author"><MkAvatar :user="page.user" :class="$style.avatar" :link="false" preview/><MkUserName :user="page.user" :class="$style.authorName"/></MkA>
-							<span><i class="ti ti-clock" aria-hidden="true"></i><MkTime :time="page.createdAt" mode="date"/></span>
-							<span v-if="page.createdAt !== page.updatedAt"><i class="ti ti-clock-edit" aria-hidden="true"></i>{{ i18n.ts.updatedAt }} <MkTime :time="page.updatedAt" mode="date"/></span>
+							<span :class="$style.createdAt"><i class="ti ti-clock" aria-hidden="true"></i><MkTime :time="page.createdAt" mode="date"/></span>
+							<span v-if="page.createdAt !== page.updatedAt" :class="$style.updatedAt"><i class="ti ti-clock-edit" aria-hidden="true"></i>{{ i18n.ts.updatedAt }} <MkTime :time="page.updatedAt" mode="date"/></span>
 							<span :title="i18n.ts.viewsCount"><i class="ti ti-eye" aria-hidden="true"></i>{{ (page.articleViews ?? 0).toLocaleString() }}</span>
 							<span :title="i18n.ts.numberOfLikes"><i :class="page.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'" aria-hidden="true"></i>{{ page.likedCount.toLocaleString() }}</span>
 						</div>
 					</div>
 					<div :class="$style.heroActions">
-						<button v-tooltip="page.isLiked ? i18n.ts._pages.unlike : i18n.ts._pages.like" type="button" class="_button" :class="[$style.iconButton, { [$style.iconButtonActive]: page.isLiked }]" :aria-label="page.isLiked ? i18n.ts._pages.unlike : i18n.ts._pages.like" :aria-pressed="page.isLiked" @click="like()"><i :class="page.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'" aria-hidden="true"></i></button>
-						<button v-tooltip="i18n.ts.copyLink" type="button" class="_button" :class="$style.iconButton" :aria-label="i18n.ts.copyLink" @click="copyLink"><i class="ti ti-link" aria-hidden="true"></i></button>
+						<button v-tooltip="page.isLiked ? i18n.ts._pages.unlike : i18n.ts._pages.like" type="button" class="_button" :class="[$style.iconButton, { [$style.iconButtonActive]: page.isLiked }]" :aria-label="page.isLiked ? i18n.ts._pages.unlike : i18n.ts._pages.like" :aria-pressed="page.isLiked" @click="like($event)"><i :class="page.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'" aria-hidden="true"></i></button>
+						<MkCopyButton :class="$style.iconButton" :text="`${url}/@${page.user.username}/pages/${page.name}`" :label="i18n.ts.copyLink" icon="ti ti-link" iconOnly transparent/>
 						<button v-tooltip="i18n.ts.share" type="button" class="_button" :class="$style.iconButton" :aria-label="i18n.ts.share" @click="share"><i class="ti ti-share" aria-hidden="true"></i></button>
 						<button v-if="page.userId === $i?.id" v-tooltip="i18n.ts._pages.editThisPage" type="button" class="_button" :class="$style.iconButton" :aria-label="i18n.ts._pages.editThisPage" @click="edit"><i class="ti ti-pencil" aria-hidden="true"></i></button>
 						<button v-if="$i" v-tooltip="i18n.ts.more" type="button" class="_button" :class="$style.iconButton" :aria-label="i18n.ts.more" aria-haspopup="menu" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
@@ -75,10 +75,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</aside>
 			</Teleport>
 
-			<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
+			<MkAd/>
 		</div>
-	</PageWithHeader>
-	<div v-show="!narrow" ref="sidebarEl" class="_pageNavigation" :class="$style.sidebar"></div>
+	</div>
+	<div v-show="!narrow" ref="sidebarEl" :class="$style.sidebar"></div>
 </div>
 </template>
 
@@ -89,6 +89,7 @@ import { url } from '@@/js/config.js';
 import type { MenuItem } from '@/types/menu.js';
 import XPage from '@/components/page/page.vue';
 import MkContainer from '@/components/MkContainer.vue';
+import MkCopyButton from '@/components/MkCopyButton.vue';
 import MkMediaImage from '@/components/MkMediaImage.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
@@ -99,13 +100,13 @@ import { definePage } from '@/page.js';
 import { deepClone } from '@/utility/clone.js';
 import { $i } from '@/i.js';
 import { openShareDialog } from '@/utility/share-dialog.js';
-import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { useRouter } from '@/router.js';
 import { getPluginHandlers } from '@/plugin.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { getAbuseReportMenu } from '@/utility/abuse-report.js';
 import { isArticle } from '@/utility/article.js';
 import { usePageNavigationNarrow } from '@/composables/use-page-navigation-narrow.js';
+import { likeBurst } from '@/utility/confetti.js';
 
 const router = useRouter();
 
@@ -121,8 +122,7 @@ const page = ref<Misskey.entities.Page | null>(null);
 const error = ref<unknown>(null);
 let request = 0;
 
-const otherPagesPaginator = markRaw(new Paginator('users/pages', {
-	limit: 6,
+const otherPagesPaginator = markRaw(new PagedPaginator('users/pages', {
 	computedParams: computed(() => page.value ? ({
 		userId: page.value.user.id,
 	}) : undefined),
@@ -170,11 +170,6 @@ function share() {
 	}, { shareWithNote });
 }
 
-function copyLink() {
-	if (!page.value) return;
-	copyToClipboard(`${url}/@${page.value.user.username}/pages/${page.value.name}`);
-}
-
 function shareWithNote() {
 	if (!page.value) return;
 	os.post({
@@ -183,8 +178,9 @@ function shareWithNote() {
 	});
 }
 
-function like() {
+function like(event: MouseEvent) {
 	if (!page.value) return;
+	const target = event.currentTarget;
 	if (page.value.isLiked) {
 		unlike();
 	} else {
@@ -193,6 +189,7 @@ function like() {
 		}).then(() => {
 			page.value!.isLiked = true;
 			page.value!.likedCount++;
+			likeBurst(target);
 		});
 	}
 }
@@ -291,19 +288,26 @@ definePage(() => ({
 <style lang="scss" module>
 @use '../styles/layout.scss' as layout;
 
-// 与频道、作品详情一致：主列与信息栏各自滚动，列宽在数据加载前就确定。
-.layout:global(._pageLayoutWithSidebar) {
-	grid-template-columns: minmax(0, 1fr) layout.$sidebarWidth;
+.layout {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: var(--MI-pageGap);
+}
 
-	> .main {
-		grid-column: 1;
-	}
+.withSidebar {
+	grid-template-columns: minmax(0, 1fr) layout.$sidebarWidth;
+}
+
+.main {
+	min-width: 0;
+	container-type: inline-size;
 }
 
 .sidebar {
+	@include layout.pageColumnScroll;
 	grid-column: 2;
-	padding: 0;
-	background: none;
+	min-width: 0;
 }
 
 .hero {
@@ -346,24 +350,31 @@ definePage(() => ({
 
 .meta {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	gap: 4px 16px;
+	gap: var(--MI-userIdentityGap);
+	min-width: 0;
+	white-space: nowrap;
 	font-size: 0.9em;
 	color: var(--MI_THEME-fgTransparentWeak);
 
 	> span {
 		display: inline-flex;
 		align-items: center;
-		gap: 4px;
+		gap: var(--MI-iconTextGap);
 	}
+}
+
+.createdAt,
+.updatedAt {
+	min-width: 0;
+	overflow: hidden;
 }
 
 .author {
 	display: inline-flex;
 	align-items: center;
-	gap: 8px;
-	min-width: 0;
+	gap: var(--MI-userIdentityGap);
+	min-width: 24px;
 	max-width: 100%;
 }
 
@@ -390,6 +401,7 @@ definePage(() => ({
 .iconButton {
 	display: grid;
 	place-items: center;
+	font-size: inherit;
 	width: 36px;
 	height: 36px;
 	border-radius: 50%;
@@ -425,7 +437,7 @@ definePage(() => ({
 }
 
 .sideCard + .sideCard {
-	margin-top: var(--MI-margin);
+	margin-top: var(--MI-cardGap);
 }
 
 .sideBody {
@@ -433,7 +445,7 @@ definePage(() => ({
 	flex-direction: column;
 	gap: 10px;
 	// 标题栏已有下分割线，这里不再画上边框，否则两条线叠在一起。
-	padding: 14px var(--MI-cardPadding);
+	padding: var(--MI-cardPadding);
 	line-height: 1.7;
 	overflow-wrap: anywhere;
 }
@@ -516,7 +528,7 @@ definePage(() => ({
 .otherPagesLikes {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--MI-iconTextGap);
 }
 
 @media (prefers-reduced-motion: reduce) {

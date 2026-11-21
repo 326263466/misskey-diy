@@ -65,9 +65,11 @@ const userAgent = computed(() => {
 	return typeof ua === 'string' && ua.trim() !== '' ? ua : null;
 });
 
-const parsed = computed(() => parseUserAgent(userAgent.value));
+const clientHints = computed(() => headers.value['x-misskey-client-hints']);
 
-const title = computed(() => formatUserAgent(userAgent.value) ?? i18n.ts._signinHistory.unknownDevice);
+const parsed = computed(() => parseUserAgent(userAgent.value, clientHints.value));
+
+const title = computed(() => formatUserAgent(userAgent.value, clientHints.value) ?? i18n.ts._signinHistory.unknownDevice);
 
 const deviceLabel = computed(() => {
 	switch (parsed.value.device) {

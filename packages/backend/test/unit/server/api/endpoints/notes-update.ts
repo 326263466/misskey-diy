@@ -22,7 +22,6 @@ function createEndpoint(overrides: Partial<MiNote> = {}) {
 		renoteUserId: 'quoteauthor',
 		threadId: 'thread',
 		text: 'Old text #oldtag :oldemoji:',
-		cw: 'Old warning',
 		tags: ['oldtag'],
 		emojis: ['oldemoji'],
 		reactions: { like: 5 },
@@ -51,14 +50,22 @@ function createEndpoint(overrides: Partial<MiNote> = {}) {
 	const repository = {
 		createQueryBuilder: vi.fn(() => query),
 		create: vi.fn((value: Partial<MiNote>) => new MiNote(value)),
+		query: vi.fn().mockResolvedValue([]),
+		manager: { transaction: vi.fn() },
 	};
+	const transaction = {
+		query: vi.fn().mockResolvedValue([]),
+		findOneBy: vi.fn().mockResolvedValue({ id: 'destination', isArchived: false }),
+		getRepository: vi.fn(() => repository),
+		update: vi.fn().mockResolvedValue({ affected: 1 }),
+	};
+	repository.manager.transaction.mockImplementation(callback => callback(transaction));
 	const pollRepository = { findOneByOrFail: vi.fn().mockResolvedValue({ choices: ['#polltag :pollemoji:', 'Other choice'] }) };
 	const usersRepository = { findBy: vi.fn().mockResolvedValue([]) };
 	const getter = { getNote: vi.fn().mockResolvedValue(note) };
-	const contentValidator = { checkProhibitedWordsContain: vi.fn(() => false), updateMediaTimelines: vi.fn().mockResolvedValue(undefined) };
+	const contentValidator = { checkProhibitedWordsContain: vi.fn(() => false), updateMediaTimelines: vi.fn().mockResolvedValue(undefined), updateChannelTimelines: vi.fn().mockResolvedValue(undefined) };
 	const packer = { pack: vi.fn(async (value: MiNote) => value) };
 	const events = { publishNoteStream: vi.fn() };
-	const search = { indexNote: vi.fn().mockResolvedValue(undefined), unindexNote: vi.fn().mockResolvedValue(undefined) };
 	const hashtags = { updateHashtags: vi.fn().mockResolvedValue(undefined) };
 	const render = {
 		renderNote: vi.fn().mockResolvedValue({ id: 'https://example.test/notes/comment', type: 'Note', to: ['original-audience'], cc: ['original-copy'] }),
@@ -76,16 +83,16 @@ function createEndpoint(overrides: Partial<MiNote> = {}) {
 	const logger = { logger: { error: vi.fn() } };
 	const utility = { isKeyWordIncluded: vi.fn(() => false) };
 	const filesRepository = { findBy: vi.fn().mockResolvedValue([]) };
+	const roleService = { getUserPolicies: vi.fn().mockResolvedValue({ canPublicNote: true }) };
 	const endpoint = new NotesUpdateEndpoint(
 		repository as never,
 		pollRepository as never,
 		usersRepository as never,
-		{ sensitiveWords: [] } as never,
+		{ sensitiveWords: ['sensitive'] } as never,
 		getter as never,
 		contentValidator as never,
 		packer as never,
 		events as never,
-		search as never,
 		hashtags as never,
 		render as never,
 		deliveryService as never,
@@ -94,9 +101,10 @@ function createEndpoint(overrides: Partial<MiNote> = {}) {
 		logger as never,
 		utility as never,
 		filesRepository as never,
+		roleService as never,
 	);
 	const exec = (params: Record<string, unknown> = {}) => endpoint.exec({ noteId: note.id, text: 'New text #NewTag :newemoji:', ...params }, me, null);
-	return { exec, note, query, repository, pollRepository, usersRepository, getter, contentValidator, packer, events, search, hashtags, render, delivery, deliveryService, relays, logger, utility, filesRepository };
+	return { exec, note, query, repository, transaction, pollRepository, usersRepository, getter, contentValidator, packer, events, hashtags, render, delivery, deliveryService, relays, logger, utility, filesRepository, roleService };
 }
 
 describe('notes/update endpoint', () => {
@@ -106,20 +114,19 @@ describe('notes/update endpoint', () => {
 		['a channel post', { replyId: null, renoteId: null, channelId: 'channel' }],
 		['a quote', { replyId: null, renoteId: 'quote' }],
 	] as const)('updates %s in place while preserving attached data, counters and relationships', async (_label, overrides) => {
-		const { exec, note, query, events, search } = createEndpoint({ hasPoll: true, ...overrides });
-		const result = await exec({ cw: 'New warning' });
+		const { exec, note, query, events } = createEndpoint({ hasPoll: true, ...overrides });
+		const result = await exec({});
 		expect(result).toEqual({
 			...note,
 			text: 'New text #NewTag :newemoji:',
-			cw: 'New warning',
 			tags: ['newtag', 'polltag'],
 			emojis: ['newemoji', 'pollemoji'],
 		});
-		expect(Object.keys(query.set.mock.calls[0][0]).sort()).toEqual(['cw', 'emojis', 'tags', 'text']);
-		expect(search.indexNote).toHaveBeenCalledWith(result);
+		expect(Object.keys(query.set.mock.calls[0][0]).sort()).toEqual(['emojis', 'tags', 'text']);
 		expect(events.publishNoteStream).toHaveBeenCalledWith(result, 'updated', {
-			text: result.text, cw: result.cw, tags: result.tags, emojis: result.emojis,
+			text: result.text, tags: result.tags, emojis: result.emojis,
 			fileIds: result.fileIds, files: undefined, reactionAcceptance: result.reactionAcceptance,
+			channelId: result.channelId, channel: null, visibility: result.visibility, localOnly: result.localOnly,
 		});
 	});
 
@@ -127,7 +134,7 @@ describe('notes/update endpoint', () => {
 		['another author', { userId: 'other' }],
 		['another author\'s channel post', { userId: 'other', channelId: 'channel' }],
 		['a remote note', { userHost: 'remote.test' }],
-		['a pure renote', { replyId: null, text: null, cw: null, fileIds: [], hasPoll: false }],
+		['a pure renote', { replyId: null, text: null, fileIds: [], hasPoll: false }],
 	])('rejects editing %s', async (_label, overrides) => {
 		const { exec, repository, events } = createEndpoint(overrides);
 		await expect(exec()).rejects.toMatchObject({ code: 'ACCESS_DENIED' });
@@ -139,7 +146,7 @@ describe('notes/update endpoint', () => {
 		['an attachment', { fileIds: ['attachment'], hasPoll: false }],
 		['a poll', { fileIds: [], hasPoll: true }],
 	])('can add text to a post with %s without recreating its contents', async (_label, overrides) => {
-		const { exec, note } = createEndpoint({ text: null, cw: null, replyId: null, ...overrides });
+		const { exec, note } = createEndpoint({ text: null, replyId: null, ...overrides });
 		const updated = await exec();
 		expect(updated).toMatchObject({ id: note.id, fileIds: note.fileIds, hasPoll: note.hasPoll, text: 'New text #NewTag :newemoji:' });
 	});
@@ -150,10 +157,16 @@ describe('notes/update endpoint', () => {
 		await expect(exec()).rejects.toMatchObject({ code: 'NO_SUCH_NOTE' });
 	});
 
-	test.each(['', ' \n ', 'a'.repeat(3001)])('rejects invalid text before fetching the reply', async (text) => {
+	test.each(['', ' \n '])('rejects invalid text before fetching the reply', async (text) => {
 		const { exec, getter } = createEndpoint();
 		await expect(exec({ text })).rejects.toMatchObject({ code: 'INVALID_PARAM' });
 		expect(getter.getNote).not.toHaveBeenCalled();
+	});
+
+	test('rejects content beyond the current reply limit', async () => {
+		const { exec, query } = createEndpoint();
+		await expect(exec({ text: 'a'.repeat(3001) })).rejects.toMatchObject({ code: 'CONTENT_TOO_LONG' });
+		expect(query.execute).not.toHaveBeenCalled();
 	});
 
 	test('rejects prohibited content before writing or publishing', async () => {
@@ -164,46 +177,24 @@ describe('notes/update endpoint', () => {
 		expect(events.publishNoteStream).not.toHaveBeenCalled();
 	});
 
-	test('preserves an omitted content warning and allows explicit removal', async () => {
-		const preserved = createEndpoint();
-		expect((await preserved.exec()).cw).toBe('Old warning');
-		expect(preserved.query.set.mock.calls[0][0]).not.toHaveProperty('cw');
-		const cleared = createEndpoint();
-		expect((await cleared.exec({ cw: null })).cw).toBeNull();
-	});
-
-	test('removes stale search content when an edit leaves only attachments', async () => {
-		const { exec, search } = createEndpoint();
-		const updated = await exec({ text: null, cw: null });
-		expect(search.indexNote).not.toHaveBeenCalled();
-		expect(search.unindexNote).toHaveBeenCalledExactlyOnceWith(updated);
-	});
-
-	test('keeps indexing the warning when only the body is removed', async () => {
-		const { exec, search } = createEndpoint();
-		const updated = await exec({ text: null });
-		expect(search.indexNote).toHaveBeenCalledExactlyOnceWith(updated);
-		expect(search.unindexNote).not.toHaveBeenCalled();
-	});
-
 	test('rejects sensitive text when preserving the original public visibility would bypass filtering', async () => {
-		const { exec, utility, repository } = createEndpoint({ cw: null });
+		const { exec, utility, repository } = createEndpoint({});
 		utility.isKeyWordIncluded.mockReturnValue(true);
 		await expect(exec()).rejects.toMatchObject({ code: 'CONTAINS_SENSITIVE_WORDS' });
 		expect(repository.createQueryBuilder).not.toHaveBeenCalled();
 	});
 
 	test('detects a concurrent change or deletion without publishing an update', async () => {
-		const { exec, note, query, events, search } = createEndpoint();
+		const { exec, note, query, events } = createEndpoint();
 		query.execute.mockResolvedValue({ affected: 0, raw: [] });
 		await expect(exec()).rejects.toMatchObject({ code: 'EDIT_CONFLICT' });
 		expect(query.where).toHaveBeenCalledWith('"id" = :id AND "userId" = :userId AND "userHost" IS NULL', { id: note.id, userId: me.id });
 		expect(query.andWhere).toHaveBeenCalledWith(expect.stringContaining('"threadId" IS NOT DISTINCT FROM :previousThreadId'), {
-			previousText: note.text, previousCw: note.cw, previousThreadId: note.threadId,
+			previousText: note.text, previousThreadId: note.threadId,
 			previousFileIds: note.fileIds, previousReactionAcceptance: note.reactionAcceptance,
+			previousChannelId: note.channelId, previousVisibility: note.visibility, previousLocalOnly: note.localOnly,
 		});
 		expect(events.publishNoteStream).not.toHaveBeenCalled();
-		expect(search.indexNote).not.toHaveBeenCalled();
 	});
 
 	test('returns counters from the database update without overwriting a concurrent reaction', async () => {
@@ -218,8 +209,8 @@ describe('notes/update endpoint', () => {
 			{ id: 'first', userId: me.id, type: 'image/jpeg' },
 			{ id: 'second', userId: me.id, type: 'video/mp4' },
 		]);
-		const result = await exec({ text: null, cw: null, fileIds: ['second', 'first'] });
-		expect(result).toMatchObject({ id: note.id, text: null, cw: null, fileIds: ['second', 'first'], attachedFileTypes: ['video/mp4', 'image/jpeg'], reactions: note.reactions, repliesCount: note.repliesCount });
+		const result = await exec({ text: null, fileIds: ['second', 'first'] });
+		expect(result).toMatchObject({ id: note.id, text: null, fileIds: ['second', 'first'], attachedFileTypes: ['video/mp4', 'image/jpeg'], reactions: note.reactions, repliesCount: note.repliesCount });
 		expect(query.set.mock.calls[0][0]).not.toHaveProperty('poll');
 		expect(query.set.mock.calls[0][0]).not.toHaveProperty('visibility');
 		expect(events.publishNoteStream).toHaveBeenCalledWith(result, 'updated', expect.objectContaining({ fileIds: ['second', 'first'], text: null }));
@@ -262,20 +253,20 @@ describe('notes/update endpoint', () => {
 
 	test('rejects an empty result and does not silently turn a quote into a pure renote', async () => {
 		const { exec, repository } = createEndpoint({ hasPoll: false });
-		await expect(exec({ text: null, cw: null, fileIds: [] })).rejects.toMatchObject({ code: 'EMPTY_NOTE' });
+		await expect(exec({ text: null, fileIds: [] })).rejects.toMatchObject({ code: 'EMPTY_NOTE' });
 		expect(repository.createQueryBuilder).not.toHaveBeenCalled();
 	});
 
 	test('allows a poll-only edit without replacing its poll', async () => {
 		const { exec, query } = createEndpoint({ text: 'before', hasPoll: true });
-		const result = await exec({ text: null, cw: null, fileIds: [] });
+		const result = await exec({ text: null, fileIds: [] });
 		expect(result).toMatchObject({ text: null, hasPoll: true, fileIds: [] });
 		expect(query.set.mock.calls[0][0]).not.toHaveProperty('hasPoll');
 	});
 
 	test('allows a packet-only edit without altering the attached packet or charging again', async () => {
 		const { exec, query } = createEndpoint({ text: 'before', hasRedPacket: true });
-		const result = await exec({ text: null, cw: null, fileIds: [] });
+		const result = await exec({ text: null, fileIds: [] });
 		expect(result).toMatchObject({ text: null, hasRedPacket: true, fileIds: [] });
 		expect(query.set.mock.calls[0][0]).not.toHaveProperty('hasRedPacket');
 	});
@@ -287,25 +278,18 @@ describe('notes/update endpoint', () => {
 		expect(contentValidator.updateMediaTimelines).toHaveBeenCalledExactlyOnceWith(updated);
 	});
 
-	test.each(['text', 'cw', 'fileIds', 'reactionAcceptance'] as const)('rejects a stale editor snapshot for %s', async field => {
+	test.each(['text', 'fileIds', 'reactionAcceptance'] as const)('rejects a stale editor snapshot for %s', async field => {
 		const { exec, note, repository } = createEndpoint();
-		const expected = { text: note.text, cw: note.cw, fileIds: note.fileIds, reactionAcceptance: note.reactionAcceptance };
-		const changed = { text: 'older text', cw: 'older cw', fileIds: [], reactionAcceptance: 'likeOnly' };
+		const expected = { text: note.text, fileIds: note.fileIds, reactionAcceptance: note.reactionAcceptance };
+		const changed = { text: 'older text', fileIds: [], reactionAcceptance: 'likeOnly' };
 		await expect(exec({ expected: { ...expected, [field]: changed[field] } })).rejects.toMatchObject({ code: 'EDIT_CONFLICT' });
 		expect(repository.createQueryBuilder).not.toHaveBeenCalled();
 	});
 
 	test('accepts matching editor content even when reaction counts changed', async () => {
 		const { exec, note } = createEndpoint({ reactions: { like: 99 } });
-		const expected = { text: note.text, cw: note.cw, fileIds: note.fileIds, reactionAcceptance: note.reactionAcceptance };
+		const expected = { text: note.text, fileIds: note.fileIds, reactionAcceptance: note.reactionAcceptance };
 		expect(await exec({ expected, reactionAcceptance: 'nonSensitiveOnly' })).toMatchObject({ reactions: { like: 99 }, reactionAcceptance: 'nonSensitiveOnly' });
-	});
-
-	test('logs index failure without reporting a saved edit as failed', async () => {
-		const { exec, search, logger } = createEndpoint();
-		search.indexNote.mockRejectedValue(new Error('search unavailable'));
-		await expect(exec()).resolves.toMatchObject({ id: 'comment', text: 'New text #NewTag :newemoji:' });
-		expect(logger.logger.error).toHaveBeenCalled();
 	});
 
 	test('sends an ActivityPub Update with the existing object and audience', async () => {
@@ -333,5 +317,86 @@ describe('notes/update endpoint', () => {
 		await exec();
 		expect(render.renderNote).not.toHaveBeenCalled();
 		expect(meta).toMatchObject({ requireCredential: true, kind: 'write:notes', prohibitMoved: true });
+	});
+
+	test.each(['public', 'home'] as const)('moves an original %s post without changing its audience or discussion', async visibility => {
+		const { exec, note, transaction, repository, contentValidator, query, delivery } = createEndpoint({ replyId: null, renoteId: null, visibility, localOnly: false, channelId: 'source', hasPoll: true });
+		const updated = await exec({ channelId: 'destination' });
+		expect(updated).toMatchObject({ channelId: 'destination', visibility, localOnly: false, repliesCount: note.repliesCount, renoteCount: note.renoteCount });
+		expect(query.set.mock.calls[0][0]).not.toHaveProperty('visibility');
+		expect(query.set.mock.calls[0][0]).not.toHaveProperty('localOnly');
+		expect(repository.query).toHaveBeenCalledWith(expect.stringContaining('"renoteChannelId" = (SELECT "channelId"'), [note.id]);
+		expect(transaction.query).toHaveBeenCalledWith(expect.stringContaining('ORDER BY id FOR UPDATE'), [['destination', 'source']]);
+		expect(transaction.query).toHaveBeenCalledWith(expect.stringContaining('"pinnedNoteIds" = ARRAY'), [['destination', 'source']]);
+		expect(contentValidator.updateChannelTimelines).toHaveBeenCalledExactlyOnceWith(note, updated, transaction);
+		expect(delivery.execute).toHaveBeenCalledOnce();
+	});
+
+	test('can clear a channel without enabling federation', async () => {
+		const { exec, note, transaction, contentValidator } = createEndpoint({ replyId: null, renoteId: null, channelId: 'source', localOnly: true });
+		const updated = await exec({ channelId: null });
+		expect(updated).toMatchObject({ channelId: null, localOnly: true, visibility: 'public' });
+		expect(contentValidator.updateChannelTimelines).toHaveBeenCalledExactlyOnceWith(note, updated, transaction);
+	});
+
+	test('cannot bypass public-post policy by removing a channel', async () => {
+		const { exec, roleService, repository } = createEndpoint({ replyId: null, renoteId: null, channelId: 'source' });
+		roleService.getUserPolicies.mockResolvedValue({ canPublicNote: false });
+		await expect(exec({ channelId: null })).rejects.toMatchObject({ code: 'CANNOT_UPDATE_CHANNEL' });
+		expect(repository.manager.transaction).not.toHaveBeenCalled();
+	});
+
+	test('restricted authors can move between channels or clear a home post without making it public', async () => {
+		const first = createEndpoint({ replyId: null, renoteId: null, channelId: 'source' });
+		first.roleService.getUserPolicies.mockResolvedValue({ canPublicNote: false });
+		await expect(first.exec({ channelId: 'destination' })).resolves.toMatchObject({ channelId: 'destination' });
+		const second = createEndpoint({ replyId: null, renoteId: null, channelId: 'source', visibility: 'home' });
+		second.roleService.getUserPolicies.mockResolvedValue({ canPublicNote: false });
+		await expect(second.exec({ channelId: null })).resolves.toMatchObject({ channelId: null, visibility: 'home' });
+	});
+
+	test.each([
+		{ visibility: 'followers' }, { visibility: 'specified' }, { replyId: 'parent' }, { renoteId: 'quote' },
+	] as Partial<MiNote>[])('rejects channel reassignment that changes a restricted relationship: %j', async override => {
+		const { exec, repository } = createEndpoint({ replyId: null, renoteId: null, ...override });
+		await expect(exec({ channelId: 'destination' })).rejects.toMatchObject({ code: 'CANNOT_UPDATE_CHANNEL' });
+		expect(repository.manager.transaction).not.toHaveBeenCalled();
+	});
+
+	test('does not require an active channel when its membership is unchanged', async () => {
+		const { exec, transaction, contentValidator } = createEndpoint({ channelId: 'archived' });
+		await expect(exec({ channelId: 'archived' })).resolves.toMatchObject({ channelId: 'archived' });
+		expect(transaction.findOneBy).not.toHaveBeenCalled();
+		expect(contentValidator.updateChannelTimelines).not.toHaveBeenCalled();
+	});
+
+	test('rejects a missing or archived destination inside the transaction', async () => {
+		const { exec, transaction, query } = createEndpoint({ replyId: null, renoteId: null });
+		transaction.findOneBy.mockResolvedValue(null);
+		await expect(exec({ channelId: 'destination' })).rejects.toMatchObject({ code: 'NO_SUCH_CHANNEL' });
+		expect(query.execute).not.toHaveBeenCalled();
+	});
+
+	test('detects stale channel snapshots before attempting to move', async () => {
+		const { exec, note, repository } = createEndpoint({ replyId: null, renoteId: null, channelId: 'source' });
+		await expect(exec({ channelId: 'destination', expected: { text: note.text, fileIds: note.fileIds, channelId: null } })).rejects.toMatchObject({ code: 'EDIT_CONFLICT' });
+		expect(repository.manager.transaction).not.toHaveBeenCalled();
+	});
+
+	test('does not update channel counts or publish when the optimistic update loses a race', async () => {
+		const { exec, query, transaction, events, contentValidator } = createEndpoint({ replyId: null, renoteId: null });
+		query.execute.mockResolvedValue({ affected: 0, raw: [] });
+		await expect(exec({ channelId: 'destination' })).rejects.toMatchObject({ code: 'EDIT_CONFLICT' });
+		expect(transaction.update).not.toHaveBeenCalled();
+		expect(transaction.query).not.toHaveBeenCalledWith(expect.stringContaining('UPDATE channel'), expect.anything());
+		expect(contentValidator.updateChannelTimelines).not.toHaveBeenCalled();
+		expect(events.publishNoteStream).not.toHaveBeenCalled();
+	});
+
+	test('validates sensitive content when moving a public channel post to the ordinary timeline', async () => {
+		const { exec, utility, repository } = createEndpoint({ replyId: null, renoteId: null, channelId: 'source' });
+		utility.isKeyWordIncluded.mockReturnValue(true);
+		await expect(exec({ channelId: null })).rejects.toMatchObject({ code: 'CONTAINS_SENSITIVE_WORDS' });
+		expect(repository.manager.transaction).not.toHaveBeenCalled();
 	});
 });

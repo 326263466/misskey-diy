@@ -5,8 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_gaps">
-	<MkPaginationBar v-slot="{ items, page }" v-model:page="currentPage" :items="filteredLogs">
-		<div v-if="logs.length > 0" :class="$style.toolbar">
+	<MkPaginationBar v-slot="{ items, page }" v-model:page="currentPage" :items="filteredLogs" :total="inModal ? filteredLogs.length : undefined" :showPagination="!inModal">
+		<div v-if="logs.length > 0" :class="[$style.toolbar, { [$style.stickyToolbar]: !inModal }]">
 			<MkSwitch v-model="showingSuccessLogs">
 				<template #label>{{ i18n.ts._customEmojisManager._logs.showSuccessLogSwitch }}</template>
 			</MkSwitch>
@@ -37,13 +37,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</div>
 						</td>
 						<td><span class="_adminTableStatus" :style="{ '--admin-statusColor': log.failed ? 'var(--MI_THEME-error)' : 'var(--MI_THEME-success)' }">{{ log.failed ? i18n.ts._customEmojisManager._logs.failed : i18n.ts.done }}</span></td>
-						<td><span class="_selectable" :class="$style.error">{{ log.error || '-' }}</span></td>
-						<td class="_adminTableActions"><button type="button" class="_button _textButton" @click="copyLog(log)">{{ i18n.ts.copy }}</button></td>
+						<td><span class="_selectable _adminTableText" :title="log.error ?? undefined">{{ log.error || '-' }}</span></td>
+						<td class="_adminTableActions"><MkCopyButton class="_textButton" :text="[String(log.failed), log.url, log.name, log.error ?? ''].join('\t')" textOnly/></td>
 					</tr>
 				</tbody>
 			</table>
 		</div>
-		<div v-else>{{ logs.length === 0 ? i18n.ts._customEmojisManager._logs.logNothing : i18n.ts._customEmojisManager._logs.failureLogNothing }}</div>
+		<MkResult v-else type="empty" :class="{ [$style.modalEmpty]: inModal }" :text="logs.length === 0 ? i18n.ts._customEmojisManager._logs.logNothing : i18n.ts._customEmojisManager._logs.failureLogNothing"/>
 	</MkPaginationBar>
 	<Teleport to="#misskey-popups" defer>
 		<MkModalWindow v-if="copyOpen" :width="760" :height="480" autoHeight @closed="copyOpen = false">
@@ -59,17 +59,20 @@ import { computed, ref, watch } from 'vue';
 import type { RequestLogItem } from '@/pages/admin/custom-emojis-manager.impl.js';
 import type { GridSetting } from '@/components/grid/grid.js';
 import MkButton from '@/components/MkButton.vue';
+import MkCopyButton from '@/components/MkCopyButton.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkPaginationBar from '@/components/MkPaginationBar.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkGrid from '@/components/grid/MkGrid.vue';
 import { i18n } from '@/i18n.js';
-import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { copyGridDataToClipboard } from '@/components/grid/grid-utils.js';
 
 const props = defineProps<{
 	logs: RequestLogItem[];
+	inModal?: boolean;
 }>();
+
+const inModal = props.inModal ?? false;
 
 const showingSuccessLogs = ref(false);
 const copyOpen = ref(false);
@@ -108,10 +111,6 @@ function openCopyWindow(items: RequestLogItem[]) {
 	copyOpen.value = true;
 }
 
-function copyLog(log: RequestLogItem) {
-	return copyToClipboard([String(log.failed), log.url, log.name, log.error ?? ''].join('\t'));
-}
-
 watch([() => props.logs, showingSuccessLogs], () => { currentPage.value = 1; });
 </script>
 
@@ -130,6 +129,13 @@ watch([() => props.logs, showingSuccessLogs], () => { currentPage.value = 1; });
 	gap: 12px;
 }
 
+.stickyToolbar {
+	position: sticky;
+	top: calc(var(--MI-stickyTop, 0px) - var(--MI-pageStickyOffset, 0px));
+	z-index: 1;
+	background: var(--MI_THEME-panel);
+}
+
 .nameColumn { width: 190px; }
 .stateColumn { width: 90px; }
 .errorColumn { width: 240px; }
@@ -143,10 +149,8 @@ watch([() => props.logs, showingSuccessLogs], () => { currentPage.value = 1; });
 	white-space: nowrap;
 }
 
-.error {
-	display: block;
-	max-height: 4.5em;
-	overflow: auto;
-	overflow-wrap: anywhere;
+.modalEmpty {
+	padding: 0;
 }
+
 </style>

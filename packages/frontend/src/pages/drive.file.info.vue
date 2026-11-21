@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkMediaList :mediaList="[file]" :user="file.user"></MkMediaList>
 		</div>
 		<div :class="$style.fileQuickActionsRoot">
-			<button class="_button" :class="$style.fileNameEditBtn" @click="rename()">
+			<button class="_button" :class="$style.fileNameEditBtn" :disabled="actionsDisabled" @click="rename()">
 				<h2 class="_nowrap" :class="$style.fileName">{{ file.name }}</h2>
 				<i class="ti ti-pencil" :class="$style.fileNameEditIcon"></i>
 			</button>
@@ -19,28 +19,28 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-tooltip="i18n.ts.createNoteFromTheFile" class="_button" :class="$style.fileQuickActionsOthersButton" :aria-label="i18n.ts.createNoteFromTheFile" @click="postThis()">
 					<i class="ti ti-pencil"></i>
 				</button>
-				<button v-if="file.isSensitive" v-tooltip="i18n.ts.unmarkAsSensitive" class="_button" :class="$style.fileQuickActionsOthersButton" :aria-label="i18n.ts.unmarkAsSensitive" @click="toggleSensitive()">
+				<button v-if="file.isSensitive" v-tooltip="i18n.ts.unmarkAsSensitive" class="_button" :class="$style.fileQuickActionsOthersButton" :aria-label="i18n.ts.unmarkAsSensitive" :disabled="actionsDisabled" @click="toggleSensitive()">
 					<i class="ti ti-eye"></i>
 				</button>
-				<button v-else v-tooltip="i18n.ts.markAsSensitive" class="_button" :class="$style.fileQuickActionsOthersButton" :aria-label="i18n.ts.markAsSensitive" @click="toggleSensitive()">
+				<button v-else v-tooltip="i18n.ts.markAsSensitive" class="_button" :class="$style.fileQuickActionsOthersButton" :aria-label="i18n.ts.markAsSensitive" :disabled="actionsDisabled" @click="toggleSensitive()">
 					<i class="ti ti-eye-exclamation"></i>
 				</button>
 				<a v-tooltip="i18n.ts.download" :href="file.url" :download="file.name" class="_button" :class="$style.fileQuickActionsOthersButton" :aria-label="i18n.ts.download">
 					<i class="ti ti-download"></i>
 				</a>
-				<button v-tooltip="i18n.ts.delete" class="_button" :class="[$style.fileQuickActionsOthersButton, $style.danger]" :aria-label="i18n.ts.delete" @click="deleteFile()">
+				<button v-tooltip="i18n.ts.delete" class="_button" :class="[$style.fileQuickActionsOthersButton, $style.danger]" :aria-label="i18n.ts.delete" :disabled="actionsDisabled" @click="deleteFile()">
 					<i class="ti ti-trash"></i>
 				</button>
 			</div>
 		</div>
 		<div class="_gaps_s">
-			<button class="_button" :class="$style.kvEditBtn" @click="move()">
+			<button class="_button" :class="$style.kvEditBtn" :disabled="actionsDisabled" @click="move()">
 				<MkKeyValue>
 					<template #key>{{ i18n.ts.folder }}</template>
 					<template #value>{{ folderHierarchy.join(' > ') }}<i class="ti ti-pencil" :class="$style.kvEditIcon"></i></template>
 				</MkKeyValue>
 			</button>
-			<button class="_button" :class="$style.kvEditBtn" @click="describe()">
+			<button class="_button" :class="$style.kvEditBtn" :disabled="actionsDisabled" @click="describe()">
 				<MkKeyValue :class="$style.multiline">
 					<template #key>{{ i18n.ts.description }}</template>
 					<template #value>{{ file.comment ? file.comment : `(${i18n.ts.none})` }}<i class="ti ti-pencil" :class="$style.kvEditIcon"></i></template>
@@ -69,7 +69,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, inject } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkMediaList from '@/components/MkMediaList.vue';
 import MkKeyValue from '@/components/MkKeyValue.vue';
@@ -78,8 +78,9 @@ import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { useRouter } from '@/router.js';
-import { selectDriveFolder } from '@/utility/drive.js';
+import { moveDriveFilesWithDialog } from '@/utility/drive-management.js';
 import { globalEvents } from '@/events.js';
+import { DI } from '@/di.js';
 
 const router = useRouter();
 
@@ -88,7 +89,10 @@ const props = defineProps<{
 }>();
 
 const fetching = ref(true);
+const moving = ref(false);
+const pageActive = inject(DI.pageActive, ref(true));
 const file = ref<Misskey.entities.DriveFile>();
+const actionsDisabled = computed(() => fetching.value || moving.value || !pageActive.value || file.value?.id !== props.fileId);
 const folderHierarchy = computed(() => {
 	if (!file.value) return [i18n.ts.drive];
 	const folderNames = [i18n.ts.drive];
@@ -124,27 +128,21 @@ function postThis() {
 	});
 }
 
-function move() {
-	if (file.value == null) return;
-
-	const f = file.value;
-
-	selectDriveFolder(null).then(({ canceled, folders }) => {
-		if (canceled) return;
-		// 失败提示由 apiWithDialog 处理
-		os.apiWithDialog('drive/files/update', {
-			fileId: f.id,
-			folderId: folders[0] ? folders[0].id : null,
-		}).then(async updated => {
-			globalEvents.emit('driveFilesUpdated', [updated]);
-			os.toast(i18n.ts.moved, 'success');
-			await _fetch_();
-		}, () => {});
-	});
+async function move() {
+	if (actionsDisabled.value || file.value == null) return;
+	const target = file.value;
+	const canMove = () => pageActive.value && file.value?.id === target.id && props.fileId === target.id;
+	moving.value = true;
+	try {
+		const [updated] = await moveDriveFilesWithDialog([target], canMove);
+		if (updated && canMove() && file.value) file.value = { ...file.value, folderId: updated.folderId, folder: updated.folder };
+	} finally {
+		moving.value = false;
+	}
 }
 
 function toggleSensitive() {
-	if (file.value == null) return;
+	if (actionsDisabled.value || file.value == null) return;
 
 	os.apiWithDialog('drive/files/update', {
 		fileId: file.value.id,
@@ -156,7 +154,7 @@ function toggleSensitive() {
 }
 
 function rename() {
-	if (file.value == null) return;
+	if (actionsDisabled.value || file.value == null) return;
 
 	const f = file.value;
 
@@ -178,7 +176,7 @@ function rename() {
 }
 
 async function describe() {
-	if (file.value == null) return;
+	if (actionsDisabled.value || file.value == null) return;
 
 	const f = file.value;
 
@@ -201,22 +199,33 @@ async function describe() {
 }
 
 async function deleteFile() {
-	if (file.value == null) return;
+	if (actionsDisabled.value || file.value == null) return;
+	const target = file.value;
+	if (target.id !== props.fileId) return;
 
 	const { canceled } = await os.confirm({
 		type: 'warning',
-		text: i18n.tsx.driveFileDeleteConfirm({ name: file.value.name }),
+		title: i18n.tsx.driveFileDeleteConfirm({ name: target.name }),
+		text: i18n.ts._dialog.deleteFileDescription,
+		okText: i18n.ts.delete,
+		cancelText: i18n.ts.cancel,
 	});
-	if (canceled) return;
+	if (canceled || file.value?.id !== target.id || props.fileId !== target.id) return;
 
-	await os.apiWithDialog('drive/files/delete', {
-		fileId: file.value.id,
-	});
-	os.toast(i18n.ts.deleteSucceeded, 'success');
+	try {
+		await os.apiWithDialog('drive/files/delete', {
+			fileId: target.id,
+		});
+		os.toast(i18n.ts.deleteSucceeded, 'success');
 
-	globalEvents.emit('driveFilesDeleted', [file.value]);
+		globalEvents.emit('driveFilesDeleted', [target]);
 
-	router.replace('/my/drive');
+		if (file.value?.id === target.id && props.fileId === target.id) {
+			router.replace('/my/drive');
+		}
+	} catch {
+		// apiWithDialog 已显示失败原因，保留文件供重试。
+	}
 }
 
 onMounted(async () => {
@@ -227,10 +236,7 @@ onMounted(async () => {
 <style lang="scss" module>
 
 .filePreviewRoot {
-	background: var(--MI_THEME-panel);
-	border-radius: var(--MI-radius);
-	// MkMediaList 内の上部マージン 4px
-	padding: calc(1rem - 4px) 1rem 1rem;
+	min-width: 0;
 }
 
 .fileQuickActionsRoot {
@@ -248,7 +254,6 @@ onMounted(async () => {
 
 .fileQuickActionsOthers {
 	margin-left: auto;
-	margin-right: 1rem;
 	display: flex;
 	gap: 8px;
 
@@ -276,7 +281,7 @@ onMounted(async () => {
 }
 
 .fileNameEditBtn {
-	padding: .5rem 1rem;
+	padding: .5rem 0;
 	display: flex;
 	align-items: center;
 	min-width: 0;
@@ -306,7 +311,7 @@ onMounted(async () => {
 }
 
 .fileMetaDataChildren {
-	padding: .5rem 1rem;
+	padding: .5rem 0;
 }
 
 .multiline {
@@ -317,7 +322,7 @@ onMounted(async () => {
 	text-align: start;
 	display: block;
 	width: 100%;
-	padding: .5rem 1rem;
+	padding: .5rem 0;
 	border-radius: var(--MI-radius);
 
 	.kvEditIcon {

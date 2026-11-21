@@ -4,29 +4,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkPagination :paginator="paginator" :direction="direction" :autoLoad="autoLoad" :pullToRefresh="pullToRefresh" :withControl="withControl" :pageEmpty="pageEmpty">
-	<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts.noNotes" :page="pageEmpty" :loading="fetching"/></template>
+<MkPagination :paginator="paginator" :direction="direction" :autoLoad="autoLoad" :pullToRefresh="pullToRefresh" :withControl="withControl" :controlTarget="controlTarget" :showReload="showReload" :pageEmpty="pageEmpty">
+	<template #empty="{ fetching }"><slot name="empty" :fetching="fetching"><MkResult type="empty" :text="i18n.ts.noNotes" :page="pageEmpty" :loading="fetching"/></slot></template>
+	<template v-if="$slots.loading" #loading><slot name="loading"></slot></template>
 
 	<template #default="{ items: notes }">
-		<div :class="[$style.root, { [$style.noGap]: noGap, '_gaps': !noGap }, noGap ? '_card' : null]">
+		<div :class="[$style.root, { [$style.noGap]: noGap, [$style.plain]: plain, '_gaps': !noGap && !plain, '_cardStack': !noGap && !plain }, noGap && !plain ? '_card' : null]">
 			<template v-for="(note, i) in notes" :key="note.id">
-				<div
-					v-if="i > 0 && isSeparatorNeeded(notes[i - 1].createdAt, note.createdAt)"
-					:data-scroll-anchor="note.id"
-					:class="[{ '_gaps': !noGap }, { [$style.lastNoteItem]: i === notes.length - 1 }]"
-				>
-					<MkNote :class="[$style.note, { [$style.lastNote]: i === notes.length - 1 }, !noGap ? '_card' : null]" :note="note" :withHardMute="true"/>
-					<div v-if="note._shouldInsertAd_" :class="[$style.ad, !noGap ? '_card' : null]">
-						<MkAd edgeToEdge :preferForms="['horizontal', 'horizontal-big']"/>
-					</div>
+				<div v-if="note._shouldInsertAd_" :data-scroll-anchor="note.id">
+					<MkNote :class="[$style.note, { [$style.lastNote]: i === notes.length - 1 }, !noGap && !plain ? '_card' : null]" :note="note" :withHardMute="true" :plain="plain"/>
+					<MkAd/>
 				</div>
-				<div v-else-if="note._shouldInsertAd_" :class="[{ '_gaps': !noGap }, { [$style.lastNoteItem]: i === notes.length - 1 }]" :data-scroll-anchor="note.id">
-					<MkNote :class="[$style.note, { [$style.lastNote]: i === notes.length - 1 }, !noGap ? '_card' : null]" :note="note" :withHardMute="true"/>
-					<div :class="[$style.ad, !noGap ? '_card' : null]">
-						<MkAd edgeToEdge :preferForms="['horizontal', 'horizontal-big']"/>
-					</div>
-				</div>
-				<MkNote v-else :class="[$style.note, { [$style.lastNote]: i === notes.length - 1 }, !noGap ? '_card' : null]" :note="note" :withHardMute="true" :data-scroll-anchor="note.id"/>
+				<MkNote v-else :class="[$style.note, { [$style.lastNote]: i === notes.length - 1 }, !noGap && !plain ? '_card' : null]" :note="note" :withHardMute="true" :plain="plain" :data-scroll-anchor="note.id"/>
 			</template>
 		</div>
 	</template>
@@ -41,17 +30,20 @@ import MkNote from '@/components/MkNote.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { i18n } from '@/i18n.js';
 import { useGlobalEvent } from '@/events.js';
-import { isSeparatorNeeded } from '@/utility/timeline-date-separate.js';
 
 const props = withDefaults(defineProps<MkPaginationOptions & {
 	paginator: T;
 	noGap?: boolean;
+	plain?: boolean;
 }>(), {
 	autoLoad: true,
 	direction: 'down',
 	pullToRefresh: true,
 	withControl: true,
+	showReload: true,
 	pageEmpty: false,
+	noGap: true,
+	plain: false,
 });
 
 useGlobalEvent('noteDeleted', (noteId) => {
@@ -82,16 +74,9 @@ defineExpose({
 		}
 
 		.lastNote {
-			border-bottom: none;
+			border-bottom-color: transparent;
 		}
 
-		.lastNoteItem > .ad {
-			border-bottom: none;
-		}
-
-		.ad {
-			border-bottom: var(--MI-divider);
-		}
 	}
 
 	&:not(.noGap) {
@@ -101,20 +86,10 @@ defineExpose({
 			background: var(--MI_THEME-panel);
 			border-radius: var(--MI-cardRadius);
 		}
-
-		.ad {
-			overflow: clip;
-		}
 	}
 
 	.note {
 		position: relative;
-
-		&:hover {
-			z-index: 1;
-			background: var(--MI_THEME-panelHighlight);
-			box-shadow: 0 4px 16px color-mix(in srgb, var(--MI_THEME-shadow) 35%, transparent);
-		}
 
 		&:active {
 			background: color-mix(in srgb, var(--MI_THEME-panelHighlight) 72%, var(--MI_THEME-panel));
@@ -122,7 +97,21 @@ defineExpose({
 	}
 }
 
-.ad:empty {
-	display: none;
+.root.plain {
+	background: transparent;
+	border-radius: 0;
+
+	.note {
+		padding-block: var(--MI-cardPadding);
+		background: transparent;
+		border-radius: 0;
+		border-bottom: var(--MI-divider);
+	}
+
+	> .note:first-child,
+	> div:first-child > .note { padding-top: 0; }
+	.lastNote { border-bottom-color: transparent; }
 }
+
+.root.plain.noGap .note { background: transparent; }
 </style>

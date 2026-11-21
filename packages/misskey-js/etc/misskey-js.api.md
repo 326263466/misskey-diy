@@ -4,13 +4,13 @@
 
 ```ts
 
-import type { AuthenticationResponseJSON } from '@simplewebauthn/browser';
+import type { AuthenticationResponseJSON as AuthenticationResponseJSON_2 } from '@simplewebauthn/browser';
 import { EventEmitter } from 'eventemitter3';
 import { Options } from 'reconnecting-websocket';
 import type { PublicKeyCredentialCreationOptionsJSON as PublicKeyCredentialCreationOptionsJSON_2 } from '@simplewebauthn/browser';
 import type { PublicKeyCredentialRequestOptionsJSON as PublicKeyCredentialRequestOptionsJSON_2 } from '@simplewebauthn/browser';
 import _ReconnectingWebSocket from 'reconnecting-websocket';
-import type { RegistrationResponseJSON } from '@simplewebauthn/browser';
+import type { RegistrationResponseJSON as RegistrationResponseJSON_2 } from '@simplewebauthn/browser';
 
 // Warning: (ae-forgotten-export) The symbol "components" needs to be exported by the entry point index.d.ts
 //
@@ -527,15 +527,6 @@ type AdminWalletAdjustRequest = operations['admin___wallet___adjust']['requestBo
 type AdminWalletAdjustResponse = operations['admin___wallet___adjust']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
-type AdminWalletShowSettingsResponse = operations['admin___wallet___show-settings']['responses']['200']['content']['application/json'];
-
-// @public (undocumented)
-type AdminWalletUpdateSettingsRequest = operations['admin___wallet___update-settings']['requestBody']['content']['application/json'];
-
-// @public (undocumented)
-type AdminWalletUpdateSettingsResponse = operations['admin___wallet___update-settings']['responses']['200']['content']['application/json'];
-
-// @public (undocumented)
 type Announcement = components['schemas']['Announcement'];
 
 // @public (undocumented)
@@ -654,6 +645,9 @@ type ApShowRequest = operations['ap___show']['requestBody']['content']['applicat
 type ApShowResponse = operations['ap___show']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+export const ARTICLE_READ_MIN_PROGRESS = 0.7;
+
+// @public (undocumented)
 type ArticlesCommentsCreateRequest = operations['articles___comments___create']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -733,6 +727,9 @@ type ArticlesTagsRequest = operations['articles___tags']['requestBody']['content
 
 // @public (undocumented)
 type ArticlesTagsResponse = operations['articles___tags']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type ArticlesTrackRequest = operations['articles___track']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
 type AuthAcceptRequest = operations['auth___accept']['requestBody']['content']['application/json'];
@@ -824,6 +821,10 @@ export type Channels = {
             followed: (payload: UserDetailed | UserLite) => void;
             unfollow: (payload: UserDetailed) => void;
             meUpdated: (payload: UserDetailed) => void;
+            userRemarkUpdated: (payload: {
+                userId: string;
+                remarkName: string | null;
+            }) => void;
             pageEvent: (payload: PageEvent) => void;
             urlUploadFinished: (payload: {
                 marker: string;
@@ -900,6 +901,42 @@ export type Channels = {
         };
         events: {
             note: (payload: Note) => void;
+        };
+        receives: null;
+    };
+    article: {
+        params: null;
+        events: {
+            ready: (payload: null) => void;
+            updated: (payload: Page) => void;
+            unavailable: (payload: {
+                id: string;
+            }) => void;
+            retry: (payload: {
+                id: string;
+            }) => void;
+        };
+        receives: {
+            subscribe: {
+                id: string;
+            };
+            unsubscribe: {
+                id: string;
+            };
+            refresh: {
+                id: string;
+            };
+        };
+    };
+    articleTimeline: {
+        params: {
+            categoryId?: string;
+            tag?: string;
+            following?: boolean;
+        };
+        events: {
+            article: (payload: Page) => void;
+            ready: (payload: null) => void;
         };
         receives: null;
     };
@@ -1145,6 +1182,9 @@ type ChannelsCreateResponse = operations['channels___create']['responses']['200'
 type ChannelsFavoriteRequest = operations['channels___favorite']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type ChannelsFeaturedRequest = operations['channels___featured']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
 type ChannelsFeaturedResponse = operations['channels___featured']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
@@ -1166,6 +1206,9 @@ type ChannelsMuteDeleteRequest = operations['channels___mute___delete']['request
 type ChannelsMuteListResponse = operations['channels___mute___list']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type ChannelsMyFavoritesRequest = operations['channels___my-favorites']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
 type ChannelsMyFavoritesResponse = operations['channels___my-favorites']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
@@ -1179,6 +1222,12 @@ type ChannelsParticipantsRequest = operations['channels___participants']['reques
 
 // @public (undocumented)
 type ChannelsParticipantsResponse = operations['channels___participants']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type ChannelsRecentNotesRequest = operations['channels___recent-notes']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type ChannelsRecentNotesResponse = operations['channels___recent-notes']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type ChannelsSearchRequest = operations['channels___search']['requestBody']['content']['application/json'];
@@ -1499,6 +1548,9 @@ type ClipsListRequest = operations['clips___list']['requestBody']['content']['ap
 type ClipsListResponse = operations['clips___list']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type ClipsMyFavoritesRequest = operations['clips___my-favorites']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
 type ClipsMyFavoritesResponse = operations['clips___my-favorites']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
@@ -1529,7 +1581,6 @@ type ClipsUpdateResponse = operations['clips___update']['responses']['200']['con
 export const CONTENT_LIMITS: {
     readonly noteText: 2000;
     readonly commentText: 500;
-    readonly noteCw: 100;
     readonly articleTitle: 100;
     readonly articleSummary: 200;
     readonly articleText: 50000;
@@ -1992,9 +2043,6 @@ declare namespace entities {
         AdminUpdateUserNoteRequest,
         AdminWalletAdjustRequest,
         AdminWalletAdjustResponse,
-        AdminWalletShowSettingsResponse,
-        AdminWalletUpdateSettingsRequest,
-        AdminWalletUpdateSettingsResponse,
         AnnouncementsRequest,
         AnnouncementsResponse,
         AnnouncementsShowRequest,
@@ -2045,6 +2093,7 @@ declare namespace entities {
         ArticlesStatsResponse,
         ArticlesTagsRequest,
         ArticlesTagsResponse,
+        ArticlesTrackRequest,
         AuthAcceptRequest,
         AuthSessionGenerateRequest,
         AuthSessionGenerateResponse,
@@ -2064,6 +2113,7 @@ declare namespace entities {
         ChannelsCreateRequest,
         ChannelsCreateResponse,
         ChannelsFavoriteRequest,
+        ChannelsFeaturedRequest,
         ChannelsFeaturedResponse,
         ChannelsFollowRequest,
         ChannelsFollowedRequest,
@@ -2071,11 +2121,14 @@ declare namespace entities {
         ChannelsMuteCreateRequest,
         ChannelsMuteDeleteRequest,
         ChannelsMuteListResponse,
+        ChannelsMyFavoritesRequest,
         ChannelsMyFavoritesResponse,
         ChannelsOwnedRequest,
         ChannelsOwnedResponse,
         ChannelsParticipantsRequest,
         ChannelsParticipantsResponse,
+        ChannelsRecentNotesRequest,
+        ChannelsRecentNotesResponse,
         ChannelsSearchRequest,
         ChannelsSearchResponse,
         ChannelsShowRequest,
@@ -2174,6 +2227,7 @@ declare namespace entities {
         ClipsFavoriteRequest,
         ClipsListRequest,
         ClipsListResponse,
+        ClipsMyFavoritesRequest,
         ClipsMyFavoritesResponse,
         ClipsNotesRequest,
         ClipsNotesResponse,
@@ -2258,6 +2312,8 @@ declare namespace entities {
         FlashFeaturedRequest,
         FlashFeaturedResponse,
         FlashLikeRequest,
+        FlashListRequest,
+        FlashListResponse,
         FlashMyRequest,
         FlashMyResponse,
         FlashMyLikesRequest,
@@ -2335,8 +2391,6 @@ declare namespace entities {
         IBenefitsRedeemResponse,
         IChangePasswordRequest,
         ICheckinResponse,
-        ICheckinExchangeRequest,
-        ICheckinExchangeResponse,
         ICheckinHistoryRequest,
         ICheckinHistoryResponse,
         ICheckinMakeupRequest,
@@ -2394,8 +2448,6 @@ declare namespace entities {
         IUpdateEmailRequest,
         IUpdateEmailResponse,
         IWalletResponse,
-        IWalletExchangeRequest,
-        IWalletExchangeResponse,
         IWalletStatsRequest,
         IWalletStatsResponse,
         IWalletTipRequest,
@@ -2405,6 +2457,7 @@ declare namespace entities {
         IWebhooksCreateRequest,
         IWebhooksCreateResponse,
         IWebhooksDeleteRequest,
+        IWebhooksListRequest,
         IWebhooksListResponse,
         IWebhooksShowRequest,
         IWebhooksShowResponse,
@@ -2470,6 +2523,8 @@ declare namespace entities {
         NotesReactionsCreateRequest,
         NotesReactionsCreateResponse,
         NotesReactionsDeleteRequest,
+        NotesRecommendedRequest,
+        NotesRecommendedResponse,
         NotesRenotesRequest,
         NotesRenotesResponse,
         NotesRepliesRequest,
@@ -2507,6 +2562,7 @@ declare namespace entities {
         PagesCreateRequest,
         PagesCreateResponse,
         PagesDeleteRequest,
+        PagesFeaturedRequest,
         PagesFeaturedResponse,
         PagesLikeRequest,
         PagesShowRequest,
@@ -2644,18 +2700,26 @@ declare namespace entities {
         UsersRecommendationResponse,
         UsersRelationRequest,
         UsersRelationResponse,
+        UsersRemarksRequest,
+        UsersRemarksResponse,
         UsersReportAbuseRequest,
         UsersSearchRequest,
         UsersSearchResponse,
         UsersSearchByUsernameAndHostRequest,
         UsersSearchByUsernameAndHostResponse,
+        UsersSearchSuggestionsRequest,
+        UsersSearchSuggestionsResponse,
         UsersShowRequest,
         UsersShowResponse,
         UsersShowPartialBulkRequest,
         UsersShowPartialBulkResponse,
         UsersUpdateMemoRequest,
+        UsersUpdateRemarkRequest,
+        UsersUpdateRemarkResponse,
         V2AdminEmojiListRequest,
         V2AdminEmojiListResponse,
+        V2INotificationsRequest,
+        V2INotificationsResponse,
         VerifyEmailRequest,
         Error_2 as Error,
         UserLite,
@@ -2859,6 +2923,12 @@ type FlashFeaturedResponse = operations['flash___featured']['responses']['200'][
 type FlashLikeRequest = operations['flash___like']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type FlashListRequest = operations['flash___list']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type FlashListResponse = operations['flash___list']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type FlashMyLikesRequest = operations['flash___my-likes']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -3000,6 +3070,9 @@ type GalleryPostsUpdateRequest = operations['gallery___posts___update']['request
 type GalleryPostsUpdateResponse = operations['gallery___posts___update']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+export function getArticleReadThreshold(text: string): number;
+
+// @public (undocumented)
 type GetAvatarDecorationsResponse = operations['get-avatar-decorations']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
@@ -3052,7 +3125,7 @@ type I2faKeyDoneRequest_2 = {
     password: string;
     token?: string | null;
     name: string;
-    credential: RegistrationResponseJSON;
+    credential: RegistrationResponseJSON_2;
 };
 
 // @public (undocumented)
@@ -3126,12 +3199,6 @@ export interface IChannelConnection<Channel extends AnyOf<Channels> = AnyOf<Chan
     // (undocumented)
     send<T extends keyof Channel['receives']>(type: T, body: Channel['receives'][T]): void;
 }
-
-// @public (undocumented)
-type ICheckinExchangeRequest = operations['i___checkin-exchange']['requestBody']['content']['application/json'];
-
-// @public (undocumented)
-type ICheckinExchangeResponse = operations['i___checkin-exchange']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type ICheckinHistoryRequest = operations['i___checkin-history']['requestBody']['content']['application/json'];
@@ -3369,12 +3436,6 @@ type IUpdateRequest = operations['i___update']['requestBody']['content']['applic
 type IUpdateResponse = operations['i___update']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
-type IWalletExchangeRequest = operations['i___wallet___exchange']['requestBody']['content']['application/json'];
-
-// @public (undocumented)
-type IWalletExchangeResponse = operations['i___wallet___exchange']['responses']['200']['content']['application/json'];
-
-// @public (undocumented)
 type IWalletResponse = operations['i___wallet']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
@@ -3403,6 +3464,9 @@ type IWebhooksCreateResponse = operations['i___webhooks___create']['responses'][
 
 // @public (undocumented)
 type IWebhooksDeleteRequest = operations['i___webhooks___delete']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type IWebhooksListRequest = operations['i___webhooks___list']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
 type IWebhooksListResponse = operations['i___webhooks___list']['responses']['200']['content']['application/json'];
@@ -3649,6 +3713,12 @@ type NotesReactionsRequest = operations['notes___reactions']['requestBody']['con
 type NotesReactionsResponse = operations['notes___reactions']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type NotesRecommendedRequest = operations['notes___recommended']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type NotesRecommendedResponse = operations['notes___recommended']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type NotesRenotesRequest = operations['notes___renotes']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -3793,6 +3863,9 @@ type PagesCreateResponse = operations['pages___create']['responses']['200']['con
 type PagesDeleteRequest = operations['pages___delete']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type PagesFeaturedRequest = operations['pages___featured']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
 type PagesFeaturedResponse = operations['pages___featured']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
@@ -3887,7 +3960,7 @@ type PromoReadRequest = operations['promo___read']['requestBody']['content']['ap
 // Warning: (ae-forgotten-export) The symbol "NonNullableRecord" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
-type PureRenote = Omit<Note, 'renote' | 'renoteId' | 'reply' | 'replyId' | 'text' | 'cw' | 'files' | 'fileIds' | 'poll'> & AllNullRecord<Pick<Note, 'text'>> & AllNullOrOptionalRecord<Pick<Note, 'reply' | 'replyId' | 'cw' | 'poll'>> & {
+type PureRenote = Omit<Note, 'renote' | 'renoteId' | 'reply' | 'replyId' | 'text' | 'files' | 'fileIds' | 'poll'> & AllNullRecord<Pick<Note, 'text'>> & AllNullOrOptionalRecord<Pick<Note, 'reply' | 'replyId' | 'poll'>> & {
     files: [];
     fileIds: [];
 } & NonNullableRecord<Pick<Note, 'renoteId'>> & Pick<Note, 'renote'>;
@@ -3921,7 +3994,7 @@ type QueueStats = {
 type QueueStatsLog = QueueStats[];
 
 // @public (undocumented)
-export const queueTypes: readonly ["system", "endedPollNotification", "postScheduledNote", "deliver", "inbox", "db", "relationship", "objectStorage", "userWebhookDeliver", "systemWebhookDeliver"];
+export const queueTypes: readonly ["system", "searchIndex", "endedPollNotification", "postScheduledNote", "deliver", "inbox", "db", "relationship", "objectStorage", "userWebhookDeliver", "systemWebhookDeliver"];
 
 // @public (undocumented)
 type RedPacketsCancelRequest = operations['red-packets___cancel']['requestBody']['content']['application/json'];
@@ -4107,7 +4180,7 @@ type SigninFlowRequest = {
     username: string;
     password?: string;
     token?: string;
-    credential?: AuthenticationResponseJSON;
+    credential?: AuthenticationResponseJSON_2;
     'hcaptcha-response'?: string | null;
     'g-recaptcha-response'?: string | null;
     'turnstile-response'?: string | null;
@@ -4137,7 +4210,7 @@ type SigninWithPasskeyInitResponse = {
 
 // @public (undocumented)
 type SigninWithPasskeyRequest = {
-    credential?: AuthenticationResponseJSON;
+    credential?: AuthenticationResponseJSON_2;
     context?: string;
 };
 
@@ -4475,6 +4548,12 @@ type UsersRelationRequest = operations['users___relation']['requestBody']['conte
 type UsersRelationResponse = operations['users___relation']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type UsersRemarksRequest = operations['users___remarks']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type UsersRemarksResponse = operations['users___remarks']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type UsersReportAbuseRequest = operations['users___report-abuse']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -4496,6 +4575,12 @@ type UsersSearchRequest = operations['users___search']['requestBody']['content']
 type UsersSearchResponse = operations['users___search']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type UsersSearchSuggestionsRequest = operations['users___search-suggestions']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type UsersSearchSuggestionsResponse = operations['users___search-suggestions']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type UsersShowPartialBulkRequest = operations['users___show-partial-bulk']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -4511,6 +4596,12 @@ type UsersShowResponse = operations['users___show']['responses']['200']['content
 type UsersUpdateMemoRequest = operations['users___update-memo']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type UsersUpdateRemarkRequest = operations['users___update-remark']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type UsersUpdateRemarkResponse = operations['users___update-remark']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type UserWebhook = components['schemas']['UserWebhook'];
 
 // @public (undocumented)
@@ -4520,13 +4611,19 @@ type V2AdminEmojiListRequest = operations['v2___admin___emoji___list']['requestB
 type V2AdminEmojiListResponse = operations['v2___admin___emoji___list']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type V2INotificationsRequest = operations['v2___i___notifications']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type V2INotificationsResponse = operations['v2___i___notifications']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type VerifyEmailRequest = operations['verify-email']['requestBody']['content']['application/json'];
 
 // Warnings were encountered during analysis:
 //
 // src/streaming.ts:58:3 - (ae-forgotten-export) The symbol "ReconnectingWebSocket" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:239:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:254:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:267:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:282:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

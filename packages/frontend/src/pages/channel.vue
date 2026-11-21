@@ -4,16 +4,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="layoutEl" class="_pageLayout" :class="[$style.layout, { _pageLayoutWithSidebar: !narrow }]">
-	<PageWithHeader class="_pageContent" :class="$style.main" hideHeader>
+<div ref="layoutEl" class="_pageBody" :class="[$style.layout, { [$style.withSidebar]: !narrow, [$style.withPostFooter]: canPost }]">
+	<div :class="$style.main">
 		<MkError v-if="error" @retry="fetchChannel()"/>
-		<MkLoading v-else-if="!channel"/>
-		<div v-else class="_gaps">
+		<MkLoading v-else-if="!channel" page fillHeight data-content-loading/>
+		<div v-else class="_gaps _cardStack" :class="$style.content">
 			<section class="_panel" :class="$style.hero" :style="{ '--MI-channelColor': channel.color }">
 				<div class="_imageContainer" :class="$style.cover">
 					<img v-if="channel.bannerUrl" class="_imageBackground" :src="channel.bannerUrl" alt=""/>
 					<div v-if="!channel.bannerUrl" :class="$style.coverMark" aria-hidden="true">
-						<i class="ti ti-broadcast"></i>
+						<i :class="navigationIcons.channels"></i>
 					</div>
 					<div :class="$style.heroActions">
 						<XChannelFollowButton v-if="$i" :channel="channel" :class="$style.follow"/>
@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.heroMain">
 					<div :class="$style.thumb">
 						<img v-if="channel.bannerUrl" :src="channel.bannerUrl" alt=""/>
-						<i v-else class="ti ti-broadcast" aria-hidden="true"></i>
+						<i v-else :class="navigationIcons.channels" aria-hidden="true"></i>
 					</div>
 					<div :class="$style.heroBody">
 						<div :class="$style.nameRow">
@@ -33,21 +33,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-if="isOwner" :class="[$style.statusChip, $style.statusAdmin]"><i class="ti ti-user-star" aria-hidden="true"></i>{{ i18n.ts.youAreAdmin }}</span>
 						</div>
 						<div :class="$style.meta">
-							<button type="button" class="_textButton" :class="$style.metaButton" aria-haspopup="dialog" @click="showMembers"><i class="ti ti-users" aria-hidden="true"></i>{{ i18n.tsx._channel.usersCount({ n: participantsCount }) }}</button>
-							<span><i class="ti ti-pencil" aria-hidden="true"></i>{{ i18n.tsx._channel.notesCount({ n: channel.notesCount }) }}</span>
+							<button type="button" class="_textButton" :class="$style.metaButton" aria-haspopup="dialog" @click="showMembers">{{ i18n.tsx._channel.usersCount({ n: participantsCount }) }}</button>
+							<span>{{ i18n.tsx._channel.notesCount({ n: channel.notesCount }) }}</span>
 							<button type="button" class="_textButton" :class="$style.metaButton" @click="share()"><i class="ti ti-share" aria-hidden="true"></i>{{ i18n.ts.share }}</button>
 						</div>
 					</div>
 				</div>
-				<template v-if="$i && !channel.isArchived">
-					<div :class="$style.composerArea">
-						<MkPostForm v-if="prefer.r.showFixedPostFormInChannel.value" :channel="channel" fixed :initialRows="2" :autofocus="false" :class="$style.heroPostForm"/>
-						<div v-else :class="$style.composer">
-							<MkAvatar :user="$i" :class="$style.composerAvatar"/>
-							<button type="button" class="_button" :class="$style.composerInput" @click="openPostForm()">{{ i18n.ts.postToTheChannel }}</button>
-						</div>
-					</div>
-				</template>
 			</section>
 
 			<Teleport :to="sidebarEl ?? 'body'" :disabled="narrow || !sidebarEl">
@@ -85,43 +76,37 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</aside>
 			</Teleport>
 
-			<div class="_gaps">
+			<div class="_gaps _cardStack">
 				<MkInfo v-if="channel.isArchived" warn>{{ i18n.ts.thisChannelArchived }}</MkInfo>
-				<MkStickyContainer class="_panel" :class="$style.feedCard">
+				<MkStickyContainer :class="$style.feedCard">
 					<template #header>
-						<MkPageHeader v-model:tab="tab" :tabs="headerTabs" hideTitle embedded>
-							<template v-if="activePaginator" #actions><MkPaginationControl :paginator="activePaginator" compact/></template>
-						</MkPageHeader>
+						<MkPageHeader v-model:tab="tab" :tabs="headerTabs" hideTitle embedded translucentOnScroll/>
 					</template>
 					<div :class="$style.feed">
 						<MkStreamingNotesTimeline v-if="tab === 'timeline'" :key="channelId" src="channel" :channel="channelId" pageEmpty/>
-						<MkNotesTimeline v-else-if="tab === 'featured'" :paginator="featuredPaginator" :withControl="false" noGap pageEmpty/>
-						<div v-else-if="tab === 'pinned'" :class="$style.pinnedList">
+						<KeepAlive>
+							<MkNotesTimeline v-if="tab === 'featured'" :paginator="featuredPaginator" :withControl="false" noGap pageEmpty/>
+						</KeepAlive>
+						<MkResult v-if="tab === 'featured' && featuredPaginator.loadError.value" type="error" :text="featuredPaginator.loadError.value === 'expired' ? i18n.ts.recommendationExpired : undefined">
+							<MkButton @click="featuredPaginator.retry()">{{ featuredPaginator.loadError.value === 'expired' ? i18n.ts.reload : i18n.ts.retry }}</MkButton>
+						</MkResult>
+						<div v-if="tab === 'pinned'" :class="$style.pinnedList">
+							<MkResult v-if="!channel.pinnedNotes?.length" type="empty" :text="i18n.ts.noNotes" page/>
 							<MkNote v-for="note in channel.pinnedNotes ?? []" :key="note.id" :note="note"/>
 						</div>
-						<template v-else-if="tab === 'search'">
-							<div :class="$style.searchBox">
-								<MkInput v-model="searchQuery" type="search" :class="$style.searchInput" @enter="search()">
-									<template #label>{{ i18n.ts.search }}</template>
-									<template #prefix><i class="ti ti-search"></i></template>
-									<template #suffix>
-										<button type="button" class="_button" :class="$style.searchAction" @click="search()">{{ i18n.ts.search }}</button>
-									</template>
-								</MkInput>
-							</div>
-							<MkNotesTimeline v-if="searchPaginator" :key="searchKey" :paginator="searchPaginator" :withControl="false" noGap pageEmpty/>
-						</template>
 					</div>
 				</MkStickyContainer>
 			</div>
+			<div v-if="canPost" class="_postFooter" :class="$style.postFooter">
+				<MkButton rounded primary @click="os.post({ channel })"><i class="ti ti-plus" aria-hidden="true"></i>{{ i18n.ts.postToTheChannel }}</MkButton>
+			</div>
 		</div>
-	</PageWithHeader>
-	<div v-show="!narrow" ref="sidebarEl" class="_pageNavigation" :class="$style.sidebar"></div>
+	</div>
+	<div v-show="!narrow" ref="sidebarEl" :class="$style.sidebar"></div>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { notesSearchAvailable } from '@/utility/check-permissions.js';
 import { computed, defineAsyncComponent, markRaw, provide, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
@@ -129,12 +114,10 @@ import { useInterval } from '@@/js/use-interval.js';
 import { userPage } from '@@/js/user.js';
 import XAnnouncement from './channel.announcement.vue';
 import type { MenuItem } from '@/types/menu.js';
-import MkPostForm from '@/components/MkPostForm.vue';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import XChannelFollowButton from '@/components/MkChannelFollowButton.vue';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
-import MkPaginationControl from '@/components/MkPaginationControl.vue';
-import MkInput from '@/components/MkInput.vue';
+import MkButton from '@/components/MkButton.vue';
 import MkNote from '@/components/MkNote.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkContainer from '@/components/MkContainer.vue';
@@ -142,16 +125,17 @@ import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { useStream } from '@/stream.js';
 import { globalEvents } from '@/events.js';
+import type { NoteEditContent } from '@/events.js';
 import { $i, iAmModerator } from '@/i.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { definePage } from '@/page.js';
 import { favoritedChannelsCache } from '@/cache.js';
-import { prefer } from '@/preferences.js';
 import { openShareDialog } from '@/utility/share-dialog.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { useRouter } from '@/router.js';
-import { Paginator } from '@/utility/paginator.js';
+import { RecommendationPaginator } from '@/utility/recommendation-paginator.js';
 import { usePageNavigationNarrow } from '@/composables/use-page-navigation-narrow.js';
 import { DI } from '@/di.js';
 
@@ -165,8 +149,9 @@ const router = useRouter();
 const layoutEl = useTemplateRef('layoutEl');
 const sidebarEl = useTemplateRef('sidebarEl');
 const narrow = usePageNavigationNarrow(layoutEl);
-const tab = ref<'timeline' | 'featured' | 'pinned' | 'search'>('timeline');
+const tab = ref<'timeline' | 'featured' | 'pinned'>('timeline');
 const channel = ref<Misskey.entities.Channel | null>(null);
+const canPost = computed(() => $i != null && channel.value != null && !channel.value.isArchived);
 const owner = shallowRef<Misskey.entities.UserDetailed | null>(null);
 const MEMBER_LIMIT = 5;
 const members = shallowRef<Misskey.entities.UserLite[]>([]);
@@ -174,18 +159,12 @@ const participantsCount = computed(() => channel.value?.participantsCount ?? 0);
 const error = ref<unknown>(null);
 const favorited = ref(false);
 const isOwner = computed(() => $i != null && channel.value != null && $i.id === channel.value.userId);
-const searchQuery = ref('');
-const searchPaginator = shallowRef<Paginator<'notes/search'> | null>(null);
-const searchKey = ref('');
-const featuredPaginator = markRaw(new Paginator('notes/featured', {
-	limit: 10,
-	computedParams: computed(() => ({
+const featuredPaginator = computed(() => markRaw(new RecommendationPaginator('notes/featured', {
+	limit: 20,
+	params: {
 		channelId: props.channelId,
-	})),
-}));
-const activePaginator = computed(() => tab.value === 'featured'
-	? featuredPaginator
-	: tab.value === 'search' ? searchPaginator.value : null);
+	},
+})));
 
 useInterval(() => {
 	if (channel.value == null) return;
@@ -231,9 +210,9 @@ async function fetchChannel() {
 		});
 	}
 
-		misskeyApi('channels/participants', { channelId, limit: MEMBER_LIMIT }).then(users => {
-			if (channelId === props.channelId) members.value = users;
-		}).catch(() => {});
+	misskeyApi('channels/participants', { channelId, pageSize: MEMBER_LIMIT }).then(users => {
+		if (channelId === props.channelId) members.value = users.items;
+	}).catch(() => {});
 }
 
 watch(() => props.channelId, fetchChannel, { immediate: true });
@@ -253,13 +232,13 @@ watch(() => props.channelId, (channelId, _previous, onCleanup) => {
 		resetKnown = false;
 		const [show, users] = await Promise.all([
 			misskeyApi('channels/show', { channelId }),
-			misskeyApi('channels/participants', { channelId, limit: MEMBER_LIMIT }),
+			misskeyApi('channels/participants', { channelId, pageSize: MEMBER_LIMIT }),
 		]).catch(() => [null, null] as const);
 		if (channelId !== props.channelId || show == null || users == null || channel.value?.id !== channelId) return;
 		// 删除后某人可能已不是参与者，按最新列表重建，之后他再发帖仍能被识别为新参与者。
 		if (reset) knownUserIds = new Set();
-		channel.value = { ...channel.value, participantsCount: show.participantsCount };
-		members.value = users;
+		channel.value = { ...channel.value, participantsCount: show.participantsCount, notesCount: show.notesCount, pinnedNoteIds: show.pinnedNoteIds, pinnedNotes: show.pinnedNotes };
+		members.value = users.items;
 	};
 	const scheduleRefresh = () => {
 		window.clearTimeout(timer);
@@ -279,11 +258,25 @@ watch(() => props.channelId, (channelId, _previous, onCleanup) => {
 		resetKnown = true;
 		scheduleRefresh();
 	};
+	const onNoteEdited = (noteId: string, content: NoteEditContent) => {
+		if (content.channelId === undefined) return;
+		if (content.channelId !== channelId) {
+			featuredPaginator.value.removeItem(noteId);
+			if (channel.value?.id === channelId) {
+				channel.value.pinnedNoteIds = (channel.value.pinnedNoteIds ?? []).filter(id => id !== noteId);
+				channel.value.pinnedNotes = (channel.value.pinnedNotes ?? []).filter(note => note.id !== noteId);
+			}
+		}
+		resetKnown = true;
+		scheduleRefresh();
+	};
 	globalEvents.on('noteDeleted', onNoteDeleted);
+	globalEvents.on('noteEdited', onNoteEdited);
 	onCleanup(() => {
 		window.clearTimeout(timer);
 		stopWatchingMembers();
 		globalEvents.off('noteDeleted', onNoteDeleted);
+		globalEvents.off('noteEdited', onNoteEdited);
 		connection.dispose();
 	});
 }, { immediate: true });
@@ -302,12 +295,6 @@ function edit() {
 		params: {
 			channelId: props.channelId,
 		},
-	});
-}
-
-function openPostForm() {
-	os.post({
-		channel: channel.value,
 	});
 }
 
@@ -430,60 +417,47 @@ function showMenu(ev: MouseEvent) {
 	os.popupMenu(items, (ev.currentTarget ?? ev.target) as HTMLElement);
 }
 
-async function search() {
-	if (!channel.value) return;
-
-	const query = searchQuery.value.toString().trim();
-	if (query === '') return;
-
-	searchPaginator.value = markRaw(new Paginator('notes/search', {
-		limit: 10,
-		params: {
-			query: query,
-			channelId: channel.value.id,
-		},
-	}));
-
-	searchKey.value = query;
-}
-
 const headerTabs = computed(() => [{
 	key: 'timeline',
 	title: i18n.ts._channel.latest,
 }, {
 	key: 'featured',
 	title: i18n.ts._channel.featured,
-}, ...(channel.value?.pinnedNotes?.length ? [{
+}, {
 	key: 'pinned',
 	title: i18n.ts.pinnedNotes,
-}] : []), ...(notesSearchAvailable.value ? [{
-	key: 'search',
-	title: i18n.ts.search,
-}] : [])]);
+}]);
 
 definePage(() => ({
 	title: channel.value ? channel.value.name : i18n.ts.channel,
-	icon: 'ti ti-broadcast',
+	icon: navigationIcons.channels,
 }));
 </script>
 
 <style lang="scss" module>
 @use '../styles/layout.scss' as layout;
-@use '../styles/search.scss' as search;
 
-.layout:global(._pageLayoutWithSidebar) {
-	// 主列与信息栏各自滚动，列宽在频道资料加载前就确定。
+.layout {
+	// 主列由路由视口滚动，右栏在自己的可用高度内独立滚动。
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: var(--MI-pageGap);
+}
+
+.withSidebar {
 	grid-template-columns: minmax(0, 1fr) layout.$sidebarWidth;
+}
 
-	> .main {
-		grid-column: 1;
-	}
+.main {
+	min-width: 0;
+	container-type: inline-size;
 }
 
 .sidebar {
+	@include layout.pageColumnScroll;
 	grid-column: 2;
-	padding: 0;
-	background: none;
+	min-width: 0;
 }
 
 .hero {
@@ -525,7 +499,7 @@ definePage(() => ({
 	align-items: flex-start;
 	gap: 12px;
 	min-width: 0;
-	padding: 0 var(--MI-cardPadding) 12px;
+	padding: 0 var(--MI-cardPadding) var(--MI-cardPadding);
 }
 
 .thumb {
@@ -585,7 +559,7 @@ definePage(() => ({
 	flex-shrink: 0;
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--MI-iconTextGap);
 	padding: 2px 8px;
 	border-radius: 999px;
 	background: var(--MI_THEME-panelHighlight);
@@ -624,7 +598,7 @@ definePage(() => ({
 .metaButton {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--MI-iconTextGap);
 	padding: 3px 7px;
 	border-radius: 999px;
 	color: inherit;
@@ -675,51 +649,25 @@ definePage(() => ({
 	}
 }
 
-.composerArea {
-	padding: var(--MI-cardPadding) var(--MI-cardPadding) 0;
-	border-top: var(--MI-divider);
-	background: color-mix(in srgb, var(--MI_THEME-panelHighlight) 24%, var(--MI_THEME-panel));
-}
+.layout.withPostFooter {
+	--postFooterBottom: var(--MI-mobileFooterTopOffset, env(safe-area-inset-bottom, 0px));
+	padding-bottom: var(--postFooterBottom);
 
-.composer {
-	display: flex;
-	align-items: flex-start;
-	gap: 12px;
-}
-
-.composerAvatar {
-	flex-shrink: 0;
-	width: 32px;
-	height: 32px;
-}
-
-.composerInput {
-	flex: 1;
-	min-width: 0;
-	min-height: 56px;
-	padding: 10px 14px;
-	box-sizing: border-box;
-	border-radius: calc(var(--MI-radius) / 2);
-	background: var(--MI-inputFill);
-	color: var(--MI-inputPlaceholder);
-	text-align: left;
-	vertical-align: top;
-	align-self: stretch;
-
-	// 点击后才打开发帖框，外观按未聚焦的输入框处理。
-	&:hover {
-		background: var(--MI-inputHoverFill);
+	.content {
+		min-height: calc(100cqh - var(--postFooterBottom));
 	}
 }
 
-.heroPostForm {
-	--MI-postForm-spacing: var(--MI-cardPadding);
-	width: 100%;
-	min-width: 0;
-	padding: 0;
+.postFooter {
+	position: sticky;
+	bottom: var(--postFooterBottom);
+	z-index: 1;
+	margin-top: auto;
 }
 
 .feedCard {
+	// 路由顶部留白可随正文滚走；吸顶栏要贴住网站 header。
+	--MI-stickyTop: calc(-1 * var(--MI-pageScrollReach, 0px));
 	overflow: visible;
 }
 
@@ -730,29 +678,17 @@ definePage(() => ({
 	// 外框和标签下的分割线已由卡片和页头提供，列表自身的边框会与之重叠。
 	:global(._card) {
 		border: none;
-		border-radius: 0 !important;
+		border-start-start-radius: 0;
+		border-start-end-radius: 0;
 	}
 }
 
-.pinnedList > :not(:last-child) {
-	border-bottom: var(--MI-divider);
-}
+.pinnedList {
+	background: var(--MI_THEME-panel);
 
-.searchBox {
-	padding: var(--MI-cardPadding);
-	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-end;
-	gap: 10px;
-}
-
-.searchInput {
-	flex: 1 1 220px;
-	min-width: 0;
-}
-
-.searchInput .searchAction {
-	@include search.button;
+	> :not(:last-child) {
+		border-bottom: var(--MI-divider);
+	}
 }
 
 .sideCard {
@@ -760,7 +696,7 @@ definePage(() => ({
 }
 
 .sideCard + .sideCard {
-	margin-top: var(--MI-margin);
+	margin-top: var(--MI-cardGap);
 }
 
 .sideBody {
@@ -768,7 +704,7 @@ definePage(() => ({
 	flex-direction: column;
 	gap: 10px;
 	// 标题栏已有下分割线，这里不再画上边框，否则两条线叠在一起。
-	padding: 14px var(--MI-cardPadding);
+	padding: var(--MI-cardPadding);
 	line-height: 1.7;
 	overflow-wrap: anywhere;
 }
@@ -848,7 +784,7 @@ definePage(() => ({
 
 	.heroMain {
 		gap: 10px;
-		padding: 0 14px 12px;
+		padding: 0 var(--MI-cardPadding) var(--MI-cardPadding);
 	}
 
 	.thumb {
@@ -881,10 +817,6 @@ definePage(() => ({
 	.iconButton {
 		width: 30px;
 		height: 30px;
-	}
-
-	.composerArea {
-		padding: 8px 14px 12px;
 	}
 }
 </style>

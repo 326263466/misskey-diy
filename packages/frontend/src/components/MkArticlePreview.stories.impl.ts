@@ -16,3 +16,28 @@ export const WithCover = {
 	...Default,
 	args: { article: { ...Default.args.article as object, id: 'article-with-cover', eyeCatchingImage: file(), title: '在复杂项目中维护清晰的组件边界：一次完整的设计、实现和优化记录', summary: '标题和摘要都保持单行，内容较长时使用省略号，封面与底部信息在同一行内紧凑排列。' } as never },
 } satisfies StoryObj<typeof MkArticlePreview>;
+
+export const Featured = {
+	...WithCover,
+	args: { ...WithCover.args, variant: 'featured' },
+} satisfies StoryObj<typeof MkArticlePreview>;
+
+export const FeaturedWithoutCover = {
+	...Default,
+	args: { ...Default.args, variant: 'featured' },
+} satisfies StoryObj<typeof MkArticlePreview>;
+
+export const Compact = {
+	...WithCover,
+	args: { ...WithCover.args, variant: 'compact' },
+} satisfies StoryObj<typeof MkArticlePreview>;
+
+export const Grid = {
+	...WithCover,
+	args: { ...WithCover.args, variant: 'grid' },
+} satisfies StoryObj<typeof MkArticlePreview>;
+
+export const GridWithoutCover = {
+	...Default,
+	args: { ...Default.args, variant: 'grid' },
+} satisfies StoryObj<typeof MkArticlePreview>;

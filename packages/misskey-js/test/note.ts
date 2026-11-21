@@ -3,7 +3,7 @@ import { isPureRenote } from '../src/note.js';
 import type { Note } from '../src/entities.js';
 
 describe('isPureRenote', () => {
-	const renote = { renoteId: 'original', replyId: null, text: null, cw: null, fileIds: [] } as unknown as Note;
+	const renote = { renoteId: 'original', replyId: null, text: null, fileIds: [] } as unknown as Note;
 	test('recognizes an ordinary pure renote', () => {
 		expect(isPureRenote(renote)).toBe(true);
 	});

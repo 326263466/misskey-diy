@@ -184,7 +184,7 @@ function runSpdx(base, repoRoot) {
 }
 
 /**
- * 按 AGENTS.md 检查语言文件，只允许手动修改 zh-CN.yml。
+ * 按 AGENTS.md 检查语言文件，只允许手动修改 ja-JP.yml。
  *
  * @param {string[]} changedFiles
  * @returns {0 | 1}
@@ -193,7 +193,7 @@ function runLocaleSafety(changedFiles) {
 	const badLocales = changedFiles.filter((file) => (
 		file.startsWith('locales/') &&
 		file.endsWith('.yml') &&
-		file !== 'locales/zh-CN.yml'
+		file !== 'locales/ja-JP.yml'
 	));
 	if (badLocales.length === 0) {
 		console.log('Locale safety: PASS');

@@ -9,15 +9,17 @@ import multipart from '@fastify/multipart';
 import { ModuleRef } from '@nestjs/core';
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import type { Config } from '@/config.js';
-import type { InstancesRepository, AccessTokensRepository } from '@/models/_.js';
+import type { InstancesRepository, AccessTokensRepository, MiMeta } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
+import { authenticateSiteRequest, requireSiteLogin } from '@/server/site-access.js';
 import endpoints from './endpoints.js';
 import { ApiCallService } from './ApiCallService.js';
 import { SignupApiService } from './SignupApiService.js';
 import { SigninApiService } from './SigninApiService.js';
 import { SigninWithPasskeyApiService } from './SigninWithPasskeyApiService.js';
+import { AuthenticateService } from './AuthenticateService.js';
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
 
 @Injectable()
@@ -39,6 +41,9 @@ export class ApiServerService {
 		private signupApiService: SignupApiService,
 		private signinApiService: SigninApiService,
 		private signinWithPasskeyApiService: SigninWithPasskeyApiService,
+		private authenticateService: AuthenticateService,
+		@Inject(DI.meta)
+		private meta: MiMeta,
 	) {
 		//this.createServer = this.createServer.bind(this);
 	}
@@ -60,6 +65,10 @@ export class ApiServerService {
 		fastify.addHook('onRequest', (request, reply, done) => {
 			reply.header('Cache-Control', 'private, max-age=0, must-revalidate');
 			done();
+		});
+		fastify.addHook('onSend', async (_request, reply, payload) => {
+			if (this.meta.loginRequired) reply.header('Cache-Control', 'private, no-store');
+			return payload;
 		});
 
 		for (const endpoint of endpoints) {
@@ -144,6 +153,9 @@ export class ApiServerService {
 		fastify.post<{ Body: { code: string; } }>('/signup-pending', (request, reply) => this.signupApiService.signupPending(request, reply));
 
 		fastify.get('/v1/instance/peers', async (request, reply) => {
+			if (this.meta.loginRequired && !await authenticateSiteRequest(request, this.authenticateService)) {
+				return requireSiteLogin(reply);
+			}
 			const instances = await this.instancesRepository.find({
 				select: { host: true },
 				where: {

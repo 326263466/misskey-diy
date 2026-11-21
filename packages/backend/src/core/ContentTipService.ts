@@ -4,7 +4,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { DataSource, In, LessThan, type EntityManager } from 'typeorm';
+import { DataSource, In, type EntityManager } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { WalletService } from '@/core/WalletService.js';
 import { TipService } from '@/core/TipService.js';
@@ -43,19 +43,21 @@ export class ContentTipService {
 		});
 	}
 
-	public async list(target: TipTarget, viewer: Viewer | null, limit: number, untilId?: string) {
+	public async list(target: TipTarget, viewer: Viewer | null, requestedPage: number, pageSize: number) {
 		return this.db.transaction('REPEATABLE READ', async manager => {
 			await this.authorizeTarget(target, viewer, manager);
 			const tips = manager.getRepository(MiTip);
-			const rows = await tips.find({ where: { ...target, ...(untilId ? { id: LessThan(untilId) } : {}) }, order: { id: 'DESC' }, take: limit });
 			const totals = await tips.createQueryBuilder('tip').select('COUNT(*)', 'count').addSelect('COALESCE(SUM(tip.amount), 0)', 'amount')
 				.where('tip.targetType = :targetType AND tip.targetId = :targetId', target).getRawOne<{ count: string; amount: string }>();
+			const total = Number(totals?.count ?? 0);
+			const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)));
+			const rows = await tips.find({ where: target, order: { id: 'DESC' }, skip: (page - 1) * pageSize, take: pageSize });
 			const senderIds = rows.flatMap(tip => tip.senderId ? [tip.senderId] : []);
 			const senders = senderIds.length ? await manager.findBy(MiUser, { id: In(senderIds), isSuspended: false, isDeleted: false }) : [];
 			const users = new Map((await this.userEntityService.packMany(senders, viewer)).map(user => [user.id, user]));
 			return {
 				items: rows.map(tip => ({ id: tip.id, createdAt: tip.createdAt.toISOString(), user: tip.senderId ? users.get(tip.senderId) ?? null : null, amount: tip.amount, message: tip.message })),
-				totalCount: Number(totals?.count ?? 0), totalAmount: Number(totals?.amount ?? 0),
+				total, page, pageSize, totalAmount: Number(totals?.amount ?? 0),
 			};
 		});
 	}

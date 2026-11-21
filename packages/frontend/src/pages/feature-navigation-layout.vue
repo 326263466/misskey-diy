@@ -5,9 +5,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div ref="el" class="_pageLayout" :class="{ _pageLayoutWithSidebar: !narrow }">
-	<nav v-if="!narrow" class="_pageNavigation" :aria-label="title">
-		<MkSuperMenu :def="menuDef"></MkSuperMenu>
-	</nav>
+	<div v-if="!narrow" class="_pageNavigationViewport">
+		<nav class="_pageNavigation" :aria-label="title">
+			<MkSuperMenu :def="menuDef"></MkSuperMenu>
+		</nav>
+	</div>
 	<div class="_pageContent">
 		<NestedRouterView :initialRoute="initialRoute"/>
 	</div>

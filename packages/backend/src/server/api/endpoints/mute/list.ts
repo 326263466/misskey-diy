@@ -5,8 +5,9 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 import type { MutingsRepository } from '@/models/_.js';
-import { QueryService } from '@/core/QueryService.js';
+import { IdService } from '@/core/IdService.js';
 import { MutingEntityService } from '@/core/entities/MutingEntityService.js';
 import { DI } from '@/di-symbols.js';
 
@@ -17,7 +18,7 @@ export const meta = {
 
 	kind: 'read:mutes',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -25,17 +26,15 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'Muting',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 30 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
+		...paginationParams,
+		sort: { type: 'string', enum: ['newest', 'oldest'], default: 'newest' },
+		date: { type: 'integer', nullable: true, description: 'Exclusive cutoff at the start of the day after the selected date, in milliseconds.' },
 	},
 	required: [],
 } as const;
@@ -47,17 +46,26 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private mutingsRepository: MutingsRepository,
 
 		private mutingEntityService: MutingEntityService,
-		private queryService: QueryService,
+		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.mutingsRepository.createQueryBuilder('muting'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
-				.andWhere('muting.muterId = :meId', { meId: me.id });
+			const query = this.mutingsRepository.createQueryBuilder('muting')
+				.andWhere('muting.muterId = :meId', { meId: me.id })
+				.andWhere('(muting.expiresAt IS NULL OR muting.expiresAt > :now)', { now: new Date() });
 
+			if (ps.date != null) {
+				query.andWhere('muting.id < :dateBoundary', { dateBoundary: this.idService.getTimeBoundary(ps.date) });
+			}
+
+			const total = await query.clone().getCount();
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
 			const mutings = await query
-				.limit(ps.limit)
+				.orderBy('muting.id', ps.sort === 'oldest' ? 'ASC' : 'DESC')
+				.skip((page - 1) * ps.pageSize).take(ps.pageSize)
 				.getMany();
 
-			return await this.mutingEntityService.packMany(mutings, me);
+			const items = await this.mutingEntityService.packMany(mutings, me);
+			return { items, total, page, pageSize: ps.pageSize };
 		});
 	}
 }

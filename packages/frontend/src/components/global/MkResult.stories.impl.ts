@@ -51,11 +51,36 @@ export const pageEmpty = {
 		layout: 'padded',
 	},
 } satisfies StoryObj<typeof MkResult>;
+export const Loading = {
+	...Default,
+	args: {
+		...Default.args,
+		loading: true,
+	},
+} satisfies StoryObj<typeof MkResult>;
+export const PageLoading = {
+	...pageEmpty,
+	args: {
+		...pageEmpty.args,
+		loading: true,
+	},
+} satisfies StoryObj<typeof MkResult>;
 export const notFound = {
 	...Default,
 	args: {
 		...Default.args,
 		type: 'notFound',
+	},
+} satisfies StoryObj<typeof MkResult>;
+export const pageNotFound = {
+	...notFound,
+	args: {
+		...notFound.args,
+		text: undefined,
+		page: true,
+	},
+	parameters: {
+		layout: 'padded',
 	},
 } satisfies StoryObj<typeof MkResult>;
 export const errorType = {

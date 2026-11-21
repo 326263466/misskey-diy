@@ -13,7 +13,7 @@ import MkNoteRecommendations from './MkNoteRecommendations.vue';
 export const Default = {
 	render: args => ({ components: { MkNoteRecommendations }, setup: () => ({ args }), template: '<MkNoteRecommendations v-bind="args"/>' }),
 	args: { excludeId: 'current-note' },
-	parameters: { msw: { handlers: [...commonHandlers, http.post('/api/notes/featured', () => HttpResponse.json([
+	parameters: { msw: { handlers: [...commonHandlers, http.post('/api/notes/recommended', () => HttpResponse.json([
 		note('related-1'), note('related-2'), note('related-3'),
 	]))] } },
 } satisfies StoryObj<typeof MkNoteRecommendations>;

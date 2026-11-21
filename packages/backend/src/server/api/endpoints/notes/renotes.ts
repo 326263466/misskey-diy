@@ -11,13 +11,15 @@ import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { DI } from '@/di-symbols.js';
 import { GetterService } from '@/server/api/GetterService.js';
 import { ApiError } from '../../error.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { paginateQuery } from '@/server/api/pagination-query.js';
 
 export const meta = {
 	tags: ['notes'],
 
 	requireCredential: false,
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -25,7 +27,7 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'Note',
 		},
-	},
+	}),
 
 	errors: {
 		noSuchNote: {
@@ -40,11 +42,7 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		noteId: { type: 'string', format: 'misskey:id' },
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
+		...paginationParams,
 	},
 	required: ['noteId'],
 } as const;
@@ -65,20 +63,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw err;
 			});
 
-			const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
+			const query = this.notesRepository.createQueryBuilder('note')
 				.andWhere('note.renoteId = :renoteId', { renoteId: note.id })
 				.innerJoinAndSelect('note.user', 'user')
 				.leftJoinAndSelect('note.reply', 'reply')
 				.leftJoinAndSelect('note.renote', 'renote')
 				.leftJoinAndSelect('reply.user', 'replyUser')
-				.leftJoinAndSelect('renote.user', 'renoteUser');
+				.leftJoinAndSelect('renote.user', 'renoteUser')
+				.orderBy('note.id', 'DESC');
 
 			this.queryService.generateVisibilityQuery(query, me);
+			this.queryService.generateContentVisibilityQuery(query, me);
 			this.queryService.generateBaseNoteFilteringQuery(query, me);
+			query.andWhere('note.deletedBy IS NULL');
 
-			const renotes = await query.limit(ps.limit).getMany();
-
-			return await this.noteEntityService.packMany(renotes, me);
+			const result = await paginateQuery(query, ps);
+			return { ...result, items: await this.noteEntityService.packMany(result.items, me) };
 		});
 	}
 }

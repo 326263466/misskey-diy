@@ -6,17 +6,32 @@
 import { inject } from 'vue';
 import { page } from '@/router.definition.js';
 import { $i } from '@/i.js';
+import { instance } from '@/instance.js';
 import { Nirax } from '@/lib/nirax.js';
+import type { PathResolvedResult } from '@/lib/nirax.js';
 import { ROUTE_DEF } from '@/router.definition.js';
 import { analytics } from '@/analytics.js';
 import { DI } from '@/di.js';
 import { navigateAfterPopupHistory, pushPageHistory, replacePageHistory, setPageHistorySettled, syncPopupHistory } from '@/utility/popup-history.js';
 import { ensurePageHistoryEntryId, readPageHistoryEntryId } from '@/utility/page-history.js';
+import { requiresSiteLogin } from '@/utility/site-access.js';
 
 export type Router = Nirax<typeof ROUTE_DEF>;
 
 export function createRouter(fullPath: string, initialEntryId?: string): Router {
-	return new Nirax(ROUTE_DEF, fullPath, !!$i, page(() => import('@/pages/not-found.vue')), initialEntryId);
+	const router = new Nirax(ROUTE_DEF, fullPath, !!$i, page(() => import('@/pages/not-found.vue')), initialEntryId);
+	router.beforeNavigate = resolved => {
+		if ($i) return true;
+		let loginRequired = requiresSiteLogin(resolved._parsedRoute.fullPath, false, instance.loginRequired, instance.requireSetup);
+		for (let target: PathResolvedResult | undefined = resolved; target && !loginRequired; target = target.child) {
+			loginRequired = target.route.loginRequired === true;
+		}
+		if (!loginRequired) return true;
+		// 点击受限入口时保留当前页面；直接打开链接仍由页面门禁处理。
+		void import('@/utility/please-login.js').then(({ pleaseLogin }) => pleaseLogin());
+		return false;
+	};
+	return router;
 }
 
 export const mainRouter = createRouter(window.location.pathname + window.location.search + window.location.hash, ensurePageHistoryEntryId());

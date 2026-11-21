@@ -30,7 +30,7 @@ import { useLowresTime } from '@@/js/use-lowres-time.js';
 import { userPage, acct } from '@@/js/user.js';
 
 const props = defineProps<{
-	item: Misskey.entities.UsersGetFollowingUsersByBirthdayResponse[number];
+	item: Misskey.entities.UsersGetFollowingUsersByBirthdayResponse['items'][number];
 }>();
 
 const now = useLowresTime();

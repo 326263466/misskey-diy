@@ -4,12 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader :actions="headerActions">
+<PageWithHeader :embedded="mobileLayout" :actions="headerActions">
 	<template v-if="clip" #header-actions>
-		<MkPaginationControl :paginator="paginator"/>
+		<MkPaginationControl :paginator="paginator" inHeader/>
 	</template>
 	<div class="_pageBody">
-		<div v-if="clip" class="_gaps">
+		<div v-if="clip" class="_gaps _cardStack">
 			<div class="_panel">
 				<div class="_gaps_s" :class="$style.description">
 					<div v-if="clip.description">
@@ -17,8 +17,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<div v-else>({{ i18n.ts.noDescription }})</div>
 					<div>
-						<MkButton v-if="favorited" v-tooltip="i18n.ts.unfavorite" asLike rounded primary @click="unfavorite()"><i class="ti ti-heart"></i><span v-if="clip.favoritedCount > 0" style="margin-left: 6px;">{{ clip.favoritedCount }}</span></MkButton>
-						<MkButton v-else v-tooltip="i18n.ts.favorite" asLike rounded @click="favorite()"><i class="ti ti-heart"></i><span v-if="clip.favoritedCount > 0" style="margin-left: 6px;">{{ clip.favoritedCount }}</span></MkButton>
+						<MkButton v-if="favorited" v-tooltip="i18n.ts.unfavorite" asLike rounded primary :disabled="favoritePending" @click="unfavorite()"><i class="ti ti-heart"></i><span v-if="clip.favoritedCount > 0" style="margin-left: 6px;">{{ clip.favoritedCount }}</span></MkButton>
+						<MkButton v-else v-tooltip="i18n.ts.favorite" asLike rounded :disabled="favoritePending" @click="favorite()"><i class="ti ti-heart"></i><span v-if="clip.favoritedCount > 0" style="margin-left: 6px;">{{ clip.favoritedCount }}</span></MkButton>
 					</div>
 				</div>
 				<div :class="$style.user">
@@ -33,7 +33,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, watch, provide, ref, markRaw } from 'vue';
+import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, watch, provide, ref, markRaw } from 'vue';
+import type { Ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
 import type { PageHeaderItem } from '@/types/page-header.js';
@@ -42,14 +43,17 @@ import MkPaginationControl from '@/components/MkPaginationControl.vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
 import MkButton from '@/components/MkButton.vue';
-import { clipsCache } from '@/cache.js';
+import { clipsCache, favoritedClipsCache } from '@/cache.js';
 import { openShareDialog } from '@/utility/share-dialog.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { assertServerContext, serverContext } from '@/server-context.js';
 import { Paginator } from '@/utility/paginator.js';
+import { DI } from '@/di.js';
+import { deviceKind } from '@/utility/device-kind.js';
+
+const mobileLayout = inject<Readonly<Ref<boolean>>>('mobileLayout', computed(() => deviceKind === 'smartphone' || window.innerWidth <= 500));
 
 // contextは非ログイン状態の情報しかないためログイン時は利用できない
 const CTX_CLIP = !$i && assertServerContext(serverContext, 'clip') ? serverContext.clip : null;
@@ -60,6 +64,21 @@ const props = defineProps<{
 
 const clip = ref<Misskey.entities.Clip | null>(CTX_CLIP);
 const favorited = ref(false);
+const favoritePending = ref(false);
+const editing = ref(false);
+const deleting = ref(false);
+const pageActive = inject(DI.pageActive, ref(true));
+let active = true;
+let pageGeneration = 0;
+watch(pageActive, value => { if (!value) pageGeneration++; }, { flush: 'sync' });
+onActivated(() => { active = true; });
+onDeactivated(() => { active = false; pageGeneration++; });
+onBeforeUnmount(() => { active = false; pageGeneration++; });
+
+function isCurrent(generation: number, clipId: string) {
+	return active && pageActive.value && generation === pageGeneration && clipId === props.clipId;
+}
+
 const paginator = markRaw(new Paginator('clips/notes', {
 	limit: 10,
 	canSearch: true,
@@ -70,17 +89,26 @@ const paginator = markRaw(new Paginator('clips/notes', {
 
 const isOwned = computed<boolean | null>(() => $i && clip.value && ($i.id === clip.value.userId));
 
-watch(() => props.clipId, async () => {
-	if (CTX_CLIP && CTX_CLIP.id === props.clipId) {
+watch(() => props.clipId, async (clipId, _, onCleanup) => {
+	pageGeneration++;
+	let current = true;
+	onCleanup(() => { current = false; });
+	clip.value = null;
+	favorited.value = false;
+	if (CTX_CLIP && CTX_CLIP.id === clipId) {
 		clip.value = CTX_CLIP;
+		favorited.value = CTX_CLIP.isFavorited ?? false;
 		return;
 	}
 
-	clip.value = await misskeyApi('clips/show', {
-		clipId: props.clipId,
-	});
-
-	favorited.value = clip.value!.isFavorited ?? false;
+	try {
+		const result = await os.apiWithDialog('clips/show', { clipId });
+		if (!current) return;
+		clip.value = result;
+		favorited.value = result.isFavorited ?? false;
+	} catch {
+		// apiWithDialog 已提示错误，旧请求不覆盖后来打开的剪藏。
+	}
 }, {
 	immediate: true,
 });
@@ -88,66 +116,77 @@ watch(() => props.clipId, async () => {
 provide('currentClip', clip);
 
 function favorite() {
-	os.apiWithDialog('clips/favorite', {
-		clipId: props.clipId,
-	}).then(() => {
-		favorited.value = true;
-	});
+	return changeFavorite(true);
 }
 
-async function unfavorite() {
-	const confirm = await os.confirm({
-		type: 'warning',
-		text: i18n.ts.unfavoriteConfirm,
-	});
-	if (confirm.canceled) return;
-	os.apiWithDialog('clips/unfavorite', {
-		clipId: props.clipId,
-	}).then(() => {
-		favorited.value = false;
-	});
+function unfavorite() {
+	return changeFavorite(false);
+}
+
+async function changeFavorite(value: boolean) {
+	if (!clip.value || favoritePending.value || editing.value || deleting.value || favorited.value === value || !active || !pageActive.value) return;
+	const target = clip.value;
+	const generation = pageGeneration;
+	favoritePending.value = true;
+	try {
+		if (!value) {
+			const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts.unfavoriteConfirm });
+			if (canceled || !isCurrent(generation, target.id)) return;
+		}
+		await os.apiWithDialog(value ? 'clips/favorite' : 'clips/unfavorite', { clipId: target.id });
+		favoritedClipsCache.delete();
+		if (props.clipId !== target.id) return;
+		favorited.value = value;
+		target.isFavorited = value;
+		target.favoritedCount = Math.max(0, target.favoritedCount + (value ? 1 : -1));
+	} catch {
+		// apiWithDialog 已提示错误，保留确认的喜欢状态。
+	} finally {
+		favoritePending.value = false;
+	}
 }
 
 const headerActions = computed<PageHeaderItem[] | null>(() => clip.value && isOwned.value ? [{
 	icon: 'ti ti-pencil',
 	text: i18n.ts.edit,
 	handler: async (): Promise<void> => {
-		if (clip.value == null) return;
-
-		const { canceled, result } = await os.form(clip.value.name, {
-			name: {
-				type: 'string',
-				label: i18n.ts.name,
-				default: clip.value.name,
-				maxLength: Misskey.CONTENT_LIMITS.collectionName,
-			},
-			description: {
-				type: 'string',
-				required: false,
-				multiline: true,
-				treatAsMfm: true,
-				label: i18n.ts.description,
-				default: clip.value.description,
-				maxLength: Misskey.CONTENT_LIMITS.clipDescription,
-			},
-			isPublic: {
-				type: 'boolean',
-				label: i18n.ts.public,
-				default: clip.value.isPublic,
-			},
-		});
-
-		if (canceled) return;
-
-		// 失败提示由 apiWithDialog 处理
-		os.apiWithDialog('clips/update', {
-			clipId: clip.value.id,
-			...result,
-		}).then(() => {
-			os.toast(i18n.ts.saved, 'success');
-		}, () => {});
-
-		clipsCache.delete();
+		if (clip.value == null || editing.value || deleting.value || favoritePending.value || !active || !pageActive.value) return;
+		const target = clip.value;
+		const generation = pageGeneration;
+		editing.value = true;
+		try {
+			const { canceled, result } = await os.form(target.name, {
+				name: {
+					type: 'string',
+					label: i18n.ts.name,
+					default: target.name,
+					maxLength: Misskey.CONTENT_LIMITS.collectionName,
+				},
+				description: {
+					type: 'string',
+					required: false,
+					multiline: true,
+					treatAsMfm: true,
+					label: i18n.ts.description,
+					default: target.description,
+					maxLength: Misskey.CONTENT_LIMITS.clipDescription,
+				},
+				isPublic: { type: 'boolean', label: i18n.ts.public, default: target.isPublic },
+			});
+			if (canceled || !isCurrent(generation, target.id)) return;
+			const updated = await os.apiWithDialog('clips/update', { clipId: target.id, ...result });
+			clipsCache.delete();
+			favoritedClipsCache.delete();
+			if (props.clipId === target.id) {
+				clip.value = updated;
+				favorited.value = updated.isFavorited ?? false;
+				if (isCurrent(generation, target.id)) os.toast(i18n.ts.saved, 'success');
+			}
+		} catch {
+			// apiWithDialog 已提示错误，失败时不清除旧缓存。
+		} finally {
+			editing.value = false;
+		}
 	},
 }, ...(clip.value.isPublic ? [{
 	icon: 'ti ti-share',
@@ -166,20 +205,22 @@ const headerActions = computed<PageHeaderItem[] | null>(() => clip.value && isOw
 	text: i18n.ts.delete,
 	danger: true,
 	handler: async (): Promise<void> => {
-		if (clip.value == null) return;
-
-		const { canceled } = await os.confirm({
-			type: 'warning',
-			text: i18n.tsx.deleteAreYouSure({ x: clip.value.name }),
-		});
-		if (canceled) return;
-
-		await os.apiWithDialog('clips/delete', {
-			clipId: clip.value.id,
-		});
-		os.toast(i18n.ts.deleteSucceeded, 'success');
-
-		clipsCache.delete();
+		if (clip.value == null || editing.value || deleting.value || favoritePending.value || !active || !pageActive.value) return;
+		const target = clip.value;
+		const generation = pageGeneration;
+		deleting.value = true;
+		try {
+			const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx.deleteAreYouSure({ x: target.name }) });
+			if (canceled || !isCurrent(generation, target.id)) return;
+			await os.apiWithDialog('clips/delete', { clipId: target.id });
+			clipsCache.delete();
+			favoritedClipsCache.delete();
+			if (isCurrent(generation, target.id)) os.toast(i18n.ts.deleteSucceeded, 'success');
+		} catch {
+			// apiWithDialog 已提示错误。
+		} finally {
+			deleting.value = false;
+		}
 	},
 }] satisfies PageHeaderItem[] : null);
 

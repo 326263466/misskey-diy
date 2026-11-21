@@ -1,19 +1,19 @@
-## misskey-js向け型生成モジュール
+## misskey-js 类型生成模块
 
-バックエンドが吐き出すOpenAPI準拠のapi.jsonからmisskey-jsで使用される型エイリアスを生成するためのモジュールです。
-このモジュールはmisskey-jsそのものにバンドルされることは想定しておらず、生成物をmisskey-jsのsrc配下にコピーして使用することを想定しています。
+根据后端生成的 OpenAPI 格式 api.json，生成 misskey-js 所需的类型别名。
+本模块不打包进 misskey-js；生成产物复制到 misskey-js 的 src 目录后使用。
 
-## 使い方
+## 使用方法
 
-まず、Misskeyのバックエンドからapi.jsonを取得する必要があります。任意のMisskeyインスタンスの/api-docからダウンロードしても良いですし、
-backendモジュール配下で`pnpm generate-api-json`を実行しても良いでしょう。
+首先获取 Misskey 后端的 api.json。可以从任意 Misskey 实例的 /api-doc 下载，
+也可以在 backend 模块中运行 `pnpm generate-api-json`。
 
-api.jsonを入手したら、このファイルがあるディレクトリに置いてください。
+获取 api.json 后，将其放到本说明所在目录。
 
-その後、以下コマンドを実行します。
+然后执行：
 
 ```shell
 pnpm generate
 ```
 
-上記を実行することで、`./built`ディレクトリ配下にtsファイルが生成されます。
+执行上述命令后，会在 `./built` 目录下生成 ts 文件。

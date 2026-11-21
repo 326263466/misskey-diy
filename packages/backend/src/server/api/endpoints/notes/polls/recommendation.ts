@@ -85,7 +85,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			//#region mute
 			const mutingQuery = this.mutingsRepository.createQueryBuilder('muting')
 				.select('muting.muteeId')
-				.where('muting.muterId = :muterId', { muterId: me.id });
+				.where('muting.muterId = :muterId', { muterId: me.id })
+				.andWhere('(muting.expiresAt IS NULL OR muting.expiresAt > :mutingNow)', { mutingNow: new Date() });
 
 			query
 				.andWhere(`poll.userId NOT IN (${ mutingQuery.getQuery() })`);

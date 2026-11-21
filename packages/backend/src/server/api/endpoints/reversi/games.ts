@@ -9,26 +9,25 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ReversiGameEntityService } from '@/core/entities/ReversiGameEntityService.js';
 import { DI } from '@/di-symbols.js';
 import type { ReversiGamesRepository } from '@/models/_.js';
-import { QueryService } from '@/core/QueryService.js';
+import { IdService } from '@/core/IdService.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { paginationControlParams, applyPaginationControls, paginateQuery } from '@/server/api/pagination-query.js';
 
 export const meta = {
 	requireCredential: false,
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
-		items: { ref: 'ReversiGameLite' },
-	},
+		items: { type: 'object', optional: false, nullable: false, ref: 'ReversiGameLite' },
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
+		...paginationParams,
+		...paginationControlParams,
 		my: { type: 'boolean', default: false },
 	},
 	required: [],
@@ -41,10 +40,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private reversiGamesRepository: ReversiGamesRepository,
 
 		private reversiGameEntityService: ReversiGameEntityService,
-		private queryService: QueryService,
+		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.reversiGamesRepository.createQueryBuilder('game'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
+			const query = this.reversiGamesRepository.createQueryBuilder('game')
 				.innerJoinAndSelect('game.user1', 'user1')
 				.innerJoinAndSelect('game.user2', 'user2');
 
@@ -58,9 +57,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				query.andWhere('game.isStarted = TRUE');
 			}
 
-			const games = await query.take(ps.limit).getMany();
-
-			return await this.reversiGameEntityService.packLiteMany(games);
+			applyPaginationControls(query, ps, this.idService);
+			const result = await paginateQuery(query, ps);
+			return { ...result, items: await this.reversiGameEntityService.packLiteMany(result.items) };
 		});
 	}
 }

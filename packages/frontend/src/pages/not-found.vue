@@ -23,7 +23,7 @@ if (props.showLoginPopup) {
 }
 
 definePage(() => ({
-	title: i18n.ts.notFound,
+	title: '404',
 	icon: 'ti ti-alert-triangle',
 }));
 </script>

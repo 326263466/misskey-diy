@@ -4,68 +4,55 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="[$style.root, { '_forceShrinkSpacer': deviceKind === 'smartphone' }]">
+<div class="_pageBackdrop" :class="[$style.root, { '_forceShrinkSpacer': deviceKind === 'smartphone' }]">
 	<XTitlebar v-if="prefer.r.showTitlebar.value" style="flex-shrink: 0;" @contextmenu.stop="onContextmenu"/>
 
-	<div v-if="isMobile" :class="$style.nonTitlebarArea">
-		<div :class="[$style.contents, { [$style.withGlobalHeader]: hasMobileHeader, [$style.withMobileFooter]: showMobileFooter }]" @contextmenu.stop="onContextmenu">
-			<XHeader v-if="hasMobileHeader" :class="$style.header" :dockHidden="true"/>
-			<header v-else-if="mobileShellHeader" :class="$style.mobilePageHeader">
+	<div :class="$style.nonTitlebarArea">
+		<div :class="[$style.contents, { [$style.mobile]: isMobile, [$style.withGlobalHeader]: isMobile && hasMobileHeader, [$style.withMobileFooter]: isMobile && showMobileFooter }]" @contextmenu.stop="onContextmenu">
+			<XHeader v-if="isMobile ? hasMobileHeader : !pageEditor && !isAdminPage" ref="desktopHeader" :class="$style.header" :dockHidden="isMobile || dockHidden" :chatOpen="chatWindowOpen" @openChat="openChatWindow"/>
+			<header v-else-if="isMobile && mobileShellHeader" :class="$style.mobilePageHeader">
 				<button type="button" class="_button" :class="$style.mobileBack" :aria-label="i18n.ts.goBack" @click="goBackMobile"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 				<Mfm :text="pageMetadata?.title ?? i18n.ts.details" :plain="true" :nowrap="true" :class="$style.mobilePageTitle"/>
 			</header>
-			<div>
+			<div :class="$style.notices">
 				<XReloadSuggestion v-if="shouldSuggestReload"/>
 				<XPreferenceRestore v-if="shouldSuggestRestoreBackup"/>
 				<XThemePreviewing v-if="isThemePreviewMode"/>
 				<XAnnouncements v-if="$i"/>
-				<XStatusBars v-if="$i" :class="$style.statusbars"/>
+				<XStatusBars v-if="$i" :class="{ [$style.statusbars]: isMobile }"/>
 			</div>
-			<RouterView :class="$style.content"/>
-			<XMobileFooterMenu v-if="showMobileFooter" ref="navFooter" v-model:drawerMenuShowing="drawerMenuShowing" v-model:widgetsShowing="widgetsShowing" :openChat="openChatWindow" :chatOpen="chatWindowOpen" :showPost="!isChat && !pageEditor"/>
+			<!-- 断点只改变布局，路由视图与其 DOM 祖先始终留在原位。 -->
+			<div :class="[$style.body, { [$style.edgeToEdge]: pageEditor || isChat || isAdminPage }]">
+				<div :class="[$style.columns, { [$style.wide]: wide, [$style.singleColumn]: singleColumn, [$style.navigationLayout]: navigationLayout, [$style.gameLayout]: gameLayout, [$style.marketplace]: marketplace, [$style.admin]: isAdminPage, [$style.pageEditor]: pageEditor, [$style.detailPage]: detailPage, [$style.noteDetail]: noteDetail, [$style.chat]: isChat, [$style.featureNavigation]: featureNavigation, [$style.notificationNavigation]: isNotificationsPage }]">
+					<XDock v-if="!isMobile && !wide && !singleColumn && !detailPage && !isChat && !featureNavigation" ref="desktopDock" :class="$style.dock" :articleCategories="isRoot"/>
+
+					<div ref="mainContent" :class="$style.stream">
+						<div v-if="articleDetail && detailActionsLoading" :class="$style.detailActionsPlaceholder" aria-hidden="true">
+							<span v-for="icon in detailActionIcons" :key="icon"><i :class="icon"></i></span>
+						</div>
+						<div v-if="articleDetail" :class="$style.detailAuthorPlaceholder" aria-hidden="true" inert>
+							<MkUserCardMini v-if="cachedAuthor" :user="cachedAuthor.user" :cachePath="authorPath" :withChart="false" author preview/>
+							<div v-else :class="$style.authorSkeleton">
+								<div :class="$style.skeletonIdentity"><span></span><span></span></div>
+								<div :class="$style.skeletonStats"><span v-for="index in 3" :key="index"></span></div>
+							</div>
+						</div>
+						<StackingRouterView v-if="prefer.s['experimental.stackingRouterView']" :class="$style.content"/>
+						<RouterView v-else :class="$style.content"/>
+					</div>
+
+					<div v-if="!isMobile && !wide && !singleColumn && !isChat && !detailPage && !isNotificationsPage" :class="$style.sidebar">
+						<div ref="pageSidebar" :class="$style.pageSidebar"></div>
+						<XCheckinCard v-if="isRoot || isTimeline"/>
+						<XWidgets/>
+					</div>
+				</div>
+			</div>
+			<XMobileFooterMenu v-if="isMobile && showMobileFooter" ref="navFooter" v-model:drawerMenuShowing="drawerMenuShowing" v-model:widgetsShowing="widgetsShowing" :openChat="openChatWindow" :chatOpen="chatWindowOpen" :showPost="!isChat && !pageEditor"/>
 		</div>
 	</div>
-
-	<template v-else>
-		<XHeader v-if="!pageEditor && !isAdminPage" ref="desktopHeader" :class="$style.header" :dockHidden="dockHidden" :chatOpen="chatWindowOpen" @openChat="openChatWindow" @contextmenu.stop="onContextmenu"/>
-
-		<div :class="$style.notices" @contextmenu.stop="onContextmenu">
-			<XReloadSuggestion v-if="shouldSuggestReload"/>
-			<XPreferenceRestore v-if="shouldSuggestRestoreBackup"/>
-			<XThemePreviewing v-if="isThemePreviewMode"/>
-			<XAnnouncements v-if="$i"/>
-			<XStatusBars v-if="$i"/>
-		</div>
-
-		<div :class="[$style.body, { [$style.edgeToEdge]: pageEditor || isChat || isAdminPage }]" @contextmenu.stop="onContextmenu">
-			<div :class="[$style.columns, { [$style.wide]: wide, [$style.singleColumn]: singleColumn, [$style.navigationLayout]: navigationLayout, [$style.admin]: isAdminPage, [$style.pageEditor]: pageEditor, [$style.detailPage]: detailPage, [$style.noteDetail]: noteDetail, [$style.chat]: isChat, [$style.featureNavigation]: featureNavigation, [$style.notificationNavigation]: isNotificationsPage }]">
-				<XDock v-if="!wide && !singleColumn && !detailPage && !isChat && !featureNavigation" :class="$style.dock" :articleCategories="isRoot"/>
-
-				<div ref="mainContent" :class="$style.stream">
-					<div v-if="articleDetail && detailActionsLoading" :class="$style.detailActionsPlaceholder" aria-hidden="true">
-						<span v-for="icon in detailActionIcons" :key="icon"><i :class="icon"></i></span>
-					</div>
-					<div v-if="articleDetail" :class="$style.detailAuthorPlaceholder" aria-hidden="true" inert>
-						<MkUserCardMini v-if="cachedAuthor" :user="cachedAuthor.user" :cachePath="authorPath" :withChart="false" author preview/>
-						<div v-else :class="$style.authorSkeleton">
-							<div :class="$style.skeletonIdentity"><span></span><span></span></div>
-							<div :class="$style.skeletonStats"><span v-for="index in 3" :key="index"></span></div>
-						</div>
-					</div>
-					<StackingRouterView v-if="prefer.s['experimental.stackingRouterView']" :class="$style.content"/>
-					<RouterView v-else :class="$style.content"/>
-				</div>
-
-				<div v-if="!wide && !singleColumn && !isChat && !detailPage && !isNotificationsPage" :class="$style.sidebar">
-					<div ref="pageSidebar" :class="$style.pageSidebar"></div>
-					<XCheckinCard v-if="isRoot || isTimeline"/>
-					<XWidgets/>
-				</div>
-			</div>
-		</div>
-	<XFloatingActions v-if="!isChat && !pageEditor && !isAdminPage && !hideFloatingActions" :content="mainContent"/>
-	</template>
-	<XChatWindow v-if="$i && !isMobile && chatWindowCreated" v-model:open="chatWindowOpen" v-model:minimized="chatWindowMinimized" :visible="!pageEditor" :top="chatWindowTop" :restoreKey="chatWindowRestoreKey" :path="chatWindowPath" @openFullPage="openChatPage"/>
+	<XFloatingActions v-if="!isMobile && !isChat && !pageEditor && !isAdminPage && !hideFloatingActions" :content="mainContent"/>
+	<XChatWindow v-if="$i && chatWindowCreated" v-model:open="chatWindowOpen" v-model:minimized="chatWindowMinimized" :visible="!pageEditor && !isAdminPage" :top="chatWindowTop" :restoreKey="chatWindowRestoreKey" :path="chatWindowPath" @openFullPage="openChatPage"/>
 
 	<div ref="pageOverlayHost" :class="$style.pageOverlayHost"></div>
 	<XCommon v-model:drawerMenuShowing="drawerMenuShowing" v-model:widgetsShowing="widgetsShowing"/>
@@ -74,7 +61,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { defineAsyncComponent, provide, computed, ref, onMounted, onUnmounted, useTemplateRef, watch } from 'vue';
-import { instanceName } from '@@/js/config.js';
 import { isLink } from '@@/js/is-link.js';
 import XCommon from './_common_/common.vue';
 import XWidgets from './_common_/widgets.vue';
@@ -95,7 +81,7 @@ import { isPreviewMode as isThemePreviewMode } from '@/theme.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
-import { provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
+import { provideDocumentMetadata } from '@/page.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { mainRouter } from '@/router.js';
@@ -108,13 +94,22 @@ const XStatusBars = defineAsyncComponent(() => import('@/ui/_common_/statusbars.
 const XAnnouncements = defineAsyncComponent(() => import('@/ui/_common_/announcements.vue'));
 const XChatWindow = defineAsyncComponent(() => import('@/ui/_common_/chat-window.vue'));
 const MOBILE_THRESHOLD = 500;
-// 脚本拿不到 SCSS 值：16/180/20 来自 styles/layout.scss，520 为下方 $stream-fit-min-2col，与 $dock-collapse-threshold 保持同步。
-const DOCK_COLLAPSE_THRESHOLD = 16 * 2 + 180 + 20 + 520 - 1;
 const isMobile = ref(deviceKind === 'smartphone' || window.innerWidth <= MOBILE_THRESHOLD);
 provide(DI.pageOverlayHost, useTemplateRef<HTMLElement>('pageOverlayHost'));
 provide('chatMobileLayout', computed(() => isMobile.value));
 provide('mobileLayout', computed(() => isMobile.value));
-const dockCollapsed = ref(window.innerWidth <= DOCK_COLLAPSE_THRESHOLD);
+const desktopDock = useTemplateRef<InstanceType<typeof XDock>>('desktopDock');
+const dockCollapsed = ref(true);
+watch(desktopDock, (dock, _previous, onCleanup) => {
+	const element = dock?.$el as HTMLElement | undefined;
+	if (!element) { dockCollapsed.value = true; return; }
+	// 直接跟随布局中菜单的实际可见性，字号缩放后不用重复维护折叠阈值。
+	const updateVisibility = () => { dockCollapsed.value = element.getBoundingClientRect().width === 0; };
+	const observer = new ResizeObserver(updateVisibility);
+	observer.observe(element);
+	updateVisibility();
+	onCleanup(() => observer.disconnect());
+}, { flush: 'post' });
 const pageEditor = computed(() => ['/articles/new', '/articles/edit/:articleId', '/compose'].includes(mainRouter.currentRoute.value.path));
 const hasMobileHeader = computed(() => !$i && showMobileFooter.value && mainRouter.currentRoute.value.name !== 'index' && !isAdminPage.value);
 provide(DI.hasGlobalSearch, computed(() => isMobile.value ? hasMobileHeader.value : !pageEditor.value && !isAdminPage.value));
@@ -209,19 +204,13 @@ provide('chatFullPageControls', {
 	restoreWindow: () => restoreChatWindow(false),
 });
 
-watch(isMobile, mobile => {
-	if (!mobile || !chatWindowOpen.value) return;
-	// 桌面浮窗切到手机布局时转为整页，不能留下不可恢复的隐藏窗口。
-	openChatPage(chatWindowPath.value);
-}, { flush: 'sync' });
-
 // 桌面聊天入口打开浮窗；手机与直接访问聊天地址保留整页路由。
 const previousNavHook = mainRouter.navHook;
 const chatNavHook: NonNullable<typeof mainRouter.navHook> = (fullPath, flag) => {
 	if (isMobile.value || flag === 'forcePage' || mainRouter.currentRoute.value.name === 'chat') return previousNavHook?.(fullPath, flag) ?? false;
 
-	// 编辑页隐藏浮窗，交给正常跳转。
-	if ($i != null && !pageEditor.value && isChatPath(fullPath)) {
+	// 编辑页和控制面板隐藏浮窗，交给正常跳转。
+	if ($i != null && !pageEditor.value && !isAdminPage.value && isChatPath(fullPath)) {
 		showChatWindow(fullPath);
 		return true;
 	}
@@ -274,14 +263,14 @@ const mobilePageNavigation = computed(() => {
 	if (path === '/settings' && childPath && childPath !== '/') return { back: '/settings', shell: false };
 	if (resolved.route.name === 'article') return { back: '/', shell: false };
 	if (resolved.route.name === 'note') return { back: '/timeline', shell: true };
-	if (resolved.route.name === 'user') return { back: '/explore', shell: false };
+	if (resolved.route.name === 'user') return { back: '/', shell: false };
 	if (path === '/compose') return { back: '/timeline', shell: false };
 	if (path === '/articles/new') return { back: '/', shell: false };
 	if (path === '/articles/edit/:articleId') return { back: `/articles/${param('articleId')}`, shell: false };
 	if (path === '/products/:productId') return { back: '/shop', shell: true };
+	if (path === '/orders/:orderId/result') return { back: '/shop', shell: true };
 	if (path === '/gallery/:postId') return { back: '/gallery', shell: true };
 	if (['/gallery/:postId/edit', '/gallery/new'].includes(path)) return { back: '/gallery', shell: false };
-	if (path === '/play/:id') return { back: '/play', shell: true };
 	if (['/play/:id/edit', '/play/new'].includes(path)) return { back: '/play', shell: false };
 	if (path === '/@:username/pages/:pageName(*)') return { back: '/pages', shell: true };
 	if (['/pages/new', '/pages/edit/:initPageId'].includes(path)) return { back: '/pages', shell: false };
@@ -321,32 +310,38 @@ const detailActionIcons = computed(() => [
 	'ti ti-heart', 'ti ti-message-circle', 'ti ti-star', 'ti ti-share', 'ti ti-refresh',
 	...($i != null && cachedAuthor.value?.user.id !== $i.id ? [ABUSE_REPORT_ICON] : []),
 ]);
-// 全屏编辑页自己提供标题和操作，不叠加全局导航与浮窗。
-watch(pageEditor, value => { if (value) chatWindowOpen.value = false; });
+// 编辑页和控制面板提供自己的布局，进入后关闭聊天浮窗。
+watch(() => pageEditor.value || isAdminPage.value, value => { if (value) chatWindowOpen.value = false; });
 // 返回时堆叠的页面仍保持挂载，所以布局要跟随当前激活的路由
-const singleColumn = computed(() => notFound.value || pageEditor.value || mainRouter.currentRoute.value.path.startsWith('/products') || /^\/(?:play|gallery|pages|channels|explore)(?:\/|$)/.test(mainRouter.currentRoute.value.path) || [
+const marketplace = computed(() => ['/shop', '/channels', '/play'].includes(mainRouter.currentRoute.value.path));
+const gameLayout = computed(() => ['/games', '/bubble-game', '/reversi', '/reversi/g/:gameId'].includes(mainRouter.currentRoute.value.path));
+const singleColumn = computed(() => notFound.value || pageEditor.value || mainRouter.currentRoute.value.path.startsWith('/products') || /^\/(?:play|gallery|pages|channels)(?:\/|$)/.test(mainRouter.currentRoute.value.path) || [
 	'/ads',
 	'/contact',
+	'/usage-notes',
+	'/privacy-policy',
+	'/terms-of-service',
 	'/search',
 	'/shop',
+	'/orders/:orderId/result',
 	'/@:acct', '/@:acct/following', '/@:acct/followers',
 	'/@:username/pages/:pageName(*)',
-	'/community-ranking', '/games',
+	'/community-ranking', '/checkin', '/games',
 	'/tags/:tag',
 	// 游戏本身占满正文，不需要左侧菜单和右侧小组件
 	'/bubble-game', '/reversi', '/reversi/g/:gameId', '/clicker',
-].includes(mainRouter.currentRoute.value.path) || /^\/(?:about|about-misskey|api-console|scratchpad|custom-emojis-manager|avatar-decorations|invite)(?:\/|$)/.test(mainRouter.currentRoute.value.path));
+].includes(mainRouter.currentRoute.value.path) || /^\/(?:about|api-console|scratchpad|custom-emojis-manager|avatar-decorations|invite)(?:\/|$)/.test(mainRouter.currentRoute.value.path));
 
 // 刷新时按路由确定最终宽度，不等待异步页面和用户资料。
 const navigationLayout = computed(() => [
-	'/settings', '/admin', '/my', '/@:acct', '/pages', '/gallery', '/explore',
-	'/channels', '/channels/:channelId', '/play', '/play/:id',
+	'/settings', '/admin', '/my', '/@:acct', '/pages', '/gallery',
+	'/orders/:orderId/result',
+	'/channels/:channelId',
 	'/gallery/:postId', '/@:username/pages/:pageName(*)', '/tags/:tag',
 ].includes(mainRouter.currentRoute.value.path));
 
 function onResize() {
 	isMobile.value = deviceKind === 'smartphone' || window.innerWidth <= MOBILE_THRESHOLD;
-	dockCollapsed.value = window.innerWidth <= DOCK_COLLAPSE_THRESHOLD;
 }
 
 onMounted(() => window.addEventListener('resize', onResize));
@@ -375,18 +370,7 @@ watch(pageSidebar, (element, _previous, onCleanup) => {
 }, { flush: 'post' });
 
 provide(DI.router, mainRouter);
-provideMetadataReceiver((metadataGetter) => {
-	const info = metadataGetter();
-	pageMetadata.value = info;
-	if (pageMetadata.value) {
-		if (isRoot.value && pageMetadata.value.title === instanceName) {
-			window.document.title = pageMetadata.value.title;
-		} else {
-			window.document.title = `${pageMetadata.value.title} - ${instanceName}`;
-		}
-	}
-});
-provideReactiveMetadata(pageMetadata);
+provideDocumentMetadata(pageMetadata, mainRouter);
 
 const drawerMenuShowing = ref(false);
 
@@ -426,14 +410,10 @@ function onContextmenu(ev: PointerEvent) {
 <style lang="scss" module>
 @use '@/styles/layout.scss';
 
-// 列宽来自 styles/layout.scss；媒体查询不能用 CSS 变量，断点直接用 SCSS 值计算
+// 容器断点与列宽共用rem基准，字号放大时同步提前收起两侧栏。
 $column-gap: layout.$columnGap;
 $dock-width: layout.$dockWidth;
 $sidebar-width: layout.$sidebarWidth;
-$body-side-margin: layout.$bodySideMargin;
-
-// 中カラムの名目幅。両サイドを畳んだ後も中カラムを無限に広げないための上限として使う
-$stream-width: layout.$streamWidth;
 // 「中カラムをここまでは詰めてよい」という許容下限。閾値の計算にだけ使う値で、
 // .stream に min-width として適用されるわけではない (.stream は min-width: 0)。
 // この幅を割るくらいならもう 1 カラム畳む、という判断の境界
@@ -443,11 +423,8 @@ $stream-fit-min-2col: 520px;
 // 畳み方は 2 段階: まず右カラム (widgets)、次に左カラム (dock)。
 // 「そのカラム構成と左右余白が同時に収まらなくなる幅」を閾値にする。
 // 実数を直書きするとカラム幅を変えたとき追従しないので、必ず幅から計算する。
-$sidebar-collapse-threshold: $body-side-margin * 2 + $dock-width + $column-gap + $stream-fit-min-3col + $column-gap + $sidebar-width - 1px;
-// 修改此断点的组成值时，也要同步上方 DOCK_COLLAPSE_THRESHOLD，保证“更多”能补回隐藏入口；
-// 同时同步 use-page-navigation-narrow.ts 的 NARROW_THRESHOLD，功能内菜单与 dock 同时折叠。
-$dock-collapse-threshold: $body-side-margin * 2 + $dock-width + $column-gap + $stream-fit-min-2col - 1px;
-$chat-sidebar-collapse-threshold: $body-side-margin * 2 + 240px + $column-gap + $stream-fit-min-2col + $sidebar-width - 1px;
+$sidebar-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-min-3col + $column-gap + $sidebar-width - 1px);
+$dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-min-2col - 1px);
 
 .root {
 	position: relative;
@@ -456,7 +433,7 @@ $chat-sidebar-collapse-threshold: $body-side-margin * 2 + 240px + $column-gap + 
 	contain: strict;
 	display: flex;
 	flex-direction: column;
-	background: var(--MI_THEME-navBg);
+	background: var(--MI_THEME-bg);
 }
 
 .header {
@@ -477,11 +454,12 @@ $chat-sidebar-collapse-threshold: $body-side-margin * 2 + 240px + $column-gap + 
 
 .body {
 	position: relative;
+	container: page-layout / inline-size;
 	flex: 1;
 	min-height: 0;
-	padding-inline: $body-side-margin;
+	padding-inline: var(--MI-marginFull);
 	box-sizing: border-box;
-	background: var(--MI_THEME-bg);
+	background: var(--MI-pageViewportBg, var(--MI_THEME-bg));
 
 	&.edgeToEdge {
 		padding-inline: 0;
@@ -495,7 +473,7 @@ $chat-sidebar-collapse-threshold: $body-side-margin * 2 + 240px + $column-gap + 
 	// 屏幕边距只由 body 提供，列和页面壳不再叠加。
 	--MI-pageSideInset: 0px;
 	display: flex;
-	gap: $column-gap;
+	gap: var(--MI-columnGap);
 	// 主体按三栏宽度居中
 	width: 100%;
 	max-width: var(--MI-threeColumnWidth);
@@ -505,7 +483,7 @@ $chat-sidebar-collapse-threshold: $body-side-margin * 2 + 240px + $column-gap + 
 	// 页面距 header 的间距由各列滚动区作为顶部内边距承担：静止时位置不变，滚动内容可以一直到达 header。
 	--MI-pageScrollInset: var(--MI-pageGap);
 
-	@media (max-width: $dock-collapse-threshold) {
+	@container page-layout (max-width: #{$dock-collapse-threshold}) {
 		--MI-articleCategorySelectorDisplay: block;
 	}
 
@@ -513,11 +491,12 @@ $chat-sidebar-collapse-threshold: $body-side-margin * 2 + 240px + $column-gap + 
 	// ここを三栏宽度のままにすると中カラムだけが伸びて間延びする。
 	// 左カラムを畳んだ後 (= $dock-collapse-threshold 以下) は viewport 自体が
 	// 中カラムより狭いので、追加の上限は不要 (width: 100% が実効上限になる)
-	@media (max-width: $sidebar-collapse-threshold) {
-		max-width: $dock-width + $column-gap + $stream-width;
+	@container page-layout (max-width: #{$sidebar-collapse-threshold}) {
+		max-width: calc(var(--MI-dockWidth) + var(--MI-columnGap) + var(--MI-streamWidth));
 	}
 
 	&.chat {
+		--MI-pageViewportBg: var(--MI_THEME-bg);
 		--MI-pageScrollInset: 0px;
 		// 聊天是持续工作的应用界面，铺满视口，避免外层卡片边界与圆角。
 		max-width: none;
@@ -527,6 +506,7 @@ $chat-sidebar-collapse-threshold: $body-side-margin * 2 + 240px + $column-gap + 
 	}
 
 	&.admin {
+		--MI-pageViewportBg: var(--MI_THEME-bg);
 		--MI-pageScrollInset: 0px;
 	}
 
@@ -545,7 +525,8 @@ $chat-sidebar-collapse-threshold: $body-side-margin * 2 + 240px + $column-gap + 
 		max-width: var(--MI-pageWidth);
 	}
 
-	&.navigationLayout {
+	&.navigationLayout,
+	&.gameLayout {
 		--MI-pageWidth: var(--MI-navigationPageWidth);
 		max-width: var(--MI-pageWidth);
 	}
@@ -554,18 +535,24 @@ $chat-sidebar-collapse-threshold: $body-side-margin * 2 + 240px + $column-gap + 
 		max-width: none;
 	}
 
+	&.marketplace {
+		--MI-pageWidth: var(--MI-threeColumnWidth);
+		max-width: var(--MI-pageWidth);
+	}
+
 	&.pageEditor {
+		--MI-pageViewportBg: var(--MI_THEME-bg);
 		--MI-pageScrollInset: 0px;
 		max-width: none;
 	}
 
 	// 详情页“正文 + 右栏”的列宽变量，文章和帖子详情各自引用，右栏内容由页面决定。
 	&.detailPage {
-		--MI-detailColumns: minmax(0, 1fr) #{$sidebar-width};
-		--MI-detailColumnGap: #{$column-gap};
+		--MI-detailColumns: minmax(0, 1fr) var(--MI-sidebarWidth);
+		--MI-detailColumnGap: var(--MI-columnGap);
 		--MI-detailSidebarDisplay: flex;
 
-		@media (max-width: $sidebar-collapse-threshold) {
+		@container page-layout (max-width: #{$sidebar-collapse-threshold}) {
 			--MI-detailColumns: minmax(0, 1fr);
 			--MI-detailSidebarDisplay: none;
 		}
@@ -578,16 +565,16 @@ $chat-sidebar-collapse-threshold: $body-side-margin * 2 + 240px + $column-gap + 
 	}
 
 	&.featureNavigation {
-		--MI-pageNavigationWidth: #{$dock-width};
+		--MI-pageNavigationWidth: var(--MI-dockWidth);
 
 		// 菜单与正文的间距取三栏列间距，正文才能和首页中栏对齐，切换时不横向跳动
 		:global(._pageLayoutWithSidebar) {
-			column-gap: $column-gap;
+			column-gap: var(--MI-columnGap);
 		}
 	}
 
 	&.notificationNavigation {
-		max-width: layout.$navigationPageWidth;
+		max-width: var(--MI-navigationPageWidth);
 	}
 }
 
@@ -600,13 +587,13 @@ $chat-sidebar-collapse-threshold: $body-side-margin * 2 + 240px + $column-gap + 
 
 // 左栏固定宽度
 .dock {
-	width: $dock-width;
+	width: var(--MI-dockWidth);
 	flex-shrink: 0;
 	height: 100%;
 	box-sizing: border-box;
 
 	// 左カラムは最後まで残す (2 段目でようやく畳む)
-	@media (max-width: $dock-collapse-threshold) {
+	@container page-layout (max-width: #{$dock-collapse-threshold}) {
 		display: none;
 	}
 }
@@ -643,38 +630,23 @@ $chat-sidebar-collapse-threshold: $body-side-margin * 2 + 240px + $column-gap + 
 	z-index: 1;
 	top: var(--MI-pageScrollInset);
 	inset-inline-end: 0;
-	width: $sidebar-width;
+	width: var(--MI-sidebarWidth);
 	pointer-events: none;
 
-	@media (max-width: $sidebar-collapse-threshold) { display: none; }
+	@container page-layout (max-width: #{$sidebar-collapse-threshold}) { display: none; }
 }
 .stream:has([data-article-sidebar="true"]) > .detailAuthorPlaceholder { display: none; }
 
-.content {
-	height: 100%;
-}
-
-// 普通页面和宽版页面的顶部操作栏共用卡片样式。
-.columns > .stream > .content {
+// 后台自行管理工具栏和内容内边距，普通页面共用卡片与滚动延伸规则。
+.contents:not(.mobile) .columns:not(.admin) > .stream > .content {
 	--MI-pageHeaderBg: var(--MI_THEME-panel);
 	--MI-pageHeaderRadius: var(--MI-cardRadius);
 	--MI-pageHeaderBorder: none;
 	--MI-pageHeaderOverflow: clip;
-	margin-top: var(--MI-pageScrollInset);
-	height: calc(100% - var(--MI-pageScrollInset));
+}
 
-	// 路由根自身滚动时，间距改成内边距。页面根交给 --MI-pageScrollReach 决定是否继续伸到 header 下。
-	&:global(._pageContainer) {
-		--MI-pageScrollReach: var(--MI-pageScrollInset);
-		margin-top: 0;
-		height: 100%;
-		box-sizing: border-box;
-		padding-top: var(--MI-pageScrollInset);
-		scroll-padding-top: var(--MI-pageScrollInset);
-
-		// 跳过 display: contents 路由包装层，只限制页面根内部的嵌套内容。
-		> [data-route-active] > * > * { --MI-pageScrollReach: 0px; }
-	}
+.contents:not(.mobile) .columns:not(.admin) > .stream :global(._routeViewport) {
+	@include layout.routeViewport;
 }
 
 // Keep scrolling available without reserving a scrollbar gutter in the content column.
@@ -693,7 +665,7 @@ $chat-sidebar-collapse-threshold: $body-side-margin * 2 + 240px + $column-gap + 
 }
 
 .pageSidebar:not(:empty) {
-	margin-bottom: var(--MI-margin);
+	margin-bottom: var(--MI-cardGap);
 }
 
 // 异步文章组件挂载前先显示公开作者缓存，页面内的同宽卡片接管后隐藏。
@@ -707,7 +679,7 @@ $chat-sidebar-collapse-threshold: $body-side-margin * 2 + 240px + $column-gap + 
 .skeletonStats > span { width: 36px; height: 32px; border-radius: var(--MI-cardRadius); background: var(--MI_THEME-panelHighlight); }
 
 .sidebar {
-	width: $sidebar-width;
+	width: var(--MI-sidebarWidth);
 	flex-shrink: 0;
 	height: 100%;
 	box-sizing: border-box;
@@ -724,46 +696,23 @@ $chat-sidebar-collapse-threshold: $body-side-margin * 2 + 240px + $column-gap + 
 	}
 
 	// 幅が足りなくなったら右カラムから先に畳む (左カラムのナビは残す)
-	@media (max-width: $sidebar-collapse-threshold) {
+	@container page-layout (max-width: #{$sidebar-collapse-threshold}) {
 		display: none;
 	}
 }
 
-// 移动端用 (原有布局)
-.chat .sidebar {
-	display: block;
-
-	@media (max-width: $chat-sidebar-collapse-threshold) {
-		display: none;
-	}
+.sidebar > :global(._card) {
+	margin-bottom: var(--MI-cardGap);
 }
 
 .nonTitlebarArea {
 	display: flex;
 	flex: 1;
+	min-width: 0;
 	min-height: 0;
 }
 
 .contents {
-	--MI-pageHeaderHeight: var(--MI-mobileHeaderHeight);
-	--MI-pageHeaderThinHeight: var(--MI-mobileHeaderHeight);
-	--MI-pageTabHeight: var(--MI-mobileTabHeight);
-	--MI-tabHeight: var(--MI-mobileTabHeight);
-	--MI-headerActionSize: var(--MI-mobileTouchTarget);
-	--MI-navigationBarHeight: var(--MI-mobileHeaderHeight);
-	--MI-chatHeaderHeight: var(--MI-mobileHeaderHeight);
-	--MI-chatHeaderActionSize: var(--MI-mobileTouchTarget);
-	--MI-chatPlainActionSize: var(--MI-mobileTouchTarget);
-	--MI-globalHeaderHeight: var(--MI-mobileHeaderHeight);
-	--MI-globalHeaderControlHeight: var(--MI-mobileTouchTarget);
-	--MI-pageHeaderBg: var(--MI_THEME-panel);
-	--MI-pageHeaderBgOpacity: 1;
-	--MI-pageHeaderRadius: 0px;
-	--MI-pageHeaderGap: 0px;
-	--MI-pageTopInset: 0px;
-	--MI-pageSideInset: 0px;
-	--MI-pageBottomInset: 0px;
-	--MI-pageScrollbarGutter: auto;
 	position: relative;
 	display: flex;
 	flex-direction: column;
@@ -771,24 +720,58 @@ $chat-sidebar-collapse-threshold: $body-side-margin * 2 + 240px + $column-gap + 
 	height: 100%;
 	min-width: 0;
 	min-height: 0;
-	padding-top: env(safe-area-inset-top, 0px);
 	box-sizing: border-box;
 
-	> .content {
-		// 页面填满移动端导航之外的剩余高度，聊天输入框随页面一起保留。
-		flex: 1;
-		min-height: 0;
-		height: 0;
-		scrollbar-width: none;
+	&.mobile {
+		--MI-pageHeaderHeight: var(--MI-mobileHeaderHeight);
+		--MI-pageHeaderThinHeight: var(--MI-mobileHeaderHeight);
+		--MI-pageTabHeight: var(--MI-mobileTabHeight);
+		--MI-tabHeight: var(--MI-mobileTabHeight);
+		--MI-headerActionSize: var(--MI-mobileTouchTarget);
+		--MI-navigationBarHeight: var(--MI-mobileHeaderHeight);
+		--MI-chatHeaderHeight: var(--MI-mobileHeaderHeight);
+		--MI-chatHeaderActionSize: var(--MI-mobileTouchTarget);
+		--MI-chatPlainActionSize: var(--MI-mobileTouchTarget);
+		--MI-globalHeaderHeight: var(--MI-mobileHeaderHeight);
+		--MI-globalHeaderControlHeight: var(--MI-mobileTouchTarget);
+		--MI-pageHeaderBg: var(--MI_THEME-panel);
+		--MI-pageHeaderBgOpacity: 1;
+		--MI-pageHeaderRadius: 0px;
+		--MI-pageHeaderGap: 0px;
+		--MI-pageTopInset: 0px;
+		--MI-pageSideInset: 0px;
+		--MI-pageBottomInset: 0px;
+		--MI-pageScrollbarGutter: auto;
+		padding-top: env(safe-area-inset-top, 0px);
+
+		> .body {
+			padding-inline: 0;
+
+			> .columns {
+				--MI-pageScrollInset: 0px;
+				max-width: none;
+				gap: 0;
+				border-top: none;
+			}
+		}
+
+		.detailActionsPlaceholder,
+		.detailAuthorPlaceholder {
+			display: none;
+		}
 	}
 
 	&.withGlobalHeader {
-		background: var(--MI_THEME-bg);
+		background: var(--MI-pageViewportBg, var(--MI_THEME-bg));
 	}
 
-	> :not(.content) {
+	> :not(.body) {
 		flex-shrink: 0;
 	}
+}
+
+.withMobileFooter {
+	--MI-mobileFooterTopOffset: calc(var(--MI-minBottomSpacingMobile) - var(--MI-mobileFooterInset));
 }
 
 .withMobileFooter :global(._pageScrollable),

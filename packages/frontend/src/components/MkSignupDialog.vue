@@ -7,40 +7,32 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkModalWindow
 	ref="dialog"
 	:closeOnBackdrop="false"
-	:width="isAcceptedServerRule ? 500 : 420"
-	:height="isAcceptedServerRule ? 600 : 560"
+	:width="500"
+	:height="600"
 	:autoHeight="true"
 	@close="onClose"
 	@closed="emit('closed')"
 >
 	<template #header>{{ i18n.ts.signup }}</template>
 
-	<div style="overflow-x: clip;">
-		<Transition
-			mode="out-in"
-			:enterActiveClass="$style.transition_x_enterActive"
-			:leaveActiveClass="$style.transition_x_leaveActive"
-			:enterFromClass="$style.transition_x_enterFrom"
-			:leaveToClass="$style.transition_x_leaveTo"
-		>
-			<template v-if="!isAcceptedServerRule">
-				<XServerRules @done="isAcceptedServerRule = true" @cancel="onClose"/>
-			</template>
-			<template v-else>
-				<XSignup :autoSet="autoSet" @signup="onSignup" @signupEmailPending="onSignupEmailPending"/>
-			</template>
-		</Transition>
+	<div ref="contentEl" :class="$style.content" :inert="changingStep">
+		<KeepAlive>
+			<XServerRules v-if="!isAcceptedServerRule" @done="changeStep(true)" @cancel="onClose"/>
+			<XSignup v-else :autoSet="autoSet" @back="changeStep(false)" @signup="onSignup" @signupEmailPending="onSignupEmailPending"/>
+		</KeepAlive>
 	</div>
 </MkModalWindow>
 </template>
 
 <script lang="ts" setup>
-import { useTemplateRef, ref } from 'vue';
+import { nextTick, onBeforeUnmount, useTemplateRef, ref } from 'vue';
 import * as Misskey from 'misskey-js';
+import { scrollToTop } from '@@/js/scroll.js';
 import XSignup from '@/components/MkSignupDialog.form.vue';
 import XServerRules from '@/components/MkSignupDialog.rules.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import { i18n } from '@/i18n.js';
+import { prefer } from '@/preferences.js';
 
 const props = withDefaults(defineProps<{
 	autoSet?: boolean;
@@ -55,8 +47,41 @@ const emit = defineEmits<{
 }>();
 
 const dialog = useTemplateRef('dialog');
+const contentEl = useTemplateRef('contentEl');
 
 const isAcceptedServerRule = ref(false);
+const changingStep = ref(false);
+let heightAnimation: Animation | null = null;
+
+async function changeStep(accepted: boolean) {
+	const content = contentEl.value;
+	if (!content || changingStep.value || isAcceptedServerRule.value === accepted) return;
+
+	const previousHeight = content.offsetHeight;
+	changingStep.value = true;
+	isAcceptedServerRule.value = accepted;
+	await nextTick();
+	if (!content.isConnected) return;
+
+	scrollToTop(content, { behavior: 'instant' });
+	if (prefer.s.animation && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		// 仅在切换时从旧内容高度过渡到新高度，结束后恢复自适应。
+		heightAnimation = content.animate([
+			{ height: `${previousHeight}px` },
+			{ height: `${content.offsetHeight}px` },
+		], { duration: 250, easing: 'cubic-bezier(0,0,.35,1)' });
+		await heightAnimation.finished.catch(() => {});
+		heightAnimation = null;
+	}
+
+	changingStep.value = false;
+	await nextTick();
+	content.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
+}
+
+onBeforeUnmount(() => {
+	heightAnimation?.cancel();
+});
 
 function onClose() {
 	emit('cancelled');
@@ -74,16 +99,7 @@ function onSignupEmailPending() {
 </script>
 
 <style lang="scss" module>
-.transition_x_enterActive,
-.transition_x_leaveActive {
-	transition: opacity 0.3s cubic-bezier(0,0,.35,1), transform 0.3s cubic-bezier(0,0,.35,1);
-}
-.transition_x_enterFrom {
-	opacity: 0;
-	transform: translateX(50px);
-}
-.transition_x_leaveTo {
-	opacity: 0;
-	transform: translateX(-50px);
+.content {
+	overflow: clip;
 }
 </style>

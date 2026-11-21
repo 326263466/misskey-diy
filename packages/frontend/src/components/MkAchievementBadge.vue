@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="root" :class="[$style.iconFrame, $style[`iconFrame_${badge.frame}`]]" aria-hidden="true">
+<div ref="root" :class="[$style.iconFrame, $style[`iconFrame_${badge.frame}`], { [$style.animated]: prefer.r.animation.value }]" aria-hidden="true">
 	<div :class="$style.iconInner" :style="{ background: badge.bg ?? '' }">
 		<img :class="$style.iconImg" :src="preload ? badge.img : undefined" alt="" decoding="async">
 	</div>
@@ -15,6 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, useTemplateRef } from 'vue';
 import { ACHIEVEMENT_BADGES } from '@/utility/achievements.js';
 import { useImagePreload } from '@/composables/use-image-preload.js';
+import { prefer } from '@/preferences.js';
 
 const props = defineProps<{
 	name: keyof typeof ACHIEVEMENT_BADGES;
@@ -64,19 +65,6 @@ const preload = useImagePreload(root, () => false);
 	> .iconInner {
 		background: linear-gradient(0deg, #ffee20, #eb7018);
 	}
-
-	&::before {
-		content: "";
-		display: block;
-		position: absolute;
-    top: 30px;
-    width: 200px;
-    height: 8px;
-    rotate: -45deg;
-    translate: -30px;
-		background: #ffffff88;
-		animation: shine 2s infinite;
-	}
 }
 .iconFrame_platinum {
 	background: linear-gradient(0deg, rgba(154,154,154,1) 0%, rgba(226,226,226,1) 49%, rgba(255,255,255,1) 51%, rgba(195,195,195,1) 100%);
@@ -84,19 +72,24 @@ const preload = useImagePreload(root, () => false);
 	> .iconInner {
 		background: linear-gradient(0deg, #e1e1e1, #7c7c7c);
 	}
+}
 
-	&::before {
-		content: "";
-		display: block;
-		position: absolute;
-    top: 30px;
-    width: 200px;
-    height: 8px;
-    rotate: -45deg;
-    translate: -30px;
-		background: #ffffffee;
-		animation: shine 2s infinite;
-	}
+.iconFrame_gold::before,
+.iconFrame_platinum::before {
+	content: '';
+	position: absolute;
+	top: 30px;
+	width: 200px;
+	height: 8px;
+	rotate: -45deg;
+	translate: -30px;
+	background: #ffffff88;
+}
+
+.iconFrame_platinum::before { background: #ffffffee; }
+
+@media (prefers-reduced-motion: no-preference) {
+	.animated::before { animation: shine 2s infinite; }
 }
 
 .iconInner {

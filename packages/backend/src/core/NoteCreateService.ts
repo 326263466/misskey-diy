@@ -6,6 +6,7 @@
 import { setImmediate } from 'node:timers/promises';
 import * as mfm from 'mfm-js';
 import { In, DataSource, IsNull, LessThan } from 'typeorm';
+import type { EntityManager } from 'typeorm';
 import * as Redis from 'ioredis';
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { extractMentions } from '@/misc/extract-mentions.js';
@@ -50,7 +51,8 @@ import { assertContentLength } from '@/misc/content-limits.js';
 import { RoleService } from '@/core/RoleService.js';
 import { FeaturedService } from '@/core/FeaturedService.js';
 import { FanoutTimelineService, type FanoutTimelineName } from '@/core/FanoutTimelineService.js';
-import { lockNoteReplyAncestors, notifyNoteReplied } from '@/misc/note-comments.js';
+import { lockNoteReplyAncestors } from '@/misc/note-comments.js';
+import { lockNoteChannels, refreshNoteChannelStats } from '@/misc/note-channel-stats.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { UserBlockingService } from '@/core/UserBlockingService.js';
 import { HIDDEN_REPLY_THREAD_PREFIX, getNoteThreadId, isDeletedReply, isOrdinaryReply } from '@/misc/is-reply.js';
@@ -184,7 +186,6 @@ type Option = {
 	redPacketId?: string | null;
 	localOnly?: boolean | null;
 	reactionAcceptance?: MiNote['reactionAcceptance'];
-	cw?: string | null;
 	visibility?: string;
 	visibleUsers?: MinimumUser[] | null;
 	channel?: MiChannel | null;
@@ -297,7 +298,6 @@ export class NoteCreateService implements OnApplicationShutdown {
 		renoteId: MiNote['id'] | null;
 		fileIds: MiDriveFile['id'][];
 		text: string | null;
-		cw: string | null;
 		visibility: string;
 		visibleUserIds: MiUser['id'][];
 		channelId: MiChannel['id'] | null;
@@ -309,10 +309,9 @@ export class NoteCreateService implements OnApplicationShutdown {
 		apHashtags?: string[] | null;
 		apEmojis?: string[] | null;
 		publishReply?: boolean;
-	}): Promise<MiNote> {
+	}, acceptedText?: string | null): Promise<MiNote> {
 		if (user.host == null) {
-			assertContentLength(data.text, data.replyId == null ? CONTENT_LIMITS.noteText : CONTENT_LIMITS.commentText);
-			assertContentLength(data.cw, CONTENT_LIMITS.noteCw);
+			assertContentLength(data.text, data.replyId == null ? CONTENT_LIMITS.noteText : CONTENT_LIMITS.commentText, acceptedText);
 		}
 		const visibleUsers = data.visibleUserIds.length > 0 ? await this.usersRepository.findBy({
 			id: In(data.visibleUserIds),
@@ -444,7 +443,6 @@ export class NoteCreateService implements OnApplicationShutdown {
 			text: data.text,
 			reply,
 			renote,
-			cw: data.cw,
 			localOnly: data.localOnly,
 			reactionAcceptance: data.reactionAcceptance,
 			visibility: data.visibility,
@@ -454,7 +452,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 			apHashtags: data.apHashtags,
 			apEmojis: data.apEmojis,
 			publishReply: data.publishReply,
-		});
+		}, false, acceptedText);
 	}
 
 	@bindThis
@@ -464,10 +462,9 @@ export class NoteCreateService implements OnApplicationShutdown {
 		host: MiUser['host'];
 		isBot: MiUser['isBot'];
 		isCat: MiUser['isCat'];
-	}, data: Option, silent = false): Promise<MiNote> {
+	}, data: Option, silent = false, acceptedText?: string | null): Promise<MiNote> {
 		if (user.host == null) {
-			assertContentLength(data.text, data.reply == null ? CONTENT_LIMITS.noteText : CONTENT_LIMITS.commentText);
-			assertContentLength(data.cw, CONTENT_LIMITS.noteCw);
+			assertContentLength(data.text, data.reply == null ? CONTENT_LIMITS.noteText : CONTENT_LIMITS.commentText, acceptedText);
 		}
 		if (data.redPacketId != null) {
 			await this.redPacketService.assertCanReference(data.redPacketId, user.id);
@@ -500,7 +497,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 		if (data.visibility === 'public' && data.channel == null) {
 			const sensitiveWords = this.meta.sensitiveWords;
-			const sensitiveWordsTarget = data.cw ?? data.text ?? '';
+			const sensitiveWordsTarget = data.text ?? '';
 			if (sensitiveWords.length > 0 && this.utilityService.isKeyWordIncluded([sensitiveWordsTarget, ...extractUrlsForKeyWordCheck(sensitiveWordsTarget)].join('\n'), sensitiveWords)) {
 				data.visibility = 'home';
 			} else if ((await this.roleService.getUserPolicies(user.id)).canPublicNote === false) {
@@ -509,7 +506,6 @@ export class NoteCreateService implements OnApplicationShutdown {
 		}
 
 		const hasProhibitedWords = this.checkProhibitedWordsContain({
-			cw: data.cw,
 			text: data.text,
 			pollChoices: data.poll?.choices,
 		}, this.meta.prohibitedWords);
@@ -619,12 +615,11 @@ export class NoteCreateService implements OnApplicationShutdown {
 		// Parse MFM if needed
 		if (!tags || !emojis || !mentionedUsers) {
 			const tokens = (data.text ? mfm.parse(data.text)! : []);
-			const cwTokens = data.cw ? mfm.parse(data.cw)! : [];
 			const choiceTokens = data.poll && data.poll.choices
 				? concat(data.poll.choices.map(choice => mfm.parse(choice)!))
 				: [];
 
-			const combinedTokens = tokens.concat(cwTokens).concat(choiceTokens);
+			const combinedTokens = tokens.concat(choiceTokens);
 
 			tags = data.apHashtags ?? extractHashtags(combinedTokens);
 
@@ -662,8 +657,9 @@ export class NoteCreateService implements OnApplicationShutdown {
 		}
 
 		let note: MiNote;
+		const replyAncestors: MiNote[] = [];
 		try {
-			note = await this.insertNote(user, data, tags, emojis, mentionedUsers);
+			note = await this.insertNote(user, data, tags, emojis, mentionedUsers, replyAncestors);
 		} catch (error) {
 			if (data.redPacketId != null && error instanceof Error && error.name === 'duplicated') {
 				const existing = await this.notesRepository.findOneBy({ redPacketId: data.redPacketId, userId: user.id });
@@ -671,18 +667,10 @@ export class NoteCreateService implements OnApplicationShutdown {
 			}
 			throw error;
 		}
-		await this.incNotesCountOfUser(user);
 		this.globalEventService.publishUserStats(user.id);
 
-		// 提交后立即通知，避免延迟任务与删除操作交错。
-		if (data.reply) {
-			this.globalEventService.publishNoteStream(data.reply, 'replied', {
-				noteId: note.id,
-			});
-			notifyNoteReplied(this.notesRepository, this.globalEventService, note).catch(err => {
-				this.logger.error('Failed to refresh comment totals after posting', { noteId: note.id, error: err });
-			});
-		}
+		// 使用计数事务中的父级快照，提交后同步刷新，避免异步查询晚于整树删除。
+		for (const ancestor of replyAncestors) this.globalEventService.publishNoteStream(ancestor, 'replied', { noteId: note.id });
 
 		setImmediate('post created', { signal: this.#shutdownController.signal }).then(
 			() => this.postNoteCreated(note, user, data, silent, tags!, mentionedUsers!),
@@ -693,7 +681,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private async insertNote(user: { id: MiUser['id']; host: MiUser['host']; }, data: Option, tags: string[], emojis: string[], mentionedUsers: MinimumUser[]) {
+	private async insertNote(user: { id: MiUser['id']; host: MiUser['host']; }, data: Option, tags: string[], emojis: string[], mentionedUsers: MinimumUser[], replyAncestors: MiNote[]) {
 		const replyThreadId = data.reply ? getNoteThreadId(data.reply) : null;
 		const insert = new MiNote({
 			id: this.idService.gen(data.createdAt?.getTime()),
@@ -707,7 +695,6 @@ export class NoteCreateService implements OnApplicationShutdown {
 			hasPoll: data.poll != null,
 			hasRedPacket: data.redPacketId != null,
 			redPacketId: data.redPacketId ?? null,
-			cw: data.cw ?? null,
 			tags: tags.map(tag => normalizeTag(tag)),
 			emojis,
 			userId: user.id,
@@ -752,38 +739,39 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 		// 投稿を作成
 		try {
-			if (insert.hasPoll || insert.replyId != null || data.redPacketId != null) {
-				await this.db.transaction(async transactionalEntityManager => {
-					const ancestors = insert.replyId == null ? [] : await lockNoteReplyAncestors(transactionalEntityManager, insert.replyId);
-					if (insert.replyId != null && !ancestors.some(ancestor => ancestor.id === insert.replyId && !isDeletedReply(ancestor))) {
-						throw new IdentifiableError('60142edb-1519-408e-926d-4f108d27bee0', 'No such reply target');
-					}
-					await transactionalEntityManager.insert(MiNote, insert);
+			await this.db.transaction(async transactionalEntityManager => {
+				const ancestors = insert.replyId == null ? [] : await lockNoteReplyAncestors(transactionalEntityManager, insert.replyId);
+				if (insert.replyId != null && !ancestors.some(ancestor => ancestor.id === insert.replyId && !isDeletedReply(ancestor))) {
+					throw new IdentifiableError('60142edb-1519-408e-926d-4f108d27bee0', 'No such reply target');
+				}
+				// 作者锁在帖子锁之后取得，与整树删除的计数回算保持一致。
+				await this.incNotesCountOfUser(transactionalEntityManager, user);
+				const channelIds = await lockNoteChannels(transactionalEntityManager, [insert.channelId]);
+				await transactionalEntityManager.insert(MiNote, insert);
 
-					if (insert.hasPoll) {
-						const poll = new MiPoll({
-							noteId: insert.id,
-							choices: data.poll!.choices,
-							expiresAt: data.poll!.expiresAt,
-							multiple: data.poll!.multiple,
-							votes: new Array(data.poll!.choices.length).fill(0),
-							noteVisibility: insert.visibility,
-							userId: user.id,
-							userHost: user.host,
-							channelId: insert.channelId,
-						});
+				if (insert.hasPoll) {
+					const poll = new MiPoll({
+						noteId: insert.id,
+						choices: data.poll!.choices,
+						expiresAt: data.poll!.expiresAt,
+						multiple: data.poll!.multiple,
+						votes: new Array(data.poll!.choices.length).fill(0),
+						noteVisibility: insert.visibility,
+						userId: user.id,
+						userHost: user.host,
+						channelId: insert.channelId,
+					});
 
-						await transactionalEntityManager.insert(MiPoll, poll);
-					}
+					await transactionalEntityManager.insert(MiPoll, poll);
+				}
 
-					// 同一事务内更新所有父级的评论总数。
-					for (const ancestor of ancestors) {
-						await transactionalEntityManager.increment(MiNote, { id: ancestor.id }, 'repliesCount', 1);
-					}
-				});
-			} else {
-				await this.notesRepository.insert(insert);
-			}
+				// 同一事务内更新所有父级的评论总数及作者发帖数。
+				for (const ancestor of ancestors) {
+					await transactionalEntityManager.increment(MiNote, { id: ancestor.id }, 'repliesCount', 1);
+				}
+				replyAncestors.push(...ancestors);
+				await refreshNoteChannelStats(transactionalEntityManager, channelIds);
+			});
 
 			return {
 				...insert,
@@ -827,6 +815,9 @@ export class NoteCreateService implements OnApplicationShutdown {
 				});
 			}
 		}
+
+		// 创建与删除的图表增减均登记，延迟发布则只继续处理仍存在的帖子。
+		if (!await this.notesRepository.existsBy({ id: note.id })) return;
 
 		// ハッシュタグ更新
 		if (data.visibility === 'public' || data.visibility === 'home') {
@@ -891,6 +882,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 			// Pack the note
 			const noteObj = await this.noteEntityService.pack(note, null, { skipHide: true, withReactionAndUserPairCache: true });
+			if (!await this.notesRepository.existsBy({ id: note.id })) return;
 
 			this.globalEventService.publishNotesStream(noteObj);
 
@@ -984,20 +976,8 @@ export class NoteCreateService implements OnApplicationShutdown {
 		}
 
 		if (data.channel) {
-			this.channelsRepository.increment({ id: data.channel.id }, 'notesCount', 1);
 			this.channelsRepository.update(data.channel.id, {
 				lastNotedAt: new Date(),
-			});
-
-			this.notesRepository.countBy({
-				userId: user.id,
-				channelId: data.channel.id,
-			}).then(count => {
-				// この処理が行われるのはノート作成後なので、ノートが一つしかなかったら最初の投稿だと判断できる
-				// TODO: とはいえノートを削除して何回も投稿すればその分だけインクリメントされる雑さもあるのでどうにかしたい
-				if (count === 1) {
-					this.channelsRepository.increment({ id: data.channel!.id }, 'usersCount', 1);
-				}
 			});
 		}
 	}
@@ -1009,12 +989,11 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 	@bindThis
 	private isQuote(note: Option & { renote: MiNote }): note is Option & { renote: MiNote } & (
-		{ text: string } | { cw: string } | { reply: MiNote } | { poll: IPoll } | { files: MiDriveFile[] } | { redPacketId: string }
+		{ text: string } | { reply: MiNote } | { poll: IPoll } | { files: MiDriveFile[] } | { redPacketId: string }
 	) {
 		// NOTE: SYNC WITH misc/is-quote.ts
 		return note.text != null ||
 			note.reply != null ||
-			note.cw != null ||
 			note.poll != null ||
 			note.redPacketId != null ||
 			(note.files != null && note.files.length > 0);
@@ -1088,8 +1067,8 @@ export class NoteCreateService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private incNotesCountOfUser(user: { id: MiUser['id']; }) {
-		return this.usersRepository.createQueryBuilder().update()
+	private incNotesCountOfUser(transaction: EntityManager, user: { id: MiUser['id']; }) {
+		return transaction.getRepository(this.usersRepository.target).createQueryBuilder().update()
 			.set({
 				updatedAt: new Date(),
 				notesCount: () => '"notesCount" + 1',
@@ -1121,13 +1100,37 @@ export class NoteCreateService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private async pushToTl(note: MiNote, user: { id: MiUser['id']; host: MiUser['host']; }, updateFilesOnly = false) {
+	public async updateChannelTimelines(previous: MiNote, note: MiNote, transaction?: EntityManager): Promise<void> {
 		if (!this.meta.enableFanoutTimeline) return;
+		const before = new Map<FanoutTimelineName, number>();
+		const after = new Map<FanoutTimelineName, number>();
+		const user = { id: note.userId, host: note.userHost };
+		await Promise.all([this.pushToTl(previous, user, true, before, transaction), this.pushToTl(note, user, true, after, transaction)]);
+		const pipeline = this.redisForTimelines.pipeline();
+		for (const [timeline, maxlen] of new Map([...before, ...after])) {
+			const include = after.has(timeline) && (!timeline.includes('TimelineWithFiles') || note.fileIds.length > 0);
+			// Reuse ordered cache edits: no duplicates, no reordering, and no gaps across uncached old posts.
+			this.fanoutTimelineService.updateFiles(timeline, note.id, include, maxlen, pipeline);
+		}
+		const results = await pipeline.exec();
+		const error = results?.find(([err]) => err != null)?.[0];
+		if (error) throw error;
+	}
+
+	@bindThis
+	private async pushToTl(note: MiNote, user: { id: MiUser['id']; host: MiUser['host']; }, updateFilesOnly = false, timelineTargets?: Map<FanoutTimelineName, number>, transaction?: EntityManager) {
+		if (!this.meta.enableFanoutTimeline) return;
+		// A channel edit already owns a connection; never borrow another while its transaction is open.
+		const followingsRepository = transaction?.getRepository(this.followingsRepository.target) ?? this.followingsRepository;
+		const channelFollowingsRepository = transaction?.getRepository(this.channelFollowingsRepository.target) ?? this.channelFollowingsRepository;
+		const userListMembershipsRepository = transaction?.getRepository(this.userListMembershipsRepository.target) ?? this.userListMembershipsRepository;
 
 		const r = this.redisForTimelines.pipeline();
 		const ordinaryReply = isOrdinaryReply(note);
 		const push = (timeline: FanoutTimelineName, maxlen: number) => {
-			if (updateFilesOnly) {
+			if (timelineTargets) {
+				timelineTargets.set(timeline, maxlen);
+			} else if (updateFilesOnly) {
 				if (timeline.includes('TimelineWithFiles')) {
 					this.fanoutTimelineService.updateFiles(timeline, note.id, note.fileIds.length > 0, maxlen, r);
 				}
@@ -1141,14 +1144,14 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 			push(`userTimelineWithChannel:${user.id}`, note.userHost == null ? this.meta.perLocalUserUserTimelineCacheMax : this.meta.perRemoteUserUserTimelineCacheMax);
 
-			const channelFollowings = await this.channelFollowingsRepository.find({
+			const channelFollowings = await channelFollowingsRepository.find({
 				where: {
 					followeeId: note.channelId,
 				},
 				select: { followerId: true },
 			});
 
-			const followings = await this.followingsRepository.find({
+			const followings = await followingsRepository.find({
 				where: { followeeId: user.id, followerHost: IsNull(), isFollowerHibernated: false },
 				select: { followerId: true, withReplies: true },
 			});
@@ -1175,7 +1178,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 			// TODO: キャッシュ？
 			// eslint-disable-next-line prefer-const
 			let [followings, userListMemberships] = await Promise.all([
-				this.followingsRepository.find({
+				followingsRepository.find({
 					where: {
 						followeeId: user.id,
 						followerHost: IsNull(),
@@ -1186,7 +1189,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 						withReplies: true,
 					},
 				}),
-				this.userListMembershipsRepository.find({
+				userListMembershipsRepository.find({
 					where: {
 						userId: user.id,
 					},
@@ -1276,6 +1279,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 			}
 		}
 
+		if (timelineTargets) return;
 		if (updateFilesOnly) {
 			const results = await r.exec();
 			const error = results?.find(([err]) => err != null)?.[0];
@@ -1338,7 +1342,6 @@ export class NoteCreateService implements OnApplicationShutdown {
 					...content,
 					others: [
 						...(content.others ?? []),
-						...extractUrlsForKeyWordCheck(content.cw ?? ''),
 						...extractUrlsForKeyWordCheck(content.text ?? ''),
 					],
 				}),

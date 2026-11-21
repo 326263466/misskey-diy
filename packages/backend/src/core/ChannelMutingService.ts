@@ -32,12 +32,37 @@ export class ChannelMutingService {
 		this.mutingChannelsCache = new RedisKVCache<Set<string>>(this.redisClient, 'channelMutingChannels', {
 			lifetime: 1000 * 60 * 30, // 30m
 			memoryCacheLifetime: 1000 * 60, // 1m
-			fetcher: (userId) => this.channelMutingRepository.find({
-				where: { userId: userId },
-				select: { channelId: true },
-			}).then(xs => new Set(xs.map(x => x.channelId))),
-			toRedisConverter: (value) => JSON.stringify(Array.from(value)),
-			fromRedisConverter: (value) => new Set(JSON.parse(value)),
+			fetcher: async (userId) => {
+				const now = new Date();
+				const mutings = await this.channelMutingRepository.createQueryBuilder('channel_muting')
+					.select(['channel_muting.channelId', 'channel_muting.expiresAt'])
+					.where('channel_muting.userId = :userId', { userId })
+					.andWhere('(channel_muting.expiresAt IS NULL OR channel_muting.expiresAt > :now)', { now })
+					.getMany();
+				const value = new Set(mutings.map(x => x.channelId)) as Set<string> & { nextExpiry?: number | null };
+				value.nextExpiry = mutings.reduce<number | null>((earliest, muting) => {
+					if (muting.expiresAt == null) return earliest;
+					const expiresAt = muting.expiresAt.getTime();
+					return earliest == null || expiresAt < earliest ? expiresAt : earliest;
+				}, null);
+				return value;
+			},
+			validator: (value) => {
+				const nextExpiry = (value as Set<string> & { nextExpiry?: number | null }).nextExpiry;
+				return nextExpiry !== undefined && (nextExpiry == null || nextExpiry > Date.now());
+			},
+			toRedisConverter: (value) => JSON.stringify({
+				ids: Array.from(value),
+				nextExpiry: (value as Set<string> & { nextExpiry?: number | null }).nextExpiry ?? null,
+			}),
+			fromRedisConverter: (value) => {
+				const parsed = JSON.parse(value) as string[] | { ids?: string[]; nextExpiry?: number | null };
+				if (Array.isArray(parsed)) return new Set(parsed);
+				if (!Array.isArray(parsed.ids)) return undefined;
+				const result = new Set(parsed.ids) as Set<string> & { nextExpiry?: number | null };
+				result.nextExpiry = parsed.nextExpiry ?? null;
+				return result;
+			},
 		});
 
 		this.redisForSub.on('message', this.onMessage);
@@ -131,8 +156,8 @@ export class ChannelMutingService {
 		requestUserId: MiUser['id'],
 		targetChannelId: MiChannel['id'],
 	}): Promise<boolean> {
-		const mutedChannels = await this.mutingChannelsCache.get(params.requestUserId);
-		return (mutedChannels?.has(params.targetChannelId) ?? false);
+		const mutedChannels = await this.mutingChannelsCache.fetch(params.requestUserId);
+		return mutedChannels.has(params.targetChannelId);
 	}
 
 	/**
@@ -152,6 +177,7 @@ export class ChannelMutingService {
 			channelId: params.targetChannelId,
 			expiresAt: params.expiresAt,
 		});
+		await this.mutingChannelsCache.refresh(params.requestUserId);
 
 		this.globalEventService.publishInternalEvent('muteChannel', {
 			userId: params.requestUserId,
@@ -172,6 +198,7 @@ export class ChannelMutingService {
 			userId: params.requestUserId,
 			channelId: params.targetChannelId,
 		});
+		await this.mutingChannelsCache.refresh(params.requestUserId);
 
 		this.globalEventService.publishInternalEvent('unmuteChannel', {
 			userId: params.requestUserId,

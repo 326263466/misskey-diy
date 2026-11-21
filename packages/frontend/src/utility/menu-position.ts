@@ -99,7 +99,7 @@ export function calcMenuPosition(
 export function calcDropdownPosition(
 	size: Size,
 	anchor: Rect,
-	viewport: Viewport,
+	viewport: Viewport & { offsetLeft?: number; offsetTop?: number },
 	options: {
 		/** 优先在容器内完整展示；锚点周围放不下时退回视口。 */
 		boundary?: Rect;
@@ -129,11 +129,16 @@ export function calcDropdownPosition(
 	const gap = options.anchorGap ?? MENU_GAP;
 	const collisionPadding = options.collisionPadding ?? VIEWPORT_MARGIN;
 	const rtl = options.rtl ?? false;
+	// Visual viewport offsets and DOMRects share layout-viewport coordinates.
+	const viewportLeft = viewport.offsetLeft ?? 0;
+	const viewportTop = viewport.offsetTop ?? 0;
+	const viewportRight = viewportLeft + viewport.width;
+	const viewportBottom = viewportTop + viewport.height;
 	if (options.boundary) {
-		const left = Math.max(0, options.boundary.left);
-		const top = Math.max(0, options.boundary.top);
-		const right = Math.min(viewport.width, options.boundary.right);
-		const bottom = Math.min(viewport.height, options.boundary.bottom);
+		const left = Math.max(viewportLeft, options.boundary.left);
+		const top = Math.max(viewportTop, options.boundary.top);
+		const right = Math.min(viewportRight, options.boundary.right);
+		const bottom = Math.min(viewportBottom, options.boundary.bottom);
 		if (right - left >= size.width + collisionPadding * 2 && bottom - top >= size.height + collisionPadding * 2) {
 			const position = calcDropdownPosition(
 				size,
@@ -149,10 +154,12 @@ export function calcDropdownPosition(
 	}
 
 	// 视口比边距本身还小时按半宽/半高退让，避免上下界反向
-	const minX = Math.min(collisionPadding, viewport.width / 2);
-	const minY = Math.min(collisionPadding, viewport.height / 2);
-	const maxX = viewport.width - minX;
-	const maxY = viewport.height - minY;
+	const paddingX = Math.min(collisionPadding, viewport.width / 2);
+	const paddingY = Math.min(collisionPadding, viewport.height / 2);
+	const minX = viewportLeft + paddingX;
+	const minY = viewportTop + paddingY;
+	const maxX = viewportRight - paddingX;
+	const maxY = viewportBottom - paddingY;
 	const boundaryHeight = Math.max(0, maxY - minY);
 
 	const isVertical = (s: MenuSide) => s === 'bottom' || s === 'top';

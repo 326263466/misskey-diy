@@ -6,24 +6,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div>
 	<div class="_gaps_s" :class="{ [$style.card]: card }">
-		<div ref="toolbarEl" :class="[$style.toolbar, { [$style.scrolled]: scrolled }]">
-			<component :is="card ? 'h1' : 'div'" :class="$style.count">
-				<i class="ti ti-medal" aria-hidden="true"></i>
-				<span>{{ i18n.ts.achievements }}</span>
-				<b>{{ unlockedCount }}</b><span :class="$style.countTotal">/ {{ totalCount }}</span>
-			</component>
-			<div :class="$style.sort" role="group" :aria-label="i18n.ts.sort">
-				<button
-					v-for="option in sortOptions"
-					:key="option.key"
-					type="button"
-					class="_button"
-					:class="[$style.sortButton, { [$style.sortSelected]: sortKey === option.key }]"
-					:aria-pressed="sortKey === option.key"
-					@click="sortKey = option.key"
-				>{{ option.label }}</button>
+		<Teleport v-if="toolbarTarget == null || active" :to="toolbarTarget ?? 'body'" :disabled="toolbarTarget == null">
+			<div ref="toolbarEl" :class="[$style.toolbar, { [$style.scrolled]: scrolled, [$style.inHeader]: toolbarTarget != null }]">
+				<component :is="card && !hideTitle ? 'h1' : 'div'" :class="$style.count" :role="hideTitle ? 'group' : undefined" :aria-label="hideTitle ? i18n.ts.achievements : undefined">
+					<template v-if="!hideTitle">
+						<i class="ti ti-medal" aria-hidden="true"></i>
+						<span>{{ i18n.ts.achievements }}</span>
+					</template>
+					<b>{{ unlockedCount }}</b><span :class="$style.countTotal">/ {{ totalCount }}</span>
+				</component>
+				<MkButton small :class="$style.sort" :aria-label="`${i18n.ts.sort}: ${sortLabel}`" aria-haspopup="menu" @click="selectSort">{{ sortLabel }} <i class="ti ti-chevron-down" aria-hidden="true"></i></MkButton>
 			</div>
-		</div>
+		</Teleport>
 		<MkResult v-if="items.length === 0" type="empty" :page="card" :loading="achievements === null"/>
 		<div v-else :class="$style.root">
 			<div
@@ -69,14 +63,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import * as Misskey from 'misskey-js';
-import { onMounted, ref, computed, watch, useTemplateRef } from 'vue';
+import { inject, onActivated, onDeactivated, onMounted, ref, computed, watch, useTemplateRef } from 'vue';
 import MkAchievementBadge from '@/components/MkAchievementBadge.vue';
 import MkAchievementDetailDialog from '@/components/MkAchievementDetailDialog.vue';
+import MkButton from '@/components/MkButton.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { getScrollContainer } from '@@/js/scroll.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { ACHIEVEMENT_TYPES, claimAchievement } from '@/utility/achievements.js';
+import { DI } from '@/di.js';
 
 type AchievementName = typeof ACHIEVEMENT_TYPES[number];
 
@@ -92,20 +88,43 @@ const props = withDefaults(defineProps<{
 	withLocked?: boolean;
 	withDescription?: boolean;
 	card?: boolean;
+	hideTitle?: boolean;
+	toolbarTarget?: HTMLElement | null;
 }>(), {
 	withLocked: true,
 	withDescription: true,
 	card: false,
+	hideTitle: false,
+	toolbarTarget: null,
 });
 
 const achievements = ref<Misskey.entities.UsersAchievementsResponse | null>(null);
+const pageActive = inject(DI.pageActive, ref(true));
+const componentActive = ref(true);
+const active = computed(() => pageActive.value && componentActive.value);
+onActivated(() => { componentActive.value = true; });
+onDeactivated(() => { componentActive.value = false; });
 const sortKey = ref<SortKey>('newest');
 
-const sortOptions: { key: SortKey; label: string }[] = [
-	{ key: 'newest', label: i18n.ts.descendingOrder },
-	{ key: 'oldest', label: i18n.ts.ascendingOrder },
-	{ key: 'default', label: i18n.ts.default },
+const sortOptions: { key: SortKey; title: string }[] = [
+	{ key: 'newest', title: i18n.ts.descendingOrder },
+	{ key: 'oldest', title: i18n.ts.ascendingOrder },
+	{ key: 'default', title: i18n.ts.default },
 ];
+const sortLabel = computed(() => sortOptions.find(option => option.key === sortKey.value)!.title);
+
+function selectSort(ev: PointerEvent) {
+	const closeRequested = ref(false);
+	os.popupMenu(sortOptions.map(option => ({
+		type: 'radioOption' as const,
+		text: option.title,
+		active: option.key === sortKey.value,
+		action: () => {
+			sortKey.value = option.key;
+			closeRequested.value = true;
+		},
+	})), ev.currentTarget ?? ev.target, { closeRequested });
+}
 
 const unlockedAtMap = computed(() => {
 	const map = new Map<AchievementName, number>();
@@ -180,11 +199,16 @@ function onToolbarScroll() {
 	scrolled.value = (scrollContainer?.scrollTop ?? window.scrollY) > 4;
 }
 
-watch(toolbarEl, el => {
-	if (el == null) return;
+watch([toolbarEl, () => props.card], ([el, card], _previous, onCleanup) => {
+	if (el == null || !card) {
+		scrollContainer = null;
+		scrolled.value = false;
+		return;
+	}
 	scrollContainer = getScrollContainer(el);
 	const target: EventTarget = scrollContainer ?? window;
 	target.addEventListener('scroll', onToolbarScroll, { passive: true });
+	onCleanup(() => target.removeEventListener('scroll', onToolbarScroll));
 	onToolbarScroll();
 }, { flush: 'post' });
 
@@ -201,6 +225,25 @@ onMounted(() => {
 	align-items: center;
 	flex-wrap: wrap;
 	gap: 8px 12px;
+	max-width: 100%;
+}
+
+.toolbar.inHeader {
+	flex-wrap: nowrap;
+	min-width: 0;
+	font-size: 1em;
+	white-space: nowrap;
+	overflow-x: auto;
+	overflow-y: hidden;
+	overscroll-behavior-x: contain;
+	scrollbar-width: none;
+
+	&::-webkit-scrollbar { display: none; }
+
+	.count,
+	.sort {
+		flex: none;
+	}
 }
 
 .card {
@@ -213,7 +256,7 @@ onMounted(() => {
 		top: var(--MI-stickyTop, 0px);
 		z-index: 1;
 		min-height: var(--height);
-		padding: 0 16px;
+		padding: 0 var(--MI-pageToolbarInset, 16px);
 
 		&.scrolled {
 			background: color(from var(--MI_THEME-panel) srgb r g b / 0.75);
@@ -244,30 +287,13 @@ onMounted(() => {
 }
 
 .sort {
-	display: flex;
+	@include page-header.control;
 	margin-left: auto;
-	border: var(--MI-divider);
-	border-radius: var(--MI-radius);
-	overflow: clip;
-}
-
-.sortButton {
-	padding: 4px 10px;
-	line-height: 1.6;
-
-	&:not(:first-child) {
-		border-left: var(--MI-divider);
-	}
-
-	&.sortSelected {
-		background: var(--MI_THEME-accentedBg);
-		color: var(--MI_THEME-accent);
-	}
 }
 
 .root {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(min(25rem, 100%), 1fr));
 	grid-gap: 12px;
 }
 

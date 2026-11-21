@@ -58,11 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</header>
 		<div :class="[$style.noteContent, { [$style.contentCollapsed]: collapsed }]">
-			<p v-if="appearNote.cw != null" :class="$style.cw">
-				<EmMfm v-if="appearNote.cw != ''" style="margin-right: 8px;" :text="appearNote.cw" :author="appearNote.user" :nyaize="'respect'"/>
-				<button style="display: block; width: 100%; margin: 4px 0;" class="_buttonGray _buttonRounded" @click="showContent = !showContent">{{ showContent ? i18n.ts._cw.hide : i18n.ts._cw.show }}</button>
-			</p>
-			<div v-show="appearNote.cw == null || showContent">
+			<div>
 				<span v-if="appearNote.isHidden" :class="$style.hiddenContent"><i class="ti ti-lock" aria-hidden="true"></i><span>({{ i18n.ts.private }})</span></span>
 				<EmA v-if="appearNote.replyId" :class="$style.noteReplyTarget" :to="`/notes/${appearNote.replyId}`"><i class="ti ti-arrow-back-up"></i></EmA>
 				<EmMfm
@@ -159,17 +155,15 @@ const isRenote = (
 	note.value.renote != null &&
 	note.value.reply == null &&
 	note.value.text == null &&
-	note.value.cw == null &&
 	note.value.fileIds && note.value.fileIds.length === 0 &&
 	note.value.poll == null
 );
 
 const appearNote = computed(() => isRenote ? note.value.renote as Misskey.entities.Note : note.value);
-const showContent = ref(false);
 const isDeleted = ref(false);
 const parsed = appearNote.value.text ? mfm.parse(appearNote.value.text) : null;
 const isLong = shouldCollapsed(appearNote.value, []);
-const collapsed = ref(appearNote.value.cw == null && isLong);
+const collapsed = ref(isLong);
 </script>
 
 <style lang="scss" module>
@@ -329,14 +323,6 @@ const collapsed = ref(appearNote.value.cw == null && isLong);
 		flex: 0 0 auto;
 		font-size: 1.15em;
 	}
-}
-
-.cw {
-	cursor: default;
-	display: block;
-	margin: 0;
-	padding: 0;
-	overflow-wrap: break-word;
 }
 
 .noteReplyTarget {

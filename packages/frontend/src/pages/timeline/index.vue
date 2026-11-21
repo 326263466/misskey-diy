@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="el" class="_pageLayout" :class="[$style.root, { _pageLayoutWithSidebar: !narrow }]">
+<div ref="el" class="_pageBody" :class="[$style.root, { [$style.withSidebar]: !narrow }]">
 	<aside v-if="!narrow" :class="$style.aside">
 		<MkA class="_pageNavigation _button" :class="[$style.item, $style.rankingCard]" to="/community-ranking">
 			<i class="ti ti-trophy" :class="$style.rankingIcon" aria-hidden="true"></i>
@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #func>
 				<MkA :class="$style.more" to="/channels">{{ i18n.ts.more }}<i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</template>
-			<nav :class="$style.channels" :aria-label="i18n.ts._channel.featuredChannels">
+			<nav v-if="channels.length > 0" :class="$style.channels" :aria-label="i18n.ts._channel.featuredChannels">
 				<MkA v-for="channel in channels" :key="channel.id" :class="$style.channel" :to="`/channels/${channel.id}`" :title="channel.name">
 					<span :class="$style.channelBody">
 						<span :class="$style.channelName"><Mfm :text="channel.name" :plain="true" :nowrap="true"/></span>
@@ -23,9 +23,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</span>
 				</MkA>
 			</nav>
+			<MkLoading v-else-if="fetching"/>
+			<MkError v-else-if="loadFailed" @retry="fetchChannels"/>
+			<MkResult v-else type="empty"/>
 		</MkContainer>
 	</aside>
-	<div class="_pageContent">
+	<div :class="$style.content">
 		<NestedRouterView :initialRoute="initialRoute"/>
 	</div>
 </div>
@@ -58,25 +61,29 @@ router.useListener('change', ({ resolved }) => {
 // 路径未指定标签时沿用上次选择，与子页面的取值规则一致
 const activeTab = computed(() => {
 	const tab = currentRoute.value.child?.props.get('initialTab');
+	if (tab === 'recommended' || tab === 'latest') return tab;
 	if (!$i) return 'recommended';
-	if (tab === 'recommended' || tab === 'following') return tab;
-	return store.r.tl.value.src === 'home' ? 'following' : 'recommended';
+	if (tab === 'following') return 'following';
+	return store.r.tl.value.tab ?? (store.r.tl.value.src === 'home' ? 'following' : 'recommended');
 });
 
 const channels = ref<Misskey.entities.Channel[]>([]);
-let fetching = false;
+const fetching = ref(false);
+const loadFailed = ref(false);
 
-// 热门频道随时间变化，返回页面时刷新；接口不支持 limit，最多取前 5 项。
+// 热门频道随时间变化，返回页面时刷新前 5 项。
 async function fetchChannels() {
-	if (fetching) return;
-	fetching = true;
+	if (fetching.value) return;
+	fetching.value = true;
+	loadFailed.value = false;
 	try {
-		const featured = await misskeyApi('channels/featured');
-		channels.value = featured.slice(0, CHANNEL_LIMIT);
+		const featured = await misskeyApi('channels/featured', { page: 1, pageSize: CHANNEL_LIMIT });
+		channels.value = featured.items;
 	} catch {
 		// 列表只是快捷入口，加载失败时保留上次结果
+		loadFailed.value = true;
 	} finally {
-		fetching = false;
+		fetching.value = false;
 	}
 }
 
@@ -85,28 +92,34 @@ onActivated(fetchChannels);
 
 definePage(() => ({
 	title: i18n.ts.timeline,
-	icon: activeTab.value === 'following' ? 'ti ti-home' : 'ti ti-sparkles',
+	icon: activeTab.value === 'following' ? 'ti ti-home' : activeTab.value === 'latest' ? 'ti ti-clock' : 'ti ti-sparkles',
 }));
 </script>
 
 <style lang="scss" module>
+@use '../../styles/layout.scss' as layout;
 .root {
-	padding-bottom: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: var(--MI-columnGap, var(--MI-pageGap));
+}
+
+.withSidebar {
+	grid-template-columns: var(--MI-pageNavigationWidth) minmax(0, 1fr);
+}
+
+.content {
+	min-width: 0;
+	container-type: inline-size;
 }
 
 .aside {
+	@include layout.pageColumnScroll;
 	display: flex;
 	flex-direction: column;
-	gap: var(--MI-margin);
+	gap: var(--MI-cardGap);
 	min-height: 0;
-	max-height: 100%;
-	overflow-y: auto;
-	overscroll-behavior: contain;
-	scrollbar-width: none;
-
-	&::-webkit-scrollbar {
-		display: none;
-	}
 
 	> :global(._pageNavigation) {
 		flex-shrink: 0;

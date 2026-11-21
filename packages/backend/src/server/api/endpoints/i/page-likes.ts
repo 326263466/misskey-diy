@@ -6,10 +6,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { PageLikesRepository } from '@/models/_.js';
-import { QueryService } from '@/core/QueryService.js';
 import { PageLikeEntityService } from '@/core/entities/PageLikeEntityService.js';
 import { notArticleCondition } from '@/misc/article-access.js';
 import { DI } from '@/di-symbols.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { applyPaginationControls, paginateQuery, paginationControlParams } from '@/server/api/pagination-query.js';
+import { IdService } from '@/core/IdService.js';
 
 export const meta = {
 	tags: ['account', 'pages'],
@@ -18,11 +20,12 @@ export const meta = {
 
 	kind: 'read:page-likes',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
 			type: 'object',
+			optional: false, nullable: false,
 			properties: {
 				id: {
 					type: 'string',
@@ -36,17 +39,14 @@ export const meta = {
 				},
 			},
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
+		...paginationParams,
+		...paginationControlParams,
 	},
 	required: [],
 } as const;
@@ -58,19 +58,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private pageLikesRepository: PageLikesRepository,
 
 		private pageLikeEntityService: PageLikeEntityService,
-		private queryService: QueryService,
+		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.pageLikesRepository.createQueryBuilder('like'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
+			const query = applyPaginationControls(this.pageLikesRepository.createQueryBuilder('like'), ps, this.idService)
 				.andWhere('like.userId = :meId', { meId: me.id })
 				.innerJoinAndSelect('like.page', 'page')
 				.andWhere(notArticleCondition('page'));
 
-			const likes = await query
-				.limit(ps.limit)
-				.getMany();
-
-			return this.pageLikeEntityService.packMany(likes, me);
+			const result = await paginateQuery(query, ps);
+			return { ...result, items: await this.pageLikeEntityService.packMany(result.items, me) };
 		});
 	}
 }

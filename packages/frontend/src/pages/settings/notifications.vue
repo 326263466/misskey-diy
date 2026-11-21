@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/notifications" :label="i18n.ts.notifications" :keywords="['notifications']" icon="ti ti-bell">
+<SearchMarker path="/settings/notifications" :label="i18n.ts.notifications" :keywords="['notifications']" :icon="navigationIcons.notifications">
 	<div class="_gaps_m">
 		<MkFeatureBanner icon="/fluent-emoji/1f514.png" color="#ffff00">
 			<SearchText>{{ i18n.ts._settings.notificationsBanner }}</SearchText>
@@ -99,12 +99,14 @@ import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
 import { ensureSignin } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { fetchAllPages } from '@/utility/fetch-all-pages.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { getNotificationTypeLabel } from '@/utility/notification-types.js';
 import { definePage } from '@/page.js';
 import MkPushNotificationAllowButton from '@/components/MkPushNotificationAllowButton.vue';
 import MkFeatureBanner from '@/components/MkFeatureBanner.vue';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import MkPagination from '@/components/MkPagination.vue';
 import { userPage } from '@@/js/user.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
@@ -127,8 +129,9 @@ async function showNotifyMenu(user: Misskey.entities.UserDetailed, ev: PointerEv
 	}], ev.currentTarget ?? ev.target);
 }
 
-const notifyUserPaginator = markRaw(new Paginator('following/list', {
-	limit: 10,
+const notifyUserPaginator = markRaw(new PagedPaginator('following/list', {
+	pageSize: 10,
+	withControl: true,
 	params: {
 		notification: true,
 	},
@@ -143,7 +146,7 @@ const onlyOnOrOffNotificationTypes = ['app', 'achievementEarned', 'login', 'crea
 const allowButton = useTemplateRef('allowButton');
 const pushRegistrationInServer = computed(() => allowButton.value?.pushRegistrationInServer);
 const sendReadMessage = computed(() => pushRegistrationInServer.value?.sendReadMessage || false);
-const userLists = await misskeyApi('users/lists/list');
+const userLists = await fetchAllPages('users/lists/list');
 
 async function readAllNotifications() {
 	// 失败提示由 apiWithDialog 处理
@@ -197,7 +200,7 @@ async function flushNotification() {
 
 definePage(() => ({
 	title: i18n.ts.notifications,
-	icon: 'ti ti-bell',
+	icon: navigationIcons.notifications,
 }));
 </script>
 

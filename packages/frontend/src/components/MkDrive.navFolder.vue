@@ -8,12 +8,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 	type="button"
 	class="_button"
 	:class="[$style.root, { [$style.draghover]: draghover }]"
+	:disabled="isDisabled"
 	@dragover.prevent.stop="onDragover"
 	@dragenter="onDragenter"
 	@dragleave="onDragleave"
-	@drop.stop="onDrop"
+	@drop.prevent.stop="onDrop"
 >
-	<i v-if="folder == null" class="ti ti-cloud" aria-hidden="true"></i>
+	<i v-if="folder == null" :class="navigationIcons.drive" aria-hidden="true"></i>
 	<span>{{ folder == null ? i18n.ts.drive : folder.name }}</span>
 </button>
 </template>
@@ -21,32 +22,44 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { ref } from 'vue';
 import * as Misskey from 'misskey-js';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { globalEvents } from '@/events.js';
 import { checkDragDataType, getDragData } from '@/drag-and-drop.js';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	folder?: Misskey.entities.DriveFolder;
 	parentFolder: Misskey.entities.DriveFolder | null;
-}>();
+	isDisabled?: boolean;
+	canManage?: boolean;
+}>(), {
+	isDisabled: false,
+	canManage: true,
+});
 
 const emit = defineEmits<{
 	(ev: 'upload', files: File[], folder?: Misskey.entities.DriveFolder | null): void;
+	(ev: 'moveFiles', files: Misskey.entities.DriveFile[], folder: Misskey.entities.DriveFolder | null): void;
 }>();
 
 const draghover = ref(false);
 
 function onDragover(ev: DragEvent) {
 	if (!ev.dataTransfer) return;
-
-	// このフォルダがルートかつカレントディレクトリならドロップ禁止
-	if (props.folder == null && props.parentFolder == null) {
+	if (props.isDisabled || !props.canManage) {
 		ev.dataTransfer.dropEffect = 'none';
+		return;
 	}
 
-	const isFile = ev.dataTransfer.items[0].kind === 'file';
-	if (isFile || checkDragDataType(ev, ['driveFiles', 'driveFolders'])) {
+	const isDriveData = checkDragDataType(ev, ['driveFiles', 'driveFolders']);
+	if (isDriveData && (props.folder?.id ?? null) === (props.parentFolder?.id ?? null)) {
+		ev.dataTransfer.dropEffect = 'none';
+		return;
+	}
+
+	const isFile = ev.dataTransfer.items[0]?.kind === 'file';
+	if (isFile || isDriveData) {
 		switch (ev.dataTransfer.effectAllowed) {
 			case 'all':
 			case 'uninitialized':
@@ -71,38 +84,33 @@ function onDragover(ev: DragEvent) {
 }
 
 function onDragenter() {
+	if (props.isDisabled || !props.canManage) return;
 	if (props.folder || props.parentFolder) draghover.value = true;
 }
 
 function onDragleave() {
-	if (props.folder || props.parentFolder) draghover.value = false;
+	draghover.value = false;
 }
 
 function onDrop(ev: DragEvent) {
 	draghover.value = false;
 
-	if (!ev.dataTransfer) return;
+	if (props.isDisabled || !props.canManage || !ev.dataTransfer) return;
+	const targetFolder = props.folder ?? null;
+	const targetFolderId = targetFolder?.id ?? null;
 
 	// ファイルだったら
 	if (ev.dataTransfer.files.length > 0) {
-		emit('upload', Array.from(ev.dataTransfer.files), props.folder);
+		emit('upload', Array.from(ev.dataTransfer.files), targetFolder);
 		return;
 	}
+	if (targetFolderId === (props.parentFolder?.id ?? null)) return;
 
 	//#region ドライブのファイル
 	{
 		const droppedData = getDragData(ev, 'driveFiles');
 		if (droppedData != null) {
-			misskeyApi('drive/files/move-bulk', {
-				fileIds: droppedData.map(f => f.id),
-				folderId: props.folder ? props.folder.id : null,
-			}).then(() => {
-				globalEvents.emit('driveFilesUpdated', droppedData.map(x => ({
-					...x,
-					folderId: props.folder ? props.folder.id : null,
-					folder: props.folder ?? null,
-				})));
-			});
+			emit('moveFiles', droppedData, targetFolder);
 		}
 	}
 	//#endregion
@@ -113,17 +121,17 @@ function onDrop(ev: DragEvent) {
 		if (droppedData != null) {
 			const droppedFolder = droppedData[0];
 			// 移動先が自分自身ならreject
-			if (props.folder && droppedFolder.id === props.folder.id) return;
-			misskeyApi('drive/folders/update', {
+			if (droppedFolder.id === targetFolderId) return;
+			os.apiWithDialog('drive/folders/update', {
 				folderId: droppedFolder.id,
-				parentId: props.folder ? props.folder.id : null,
-			}).then(() => {
-				globalEvents.emit('driveFoldersUpdated', [droppedFolder].map(x => ({
-					...x,
-					parentId: props.folder ? props.folder.id : null,
-					parent: props.folder ?? null,
-				})));
-			});
+				parentId: targetFolderId,
+			}, undefined, {
+				dbeb024837894013aed44279f9199740: {
+					text: i18n.ts.circularReferenceFolder,
+				},
+			}).then(updated => {
+				globalEvents.emit('driveFoldersUpdated', [updated]);
+			}, () => {});
 		}
 	}
 	//#endregion
@@ -134,7 +142,7 @@ function onDrop(ev: DragEvent) {
 .root {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--MI-iconTextGap);
 	line-height: 1;
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
 	&.draghover {

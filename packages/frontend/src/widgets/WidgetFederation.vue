@@ -9,17 +9,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #header>{{ i18n.ts._widgets.federation }}</template>
 
 	<div class="wbrkwalb">
-		<MkLoading v-if="fetching"/>
-		<TransitionGroup v-else tag="div" :name="prefer.s.animation ? 'chart' : ''" class="instances">
+		<TransitionGroup v-if="instances.length > 0" tag="div" :name="prefer.s.animation ? 'chart' : ''" class="instances">
 			<div v-for="(instance, i) in instances" :key="instance.id" class="instance">
 				<img :src="getInstanceIcon(instance)" alt=""/>
 				<div class="body">
 					<MkA class="a" :to="`/instance-info/${instance.host}`" behavior="window" :title="instance.host">{{ instance.host }}</MkA>
 					<p>{{ instance.softwareName || '?' }} {{ instance.softwareVersion }}</p>
 				</div>
-				<MkMiniChart class="chart" :src="charts[i].requests.received"/>
+				<MkMiniChart v-if="(charts[i]?.length ?? 0) > 1" class="chart" :src="charts[i]"/>
 			</div>
 		</TransitionGroup>
+		<MkLoading v-else-if="fetching"/>
+		<MkError v-else-if="loadFailed" @retry="fetchInstances"/>
+		<MkResult v-else type="empty"/>
 	</div>
 </MkContainer>
 </template>
@@ -60,18 +62,32 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 );
 
 const instances = ref<Misskey.entities.FederationInstance[]>([]);
-const charts = ref<Misskey.entities.ChartsInstanceResponse[]>([]);
+const charts = ref<number[][]>([]);
 const fetching = ref(true);
+const loadFailed = ref(false);
+let requestInProgress = false;
 
 async function fetchInstances() {
-	const fetchedInstances = await misskeyApi('federation/instances', {
-		sort: '+latestRequestReceivedAt',
-		limit: 5,
-	});
-	const fetchedCharts = await Promise.all(fetchedInstances.map(i => misskeyApiGet('charts/instance', { host: i.host, limit: 16, span: 'hour' })));
-	instances.value = fetchedInstances;
-	charts.value = fetchedCharts;
-	fetching.value = false;
+	if (requestInProgress) return;
+	requestInProgress = true;
+	fetching.value = instances.value.length === 0;
+	loadFailed.value = false;
+	try {
+		const fetchedInstances = await misskeyApi('federation/instances', {
+			sort: '+latestRequestReceivedAt',
+			pageSize: 5,
+		});
+		// 单项图表失败不阻断实例列表。
+		const fetchedCharts = await Promise.all(fetchedInstances.items.map(i => misskeyApiGet('charts/instance', { host: i.host, limit: 16, span: 'hour' })
+			.then(chart => chart.requests.received).catch(() => [])));
+		instances.value = fetchedInstances.items;
+		charts.value = fetchedCharts;
+	} catch {
+		loadFailed.value = true;
+	} finally {
+		fetching.value = false;
+		requestInProgress = false;
+	}
 }
 
 useInterval(fetchInstances, 1000 * 60, {
@@ -95,7 +111,6 @@ defineExpose<WidgetComponentExpose>({
 	$bodyTitleHieght: 18px;
 	$bodyInfoHieght: 16px;
 
-	height: (62px + 1px) + (62px + 1px) + (62px + 1px) + (62px + 1px) + 62px;
 	overflow: hidden;
 
 	> .instances {

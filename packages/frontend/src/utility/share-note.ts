@@ -15,8 +15,8 @@ function getShareData(target: Misskey.entities.Note) {
 	const restricted = target.visibility === 'followers' || target.visibility === 'specified';
 	return {
 		title: i18n.tsx.noteOf({ user: target.user.name ?? target.user.username }),
-		// Do not expose restricted or CW-hidden content in another app's preview.
-		text: restricted ? undefined : (target.cw ?? target.text ?? undefined),
+		// Do not expose restricted content in another app's preview.
+		text: restricted ? undefined : (target.text ?? undefined),
 		url: `${url}/notes/${target.id}`,
 		restricted,
 	};

@@ -4,11 +4,10 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { And, Between, DataSource, In, LessThan, LessThanOrEqual, MoreThan, MoreThanOrEqual, type EntityManager } from 'typeorm';
+import { Between, DataSource, In, LessThanOrEqual, MoreThan, type EntityManager } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { MiUser } from '@/models/User.js';
 import { MiUserCheckin } from '@/models/UserCheckin.js';
-import { MiUserCheckinExchange } from '@/models/UserCheckinExchange.js';
 import { MiUserCheckinCardBatch } from '@/models/UserCheckinCardBatch.js';
 import type { UserCheckinsRepository, UserProfilesRepository } from '@/models/_.js';
 import { CHECKIN_ACHIEVEMENT_TYPES, MiUserProfile } from '@/models/UserProfile.js';
@@ -21,7 +20,6 @@ import { WalletService } from '@/core/WalletService.js';
 export const CHECKIN_TIME_ZONE = 'Asia/Shanghai';
 export const CHECKIN_MAKEUP_CARD_TARGET = 30;
 export const CHECKIN_FIRST_MAKEUP_CARD_TARGET = 7;
-export const CHECKIN_MAKEUP_CARD_EXCHANGE_COST = 60;
 export const CHECKIN_MAKEUP_CARD_LIMIT = 3;
 export const CHECKIN_MAKEUP_WINDOW_DAYS = 7;
 const dateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: CHECKIN_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -70,7 +68,6 @@ export type CheckinStatus = {
 	checkedInToday: boolean;
 	totalDays: number;
 	consecutiveDays: number;
-	monthlyDays: number;
 	lastCheckinDate: string | null;
 	checkedInDates: string[];
 	makeupDates: string[];
@@ -81,10 +78,8 @@ export type CheckinStatus = {
 	makeupCardTarget: number;
 	makeupCardFirstRewardClaimed: boolean;
 	rewardDates: string[];
-	makeupCardExchangeCost: number;
 	makeupEarliestDate: string;
 	makeupCardLimit: number;
-	makeupCardExchangeAvailable: boolean;
 	achievements: { name: typeof CHECKIN_ACHIEVEMENT_TYPES[number]; unlockedAt: number }[];
 };
 
@@ -101,8 +96,6 @@ export class CheckinService {
 	public static InvalidDateError = class extends Error {};
 	public static NoMakeupCardsError = class extends Error {};
 	public static CardLimitError = class extends Error {};
-	public static InsufficientPointsError = class extends Error {};
-	public static MonthlyExchangeLimitError = class extends Error {};
 
 	constructor(
 		@Inject(DI.db) private db: DataSource,
@@ -132,7 +125,6 @@ export class CheckinService {
 				.orderBy('checkin.date', 'ASC').getMany();
 		const profile = await manager.withRepository(this.userProfilesRepository).findOneByOrFail({ userId });
 		const points = await this.walletService.getBalanceInTransaction(manager, userId);
-		const exchangedThisMonth = await this.hasExchangedThisMonth(manager, userId, today);
 		const consecutiveDays = latest && latest.date >= previousCheckinDate(today) ? latest.consecutiveDays : 0;
 		const pendingDays = latest && consecutiveDays > 0 ? await checkins.countBy({
 			userId, date: Between(shiftCheckinDate(latest.date, 1 - consecutiveDays), latest.date), rewardConsumed: false, isMakeup: false,
@@ -146,7 +138,6 @@ export class CheckinService {
 			checkedInToday: latest?.date === today,
 			totalDays: latest?.totalDays ?? 0,
 			consecutiveDays,
-			monthlyDays: dates.length,
 			lastCheckinDate: latest?.date ?? null,
 			checkedInDates: dates.map(record => record.date),
 			makeupDates: dates.filter(record => record.isMakeup).map(record => record.date),
@@ -157,10 +148,8 @@ export class CheckinService {
 			makeupCardTarget: target,
 			makeupCardFirstRewardClaimed: profile.checkinFirstRewardClaimed,
 			rewardDates: dates.filter(record => record.earnedMakeupCards > 0).map(record => record.date),
-			makeupCardExchangeCost: CHECKIN_MAKEUP_CARD_EXCHANGE_COST,
 			makeupEarliestDate: this.makeupEarliestDate(registeredDate, today),
 			makeupCardLimit: CHECKIN_MAKEUP_CARD_LIMIT,
-			makeupCardExchangeAvailable: !exchangedThisMonth,
 			achievements: profile.achievements.filter((achievement): achievement is CheckinStatus['achievements'][number] => (CHECKIN_ACHIEVEMENT_TYPES as readonly string[]).includes(achievement.name)),
 		};
 	}
@@ -224,39 +213,9 @@ export class CheckinService {
 		return this.completeCheckin(userId, result.newlyCheckedIn, result.now, date.slice(0, 7), result.earnedMakeupCards, 0);
 	}
 
-	@bindThis
-	public async exchange(userId: string, requestId: string): Promise<{ points: number; makeupCards: number; exchanged: boolean }> {
-		return this.db.transaction(async manager => {
-			await this.lockEligibleUser(manager, userId);
-			const profile = await manager.findOneByOrFail(MiUserProfile, { userId });
-			const points = await this.walletService.getBalanceInTransaction(manager, userId);
-			if (await manager.findOneBy(MiUserCheckinExchange, { userId, requestId })) {
-				return { points, makeupCards: profile.checkinMakeupCards, exchanged: false };
-			}
-			const now = new Date();
-			if (await this.hasExchangedThisMonth(manager, userId, checkinDate(now))) throw new CheckinService.MonthlyExchangeLimitError();
-			if (points < CHECKIN_MAKEUP_CARD_EXCHANGE_COST) throw new CheckinService.InsufficientPointsError();
-			if (profile.checkinMakeupCards >= CHECKIN_MAKEUP_CARD_LIMIT) throw new CheckinService.CardLimitError();
-			await this.ensureOpeningBatch(manager, userId, profile.checkinMakeupCards);
-			await this.walletService.changePointsInTransaction(manager, userId, -CHECKIN_MAKEUP_CARD_EXCHANGE_COST, { type: 'checkinMakeupExchange', requestId });
-			await manager.increment(MiUserProfile, { userId }, 'checkinMakeupCards', 1);
-			await manager.insert(MiUserCheckinExchange, { userId, requestId, createdAt: now, pointsSpent: CHECKIN_MAKEUP_CARD_EXCHANGE_COST, cardsGranted: 1 });
-			await this.createCardBatch(manager, userId, 'exchange', 1, now);
-			return { points: points - CHECKIN_MAKEUP_CARD_EXCHANGE_COST, makeupCards: profile.checkinMakeupCards + 1, exchanged: true };
-		});
-	}
-
 	private makeupEarliestDate(registeredDate: string, today: string): string {
 		const earliest = shiftCheckinDate(today, -CHECKIN_MAKEUP_WINDOW_DAYS);
 		return registeredDate > earliest ? registeredDate : earliest;
-	}
-
-	private async hasExchangedThisMonth(manager: EntityManager, userId: string, today: string): Promise<boolean> {
-		const month = today.slice(0, 7);
-		return manager.existsBy(MiUserCheckinExchange, {
-			userId,
-			createdAt: And(MoreThanOrEqual(new Date(`${month}-01T00:00:00+08:00`)), LessThan(new Date(`${nextMonth(month)}T00:00:00+08:00`))),
-		});
 	}
 
 	private async settleStreakReward(manager: EntityManager, userId: string, now: Date): Promise<number> {

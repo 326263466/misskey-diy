@@ -29,14 +29,14 @@ describe('following/list', () => {
 
 		// notification: true の場合は通知設定なしのフォローは返らない
 		assert.strictEqual(res1.status, 200);
-		assert.strictEqual(Array.isArray(res1.body), true);
-		assert.strictEqual(res1.body.length, 0);
+		assert.strictEqual(Array.isArray(res1.body.items), true);
+		assert.strictEqual(res1.body.items.length, 0);
 
 		// notification パラメータなしの場合は通知設定なしのフォローも返る
 		assert.strictEqual(res2.status, 200);
-		assert.strictEqual(Array.isArray(res2.body), true);
-		assert.strictEqual(res2.body.length, 1);
-		assert.strictEqual(res2.body[0].followeeId, bob.id);
+		assert.strictEqual(Array.isArray(res2.body.items), true);
+		assert.strictEqual(res2.body.items.length, 1);
+		assert.strictEqual(res2.body.items[0].followeeId, bob.id);
 	});
 
 	test('通知設定ありのフォローがある場合、そのユーザーが返る', async () => {
@@ -47,8 +47,8 @@ describe('following/list', () => {
 		const res = await api('following/list', { notification: true }, alice);
 
 		assert.strictEqual(res.status, 200);
-		assert.strictEqual(res.body.length, 1);
-		assert.strictEqual(res.body[0].followeeId, carol.id);
+		assert.strictEqual(res.body.items.length, 1);
+		assert.strictEqual(res.body.items[0].followeeId, carol.id);
 	});
 
 	test('複数ユーザーで通知設定ありの場合、全員返る', async () => {
@@ -58,9 +58,9 @@ describe('following/list', () => {
 		const res = await api('following/list', { notification: true }, alice);
 
 		assert.strictEqual(res.status, 200);
-		assert.strictEqual(res.body.length, 2);
+		assert.strictEqual(res.body.items.length, 2);
 
-		const ids = res.body.map((u) => u.followeeId).sort();
+		const ids = res.body.items.map((u) => u.followeeId).sort();
 		assert.deepStrictEqual(ids, [bob.id, carol.id].sort());
 	});
 
@@ -72,13 +72,13 @@ describe('following/list', () => {
 
 		// notification: true の場合は bob は返らない
 		assert.strictEqual(res1.status, 200);
-		assert.strictEqual(res1.body.length, 1);
-		assert.strictEqual(res1.body[0].followeeId, carol.id);
+		assert.strictEqual(res1.body.items.length, 1);
+		assert.strictEqual(res1.body.items[0].followeeId, carol.id);
 
 		// notification パラメータなしの場合は bob も返る
 		assert.strictEqual(res2.status, 200);
-		assert.strictEqual(res2.body.length, 2);
-		const ids = res2.body.map((u) => u.followeeId).sort();
+		assert.strictEqual(res2.body.items.length, 2);
+		const ids = res2.body.items.map((u) => u.followeeId).sort();
 		assert.deepStrictEqual(ids, [bob.id, carol.id].sort());
 	});
 
@@ -89,13 +89,13 @@ describe('following/list', () => {
 
 		// alice の一覧には bob の通知設定は反映されない
 		const aliceRes = await api('following/list', { notification: true }, alice);
-		const aliceIds = aliceRes.body.map((u) => u.followeeId);
+		const aliceIds = aliceRes.body.items.map((u) => u.followeeId);
 		assert.strictEqual(aliceIds.includes(bob.id), false);
 
 		// bob の一覧には carol だけが含まれる
 		const bobRes = await api('following/list', { notification: true }, bob);
-		assert.strictEqual(bobRes.body.length, 1);
-		assert.strictEqual(bobRes.body[0].followeeId, carol.id);
+		assert.strictEqual(bobRes.body.items.length, 1);
+		assert.strictEqual(bobRes.body.items[0].followeeId, carol.id);
 
 		// 後片付け: bob → carol のフォローを解除
 		await api('following/delete', { userId: carol.id }, bob);
@@ -125,19 +125,19 @@ describe('following/list', () => {
 		await api('notifications/mark-all-as-read', {}, alice);
 	});
 
-	test('limit パラメータが効く', async () => {
-		// limit テスト用に bob を再度ONにして2件状態を作る
+	test('pageSize パラメータが効く', async () => {
+		// pageSize テスト用に bob を再度ONにして2件状態を作る
 		await api('following/update', { userId: bob.id, notify: 'normal' }, alice);
 
-		// limitなしだと2件返ることを確認
+		// pageSizeなしだと2件返ることを確認
 		const allRes = await api('following/list', { notification: true }, alice);
 		assert.strictEqual(allRes.status, 200);
-		assert.strictEqual(allRes.body.length, 2);
+		assert.strictEqual(allRes.body.items.length, 2);
 
-		// limit:1 で1件に絞られることを確認
-		const res = await api('following/list', { notification: true, limit: 1 }, alice);
+		// pageSize:1 で1件に絞られることを確認
+		const res = await api('following/list', { notification: true, pageSize: 1 }, alice);
 		assert.strictEqual(res.status, 200);
-		assert.strictEqual(res.body.length, 1);
+		assert.strictEqual(res.body.items.length, 1);
 	});
 
 	test('未認証の場合はエラー', async () => {

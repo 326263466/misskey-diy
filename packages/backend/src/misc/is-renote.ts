@@ -17,8 +17,6 @@ type Quote =
 	Renote & ({
 		text: NonNullable<MiNote['text']>
 	} | {
-		cw: NonNullable<MiNote['cw']>
-	} | {
 		replyId: NonNullable<MiNote['replyId']>
 		reply: NonNullable<MiNote['reply']>
 	} | {
@@ -34,7 +32,6 @@ export function isRenote(note: MiNote): note is Renote {
 export function isQuote(note: Renote): note is Quote {
 	// NOTE: SYNC WITH NoteCreateService.isQuote
 	return note.text != null ||
-		note.cw != null ||
 		note.replyId != null ||
 		note.hasPoll ||
 		note.hasRedPacket ||
@@ -49,8 +46,6 @@ type PackedRenote =
 type PackedQuote =
 	PackedRenote & ({
 		text: NonNullable<Packed<'Note'>['text']>
-	} | {
-		cw: NonNullable<Packed<'Note'>['cw']>
 	} | {
 		replyId: NonNullable<Packed<'Note'>['replyId']>
 	} | {
@@ -67,7 +62,6 @@ export function isRenotePacked(note: Packed<'Note'>): note is PackedRenote {
 
 export function isQuotePacked(note: PackedRenote): note is PackedQuote {
 	return note.text != null ||
-		note.cw != null ||
 		note.replyId != null ||
 		note.poll != null ||
 		note.redPacket != null ||

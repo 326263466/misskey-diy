@@ -11,12 +11,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		role="button"
 		:tabindex="disabled ? -1 : 0"
 		:aria-labelledby="$slots.label ? `${id}-label` : undefined"
-		:aria-describedby="`${id}-value`"
+		:aria-describedby="`${id}-value ${id}-caption`"
 		:aria-disabled="disabled || readonly"
 		:aria-expanded="opening"
 		:title="currentValueText ?? undefined"
 		aria-haspopup="menu"
-		:class="[$style.input, { [$style.inline]: inline, [$style.disabled]: disabled, [$style.focused]: focused || opening }]"
+		:class="[$style.input, { [$style.inline]: inline, [$style.disabled]: disabled, [$style.readonly]: readonly, [$style.focused]: focused || opening, [$style.animated]: prefer.s.animation }]"
 		@focus="focused = true"
 		@blur="focused = false"
 		@mousedown.prevent="show"
@@ -40,9 +40,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<slot></slot>
 			</div>
 		</div>
-		<div ref="suffixEl" :class="$style.suffix"><i class="ti ti-chevron-down" :class="[$style.chevron, { [$style.chevronOpening]: opening }]"></i></div>
+		<div ref="suffixEl" :class="$style.suffix"><i class="ti ti-chevron-down" :class="[$style.chevron, { [$style.chevronOpening]: opening }]" aria-hidden="true"></i></div>
 	</div>
-	<div :class="$style.caption"><slot name="caption"></slot></div>
+	<div :id="`${id}-caption`" :class="$style.caption"><slot name="caption"></slot></div>
 </div>
 </template>
 
@@ -80,6 +80,7 @@ import { onMounted, onUnmounted, nextTick, ref, watch, computed, toRefs, useTemp
 import type { CSSProperties } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
 import * as os from '@/os.js';
+import { prefer } from '@/preferences.js';
 
 const props = defineProps<{
 	items: ITEMS;
@@ -249,6 +250,7 @@ function show() {
 
 .input {
 	position: relative;
+	border-radius: var(--MI-adminRadius, 6px);
 	cursor: pointer;
 
 	&.inline {
@@ -269,8 +271,24 @@ function show() {
 		outline: none;
 	}
 
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 2px;
+	}
+
+	&.readonly {
+		&,
+		> .inputCore {
+			cursor: default;
+		}
+	}
+
+	&:not(.animated) > .inputCore {
+		transition: none;
+	}
+
 	// 焦点在外层容器上，状态与文本输入框一致。
-	&:hover:not(.focused, .disabled) > .inputCore {
+	&:hover:not(.focused, .disabled, .readonly) > .inputCore {
 		border-color: var(--MI-accentBorder);
 		background: transparent;
 	}
@@ -352,11 +370,15 @@ function show() {
 	margin: 8px 0 0 0;
 }
 
-.chevron {
-	transition: transform 0.1s ease-out;
+.animated .chevron {
+	transition: transform 150ms ease;
+
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
 }
 
 .chevronOpening {
-	transform: rotateX(180deg);
+	transform: rotate(180deg);
 }
 </style>

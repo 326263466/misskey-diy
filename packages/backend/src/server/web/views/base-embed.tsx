@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { formatPageTitle } from 'i18n/const';
 import type { CommonProps } from '@/server/web/views/_.js';
 import { Splash } from '@/server/web/views/_splash.js';
 import type { PropsWithChildren, Children } from '@kitajs/html';
@@ -18,7 +19,6 @@ export function BaseEmbed(props: PropsWithChildren<CommonProps<{
 	metaJson?: string;
 	embedCtxJson?: string;
 
-	titleSlot?: Children;
 	metaSlot?: Children;
 }>>) {
 	const now = Date.now();
@@ -50,7 +50,7 @@ export function BaseEmbed(props: PropsWithChildren<CommonProps<{
 						<link rel="stylesheet" href={`/embed_vite/${href}`} />
 					))}
 
-					{props.titleSlot ?? <title safe>{props.title || props.instanceName}</title>}
+					<title safe>{formatPageTitle(props.title, props.instanceName)}</title>
 
 					{props.metaSlot}
 

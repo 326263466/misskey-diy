@@ -6,12 +6,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CONTENT_LIMITS } from 'misskey-js';
 import UpdateEndpoint from '@/server/api/endpoints/i/update.js';
+import { RoleService } from '@/core/RoleService.js';
 import { getUserOnlineStatus } from '@/misc/user-online-status.js';
 import type { MiLocalUser } from '@/models/User.js';
+import type { MiRole, MiRoleAssignment } from '@/models/_.js';
 
 function createFixture(hideOnlineStatus = false) {
 	const user = { id: 'alice', username: 'alice', name: null, isLocked: false, hideOnlineStatus, onlineStatusOverride: 'online', onlineStatusAutoReplies: {}, customStatus: null, lastActiveDate: new Date() } as MiLocalUser;
-	const profile = { description: null, followedMessage: null, company: null as string | null, jobTitle: null as string | null, birthday: null as string | null, fields: [{ name: 'Website', value: 'https://example.test' }], verifiedLinks: ['https://example.test'] };
+	const profile = { description: null, followedMessage: null, company: null as string | null, jobTitle: null as string | null, birthday: null as string | null, selectedBadgeRoleId: null as string | null, badgeRoleSelectionMade: false, fields: [{ name: 'Website', value: 'https://example.test' }], verifiedLinks: ['https://example.test'] };
 	const users = {
 		findOneByOrFail: vi.fn(async () => ({ ...user })),
 		update: vi.fn(async (_id, updates) => Object.assign(user, updates)),
@@ -41,6 +43,14 @@ function createFixture(hideOnlineStatus = false) {
 	const actor = { publishToFollowers: vi.fn() };
 	const hashtags = { updateUsertags: vi.fn() };
 	const http = { getHtml: vi.fn().mockResolvedValue('') };
+	const badgeRoles: MiRole[] = [];
+	const badgeAssignments: MiRoleAssignment[] = [];
+	const roleService: RoleService = Object.setPrototypeOf({
+		isModerator: vi.fn().mockResolvedValue(true),
+		rolesRepository: { findBy: vi.fn(async () => badgeRoles) },
+		roleAssignmentsRepository: { findBy: vi.fn(async ({ userId }) => badgeAssignments.filter(assignment => assignment.userId === userId)) },
+		usersRepository: users,
+	}, RoleService.prototype);
 	const endpoint = new UpdateEndpoint(
 		{ url: 'https://misskey.test' } as never,
 		{} as never,
@@ -56,14 +66,78 @@ function createFixture(hideOnlineStatus = false) {
 		{} as never,
 		{} as never,
 		hashtags as never,
-		{ isModerator: vi.fn().mockResolvedValue(true) } as never,
+		roleService,
 		{ userProfileCache: { set: vi.fn() } } as never,
 		http as never,
 		{} as never,
 		{} as never,
 	);
-	return { user, users, profile, profiles, events, actor, hashtags, http, exec: (params: object) => endpoint.exec(params, user, null) };
+	return { user, users, profile, profiles, events, actor, hashtags, http, badgeRoles, badgeAssignments, exec: (params: object) => endpoint.exec(params, user, null) };
 }
+
+describe('i/update badge selection', () => {
+	function addBadge(fixture: ReturnType<typeof createFixture>, role: Partial<MiRole> & { id: string }, assignment: Partial<MiRoleAssignment> = {}) {
+		fixture.badgeRoles.push({ isPublic: true, asBadge: true, target: 'manual', ...role } as MiRole);
+		fixture.badgeAssignments.push({ roleId: role.id, userId: fixture.user.id, expiresAt: null, ...assignment } as MiRoleAssignment);
+	}
+
+	test('wears one owned public badge, takes it off explicitly, and keeps omitted preferences', async () => {
+		const fixture = createFixture();
+		addBadge(fixture, { id: 'reader', isExplorable: false });
+		addBadge(fixture, { id: 'creator' });
+		const verifiedLinks = [...fixture.profile.verifiedLinks];
+		const fields = [...fixture.profile.fields];
+
+		await fixture.exec({ selectedBadgeRoleId: 'reader', userId: 'someoneelse' });
+		expect(fixture.profiles.update).toHaveBeenCalledExactlyOnceWith('alice', { selectedBadgeRoleId: 'reader', badgeRoleSelectionMade: true });
+		await fixture.exec({ selectedBadgeRoleId: 'creator' });
+		expect(fixture.profile).toMatchObject({ selectedBadgeRoleId: 'creator', badgeRoleSelectionMade: true, verifiedLinks, fields });
+		await fixture.exec({ selectedBadgeRoleId: null });
+		expect(fixture.profile).toMatchObject({ selectedBadgeRoleId: null, badgeRoleSelectionMade: true, verifiedLinks, fields });
+		expect(fixture.events.publishUserStats).toHaveBeenCalledTimes(3);
+		expect(fixture.events.publishMainStream).toHaveBeenCalledTimes(3);
+		expect(fixture.users.update).not.toHaveBeenCalled();
+		expect(fixture.actor.publishToFollowers).not.toHaveBeenCalled();
+		expect(fixture.hashtags.updateUsertags).not.toHaveBeenCalled();
+		expect(fixture.http.getHtml).not.toHaveBeenCalled();
+
+		await fixture.exec({ company: 'New company' });
+		expect(fixture.profile).toMatchObject({ selectedBadgeRoleId: null, badgeRoleSelectionMade: true });
+		expect(fixture.profiles.update.mock.calls[3][1]).not.toHaveProperty('selectedBadgeRoleId');
+		expect(fixture.profiles.update.mock.calls[3][1]).not.toHaveProperty('badgeRoleSelectionMade');
+	});
+
+	test.each([
+		{ reason: 'another owner', role: {}, assignment: { userId: 'bob' } },
+		{ reason: 'private', role: { isPublic: false }, assignment: {} },
+		{ reason: 'not a badge', role: { asBadge: false }, assignment: {} },
+		{ reason: 'expired', role: {}, assignment: { expiresAt: new Date(0) } },
+	])('rejects a badge that is $reason before writing any supplied fields', async ({ role, assignment }) => {
+		const fixture = createFixture();
+		addBadge(fixture, { id: 'forbidden', ...role }, assignment);
+		await expect(fixture.exec({ selectedBadgeRoleId: 'forbidden', name: 'Changed', company: 'Changed', onlineStatusOverride: 'busy' }))
+			.rejects.toMatchObject({ code: 'INVALID_BADGE_ROLE' });
+		expect(fixture.profile).toMatchObject({ selectedBadgeRoleId: null, badgeRoleSelectionMade: false, company: null });
+		expect(fixture.users.update).not.toHaveBeenCalled();
+		expect(fixture.users.createQueryBuilder).not.toHaveBeenCalled();
+		expect(fixture.profiles.update).not.toHaveBeenCalled();
+		expect(fixture.events.publishUserStats).not.toHaveBeenCalled();
+	});
+
+	test('evaluates conditional badge ownership against account changes in the same request', async () => {
+		const fixture = createFixture();
+		fixture.badgeRoles.push({ id: 'bot', isPublic: true, asBadge: true, target: 'conditional', condFormula: { type: 'isBot' } } as MiRole);
+		await fixture.exec({ selectedBadgeRoleId: 'bot', isBot: true });
+		expect(fixture.profile).toMatchObject({ selectedBadgeRoleId: 'bot', badgeRoleSelectionMade: true });
+		expect(fixture.user.isBot).toBe(true);
+		fixture.users.update.mockClear();
+		fixture.profiles.update.mockClear();
+		await expect(fixture.exec({ selectedBadgeRoleId: 'bot', isBot: false })).rejects.toMatchObject({ code: 'INVALID_BADGE_ROLE' });
+		expect(fixture.user.isBot).toBe(true);
+		expect(fixture.users.update).not.toHaveBeenCalled();
+		expect(fixture.profiles.update).not.toHaveBeenCalled();
+	});
+});
 
 describe('i/update professional profile', () => {
 	test('按码点限制简介和资料字段，并允许原有超限内容保持不变', async () => {

@@ -4,8 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard>
-	<div class="_pageBody">
+<MkDocument :title="i18n.ts.inquiry">
 		<div class="_gaps_m">
 			<MkKeyValue :copy="instance.maintainerName">
 				<template #key>{{ i18n.ts.administrator }}</template>
@@ -36,8 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkCode v-else lang="json" :code="JSON.stringify(userEnv, null, 2)" style="max-height: 300px; overflow: auto;"/>
 			</MkFolder>
 		</div>
-	</div>
-</PageWithHeader>
+</MkDocument>
 </template>
 
 <script lang="ts" setup>
@@ -51,6 +49,7 @@ import MkKeyValue from '@/components/MkKeyValue.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkLink from '@/components/MkLink.vue';
 import MkCode from '@/components/MkCode.vue';
+import MkDocument from '@/components/MkDocument.vue';
 
 const userEnv = ref<UserEnvironment | null>(null);
 

@@ -166,9 +166,9 @@ export class AntennaService implements OnApplicationShutdown {
 			.filter(xs => xs.length > 0);
 
 		if (keywords.length > 0) {
-			if (note.text == null && note.cw == null) return false;
+			if (note.text == null) return false;
 
-			const _text = (note.text ?? '') + '\n' + (note.cw ?? '');
+			const _text = note.text ?? '';
 
 			const matched = keywords.some(and =>
 				and.every(keyword =>
@@ -186,9 +186,9 @@ export class AntennaService implements OnApplicationShutdown {
 			.filter(xs => xs.length > 0);
 
 		if (excludeKeywords.length > 0) {
-			if (note.text == null && note.cw == null) return false;
+			if (note.text == null) return false;
 
-			const _text = (note.text ?? '') + '\n' + (note.cw ?? '');
+			const _text = note.text ?? '';
 
 			const matched = excludeKeywords.some(and =>
 				and.every(keyword =>

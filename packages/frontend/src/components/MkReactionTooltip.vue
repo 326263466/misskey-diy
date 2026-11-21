@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkTooltip :id="tooltipId" class="_shadow" :class="$style.tooltip" :showing="showing" :anchorElement="anchorElement" :maxWidth="360" direction="top" @closed="emit('closed')">
+<MkTooltip :id="tooltipId" class="_shadow" :class="[$style.tooltip, { [$style.compact]: compact }]" :showing="showing" :anchorElement="anchorElement" :maxWidth="compact ? 260 : 360" direction="top" @closed="emit('closed')">
 	<div :class="$style.content">
 		<span :class="$style.icon" aria-hidden="true">
 			<MkReactionIcon :reaction="iconReaction" :withTooltip="false" :noStyle="true" :alignVisualCenter="true" :emojiUrl="emojiUrl"/>
@@ -32,8 +32,9 @@ const props = withDefaults(defineProps<{
 	users?: Misskey.entities.UserLite[];
 	count?: number;
 	emojiUrl?: string;
+	compact?: boolean;
 	anchorElement: HTMLElement;
-}>(), { users: () => [], count: 0 });
+}>(), { users: () => [], count: 0, compact: false });
 
 const emit = defineEmits<{
 	(ev: 'closed'): void;
@@ -114,5 +115,26 @@ const participants = computed(() => {
 
 .users {
 	-webkit-line-clamp: 2;
+}
+
+.compact {
+	--MI-tooltip-padding: 6px 10px;
+	font-size: 12px;
+	line-height: 1.4;
+
+	.content {
+		gap: 8px;
+		max-width: min(240px, calc(100vw - 36px));
+	}
+
+	.icon {
+		width: 28px;
+		height: 28px;
+		font-size: 28px;
+	}
+
+	.name {
+		font-weight: 500;
+	}
 }
 </style>

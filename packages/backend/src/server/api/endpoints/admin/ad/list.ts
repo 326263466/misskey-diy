@@ -5,8 +5,8 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 import type { AdsRepository } from '@/models/_.js';
-import { QueryService } from '@/core/QueryService.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
@@ -15,7 +15,7 @@ export const meta = {
 	requireCredential: true,
 	requireModerator: true,
 	kind: 'read:admin:ad',
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false,
 		nullable: false,
@@ -25,17 +25,13 @@ export const meta = {
 			nullable: false,
 			ref: 'Ad',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
+		...paginationParams,
 		publishing: { type: 'boolean', default: null, nullable: true },
 	},
 	required: [],
@@ -46,20 +42,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		@Inject(DI.adsRepository)
 		private adsRepository: AdsRepository,
-
-		private queryService: QueryService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.adsRepository.createQueryBuilder('ad'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate);
+			const query = this.adsRepository.createQueryBuilder('ad');
 			const now = new Date();
 			if (ps.publishing === true) {
 				query.andWhere('ad.expiresAt > :now', { now }).andWhere('ad.startsAt <= :now', { now });
 			} else if (ps.publishing === false) {
 				query.andWhere('(ad.expiresAt <= :now OR ad.startsAt > :now)', { now });
 			}
-			const ads = await query.limit(ps.limit).getMany();
+			const total = await query.clone().getCount();
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
+			const ads = await query.orderBy('ad.id', 'DESC').offset((page - 1) * ps.pageSize).limit(ps.pageSize).getMany();
 
-			return ads.map(ad => ({
+			const items = ads.map(ad => ({
 				id: ad.id,
 				expiresAt: ad.expiresAt.toISOString(),
 				startsAt: ad.startsAt.toISOString(),
@@ -72,6 +68,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				priority: ad.priority,
 				ratio: ad.ratio,
 			}));
+			return { total, items, page, pageSize: ps.pageSize };
 		});
 	}
 }

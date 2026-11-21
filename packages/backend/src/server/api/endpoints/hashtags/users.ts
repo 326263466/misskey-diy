@@ -5,6 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 import type { UsersRepository } from '@/models/_.js';
 import { safeForSql } from "@/misc/safe-for-sql.js";
 import { normalizeTag } from '@/misc/normalize-tag.js';
@@ -16,7 +17,7 @@ export const meta = {
 
 	tags: ['hashtags', 'users'],
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -24,15 +25,14 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'UserDetailed',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
+		...paginationParams,
 		tag: { type: 'string', maxLength: 128 },
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		offset: { type: 'integer', default: 0 },
 		sort: { type: 'string', enum: ['+follower', '-follower', '+createdAt', '-createdAt', '+updatedAt', '-updatedAt'] },
 		state: { type: 'string', enum: ['all', 'alive'], default: 'all' },
 		origin: { type: 'string', enum: ['combined', 'local', 'remote'], default: 'local' },
@@ -74,13 +74,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				case '+updatedAt': query.orderBy('user.updatedAt', 'DESC'); break;
 				case '-updatedAt': query.orderBy('user.updatedAt', 'ASC'); break;
 			}
+			if (ps.sort !== '+createdAt' && ps.sort !== '-createdAt') query.addOrderBy('user.id', 'DESC');
 
+			const total = await query.clone().getCount();
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
 			const users = await query
-				.limit(ps.limit)
-				.offset(ps.offset)
+				.skip((page - 1) * ps.pageSize).take(ps.pageSize)
 				.getMany();
 
-			return await this.userEntityService.packMany(users, me, { schema: 'UserDetailed' });
+			const items = await this.userEntityService.packMany(users, me, { schema: 'UserDetailed' });
+			return { items, total, page, pageSize: ps.pageSize };
 		});
 	}
 }

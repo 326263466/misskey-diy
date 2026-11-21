@@ -128,7 +128,6 @@ export type AsUiFolder = AsUiComponentBase & {
 
 type PostFormPropsForAsUi = {
 	text: string;
-	cw?: string;
 	visibility?: (typeof Misskey.noteVisibilities)[number];
 	localOnly?: boolean;
 };
@@ -478,8 +477,6 @@ function getFolderOptions(def: values.Value | undefined): Options<AsUiFolder> {
 function getPostFormProps(form: values.VObj): PostFormPropsForAsUi {
 	const text = form.value.get('text');
 	utils.assertString(text);
-	const cw = form.value.get('cw');
-	if (cw) utils.assertString(cw);
 	const visibility = form.value.get('visibility');
 	if (visibility) utils.assertString(visibility);
 	const localOnly = form.value.get('localOnly');
@@ -487,7 +484,6 @@ function getPostFormProps(form: values.VObj): PostFormPropsForAsUi {
 
 	return {
 		text: text.value,
-		cw: cw?.value,
 		visibility: (visibility?.value && (Misskey.noteVisibilities as readonly string[]).includes(visibility.value)) ? visibility.value as typeof Misskey.noteVisibilities[number] : undefined,
 		localOnly: localOnly?.value,
 	};

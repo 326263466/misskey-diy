@@ -15,9 +15,12 @@ import { SigninEntityService } from '@/core/entities/SigninEntityService.js';
 import { bindThis } from '@/decorators.js';
 import { EmailService } from '@/core/EmailService.js';
 import { NotificationService } from '@/core/NotificationService.js';
+import { LoggerService } from '@/core/LoggerService.js';
+import type Logger from '@/logger.js';
 import { escapeHtml } from '@/misc/escape-html.js';
 import { formatUserAgent } from '@/misc/parse-user-agent.js';
 import { assessSigninRisk, normalizeIp, SIGNIN_USER_AGENT_MAX_LENGTH } from '@/misc/signin-risk.js';
+import { trackPromise } from '@/misc/promise-tracker.js';
 import type { SigninFingerprint, SigninRisk } from '@/misc/signin-risk.js';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 
@@ -26,6 +29,8 @@ const SIGNIN_HISTORY_LIMIT = 1000;
 
 @Injectable()
 export class SigninService {
+	private logger: Logger;
+
 	constructor(
 		@Inject(DI.config)
 		private config: Config,
@@ -41,44 +46,17 @@ export class SigninService {
 		private notificationService: NotificationService,
 		private idService: IdService,
 		private globalEventService: GlobalEventService,
+		private loggerService: LoggerService,
 	) {
+		this.logger = this.loggerService.getLogger('Signin');
 	}
 
 	@bindThis
 	public signin(request: FastifyRequest, reply: FastifyReply, user: MiLocalUser) {
-		setImmediate(async () => {
-			const rawUserAgent = request.headers['user-agent'];
-			const userAgent = typeof rawUserAgent === 'string' && rawUserAgent !== '' ? rawUserAgent : null;
-
-			// 必须在写入本次记录前读取，否则本次登录会被当成已知设备和网络。
-			const history = await this.fetchSigninHistory(user.id);
-
-			const record = await this.signinsRepository.insertOne({
-				id: this.idService.gen(),
-				userId: user.id,
-				ip: request.ip,
-				headers: request.headers as any,
-				success: true,
-			});
-
-			this.globalEventService.publishMainStream(user.id, 'signin', await this.signinEntityService.pack(record));
-
-			const risk = assessSigninRisk({ ip: request.ip, userAgent }, history);
-			if (risk == null) return;
-
-			const ip = normalizeIp(request.ip);
-			const shortUserAgent = userAgent?.slice(0, SIGNIN_USER_AGENT_MAX_LENGTH) ?? null;
-
-			this.notificationService.createNotification(user.id, 'login', {
-				ip,
-				userAgent: shortUserAgent,
-				...risk,
-			});
-
-			const profile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });
-			if (profile.email && profile.emailVerified) {
-				this.sendAlertEmail(profile.email, risk, ip, shortUserAgent);
-			}
+		setImmediate(() => {
+			trackPromise(this.recordSignin(request, user).catch(error => {
+				this.logger.error({ message: '登录审计后台任务失败', eventName: 'signin.audit_failed', error });
+			}));
 		});
 
 		reply.code(200);
@@ -87,6 +65,52 @@ export class SigninService {
 			id: user.id,
 			i: user.token!,
 		} satisfies Misskey.entities.SigninFlowResponse;
+	}
+
+	@bindThis
+	private async recordSignin(request: FastifyRequest, user: MiLocalUser): Promise<void> {
+		const rawUserAgent = request.headers['user-agent'];
+		const userAgent = typeof rawUserAgent === 'string' && rawUserAgent !== '' ? rawUserAgent : null;
+
+		// 读取失败仍写本次审计，但不能用缺失的历史判断设备和网络是否陌生。
+		let history: SigninFingerprint[] | null = null;
+		try {
+			history = await this.fetchSigninHistory(user.id);
+		} catch (error) {
+			this.logger.warn({ message: '登录历史读取失败，跳过本次风险判断', eventName: 'signin.history_failed', error });
+		}
+
+		const record = await this.signinsRepository.insertOne({
+			id: this.idService.gen(),
+			userId: user.id,
+			ip: request.ip,
+			headers: request.headers as any,
+			success: true,
+		});
+
+		try {
+			this.globalEventService.publishMainStream(user.id, 'signin', await this.signinEntityService.pack(record));
+		} catch (error) {
+			this.logger.warn({ message: '登录审计事件发送失败', eventName: 'signin.stream_failed', error });
+		}
+		if (history == null) return;
+
+		const risk = assessSigninRisk({ ip: request.ip, userAgent }, history);
+		if (risk == null) return;
+		const ip = normalizeIp(request.ip);
+		const shortUserAgent = userAgent?.slice(0, SIGNIN_USER_AGENT_MAX_LENGTH) ?? null;
+		await this.notificationService.createLoginNotification(user.id, {
+			ip,
+			userAgent: shortUserAgent,
+			...risk,
+		}).catch(error => {
+			this.logger.warn({ message: '登录提醒通知写入失败', eventName: 'signin.notification_failed', error });
+		});
+
+		const profile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });
+		if (profile.email && profile.emailVerified) {
+			await this.sendAlertEmail(profile.email, risk, ip, shortUserAgent);
+		}
 	}
 
 	@bindThis
@@ -111,7 +135,7 @@ export class SigninService {
 			'如非本人操作，请立即修改密码，并重新生成登录 Token 使所有设备退出登录。',
 		];
 
-		this.emailService.sendEmail(email, '新设备或网络登录提醒',
+		return this.emailService.sendEmail(email, '新设备或网络登录提醒',
 			[...lines.map(line => escapeHtml(line)), `<a href="${escapeHtml(securityUrl)}">前往安全设置</a>`].join('<br>'),
 			[...lines, `安全设置：${securityUrl}`].join('\n'));
 	}

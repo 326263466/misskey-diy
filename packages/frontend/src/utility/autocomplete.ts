@@ -21,6 +21,13 @@ function isCompleteType<T extends keyof CompleteInfo>(expectedType: T, props: Co
 	return props.type === expectedType;
 }
 
+function mentionAtCaret(text: string): { start: number; query: string } | null {
+	const match = /(?:^|[^a-zA-Z0-9])(@[\p{L}\p{M}\p{N}_.\-]*(?:@[\p{L}\p{M}\p{N}_.\-]*)?)$/u.exec(text);
+	if (!match) return null;
+	const skip = match[1].startsWith('@@') ? 1 : 0;
+	return { start: match.index + match[0].length - match[1].length + skip, query: match[1].slice(1 + skip) };
+}
+
 export class Autocomplete {
 	private suggestion: {
 		x: Ref<number>;
@@ -32,6 +39,16 @@ export class Autocomplete {
 	private currentType: keyof CompleteInfo | undefined;
 	private textRef: Ref<string | number | null>;
 	private opening: boolean;
+	private composing = false;
+	private resizeObserver: ResizeObserver | null = null;
+	private onCompositionStart = () => {
+		this.composing = true;
+		this.close(false);
+	};
+	private onCompositionEnd = () => {
+		this.composing = false;
+		this.onInput();
+	};
 	private onlyType: SuggestionType[];
 
 	private get text(): string {
@@ -71,6 +88,8 @@ export class Autocomplete {
 	 */
 	public attach() {
 		this.textarea.addEventListener('input', this.onInput);
+		this.textarea.addEventListener('compositionstart', this.onCompositionStart);
+		this.textarea.addEventListener('compositionend', this.onCompositionEnd);
 		window.addEventListener('scroll', this.onLayoutChange, true);
 		window.addEventListener('resize', this.onLayoutChange);
 	}
@@ -78,11 +97,14 @@ export class Autocomplete {
 	/**
 	 * このインスタンスにあるテキストエリアの入力のキャプチャを解除します。
 	 */
-	public detach() {
+	public detach(restoreFocus = true) {
 		this.textarea.removeEventListener('input', this.onInput);
+		this.textarea.removeEventListener('compositionstart', this.onCompositionStart);
+		this.textarea.removeEventListener('compositionend', this.onCompositionEnd);
+		this.composing = false;
 		window.removeEventListener('scroll', this.onLayoutChange, true);
 		window.removeEventListener('resize', this.onLayoutChange);
-		this.close();
+		this.close(restoreFocus);
 	}
 
 	private onLayoutChange() {
@@ -92,14 +114,13 @@ export class Autocomplete {
 	/**
 	 * テキスト入力時
 	 */
-	private onInput() {
+	private onInput(event?: Event) {
+		if (this.composing || (event instanceof InputEvent && event.isComposing)) return;
 		const caretPos = Number(this.textarea.selectionStart);
 		const text = this.text.substring(0, caretPos).split('\n').pop()!;
 
-		// メンションに含められる文字のみで構成された、最も末尾にある文字列を抽出
-		const mentionCandidate = text.split(/[^a-zA-Z0-9_@.\-]+/).pop()!;
-
-		const mentionIndex = mentionCandidate.lastIndexOf('@');
+		const mention = mentionAtCaret(text);
+		const mentionIndex = mention?.start ?? -1;
 		const hashtagIndex = text.lastIndexOf('#');
 		const emojiIndex = text.lastIndexOf(':');
 		const mfmTagIndex = text.lastIndexOf('$');
@@ -118,7 +139,6 @@ export class Autocomplete {
 
 		const afterLastMfmParam = text.split(/\$\[[a-zA-Z]+/).pop();
 
-		const maybeMention = mentionIndex !== -1;
 		const isHashtag = hashtagIndex !== -1;
 		const isMfmParam = mfmParamIndex !== -1 && afterLastMfmParam?.includes('.') && !afterLastMfmParam.includes(' ');
 		const isMfmTag = mfmTagIndex !== -1 && !isMfmParam;
@@ -128,28 +148,9 @@ export class Autocomplete {
 
 		let opened = false;
 
-		if (maybeMention && this.onlyType.includes('user')) {
-			// ユーザのサジェスト中に@を入力すると、その位置から新たにユーザ名を取りなおそうとしてしまう
-			// この動きはリモートユーザのサジェストを阻害するので、@を検知したらその位置よりも前の@を探し、
-			// ホスト名を含むリモートのユーザ名を全て拾えるようにする
-			const mentionIndexAlt = mentionCandidate.lastIndexOf('@', mentionIndex - 1);
-
-			// @が連続している場合、1つ目を無視する
-			const mentionIndexLeft = (mentionIndexAlt !== -1 && mentionIndexAlt !== mentionIndex - 1) ? mentionIndexAlt : mentionIndex;
-
-			// メンションを構成する条件を満たしているか確認する
-			const isMention = mentionIndexLeft === 0 || '_@.-'.includes(mentionCandidate[mentionIndexLeft - 1]);
-
-			if (isMention) {
-				const username = mentionCandidate.substring(mentionIndexLeft + 1);
-				if (username !== '' && username.match(/^[a-zA-Z0-9_@.\-]+$/)) {
-					this.open('user', username);
-					opened = true;
-				} else if (username === '') {
-					this.open('user', null);
-					opened = true;
-				}
-			}
+		if (mention && this.onlyType.includes('user')) {
+			this.open('user', mention.query || null);
+			opened = true;
 		}
 
 		if (isHashtag && !opened && this.onlyType.includes('hashtag')) {
@@ -251,6 +252,10 @@ export class Autocomplete {
 				y: _y,
 				close: () => dispose(),
 			};
+			// Responsive composers resize after Vue applies the window-resize update.
+			// Observe the actual input layout so the popup follows the settled caret.
+			this.resizeObserver = new ResizeObserver(this.onLayoutChange);
+			this.resizeObserver.observe(this.textarea);
 
 			this.opening = false;
 		}
@@ -259,13 +264,15 @@ export class Autocomplete {
 	/**
 	 * サジェストを閉じます。
 	 */
-	private close() {
+	private close(restoreFocus = true) {
+		this.resizeObserver?.disconnect();
+		this.resizeObserver = null;
 		if (this.suggestion == null) return;
 
 		this.suggestion.close();
 		this.suggestion = null;
 
-		this.textarea.focus();
+		if (restoreFocus) this.textarea.focus();
 	}
 
 	/**
@@ -280,7 +287,9 @@ export class Autocomplete {
 			const source = this.text;
 
 			const before = source.substring(0, caret);
-			const trimmedBefore = before.substring(0, before.lastIndexOf('@'));
+			const mention = mentionAtCaret(before);
+			if (!mention) return;
+			const trimmedBefore = before.substring(0, mention.start);
 			const after = source.substring(caret);
 
 			const acct = props.value.host === null ? props.value.username : `${props.value.username}@${toASCII(props.value.host)}`;

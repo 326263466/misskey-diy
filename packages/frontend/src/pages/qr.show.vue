@@ -7,8 +7,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div data-image-fade="off" :class="[$style.root, { [$style.compact]: compact }]">
 	<div :class="[$style.content]">
 		<div
-			ref="qrCodeEl" v-flip role="img" :aria-label="i18n.ts._qr.showUser"
+			v-flip role="img" :aria-label="i18n.ts._qr.showUser"
 			:class="$style.qr"
+			v-html="qrSvg"
 		></div>
 		<div v-flip :class="$style.user">
 			<MkAvatar :class="$style.avatar" :user="user" :indicator="false"/>
@@ -24,9 +25,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import tinycolor from 'tinycolor2';
-import QRCodeStyling from 'qr-code-styling';
-import { computed, ref, watch, onMounted, onUnmounted, useTemplateRef } from 'vue';
-import { host, instanceName } from '@@/js/config.js';
+import { qrcode } from 'etiket/qr';
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
+import { url, host, instanceName } from '@@/js/config.js';
 import type { Directive } from 'vue';
 import type * as Misskey from 'misskey-js';
 import { instance } from '@/instance.js';
@@ -34,6 +35,7 @@ import { ensureSignin } from '@/i.js';
 import { userPage } from '@@/js/user.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
 import { i18n } from '@/i18n.js';
+import { qrOptions } from '@/utility/qr-code.js';
 
 const props = defineProps<{
 	user?: Misskey.entities.UserDetailed;
@@ -43,51 +45,22 @@ const props = defineProps<{
 const user = computed(() => props.user ?? ensureSignin());
 const acct = computed(() => `@${user.value.username}@${user.value.host ?? host}`);
 const userProfileUrl = computed(() => userPage(user.value, undefined, true));
-const qrCodeEl = useTemplateRef('qrCodeEl');
 
 const qrColor = computed(() => tinycolor(instance.themeColor ?? '#86b300'));
 const qrHsl = computed(() => qrColor.value.toHsl());
 
-const qrCodeInstance = new QRCodeStyling({
-	width: 600,
-	height: 600,
-	margin: 42,
-	type: 'canvas',
-	data: userProfileUrl.value,
-	image: instance.iconUrl ? getStaticImageUrl(instance.iconUrl) : '/favicon.ico',
-	qrOptions: {
-		typeNumber: 0,
-		mode: 'Byte',
-		errorCorrectionLevel: 'H',
-	},
-	imageOptions: {
-		hideBackgroundDots: true,
-		imageSize: 0.3,
+const qrSvg = computed(() => qrcode(userProfileUrl.value, {
+	...qrOptions,
+	size: 600,
+	margin: 3,
+	color: tinycolor(`hsl(${qrHsl.value.h}, 100, 18)`).toRgbString(),
+	background: tinycolor(`hsl(${qrHsl.value.h}, 100, 97)`).toRgbString(),
+	logo: {
+		imageUrl: instance.iconUrl ? getStaticImageUrl(instance.iconUrl) : `${url}/favicon.ico`,
+		size: 0.25,
 		margin: 16,
-		crossOrigin: 'anonymous',
 	},
-	dotsOptions: {
-		type: 'dots',
-		color: tinycolor(`hsl(${qrHsl.value.h}, 100, 18)`).toRgbString(),
-	},
-	cornersDotOptions: {
-		type: 'dot',
-	},
-	cornersSquareOptions: {
-		type: 'extra-rounded',
-	},
-	backgroundOptions: {
-		color: tinycolor(`hsl(${qrHsl.value.h}, 100, 97)`).toRgbString(),
-	},
-});
-
-watch(userProfileUrl, data => qrCodeInstance.update({ data }));
-
-onMounted(() => {
-	if (qrCodeEl.value != null) {
-		qrCodeInstance.append(qrCodeEl.value);
-	}
-});
+}));
 
 //#region flip
 const THRESHOLD = -3;
@@ -169,8 +142,7 @@ $avatarSize: 58px;
 	overflow: clip;
 	aspect-ratio: 1;
 
-	> svg,
-	> canvas {
+	> svg {
 		position: absolute;
 		top: 0;
 		left: 0;

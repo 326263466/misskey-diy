@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="$style.root">
+<div class="_pageBackdrop" :class="$style.root">
 	<RouterView/>
 
 	<XCommon/>
@@ -12,31 +12,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, provide, ref } from 'vue';
-import { instanceName } from '@@/js/config.js';
+import { provide, ref } from 'vue';
 import XCommon from './_common_/common.vue';
 import type { PageMetadata } from '@/page.js';
-import { provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
+import { provideDocumentMetadata } from '@/page.js';
 import { mainRouter } from '@/router.js';
 import { DI } from '@/di.js';
-
-const isRoot = computed(() => mainRouter.currentRoute.value.name === 'index');
 
 const pageMetadata = ref<null | PageMetadata>(null);
 
 provide(DI.router, mainRouter);
-provideMetadataReceiver((metadataGetter) => {
-	const info = metadataGetter();
-	pageMetadata.value = info;
-	if (pageMetadata.value) {
-		if (isRoot.value && pageMetadata.value.title === instanceName) {
-			window.document.title = pageMetadata.value.title;
-		} else {
-			window.document.title = `${pageMetadata.value.title} - ${instanceName}`;
-		}
-	}
-});
-provideReactiveMetadata(pageMetadata);
+provideDocumentMetadata(pageMetadata, mainRouter);
 </script>
 
 <style lang="scss" module>

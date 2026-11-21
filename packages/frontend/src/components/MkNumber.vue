@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { reactive, watch } from 'vue';
+import { onBeforeUnmount, reactive, watch } from 'vue';
 import number from '@/filters/number.js';
 
 const props = withDefaults(defineProps<{
@@ -22,8 +22,20 @@ const tweened = reactive({
 	number: 0,
 });
 
-watch(() => props.value, (to, from) => {
-	// requestAnimationFrame で from から to へ直線的に変化させる。
+let frame: number | undefined;
+
+function stopAnimation() {
+	if (frame !== undefined) window.cancelAnimationFrame(frame);
+	frame = undefined;
+}
+
+watch([() => props.value, () => props.duration], ([to, duration]) => {
+	stopAnimation();
+	if (!Number.isFinite(duration) || duration <= 0) {
+		tweened.number = to;
+		return;
+	}
+	const from = tweened.number;
 	let start: number | null = null;
 
 	function step(timestamp: number) {
@@ -31,17 +43,20 @@ watch(() => props.value, (to, from) => {
 			start = timestamp;
 		}
 		const elapsed = timestamp - start;
-		const progress = Math.min(elapsed / props.duration, 1);
-		tweened.number = (from ?? 0) + (to - (from ?? 0)) * progress;
+		const progress = Math.min(elapsed / duration, 1);
+		tweened.number = from + (to - from) * progress;
 		if (progress < 1) {
-			window.requestAnimationFrame(step);
+			frame = window.requestAnimationFrame(step);
 		} else {
+			frame = undefined;
 			tweened.number = to;
 		}
 	}
 
-	window.requestAnimationFrame(step);
+	frame = window.requestAnimationFrame(step);
 }, {
 	immediate: true,
 });
+
+onBeforeUnmount(stopAnimation);
 </script>

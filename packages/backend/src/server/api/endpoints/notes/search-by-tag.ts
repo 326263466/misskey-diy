@@ -6,7 +6,6 @@
 import { Brackets } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
 import type { NotesRepository } from '@/models/_.js';
-import { safeForSql } from '@/misc/safe-for-sql.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
@@ -89,26 +88,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (me == null) this.queryService.generateUgcVisibilityQueryForVisitor(query);
 			this.queryService.generateBaseNoteFilteringQuery(query, me);
 
-			try {
-				if (ps.tag != null) {
-					if (!safeForSql(normalizeTag(ps.tag))) throw new Error('Injection');
-					query.andWhere(':tag <@ note.tags', { tag: [normalizeTag(ps.tag)] });
-				} else if (ps.query != null) {
-					const tagQueries = ps.query;
-					query.andWhere(new Brackets(qb => {
-						for (const tags of tagQueries) {
-							qb.orWhere(new Brackets(qb => {
-								for (const tag of tags) {
-									if (!safeForSql(normalizeTag(tag))) throw new Error('Injection');
-									qb.andWhere(':tag <@ note.tags', { tag: [normalizeTag(tag)] });
-								}
-							}));
-						}
-					}));
-				}
-			} catch (e) {
-				if (e === 'Injection') return [];
-				throw e;
+			if (ps.tag != null) {
+				query.andWhere(':tag <@ note.tags', { tag: [normalizeTag(ps.tag)] });
+			} else if (ps.query != null) {
+				const tagQueries = ps.query;
+				query.andWhere(new Brackets(qb => {
+					tagQueries.forEach((tags, index) => {
+						qb.orWhere(`:tags${index} <@ note.tags`, { [`tags${index}`]: tags.map(normalizeTag) });
+					});
+				}));
 			}
 
 			if (ps.reply != null) {

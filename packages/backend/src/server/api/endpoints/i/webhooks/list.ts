@@ -8,6 +8,9 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { webhookEventTypes } from '@/models/Webhook.js';
 import type { WebhooksRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
+import { IdService } from '@/core/IdService.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { paginationControlParams, applyPaginationControls, paginateQuery } from '@/server/api/pagination-query.js';
 
 // TODO: UserWebhook schemaの適用
 export const meta = {
@@ -17,18 +20,19 @@ export const meta = {
 
 	kind: 'read:account',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		items: {
 			type: 'object',
+			optional: false, nullable: false,
 			ref: 'UserWebhook',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
-	properties: {},
+	properties: { ...paginationParams, ...paginationControlParams },
 	required: [],
 } as const;
 
@@ -37,13 +41,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		@Inject(DI.webhooksRepository)
 		private webhooksRepository: WebhooksRepository,
+		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const webhooks = await this.webhooksRepository.findBy({
-				userId: me.id,
-			});
-
-			return webhooks.map(webhook => ({
+			const query = this.webhooksRepository.createQueryBuilder('webhook').where('webhook.userId = :userId', { userId: me.id });
+			applyPaginationControls(query, ps, this.idService);
+			const result = await paginateQuery(query, ps);
+			return { ...result, items: result.items.map(webhook => ({
 				id: webhook.id,
 				userId: webhook.userId,
 				name: webhook.name,
@@ -53,7 +57,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				active: webhook.active,
 				latestSentAt: webhook.latestSentAt ? webhook.latestSentAt.toISOString() : null,
 				latestStatus: webhook.latestStatus,
-			}));
+			})) };
 		});
 	}
 }

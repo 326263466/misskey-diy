@@ -4,22 +4,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader contentCard paginationFooter>
+	<template #header-actions>
+		<div class="_adminToolbar _adminHeaderToolbar">
+			<MkSelect v-model="type" :items="typeDef" class="_adminToolbarField">
+				<template #label>{{ i18n.ts.state }}</template>
+			</MkSelect>
+			<MkSelect v-model="sort" :items="sortDef" class="_adminToolbarField" style="--admin-fieldWidth: 200px;">
+				<template #label>{{ i18n.ts.sort }}</template>
+			</MkSelect>
+			<div class="_adminToolbarActions">
+				<MkButton small :disabled="generating || createDialogOpen" @click="openCreateDialog($event)"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.createInviteCode }}</MkButton>
+			</div>
+		</div>
+	</template>
 	<div class="_pageBody">
 		<div class="_gaps_m">
 			<div class="_adminPanel">
-				<div class="_adminToolbar">
-					<MkSelect v-model="type" :items="typeDef" class="_adminToolbarField">
-						<template #label>{{ i18n.ts.state }}</template>
-					</MkSelect>
-					<MkSelect v-model="sort" :items="sortDef" class="_adminToolbarField" style="--admin-fieldWidth: 200px;">
-						<template #label>{{ i18n.ts.sort }}</template>
-					</MkSelect>
-					<div class="_adminToolbarActions">
-						<MkButton small primary @click="openCreateDialog($event)"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.createInviteCode }}</MkButton>
-					</div>
-				</div>
-				<MkPagination :paginator="paginator" pageEmpty>
+				<MkPagination :paginator="paginator" pageEmpty inPageFooter>
 					<template #default="{ items }">
 						<div class="_adminTableContainer">
 							<table class="_adminTable">
@@ -27,11 +29,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<tr>
 										<th scope="col">{{ i18n.ts.invitationCode }}</th>
 										<th scope="col">{{ i18n.ts.state }}</th>
-										<th scope="col">{{ i18n.ts.inviteCodeCreator }}</th>
-										<th scope="col">{{ i18n.ts.registeredUserUsingInviteCode }}</th>
-										<th scope="col">{{ i18n.ts.createdAt }}</th>
-										<th scope="col">{{ i18n.ts.expirationDate }}</th>
-										<th scope="col">{{ i18n.ts.inviteCodeUsedAt }}</th>
+										<th scope="col">{{ i18n.ts._adminTable.createdBy }}</th>
+										<th scope="col">{{ i18n.ts._adminTable.usedBy }}</th>
+										<th scope="col">{{ i18n.ts._adminTable.createdAt }}</th>
+										<th scope="col">{{ i18n.ts._adminTable.expiresAt }}</th>
+										<th scope="col">{{ i18n.ts.usedAt }}</th>
 										<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
 									</tr>
 								</thead>
@@ -62,18 +64,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 	>
 		<template #header>{{ i18n.ts.createInviteCode }}</template>
 		<div class="_gaps_m" :class="$style.createDialog">
-			<MkSwitch v-model="noExpirationDate">
+			<MkSwitch v-model="noExpirationDate" :disabled="generating">
 				<template #label>{{ i18n.ts.noExpirationDate }}</template>
 			</MkSwitch>
-			<MkInput v-if="!noExpirationDate" v-model="expiresAt" type="datetime-local">
+			<MkInput v-if="!noExpirationDate" v-model="expiresAt" type="datetime-local" :disabled="generating">
 				<template #label>{{ i18n.ts.expirationDate }}</template>
 			</MkInput>
-			<MkInput v-model="createCount" type="number" :min="1">
+			<MkInput v-model="createCount" type="number" :min="1" :max="100" :step="1" :disabled="generating">
 				<template #label>{{ i18n.ts.createCount }}</template>
 			</MkInput>
 		</div>
 		<template #footer>
-			<MkButton primary @click="createWithOptions">{{ i18n.ts.create }}</MkButton>
+			<MkButton primary :disabled="generating || !validCreateOptions" @click="createWithOptions">{{ i18n.ts.create }}</MkButton>
 		</template>
 	</MkModalWindow>
 </Teleport>
@@ -92,7 +94,7 @@ import MkPagination from '@/components/MkPagination.vue';
 import MkInviteCode from '@/components/MkInviteCode.vue';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { DI } from '@/di.js';
 
 const {
@@ -117,28 +119,30 @@ const {
 		{ label: `${i18n.ts.usedAt} (${i18n.ts.ascendingOrder})`, value: '+usedAt' },
 		{ label: `${i18n.ts.usedAt} (${i18n.ts.descendingOrder})`, value: '-usedAt' },
 	],
-	initialValue: '+createdAt',
+	initialValue: '-createdAt',
 });
 
-const paginator = markRaw(new Paginator('admin/invite/list', {
-	limit: 10,
+const paginator = markRaw(new PagedPaginator('admin/invite/list', {
+	pageSize: 20,
 	computedParams: computed(() => ({
 		type: type.value,
 		sort: sort.value,
 	})),
-	offsetMode: true,
 }));
 
 const expiresAt = ref('');
 const noExpirationDate = ref(true);
 const createCount = ref(1);
+const generating = ref(false);
+const validCreateOptions = computed(() => Number.isInteger(createCount.value) && createCount.value >= 1 && createCount.value <= 100 &&
+	(noExpirationDate.value || expiresAt.value !== '' && Number.isFinite(Date.parse(expiresAt.value))));
 const createDialogOpen = ref(false);
 const pageActive = inject(DI.pageActive, ref(true));
 const componentActive = ref(true);
 let createFocusTarget: HTMLElement | null = null;
 
 function openCreateDialog(event: PointerEvent) {
-	if (!pageActive.value || !componentActive.value) return;
+	if (!pageActive.value || !componentActive.value || generating.value || createDialogOpen.value) return;
 	createFocusTarget = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
 	createDialogOpen.value = true;
 }
@@ -168,29 +172,33 @@ onDeactivated(() => {
 });
 
 async function createWithOptions() {
+	if (generating.value || !pageActive.value || !componentActive.value || !validCreateOptions.value) return;
 	const options = {
 		expiresAt: noExpirationDate.value ? null : expiresAt.value,
 		count: createCount.value,
 	};
 
-	// 失败提示由 apiWithDialog 处理；生成的邀请码需要用户查看，保留对话框
-	const tickets = await os.apiWithDialog('admin/invite/create', options);
-	os.alert({
-		type: 'success',
-		title: i18n.ts.inviteCodeCreated,
-		text: tickets.map(x => x.code).join('\n'),
-	});
-
-	// 分页缓存可能超过 Paginator 的实时插入保留上限，重新读取可避免裁掉已加载的后续页。
-	await paginator.reload();
+	generating.value = true;
+	try {
+		// 已生成的邀请码仍需显示，即使提交期间离开了页面。
+		const tickets = await os.apiWithDialog('admin/invite/create', options);
+		os.alert({
+			type: 'success',
+			title: i18n.ts.inviteCodeCreated,
+			text: tickets.map(x => x.code).join('\n'),
+		});
+		// 重新读取全部已加载页，保留稍后返回页面时的生成结果。
+		await paginator.reload();
+	} catch {
+		// apiWithDialog 和分页组件分别负责请求及刷新错误提示。
+	} finally {
+		generating.value = false;
+	}
 }
 
-function deleted(id: string) {
-	paginator.removeItem(id);
+function deleted() {
+	void paginator.reload();
 }
-
-const headerActions = computed(() => []);
-const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: i18n.ts.invitationCode,

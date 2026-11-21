@@ -8,33 +8,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<EmAvatar :class="$style.avatar" :user="note.user" link preview/>
 	<div :class="$style.main">
 		<EmNoteHeader :class="$style.header" :note="note" :mini="true"/>
-		<div>
-			<p v-if="note.cw != null" :class="$style.cw">
-				<EmMfm v-if="note.cw != ''" style="margin-right: 8px;" :text="note.cw" :author="note.user" :nyaize="'respect'" :emojiUrls="note.emojis"/>
-				<button style="display: block; width: 100%;" class="_buttonGray _buttonRounded" @click="showContent = !showContent">{{ showContent ? i18n.ts._cw.hide : i18n.ts._cw.show }}</button>
-			</p>
-			<div v-show="note.cw == null || showContent">
-				<EmSubNoteContent :class="$style.text" :note="note"/>
-			</div>
-		</div>
+		<EmSubNoteContent :class="$style.text" :note="note"/>
 	</div>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
 import * as Misskey from 'misskey-js';
-import { i18n } from '@/i18n.js';
 import EmAvatar from '@/components/EmAvatar.vue';
 import EmNoteHeader from '@/components/EmNoteHeader.vue';
 import EmSubNoteContent from '@/components/EmSubNoteContent.vue';
-import EmMfm from '@/components/EmMfm.js';
 
-const props = defineProps<{
+defineProps<{
 	note: Misskey.entities.Note;
 }>();
-
-const showContent = ref(false);
 </script>
 
 <style lang="scss" module>
@@ -64,14 +51,6 @@ const showContent = ref(false);
 
 .header {
 	margin-bottom: 2px;
-}
-
-.cw {
-	cursor: default;
-	display: block;
-	margin: 0;
-	padding: 0;
-	overflow-wrap: break-word;
 }
 
 .text {

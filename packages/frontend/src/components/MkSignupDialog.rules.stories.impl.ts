@@ -33,7 +33,7 @@ export const Empty = {
 	},
 	async play({ canvasElement }) {
 		const canvas = within(canvasElement);
-		const groups = await canvas.findAllByRole('group');
+		const groups = canvas.queryAllByRole('group');
 		const buttons = await canvas.findAllByRole('button');
 		for (const group of groups) {
 			if (group.ariaExpanded === 'true') {

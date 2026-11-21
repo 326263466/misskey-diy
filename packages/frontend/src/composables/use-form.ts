@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { computed, reactive, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import type { Reactive } from 'vue';
 import { deepEqual } from '@/utility/deep-equal';
 
@@ -18,6 +18,8 @@ function unwrapReactive<T>(v: Reactive<T>): T {
 export function useForm<T extends Record<string, any>>(initialState: T, save: (newState: T) => Promise<void>) {
 	const currentState = reactive<T>(copy(initialState));
 	const previousState = reactive<T>(copy(initialState));
+	const saving = ref(false);
+	let pendingSave: Promise<void> | undefined;
 
 	const modifiedStates = reactive<Record<keyof T, boolean>>((() => {
 		const obj: Record<keyof T, boolean> = {} as Record<keyof T, boolean>;
@@ -35,14 +37,21 @@ export function useForm<T extends Record<string, any>>(initialState: T, save: (n
 		}
 	}, { deep: true });
 
-	async function _save() {
-		await save(unwrapReactive(currentState));
-		for (const key in currentState) {
-			previousState[key] = copy(currentState[key]);
-		}
+	function _save(): Promise<void> {
+		if (pendingSave) return pendingSave;
+		const submitted = unwrapReactive(currentState);
+		saving.value = true;
+		pendingSave = Promise.resolve().then(() => save(copy(submitted))).then(() => {
+			Object.assign(previousState, copy(submitted));
+		}).finally(() => {
+			saving.value = false;
+			pendingSave = undefined;
+		});
+		return pendingSave;
 	}
 
 	function discard() {
+		if (saving.value) return;
 		for (const key in currentState) {
 			currentState[key] = copy(previousState[key]);
 		}
@@ -51,6 +60,7 @@ export function useForm<T extends Record<string, any>>(initialState: T, save: (n
 	return {
 		state: currentState,
 		savedState: previousState,
+		saving,
 		modifiedStates,
 		modified,
 		modifiedCount,

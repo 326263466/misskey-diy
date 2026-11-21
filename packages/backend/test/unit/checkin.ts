@@ -14,7 +14,6 @@ import StatusEndpoint, { meta as statusMeta } from '@/server/api/endpoints/i/che
 import RankingEndpoint from '@/server/api/endpoints/checkin/ranking.js';
 import ClaimEndpoint from '@/server/api/endpoints/i/claim-achievement.js';
 import MakeupEndpoint from '@/server/api/endpoints/i/checkin-makeup.js';
-import ExchangeEndpoint from '@/server/api/endpoints/i/checkin-exchange.js';
 import RedeemEndpoint, { meta as redeemMeta } from '@/server/api/endpoints/i/benefits/redeem.js';
 import CreateCodeEndpoint, { meta as createCodeMeta } from '@/server/api/endpoints/admin/benefits/codes/create.js';
 import ListCodesEndpoint, { meta as listCodesMeta } from '@/server/api/endpoints/admin/benefits/codes/list.js';
@@ -106,7 +105,7 @@ describe('manual check-in service', () => {
 		const fixture = setup();
 		const first = await fixture.service.checkin('user');
 		expect(fixture.manager.findOne).toHaveBeenNthCalledWith(1, MiUser, { where: { id: 'user' }, lock: { mode: 'for_no_key_update' } });
-		expect(first).toMatchObject({ newlyCheckedIn: true, checkedInToday: true, totalDays: 1, consecutiveDays: 1, monthlyDays: 1, checkedInDates: ['2026-09-28'], earnedAchievements: ['checkin1'], points: 1, earnedPoints: 1 });
+		expect(first).toMatchObject({ newlyCheckedIn: true, checkedInToday: true, totalDays: 1, consecutiveDays: 1, checkedInDates: ['2026-09-28'], earnedAchievements: ['checkin1'], points: 1, earnedPoints: 1 });
 		const retry = await fixture.service.checkin('user');
 		expect(retry).toMatchObject({ newlyCheckedIn: false, totalDays: 1, earnedAchievements: [], points: 1, earnedPoints: 0 });
 		expect(fixture.manager.insert).toHaveBeenCalledOnce();
@@ -126,7 +125,7 @@ describe('manual check-in service', () => {
 		fixture.query.getMany.mockResolvedValue([{ date: '2024-02-29' }]);
 		fixture.profile.achievements.push({ name: 'checkin1', unlockedAt: 1 }, { name: 'login7', unlockedAt: 2 });
 		const current = await fixture.service.getStatus('user', '2024-02', new Date('2026-09-28T04:00:00Z'));
-		expect(current).toMatchObject({ checkedInToday: false, consecutiveDays: 5, monthlyDays: 1, month: '2024-02', checkedInDates: ['2024-02-29'], achievements: [{ name: 'checkin1', unlockedAt: 1 }] });
+		expect(current).toMatchObject({ checkedInToday: false, consecutiveDays: 5, month: '2024-02', checkedInDates: ['2024-02-29'], achievements: [{ name: 'checkin1', unlockedAt: 1 }] });
 		expect(fixture.query.andWhere).toHaveBeenCalledWith(expect.any(String), { start: '2024-02-01', end: '2024-03-01' });
 		expect((await fixture.service.getStatus('user', undefined, new Date('2026-09-29T04:00:00Z'))).consecutiveDays).toBe(0);
 		expect(fixture.manager.insert).not.toHaveBeenCalled();
@@ -168,24 +167,6 @@ describe('manual check-in service', () => {
 describe('check-in endpoint contracts', () => {
 	test('bounds calendar polling per authenticated account', () => {
 		expect(statusMeta).toMatchObject({ requireCredential: true, kind: 'read:account', limit: { duration: 60000, max: 120 } });
-	});
-	test('requires a UUID idempotency key for exchanging points', async () => {
-		const exchange = vi.fn();
-		const endpoint = new ExchangeEndpoint({ exchange } as never);
-		for (const params of [{}, { requestId: 'invalid' }, { requestId: '' }]) {
-			await expect(endpoint.exec(params, { id: 'user' } as never, null)).rejects.toMatchObject({ code: 'INVALID_PARAM' });
-		}
-		expect(exchange).not.toHaveBeenCalled();
-	});
-
-	test.each([
-		[CheckinService.InsufficientPointsError, 'INSUFFICIENT_CHECKIN_POINTS'],
-		[CheckinService.MonthlyExchangeLimitError, 'MONTHLY_EXCHANGE_LIMIT'],
-		[CheckinService.CardLimitError, 'CARD_LIMIT_EXCEEDED'],
-		[CheckinService.NotAllowedError, 'CHECKIN_NOT_ALLOWED'],
-	] as const)('maps exchange errors to the API contract', async (ErrorClass, code) => {
-		const endpoint = new ExchangeEndpoint({ exchange: vi.fn().mockRejectedValue(new ErrorClass()) } as never);
-		await expect(endpoint.exec({ requestId: '75922ac6-4381-4548-bbcb-0b19da426ea3' }, { id: 'user' } as never, null)).rejects.toMatchObject({ code });
 	});
 	test.each([
 		[CheckinService.InvalidDateError, 'INVALID_CHECKIN_DATE'],
@@ -298,19 +279,19 @@ describe('benefit redemption endpoint contracts', () => {
 	test('validates administrator pagination and claim identifiers before querying', async () => {
 		const list = vi.fn();
 		const claims = vi.fn();
-		const history = vi.fn().mockResolvedValue({ total: 0, items: [] });
+		const history = vi.fn().mockResolvedValue({ total: 0, items: [], page: 1, pageSize: 5 });
 		const historyEndpoint = new BenefitHistoryEndpoint({ history } as never);
 		const listEndpoint = new ListCodesEndpoint({ list } as never);
 		const claimsEndpoint = new CodeClaimsEndpoint({ claims } as never);
-		for (const params of [{ offset: -1 }, { offset: 100001 }, { limit: 0 }, { limit: 101 }, { limit: 1.5 }]) {
+		for (const params of [{ page: 0 }, { page: 1.5 }, { pageSize: 0 }, { pageSize: 101 }, { pageSize: 1.5 }]) {
 			await expect(listEndpoint.exec(params, { id: 'admin' } as never, null)).rejects.toMatchObject({ code: 'INVALID_PARAM' });
-			await expect(historyEndpoint.exec(params, { id: 'me' } as never, null)).rejects.toMatchObject({ code: 'INVALID_PARAM' });
 			await expect(claimsEndpoint.exec({ codeId: '9i7a2pgm1b', ...params }, { id: 'admin' } as never, null)).rejects.toMatchObject({ code: 'INVALID_PARAM' });
+			await expect(historyEndpoint.exec(params, { id: 'me' } as never, null)).rejects.toMatchObject({ code: 'INVALID_PARAM' });
 		}
 		await expect(claimsEndpoint.exec({ codeId: 'bad-id!' }, { id: 'admin' } as never, null)).rejects.toMatchObject({ code: 'INVALID_PARAM' });
 		expect(list).not.toHaveBeenCalled();
 		expect(claims).not.toHaveBeenCalled();
-		await historyEndpoint.exec({ userId: 'other', limit: 5 }, { id: 'me' } as never, null);
-		expect(history).toHaveBeenCalledExactlyOnceWith('me', 0, 5);
+		await historyEndpoint.exec({ userId: 'other', pageSize: 5 }, { id: 'me' } as never, null);
+		expect(history).toHaveBeenCalledExactlyOnceWith('me', 1, 5);
 	});
 });

@@ -44,7 +44,7 @@ export function refreshTooltipAtPointer(root: HTMLElement, x: number, y: number)
 	}
 }
 
-type TooltipDirectiveModifiers = 'left' | 'right' | 'top' | 'bottom' | 'mfm' | 'noDelay' | 'icon' | 'emoji';
+type TooltipDirectiveModifiers = 'left' | 'right' | 'top' | 'bottom' | 'mfm' | 'noDelay' | 'icon' | 'emoji' | 'compact';
 type TooltipDirectiveArg = 'dialog';
 
 export const tooltipDirective = {
@@ -98,7 +98,7 @@ export const tooltipDirective = {
 				: defineAsyncComponent(() => import('@/components/MkTooltip.vue'));
 			const { dispose } = popup(tooltip, {
 				showing,
-				...(binding.modifiers.emoji ? { reaction: state.text } : {
+				...(binding.modifiers.emoji ? { reaction: state.text, compact: binding.modifiers.compact === true } : {
 					text: state.text,
 					asMfm: binding.modifiers.mfm,
 					direction: binding.modifiers.left ? 'left' : binding.modifiers.right ? 'right' : binding.modifiers.top ? 'top' : 'bottom',

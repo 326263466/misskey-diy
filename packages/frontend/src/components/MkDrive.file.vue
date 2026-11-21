@@ -6,12 +6,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div
 	:class="[$style.root, { [$style.isSelected]: isSelected, [$style.isDisabled]: isDisabled }]"
-	draggable="true"
+	role="button"
+	:tabindex="isDisabled ? -1 : 0"
+	:aria-label="file.name"
+	:aria-pressed="selectMode ? isSelected : undefined"
+	:aria-disabled="isDisabled"
+	:draggable="!isDisabled"
 	:title="title"
+	@click="onClick"
+	@keydown.enter.self.prevent="onClick"
+	@keydown.space.self.prevent="onClick"
 	@contextmenu.stop="onContextmenu"
 	@dragstart="onDragstart"
 	@dragend="onDragend"
 >
+	<span v-if="isSelected" :class="$style.selectionIndicator" aria-hidden="true"><i class="ti ti-check"></i></span>
 	<div style="pointer-events: none;">
 		<div v-if="$i?.avatarId == file.id" :class="[$style.label]">
 			<img :class="$style.labelImg" src="/client-assets/label.svg"/>
@@ -41,35 +50,45 @@ import { computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkDriveFileThumbnail from '@/components/MkDriveFileThumbnail.vue';
 import bytes from '@/filters/bytes.js';
-import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
-import { getDriveFileMenu } from '@/utility/get-drive-file-menu.js';
 import { setDragData } from '@/drag-and-drop.js';
 
 const props = withDefaults(defineProps<{
 	file: Misskey.entities.DriveFile;
-	folder: Misskey.entities.DriveFolder | null;
 	isSelected?: boolean;
 	isDisabled?: boolean;
+	selectMode?: boolean;
 }>(), {
 	isSelected: false,
 	isDisabled: false,
+	selectMode: false,
 });
 
 const emit = defineEmits<{
+	(ev: 'click', event: MouseEvent | KeyboardEvent): void;
+	(ev: 'contextmenu', event: PointerEvent): void;
 	(ev: 'dragstart', dragEvent: DragEvent): void;
 	(ev: 'dragend'): void;
 }>();
 
 const title = computed(() => `${props.file.name}\n${props.file.type} ${bytes(props.file.size)}`);
 
+function onClick(ev: MouseEvent | KeyboardEvent) {
+	if (props.isDisabled) return;
+	emit('click', ev);
+}
+
 function onContextmenu(ev: PointerEvent) {
-	os.contextMenu(getDriveFileMenu(props.file, props.folder), ev);
+	if (props.isDisabled) return;
+	emit('contextmenu', ev);
 }
 
 function onDragstart(ev: DragEvent) {
-	if (props.isDisabled) return;
+	if (props.isDisabled) {
+		ev.preventDefault();
+		return;
+	}
 
 	if (ev.dataTransfer) {
 		ev.dataTransfer.effectAllowed = 'move';
@@ -86,57 +105,21 @@ function onDragend() {
 <style lang="scss" module>
 .root {
 	position: relative;
-	padding: 8px 0 0 0;
-	min-height: 180px;
+	padding: 8px 0 6px;
 	border-radius: 8px;
 	cursor: pointer;
 
-	&:hover {
-		background: rgba(#000, 0.05);
-
-		.label {
-			&::before,
-			&::after {
-				background: #0b65a5;
-			}
-
-			&.red {
-				&::before,
-				&::after {
-					background: #c12113;
-				}
-			}
-		}
+	&:hover:not(.isSelected):not(.isDisabled) {
+		background: var(--MI_THEME-panelHighlight);
 	}
 
-	&:active {
-		background: rgba(#000, 0.1);
-
-		.label {
-			&::before,
-			&::after {
-				background: #0b588c;
-			}
-
-			&.red {
-				&::before,
-				&::after {
-					background: #ce2212;
-				}
-			}
-		}
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 2px;
 	}
 
 	&.isSelected {
 		background: var(--MI_THEME-accent);
-
-		&:hover {
-			background: hsl(from var(--MI_THEME-accent) h s calc(l + 10));
-		}
-
-		&:active {
-			background: hsl(from var(--MI_THEME-accent) h s calc(l - 10));
-		}
 
 		.label {
 			&::before,
@@ -164,12 +147,22 @@ function onDragend() {
 		.name {
 			opacity: 0.5;
 		}
-
-		&:hover,
-		&:active {
-			background: none;
-		}
 	}
+}
+
+.selectionIndicator {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	z-index: 3;
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border-radius: var(--MI-radius);
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-accent);
+	pointer-events: none;
 }
 
 .label {
@@ -236,10 +229,13 @@ function onDragend() {
 }
 
 .name {
-	display: block;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
 	margin: 8px 0 0 0;
 	padding: 0 2px;
 	font-size: 82%;
+	line-height: 1.4;
 	text-align: center;
 	word-break: break-all;
 	color: var(--MI_THEME-fg);

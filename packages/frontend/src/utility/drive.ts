@@ -9,6 +9,7 @@ import type { UploaderFeatures } from '@/composables/use-uploader.js';
 import * as os from '@/os.js';
 import { useStream } from '@/stream.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
@@ -156,31 +157,25 @@ export function uploadFile(file: File | Blob, options: {
 	return { filePromise, abort };
 }
 
-export function chooseFileFromPcAndUpload(
+export async function chooseFileFromPcAndUpload(
 	options: {
 		multiple?: boolean;
 		features?: UploaderFeatures;
 		folderId?: string | null;
 	} = {},
 ): Promise<Misskey.entities.DriveFile[]> {
-	return new Promise((res, rej) => {
-		os.chooseFileFromPc({ multiple: options.multiple }).then(files => {
-			if (files.length === 0) return;
-			os.launchUploader(files, {
-				folderId: options.folderId,
-				features: options.features,
-			}).then(driveFiles => {
-				res(driveFiles);
-			});
-		});
+	const files = await os.chooseFileFromPc({ multiple: options.multiple });
+	if (files.length === 0) return [];
+	return os.launchUploader(files, {
+		multiple: options.multiple,
+		folderId: options.folderId,
+		features: options.features,
 	});
 }
 
 export function chooseDriveFile(options: {
 	multiple?: boolean;
 	excludeSensitive?: boolean;
-	/** 需要清理选择状态的表单可在取消时收到空数组；默认保持旧行为。 */
-	resolveOnCancel?: boolean;
 	signal?: AbortSignal;
 } = {}): Promise<Misskey.entities.DriveFile[]> {
 	if (options.signal?.aborted) return Promise.resolve([]);
@@ -191,7 +186,7 @@ export function chooseDriveFile(options: {
 			if (closed) return;
 			closed = true;
 			options.signal?.removeEventListener('abort', close);
-			if (options.resolveOnCancel || options.signal) resolve([]);
+			resolve([]);
 			dispose?.();
 		};
 		options.signal?.addEventListener('abort', close, { once: true });
@@ -200,7 +195,7 @@ export function chooseDriveFile(options: {
 			excludeSensitive: options.excludeSensitive ?? false,
 		}, {
 			done: files => {
-				if (!closed && (files || options.resolveOnCancel || options.signal)) {
+				if (!closed) {
 					resolve(files ?? []);
 				}
 			},
@@ -212,14 +207,17 @@ export function chooseDriveFile(options: {
 	});
 }
 
-export function chooseFileFromUrl(): Promise<Misskey.entities.DriveFile> {
+export function chooseFileFromUrl(): Promise<Misskey.entities.DriveFile | undefined> {
 	return new Promise((res, rej) => {
 		os.inputText({
 			title: i18n.ts.uploadFromUrl,
 			type: 'url',
 			placeholder: i18n.ts.uploadFromUrlDescription,
 		}).then(({ canceled, result: url }) => {
-			if (canceled || url == null) return;
+			if (canceled || url == null) {
+				res(undefined);
+				return;
+			}
 
 			const marker = genId();
 
@@ -249,24 +247,33 @@ export function chooseFileFromUrl(): Promise<Misskey.entities.DriveFile> {
 	});
 }
 
-function select(anchorElement: HTMLElement | EventTarget | null, label: string | null, multiple: boolean, features?: UploaderFeatures): Promise<Misskey.entities.DriveFile[]> {
+function select(anchorElement: HTMLElement | EventTarget | null, label: string | null, multiple: boolean, features?: UploaderFeatures, includeUrl = true): Promise<Misskey.entities.DriveFile[]> {
 	return new Promise((res, rej) => {
+		let actionStarted = false;
+		const run = (action: () => Promise<Misskey.entities.DriveFile[]>) => {
+			actionStarted = true;
+			action().then(res, rej);
+		};
 		os.popupMenu([label ? {
 			text: label,
 			type: 'label',
 		} : null, {
 			text: i18n.ts.upload,
 			icon: 'ti ti-upload',
-			action: () => chooseFileFromPcAndUpload({ multiple, features }).then(files => res(files)),
+			action: () => run(() => chooseFileFromPcAndUpload({ multiple, features })),
 		}, {
 			text: i18n.ts.fromDrive,
-			icon: 'ti ti-cloud',
-			action: () => chooseDriveFile({ multiple }).then(files => res(files)),
-		}, {
+			icon: navigationIcons.drive,
+			action: () => run(() => chooseDriveFile({ multiple })),
+		}, includeUrl ? {
 			text: i18n.ts.fromUrl,
 			icon: 'ti ti-link',
-			action: () => chooseFileFromUrl().then(file => res([file])),
-		}], anchorElement);
+			action: () => run(() => chooseFileFromUrl().then(file => file ? [file] : [])),
+		} : null], anchorElement, {
+			onClosed: () => {
+				if (!actionStarted) res([]);
+			},
+		});
 	});
 }
 
@@ -275,17 +282,21 @@ type SelectFileOptions<M extends boolean> = {
 	multiple: M;
 	label?: string | null;
 	features?: UploaderFeatures;
+	includeUrl?: boolean;
 };
 
-export async function selectFile<
-	M extends boolean,
-	MR extends M extends true ? Misskey.entities.DriveFile[] : Misskey.entities.DriveFile,
->(opts: SelectFileOptions<M>): Promise<MR> {
-	const files = await select(opts.anchorElement, opts.label ?? null, opts.multiple ?? false, opts.features);
-	return opts.multiple ? (files as MR) : (files[0]! as MR);
+type SelectFileResult<M extends boolean> = M extends true ? Misskey.entities.DriveFile[] : Misskey.entities.DriveFile | undefined;
+
+export async function selectFile<M extends boolean>(opts: SelectFileOptions<M>): Promise<SelectFileResult<M>> {
+	const files = await select(opts.anchorElement, opts.label ?? null, opts.multiple ?? false, opts.features, opts.includeUrl ?? true);
+	return (opts.multiple ? files : files[0]) as SelectFileResult<M>;
 }
 
-export async function selectDriveFolder(initialFolder: Misskey.entities.DriveFolder['id'] | null): Promise<{
+export async function selectDriveFolder(initialFolder: Misskey.entities.DriveFolder['id'] | null, options: {
+	title?: string;
+	okText?: string;
+	canSelectFolder?: (folder: Misskey.entities.DriveFolder | null) => boolean;
+} = {}): Promise<{
 	canceled: false;
 	folders: (Misskey.entities.DriveFolder | null)[];
 } | {
@@ -293,12 +304,14 @@ export async function selectDriveFolder(initialFolder: Misskey.entities.DriveFol
 	folders: undefined;
 }> {
 	return new Promise((resolve, reject) => {
-		let dispose: () => void;
+		let dispose: (() => void) | undefined;
+		let closed = false;
 		os.popupAsyncWithDialog(import('@/components/MkDriveFolderSelectDialog.vue').then(x => x.default), {
 			initialFolder,
+			...options,
 		}, {
 			done: folders => {
-				resolve(folders == null ? {
+				resolve(!folders?.length ? {
 					canceled: true,
 					folders: undefined,
 				} : {
@@ -306,7 +319,15 @@ export async function selectDriveFolder(initialFolder: Misskey.entities.DriveFol
 					folders,
 				});
 			},
-			closed: () => dispose(),
-		}).then(d => dispose = d.dispose, reject);
+			closed: () => {
+				if (closed) return;
+				closed = true;
+				resolve({ canceled: true, folders: undefined });
+				dispose?.();
+			},
+		}).then(dialog => {
+			dispose = dialog.dispose;
+			if (closed) dispose();
+		}, reject);
 	});
 }

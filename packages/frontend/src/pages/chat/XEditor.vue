@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-for="block in blocks" :key="block.id" :class="[$style.block, { [$style.code]: block.type === 'code' }]" :data-chat-code="block.type === 'code' ? '' : undefined">
 			<div v-if="block.type === 'code'" :class="$style.codeHeader">
 				<span :class="$style.language">{{ block.language || i18n.ts.code }}</span>
-				<button type="button" class="_button _iconButton" :class="$style.action" :disabled="!block.text" :aria-label="i18n.ts.copy" :title="i18n.ts.copy" @click="copyCode(block.text)"><i class="ti ti-copy" aria-hidden="true"></i></button>
+				<MkCopyButton :class="$style.action" :text="block.text" iconOnly transparent/>
 				<button type="button" class="_textButton" :class="$style.action" :disabled="disabled || readonly" @click="exitCode(block)">{{ i18n.ts._chat.continueText }}</button>
 			</div>
 			<textarea
@@ -44,10 +44,10 @@ import type { ComponentPublicInstance } from 'vue';
 import type { ChatDraftBlock } from './composer.js';
 import { parseChatDraft, serializeChatDraft } from './composer.js';
 import MkEmojiInputOverlay from '@/components/MkEmojiInputOverlay.vue';
+import MkCopyButton from '@/components/MkCopyButton.vue';
 import { Autocomplete } from '@/utility/autocomplete.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
-import * as os from '@/os.js';
 
 type EditorBlock = ChatDraftBlock & { id: number };
 type EditorSelection = { blockId: number; start: number; end: number };
@@ -254,14 +254,6 @@ function onKeydown(block: EditorBlock, event: KeyboardEvent) {
 	}
 }
 
-async function copyCode(code: string) {
-	try {
-		await navigator.clipboard.writeText(code);
-	} catch {
-		os.toast(i18n.ts.somethingHappened, 'error');
-	}
-}
-
 onBeforeUnmount(() => {
 	for (const autocomplete of autocompletes.values()) autocomplete.detach();
 	autocompletes.clear();
@@ -339,9 +331,12 @@ defineExpose({ focus, focusText, getSelection, restoreSelection, insertText });
 	white-space: nowrap;
 }
 
-.action {
+.codeHeader > .action {
 	flex-shrink: 0;
 	padding: 4px;
+	font-size: inherit;
+	i { color: inherit; }
+	&:has(i):hover:not(:disabled) { background: var(--MI_THEME-buttonHoverBg); }
 	&:hover {
 		color: var(--MI_THEME-accent);
 	}

@@ -42,7 +42,7 @@ export class MiArticleComment {
 	@Column({ ...id(), nullable: true })
 	public replyId: MiArticleComment['id'] | null;
 
-	@ManyToOne(() => MiArticleComment, { onDelete: 'SET NULL' })
+	@ManyToOne(() => MiArticleComment, { onDelete: 'CASCADE' })
 	@JoinColumn({ foreignKeyConstraintName: 'FK_article_comment_reply' })
 	public reply: MiArticleComment | null;
 }

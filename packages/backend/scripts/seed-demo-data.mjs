@@ -3,9 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// 为本地开发环境写入覆盖主要功能的社区数据。全部经由 API 写入，以执行与真实操作相同的业务校验。
-// 用法：先启动 `pnpm dev`，再运行 `pnpm --filter backend seed:demo`；加 `--reset` 可重建这套社区数据。
+// 为本地开发环境写入覆盖主要功能的社区数据。业务写入使用 API，生命周期样本的时间由数据库调整。
+// 用法：先启动 `pnpm dev`，再运行 `pnpm --filter backend seed:demo`。重跑按精确清单补缺，不自动删除数据。
 // 自定义表情和头像框来自本地素材，需先运行 `pnpm --filter backend import:assets`，见 import-local-assets.mjs。
+// 登录样本账号修改过初始密码后，可通过 MISSKEY_SEED_SIGNIN_PASSWORD 仅为该次补样本提供密码。
 
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
@@ -16,35 +17,27 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { deflateSync } from 'node:zlib';
 
 const require = createRequire(import.meta.url);
-const yaml = require('js-yaml');
-const pg = require('pg');
-const Redis = require('ioredis');
-const bcrypt = require('bcryptjs');
-const WebSocket = require('ws');
-const Reversi = require('misskey-reversi');
+let pg;
+let Redis;
+let bcrypt;
+let WebSocket;
+let Reversi;
 
 const PASSWORD = '66666666';
 const SEED_VERSION = '2026-10-community-21';
 const MARKER_SCOPE = ['seedCommunity'];
-const LEGACY_SCOPE = ['seedDemo'];
 const FEATURED_EPOCH = new Date('2023-01-01T00:00:00Z').getTime();
 const FEATURED_GLOBAL_WINDOW = 3 * 86400000;
 const FEATURED_USER_WINDOW = 7 * 86400000;
-const force = process.argv.includes('--force') || process.argv.includes('--reset');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const avatarAsset = key => pathToFileURL(resolve(root, 'packages/backend/scripts/seed-assets/avatars', `${key}.jpg`)).href;
 const adAsset = name => pathToFileURL(resolve(root, 'packages/backend/scripts/seed-assets/ads', name)).href;
-const config = yaml.load(readFileSync(resolve(root, '.config/default.yml'), 'utf8'));
-const baseUrl = String(config.url).replace(/\/$/, '');
-const baseUrlObject = new URL(baseUrl);
-const redisKeyPrefix = `${config.redis.prefix ?? baseUrlObject.host}:`;
-
-// 只允许写入本机实例，避免误把固定密码账号写进线上环境。
-const { hostname } = baseUrlObject;
-if (!['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname)) {
-	console.error(`拒绝运行：${baseUrl} 不是本机地址。`);
-	process.exit(1);
-}
+let config;
+let baseUrl;
+let redisKeyPrefix;
+let journal;
+let database;
+const tokenOwners = new Map();
 
 const stats = { ok: 0, skipped: 0, failed: 0 };
 
@@ -52,10 +45,11 @@ class ApiError extends Error {
 	constructor(endpoint, status, body) {
 		super(`${endpoint} ${status} ${body?.error?.code ?? ''} ${body?.error?.message ?? ''}`.trim());
 		this.code = body?.error?.code;
+		this.status = status;
 	}
 }
 
-async function api(endpoint, params = {}, token) {
+async function requestApi(endpoint, params = {}, token) {
 	const res = await fetch(`${baseUrl}/api/${endpoint}`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
@@ -65,6 +59,180 @@ async function api(endpoint, params = {}, token) {
 	const body = text ? JSON.parse(text) : null;
 	if (!res.ok) throw new ApiError(endpoint, res.status, body);
 	return body;
+}
+
+async function api(endpoint, params = {}, token) {
+	if (!journal?.section || !isSeedWrite(endpoint)) return requestApi(endpoint, params, token);
+	const actorId = tokenOwners.get(token) ?? createHash('sha256').update(token ?? 'anonymous').digest('hex');
+	const result = await journal.operation(endpoint, actorId, params, () => requestApi(endpoint, params, token), {
+		retrySafe: typeof params.requestId === 'string' && [
+			'admin/wallet/adjust', 'i/wallet/tip', 'tips/send', 'transfers/create', 'red-packets/create',
+			'products/create', 'orders/purchase', 'users/report-abuse',
+		].includes(endpoint),
+	});
+	if (endpoint === 'app/create' && result?.id) {
+		const app = (await database.query('select secret from app where id = $1 and "userId" = $2', [result.id, actorId])).rows[0];
+		if (!app) throw new Error(`清单中的应用已不存在：${result.id}`);
+		return { ...result, secret: app.secret };
+	}
+	if (endpoint === 'admin/benefits/codes/create' && result?.id) {
+		const code = (await database.query('select code from benefit_redemption_code where id = $1 and "createdBy" = $2', [result.id, actorId])).rows[0];
+		if (!code) throw new Error(`清单中的兑换码已不存在：${result.id}`);
+		return { ...result, code: code.code };
+	}
+	return result;
+}
+
+function isSeedWrite(endpoint) {
+	return /\/(?:create|create-to-user|create-to-room|add|save|import|purchase|register|update|delete|assign|accept|answer|join|react|vote|like|favorite|follow|add-note|read)$/.test(endpoint) || [
+		'admin/wallet/adjust', 'i/wallet/tip', 'tips/send', 'miauth/gen-token', 'i/export-notes', 'i/checkin', 'i/checkin-makeup',
+		'i/benefits/redeem', 'red-packets/claim', 'red-packets/cancel', 'transfers/accept', 'transfers/refund',
+		'i/pin', 'i/claim-achievement', 'i/registry/set', 'i/read-announcement', 'notes/views', 'users/lists/push',
+		'users/update-memo', 'admin/update-meta', 'admin/update-abuse-user-report', 'admin/resolve-abuse-user-report',
+	].includes(endpoint);
+}
+
+function publicSeedResult(value) {
+	if (Array.isArray(value)) return value.map(publicSeedResult);
+	if (value == null || typeof value !== 'object') return value ?? null;
+	return Object.fromEntries(Object.entries(value)
+		.filter(([key]) => !['token', 'secret', 'accessToken', 'password', 'code', 'accessKey', 'thumbnailAccessKey', 'webpublicAccessKey'].includes(key))
+		.map(([key, item]) => [key, publicSeedResult(item)]));
+}
+
+function seedOperationResult(endpoint, result) {
+	const value = publicSeedResult(result);
+	if (endpoint === 'app/create') return { id: result?.id };
+	if (endpoint === 'reversi/match') return { id: result?.id };
+	if (endpoint === 'i/update') return null;
+	if (endpoint === 'notes/create') {
+		const note = result?.createdNote;
+		return { createdNote: note ? { id: note.id, userId: note.userId, visibility: note.visibility, replyId: note.replyId, renoteId: note.renoteId, channelId: note.channelId } : null };
+	}
+	if (endpoint === 'drive/files/create') return result ? { id: result.id, url: result.url, name: result.name } : null;
+	if (endpoint === 'notes/drafts/create') return { createdDraft: { id: result?.createdDraft?.id } };
+	if (endpoint === 'pages/create') return Object.fromEntries(['id', 'name', 'userId'].filter(key => result?.[key] !== undefined).map(key => [key, result[key]]));
+	if (endpoint === 'articles/comments/create') return { id: result?.id, articleId: result?.articleId };
+	if (['chat/messages/create-to-user', 'chat/messages/create-to-room', 'chat/messages/update', 'chat/rooms/create',
+		'gallery/posts/create', 'flash/create', 'channels/create', 'admin/roles/create', 'red-packets/create'].includes(endpoint)) return { id: result?.id };
+	if (endpoint === 'articles/drafts/save') return { id: result?.id, revision: result?.revision };
+	return value;
+}
+
+function canonicalSeedValue(value) {
+	if (Array.isArray(value)) return value.map(canonicalSeedValue);
+	if (value == null || typeof value !== 'object') return value;
+	return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalSeedValue(value[key])]));
+}
+
+export function seedOptions(args) {
+	if (args.some(arg => arg === '--reset' || arg === '--force')) {
+		throw new Error('已移除按账号或名称删除数据的重建选项。直接重跑会恢复清单中未完成的步骤；需要全新演示实例时请使用独立数据库和 Redis。');
+	}
+	if (args.length > 0) throw new Error(`未知参数：${args.join(' ')}`);
+}
+
+export function assertLocalSeedTargets(settings) {
+	const local = host => ['localhost', '127.0.0.1', '::1', '[::1]'].includes(String(host).toLowerCase());
+	const url = new URL(settings.url);
+	if (!['http:', 'https:'].includes(url.protocol) || !local(url.hostname) || !local(settings.db?.host) || !local(settings.redis?.host)) {
+		throw new Error('演示数据只允许写入 HTTP、数据库和 Redis 都位于本机的实例。');
+	}
+}
+
+export function seedManifest(value, adminId, version = SEED_VERSION) {
+	if (value == null) return { format: 1, version, adminId, accounts: {}, sections: {} };
+	if (typeof value !== 'object' || Array.isArray(value) || value.format !== 1 || value.adminId !== adminId || value.version !== version || typeof value.accounts !== 'object' || !value.accounts || typeof value.sections !== 'object' || !value.sections || Array.isArray(value.accounts) || Array.isArray(value.sections)) {
+		throw new Error('种子清单格式、实例或版本不匹配，现有数据已保留。请在独立实例生成新版本数据。');
+	}
+	return value;
+}
+
+// 仅保存公开产物与状态，注册表广播不会包含登录令牌、应用密钥或兑换码。
+export class SeedJournal {
+	constructor(manifest, persist, counters = { ok: 0, skipped: 0, failed: 0 }) {
+		this.manifest = manifest;
+		this.persist = persist;
+		this.stats = counters;
+		this.section = null;
+	}
+
+	async runSection(name, fn) {
+		const previous = this.manifest.sections[name];
+		if (previous && (!['running', 'failed', 'complete'].includes(previous.status) || !Number.isFinite(previous.startedAt) || typeof previous.operations !== 'object' || !previous.operations || Array.isArray(previous.operations))) throw new Error(`分组清单损坏：${name}`);
+		if (previous?.status === 'complete') {
+			this.stats.skipped++;
+			return previous.result;
+		}
+		const entry = previous ?? { status: 'running', startedAt: Date.now(), operations: {} };
+		this.manifest.sections[name] = entry;
+		entry.status = 'running';
+		await this.persist(this.manifest);
+		this.section = entry;
+		const failedBefore = this.stats.failed;
+		try {
+			const result = await fn();
+			if (this.stats.failed !== failedBefore) throw new Error(`${name} 存在失败步骤，已保留成功产物；修复原因后重跑补缺。`);
+			entry.result = publicSeedResult(result);
+			entry.status = 'complete';
+			await this.persist(this.manifest);
+			return result;
+		} catch (error) {
+			entry.status = 'failed';
+			await this.persist(this.manifest);
+			throw error;
+		} finally {
+			this.section = null;
+		}
+	}
+
+	async operation(endpoint, actorId, params, run, { retrySafe = false } = {}) {
+		if (!this.section) return run();
+		const key = createHash('sha256').update(JSON.stringify([endpoint, actorId, canonicalSeedValue(params)])).digest('hex');
+		const identityField = /\/(?:create|save)$/.test(endpoint) ? ['draftId', 'name', 'title', 'memo'].find(field => typeof params[field] === 'string') : null;
+		const objectKey = typeof params.requestId === 'string' ? `request:${params.requestId}` : identityField ? JSON.stringify([identityField, params[identityField]]) : null;
+		if (objectKey && Object.entries(this.section.operations).some(([otherKey, other]) => otherKey !== key && other.endpoint === endpoint && other.actorId === actorId && other.objectKey === objectKey)) {
+			throw new Error(`${endpoint} 的种子参数已改变，原产物已保留；请先核对清单。`);
+		}
+		const saved = this.section.operations[key];
+		if (saved?.status === 'complete') {
+			this.stats.skipped++;
+			return saved.result;
+		}
+		if (saved && !['pending', 'failed'].includes(saved.status)) throw new Error(`操作清单损坏：${endpoint}`);
+		if (saved?.status === 'pending' && !retrySafe) throw new Error(`${endpoint} 上次结果不明，已阻止重复创建。请先核对清单操作 ${key}。`);
+		const entry = { endpoint, actorId, status: 'pending', retrySafe, requestHash: key, objectKey };
+		this.section.operations[key] = entry;
+		await this.persist(this.manifest);
+		let result;
+		try {
+			result = await run();
+		} catch (error) {
+			// 本次业务拒绝不能证明上次未知请求未提交；只有首次明确拒绝才记为 failed。
+			if (saved?.status !== 'pending' && error instanceof ApiError && error.status >= 400 && error.status < 500) entry.status = 'failed';
+			await this.persist(this.manifest);
+			throw error;
+		}
+		entry.result = seedOperationResult(endpoint, result);
+		entry.status = 'complete';
+		await this.persist(this.manifest);
+		return result;
+	}
+}
+
+export { ApiError };
+
+function seedTime() {
+	return journal?.section?.startedAt ?? Date.now();
+}
+
+function seedIds(endpoint, manifest = journal.manifest) {
+	return [...new Set(Object.values(manifest.sections).flatMap(section => Object.values(section.operations ?? {})
+		.filter(operation => operation.endpoint === endpoint && operation.status === 'complete')
+		.flatMap(operation => {
+			const values = Array.isArray(operation.result) ? operation.result : [operation.result];
+			return values.map(value => value?.id ?? value?.createdNote?.id ?? value?.createdDraft?.id).filter(Boolean);
+		})))];
 }
 
 async function expectApiError(endpoint, params, token, expectedCode) {
@@ -77,7 +245,7 @@ async function expectApiError(endpoint, params, token, expectedCode) {
 	throw new Error(`${endpoint} 未按预期返回 ${expectedCode}`);
 }
 
-// 单个步骤失败只记录，不中断其余数据的写入。
+// 失败时停止当前依赖链，成功产物保留在清单中，下次重跑只补未完成步骤。
 async function step(label, fn) {
 	try {
 		const result = await fn();
@@ -86,7 +254,7 @@ async function step(label, fn) {
 	} catch (error) {
 		stats.failed++;
 		console.warn(`  ✗ ${label}: ${error.message}`);
-		return null;
+		throw error;
 	}
 }
 
@@ -100,14 +268,14 @@ function sleep(ms) {
 	return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-async function signinFlow(username, userAgent) {
+async function signinFlow(username, userAgent, password) {
 	const response = await fetch(`${baseUrl}/api/signin-flow`, {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
 			'user-agent': userAgent,
 		},
-		body: JSON.stringify({ username, password: PASSWORD }),
+		body: JSON.stringify({ username, password }),
 	});
 	const text = await response.text();
 	const body = text ? JSON.parse(text) : null;
@@ -126,11 +294,9 @@ async function waitUntil(predicate, timeout, label, interval = 60) {
 	throw new Error(label);
 }
 
-const websocketBaseUrl = new URL('/streaming', baseUrl);
-websocketBaseUrl.protocol = websocketBaseUrl.protocol === 'https:' ? 'wss:' : 'ws:';
-
 async function openReversiSocket(token, gameId) {
-	const url = new URL(websocketBaseUrl);
+	const url = new URL('/streaming', baseUrl);
+	url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
 	url.searchParams.set('i', token);
 	const socket = new WebSocket(url);
 	const messages = [];
@@ -177,18 +343,17 @@ async function createReversiGame(a, firstKey, secondKey) {
 	const first = a[firstKey];
 	const second = a[secondKey];
 	if (!first || !second) return null;
-
-	// 清理上一轮可能留下的临时邀请，避免拿到未开始甚至已经结束的旧对局。
-	await api('reversi/cancel-match', { userId: second.id }, first.token).catch(() => {});
-	await api('reversi/cancel-match', { userId: first.id }, second.token).catch(() => {});
-	const invitation = await step(`五子棋邀请 ${firstKey} → ${secondKey}`, () => api('reversi/match', {
-		userId: second.id, multiple: true,
-	}, first.token));
-	if (invitation != null) throw new Error('五子棋邀请意外返回了已有对局');
-
-	return await step(`五子棋配对 ${firstKey} / ${secondKey}`, () => api('reversi/match', {
-		userId: first.id, multiple: true,
-	}, second.token));
+	// 配对作为一个非幂等操作记账，结果不明时保留 pending，避免重跑创建第二局。
+	const saved = await step(`五子棋配对 ${firstKey} / ${secondKey}`, () => journal.operation('reversi/match', first.id, { userId: second.id, multiple: true }, async () => {
+		await requestApi('reversi/cancel-match', { userId: second.id }, first.token);
+		await requestApi('reversi/cancel-match', { userId: first.id }, second.token);
+		const invitation = await requestApi('reversi/match', { userId: second.id, multiple: true }, first.token);
+		if (invitation != null) throw new Error('五子棋邀请意外返回了已有对局');
+		const game = await requestApi('reversi/match', { userId: first.id, multiple: true }, second.token);
+		if (!game?.id || new Set([game.user1Id, game.user2Id]).size !== 2 || ![first.id, second.id].includes(game.user1Id) || ![first.id, second.id].includes(game.user2Id)) throw new Error('五子棋返回了无效对局');
+		return game;
+	}));
+	return getReversiState(saved.id, first.token);
 }
 
 async function startReversiGame(a, firstKey, secondKey) {
@@ -199,12 +364,14 @@ async function startReversiGame(a, firstKey, secondKey) {
 	const second = a[secondKey];
 	const sockets = new Map();
 	try {
+		if (game.isEnded) return { game, sockets, first, second };
 		sockets.set(firstKey, await openReversiSocket(first.token, game.id));
 		sockets.set(secondKey, await openReversiSocket(second.token, game.id));
 
 		const user1Key = game.user1Id === first.id ? firstKey : secondKey;
 		const user2Key = game.user2Id === first.id ? firstKey : secondKey;
 		for (const [key, readyKey] of [[user1Key, 'user1Ready'], [user2Key, 'user2Ready']]) {
+			if (game.isStarted || game[readyKey]) continue;
 			sockets.get(key).send('ready', true);
 			await waitUntil(async () => {
 				const state = await getReversiState(game.id, first.token);
@@ -252,7 +419,7 @@ async function playReversiMoves(a, state, sockets, maxMoves) {
 	const width = current.map[0]?.length ?? 0;
 	const height = current.map.length;
 
-	for (let turn = 0; turn < maxMoves && !current.isEnded; turn++) {
+	for (let turn = current.logs?.length ?? 0; turn < maxMoves && !current.isEnded; turn++) {
 		if (engine.turn == null || engine.isEnded) break;
 		const legal = [...Array(width * height).keys()]
 			.filter(pos => engine.canPut(engine.turn, pos))
@@ -400,30 +567,38 @@ async function downloadImage(url) {
 	throw lastError;
 }
 
-async function uploadAsset(token, cacheKey, name, url, fallbackColors, folderId = null) {
+async function uploadAsset(token, cacheKey, name, url, fallbackColors, folderId = null, force = false) {
 	if (assetCache.has(cacheKey)) return assetCache.get(cacheKey);
-	let image;
-	try {
-		image = await downloadImage(url);
-	} catch (error) {
-		if (url.startsWith('file:')) throw error;
-		console.warn(`  ! 图片下载失败，使用本地占位图 ${name}: ${error.message}`);
-		image = { buffer: makePng(960, 640, fallbackColors[0], fallbackColors[1]), contentType: 'image/png' };
-	}
-	const form = new FormData();
-	form.append('i', token);
-	form.append('name', name);
-	if (folderId) form.append('folderId', folderId);
-	form.append('file', new Blob([image.buffer], { type: image.contentType }), name);
-	const res = await fetch(`${baseUrl}/api/drive/files/create`, { method: 'POST', body: form });
-	const body = await res.json();
-	if (!res.ok) throw new ApiError('drive/files/create', res.status, body);
-	assetCache.set(cacheKey, body);
-	return body;
+	const actorId = tokenOwners.get(token);
+	if (!actorId) throw new Error('素材上传账号不属于当前种子清单');
+	const upload = async () => {
+		let image;
+		try {
+			image = await downloadImage(url);
+		} catch (error) {
+			if (url.startsWith('file:')) throw error;
+			console.warn(`  ! 图片下载失败，使用本地占位图 ${name}: ${error.message}`);
+			image = { buffer: makePng(960, 640, fallbackColors[0], fallbackColors[1]), contentType: 'image/png' };
+		}
+		const form = new FormData();
+		form.append('i', token);
+		form.append('name', name);
+		if (folderId) form.append('folderId', folderId);
+		if (force) form.append('force', 'true');
+		form.append('file', new Blob([image.buffer], { type: image.contentType }), name);
+		const res = await fetch(`${baseUrl}/api/drive/files/create`, { method: 'POST', body: form });
+		const body = await res.json();
+		if (!res.ok) throw new ApiError('drive/files/create', res.status, body);
+		return body;
+	};
+	// 普通上传按 md5 复用，清单仅记录使用的文件 ID，不将返回文件认定为本次新建或清理目标。
+	const file = await journal.operation('drive/files/create', actorId, { cacheKey, name, folderId, force }, upload, { retrySafe: !force });
+	assetCache.set(cacheKey, file);
+	return file;
 }
 
 function daysAgo(days) {
-	const date = new Date(Date.now() - days * 86400000);
+	const date = new Date(seedTime() - days * 86400000);
 	return date.toISOString().slice(0, 10);
 }
 
@@ -550,36 +725,12 @@ const ACCOUNTS = [
 	},
 ];
 
-const LEGACY_USERNAMES = [
-	'66666666', 'demo_writer', 'demo_dev', 'demo_designer', 'demo_mod', 'demo_newbie',
-	'demo_private', 'shop_demo_seller', 'shop_demo_buyer', '123456',
-	'shen_yan', 'chenyu_community', 'xiaoman_2026', 'wanxing_photo',
-	'mumu_ceramics', 'juzi_life', 'anran_travel', 'qiaoqiao_kitchen',
-];
-const SEED_USERNAMES = ACCOUNTS.map(account => account.username.toLowerCase());
-const LEGACY_ROLE_NAMES = ['【演示】社区管理员', '【演示】普通创作者', '【演示】体验用户'];
-const LEGACY_CHANNEL_NAMES = ['【演示】读书与旅行', '【演示】前端技术', '【演示】设计灵感', '【演示】手作交流', '【演示】新人报到'];
-const LEGACY_ANNOUNCEMENT_TITLES = ['【演示】欢迎体验简直了', '【演示】社区守则更新'];
-const MANAGED_ROLE_NAMES = [...LEGACY_ROLE_NAMES, '社区共建者', '原创作者', '手作店主'];
-const MANAGED_ANNOUNCEMENT_TITLES = [...LEGACY_ANNOUNCEMENT_TITLES, '十一月共读开始报名', '本周六夜间维护'];
 const MANAGED_AD_MEMOS = [
 	'周末手作市集：陶瓷、织物与私人书单',
 	'十一月社区共读：《看不见的城市》',
 	'周六城市散步：8 公里，不赶路',
 	'十分钟早餐研究所：坐下来吃完，再出门',
 ];
-const MANAGED_ADMIN_FILES = [
-	'ad-shop.png',
-	'community-market-ad.jpg',
-	'riverside-bookstore.jpg',
-	'weekend-handmade-market.png',
-	'november-reading-club.png',
-	'saturday-city-walk.png',
-	'weekday-breakfast.png',
-	'community-builders-room.png',
-];
-const MANAGED_REDEMPTION_CODE_NAMES = ['秋季共读签到礼'];
-const MANAGED_APP_NAMES = ['城市散步路线助手'];
 const COMMUNITY_WEBHOOK_NAME = '社区周报归档';
 const MODERATION_WEBHOOK_NAME = '社区治理事件归档';
 const MODERATION_RECIPIENT_NAME = '治理事件归档';
@@ -606,25 +757,6 @@ async function openRedis() {
 
 function featuredWindow(windowRange) {
 	return Math.floor((Date.now() - FEATURED_EPOCH) / windowRange);
-}
-
-async function removeManagedFeaturedEntries(redis, noteIds) {
-	if (noteIds.length === 0) return 0;
-	const patterns = [
-		`${redisKeyPrefix}featuredGlobalNotesRanking:*`,
-		`${redisKeyPrefix}featuredInChannelNotesRanking:*`,
-		`${redisKeyPrefix}featuredPerUserNotesRanking:*`,
-	];
-	let removed = 0;
-	for (const pattern of patterns) {
-		const keys = await redis.keys(pattern);
-		for (const key of keys) {
-			for (let offset = 0; offset < noteIds.length; offset += 500) {
-				removed += await redis.zrem(key, ...noteIds.slice(offset, offset + 500));
-			}
-		}
-	}
-	return removed;
 }
 
 async function ensureFeaturedEntries(redis, notes) {
@@ -658,94 +790,6 @@ async function ensureFeaturedEntries(redis, notes) {
 	return count;
 }
 
-async function cleanupOrphanNotificationStreams(db, redis) {
-	const keys = await redis.keys(`${redisKeyPrefix}notificationTimeline:*`);
-	const ids = [...new Set(keys.map(key => key.match(/notificationTimeline:([^:]+)$/)?.[1]).filter(Boolean))];
-	if (ids.length === 0) return 0;
-
-	const existingIds = new Set((await db.query(
-		'select id from "user" where id = any($1::varchar[])',
-		[ids],
-	)).rows.map(row => row.id));
-	const orphanIds = ids.filter(id => !existingIds.has(id));
-	if (orphanIds.length > 0) {
-		await redis.del(...orphanIds.flatMap(id => [
-			`${redisKeyPrefix}notificationTimeline:${id}`,
-			`${redisKeyPrefix}latestReadNotification:${id}`,
-		]));
-	}
-	return orphanIds.length;
-}
-
-const DRIVE_REFERENCE_QUERY = `
-	select
-		f.id,
-		f."userId",
-		f.md5,
-		f.name,
-		(
-			(select count(*) from "user" u where u."avatarId" = f.id or u."bannerId" = f.id) +
-			(select count(*) from channel c where c."bannerId" = f.id) +
-			(select count(*) from chat_room r where r."avatarId" = f.id) +
-			(select count(*) from chat_message m where m."fileId" = f.id) +
-			(select count(*) from messaging_message m where m."fileId" = f.id) +
-			(select count(*) from page p where p."eyeCatchingImageId" = f.id) +
-			(select count(*) from note n where f.id = any(n."fileIds")) +
-			(select count(*) from note_draft n where f.id = any(n."fileIds")) +
-			(select count(*) from article_comment c where f.id = any(c."fileIds")) +
-			(select count(*) from feedback c where f.id = any(c."fileIds") or f.id = any(c."responseFileIds")) +
-			(select count(*) from gallery_post p where f.id = any(p."fileIds")) +
-			(select count(*) from red_packet p where p."coverFileId" = f.id or p."coverId" = f.id) +
-			(select count(*) from ad a where a."imageUrl" = f.url)
-		)::int as references
-	from drive_file f
-	where f."userId" = any($1::varchar[]) and f.md5 is not null
-`;
-
-async function findUnreferencedDuplicateDriveFiles(db, userIds) {
-	const rows = (await db.query(DRIVE_REFERENCE_QUERY, [userIds])).rows;
-	const groups = new Map();
-	for (const row of rows) {
-		const key = `${row.userId}:${row.md5}`;
-		if (!groups.has(key)) groups.set(key, []);
-		groups.get(key).push(row);
-	}
-	return [...groups.values()]
-		.filter(group => group.length > 1 && group.filter(file => file.references === 0).length > 1)
-		.flatMap(group => group);
-}
-
-async function cleanupDuplicateDriveFiles(a, db) {
-	await step('清理重复网盘文件', async () => {
-		const accountIds = [...new Set(Object.values(a).map(account => account.id))];
-		const rows = await findUnreferencedDuplicateDriveFiles(db, accountIds);
-		const groups = new Map();
-		for (const row of rows) {
-			const key = `${row.userId}:${row.md5}`;
-			if (!groups.has(key)) groups.set(key, []);
-			groups.get(key).push(row);
-		}
-
-		let deleted = 0;
-		for (const group of groups.values()) {
-			const canonical = group.find(file => file.references > 0) ?? group.toSorted((left, right) => left.id.localeCompare(right.id))[0];
-			for (const file of group) {
-				if (file.id === canonical.id || file.references > 0) continue;
-				const owner = Object.values(a).find(account => account.id === file.userId);
-				await api('drive/files/delete', { fileId: file.id }, owner?.token ?? a.admin.token).catch(error => {
-					if (error instanceof ApiError && error.code === 'NO_SUCH_FILE') return;
-					throw error;
-				});
-				deleted++;
-			}
-		}
-
-		await waitUntil(async () => (await findUnreferencedDuplicateDriveFiles(db, accountIds)).length === 0, 5000, '重复网盘文件清理未完成');
-		if (deleted > 0) console.log(`  - 删除 ${deleted} 个无引用的同账号重复文件`);
-		return deleted;
-	});
-}
-
 async function prepareAdmin(db) {
 	const meta = await db.query('select "rootUserId" from meta limit 1');
 	const rootUserId = meta.rows[0]?.rootUserId;
@@ -755,152 +799,63 @@ async function prepareAdmin(db) {
 	return { id: admin.id, username: admin.username, token: admin.token };
 }
 
-async function getRegistryValue(db, admin, key) {
-	const row = (await db.query('select value from registry_item where "userId" = $1 and key = $2 and scope @> $3::varchar[] limit 1', [
-		admin.id, key, MARKER_SCOPE,
-	])).rows[0];
-	return row?.value;
-}
-
-async function resetManagedData(db, admin, redis) {
-	const users = (await db.query(
-		'select id, username from "user" where "usernameLower" = any($1::varchar[])',
-		[[...new Set([...LEGACY_USERNAMES, ...SEED_USERNAMES])]],
-	)).rows;
-	const ids = users.map(user => user.id).filter(id => id !== admin.id);
-
-	await db.query('begin');
-	try {
-		const products = (await db.query(
-			`select id from product
-			where "sellerId" = any($1::varchar[])
-				or name like any($2::varchar[])
-				or ("sellerId" = $3 and (name ~* $4 or description ~* $4))`,
-			[ids, ['【演示】%'], admin.id, '(测试|演示|模板)'],
-		)).rows.map(row => row.id);
-		const redPackets = (await db.query(
-			'select id from red_packet where "userId" = any($1::varchar[]) or "userId" = $2',
-			[ids, admin.id],
-		)).rows.map(row => row.id);
-
-		await db.query('delete from "order" where "buyerId" = any($1::varchar[]) or "sellerId" = any($1::varchar[]) or "productId" = any($2::varchar[])', [ids, products]);
-		await db.query('delete from product_image where "userId" = any($1::varchar[]) or "productId" = any($2::varchar[])', [ids, products]);
-		await db.query('delete from product where id = any($1::varchar[])', [products]);
-		await db.query('delete from tip where "senderId" = any($1::varchar[]) or "recipientId" = any($1::varchar[])', [ids]);
-		await db.query('delete from chat_message where "redPacketId" = any($1::varchar[])', [redPackets]);
-		await db.query('delete from red_packet where id = any($1::varchar[])', [redPackets]);
-		const seedChatRooms = (await db.query(
-			'select count(*)::int as count from chat_room where "ownerId" = any($1::varchar[])',
-			[ids],
-		)).rows[0].count;
-		const adminChatRooms = await db.query('delete from chat_room where "ownerId" = $1', [admin.id]);
-		await db.query('delete from abuse_user_report where "reporterId" = any($1::varchar[]) or "targetUserId" = any($1::varchar[]) or "assigneeId" = any($1::varchar[])', [ids]);
-		await db.query('delete from channel where "userId" = any($1::varchar[]) or name = any($2::varchar[])', [ids, LEGACY_CHANNEL_NAMES]);
-		await db.query('delete from announcement where "userId" = any($1::varchar[]) or title = any($2::varchar[])', [ids, MANAGED_ANNOUNCEMENT_TITLES]);
-		await db.query('delete from role where name = any($1::varchar[])', [MANAGED_ROLE_NAMES]);
-		await db.query('delete from benefit_redemption_code where name like $1 or name = any($2::varchar[])', ['【演示】%', MANAGED_REDEMPTION_CODE_NAMES]);
-		await db.query('delete from ad where memo like $1 or memo = any($2::varchar[])', ['%集市推广%', MANAGED_AD_MEMOS]);
-		await db.query('delete from drive_file where "userId" = any($1::varchar[]) or ("userId" = $2 and name = any($3::varchar[]))', [
-			ids, admin.id, MANAGED_ADMIN_FILES,
-		]);
-		// 旧版本留下的管理员内容不属于社区记录，重建时一并换成新的真实内容。
-		const adminChats = await db.query('delete from chat_message where "fromUserId" = $1 or "toUserId" = $1', [admin.id]);
-		const adminPlays = await db.query('delete from flash where "userId" = $1', [admin.id]);
-		const adminGalleries = await db.query('delete from gallery_post where "userId" = $1', [admin.id]);
-		await db.query('delete from bubble_game_record where "userId" = $1', [admin.id]);
-		await db.query('delete from registry_item where "userId" = $1 and scope @> $2::varchar[]', [
-			admin.id, ['dropAndFusionGame'],
-		]);
-		const managedNotes = (await db.query(
-			'select id, "userId" from note where "userId" = any($1::varchar[]) or "userId" = $2',
-			[ids, admin.id],
-		)).rows;
-		const adminNotes = managedNotes.filter(note => note.userId === admin.id);
-		await db.query('delete from note where "userId" = $1', [admin.id]);
-		await db.query('delete from "user" where id = any($1::varchar[])', [ids]);
-		await db.query('delete from app where name = any($1::varchar[])', [MANAGED_APP_NAMES]);
-		await db.query('delete from used_username where username = any($1::varchar[])', [
-			[...new Set([...LEGACY_USERNAMES, ...SEED_USERNAMES])],
-		]);
-		await db.query('delete from registry_item where scope && $1::varchar[] or scope && $2::varchar[]', [MARKER_SCOPE, LEGACY_SCOPE]);
-
-		// 级联删除不会回填反规范化计数，重新计算本机用户的公开统计。
-		await db.query(`
-			update "user" u set
-				"followersCount" = (select count(*)::int from following f where f."followeeId" = u.id),
-				"followingCount" = (select count(*)::int from following f where f."followerId" = u.id),
-				"notesCount" = (select count(*)::int from note n where n."userId" = u.id)
-			where u.host is null
-		`);
-		await db.query('commit');
-		const removedRankingEntries = await removeManagedFeaturedEntries(redis, managedNotes.map(note => note.id));
-		const orphanNotificationStreams = await cleanupOrphanNotificationStreams(db, redis);
-		console.log(`• 已清理旧社区数据：${users.length} 个账号，${products.length} 件商品，${redPackets.length} 个红包，${adminChatRooms.rowCount + seedChatRooms} 个旧群聊，${adminNotes.length} 条旧帖，${adminChats.rowCount} 条旧私信，${adminPlays.rowCount} 个旧互动应用，${adminGalleries.rowCount} 个旧图集`);
-		if (removedRankingEntries > 0) console.log(`• 已清理 ${removedRankingEntries} 条旧精选排序记录`);
-		if (orphanNotificationStreams > 0) console.log(`• 已清理 ${orphanNotificationStreams} 个失效用户的通知流`);
-	} catch (error) {
-		await db.query('rollback');
-		throw error;
+export function assertSeedAccountOwnership(specs, manifest, users, adminId) {
+	const ids = new Set();
+	for (const spec of specs) {
+		const saved = manifest.accounts[spec.key];
+		if (saved && (saved.username !== spec.username || !['pending', 'failed', 'complete'].includes(saved.status) || (saved.id != null && typeof saved.id !== 'string') || (saved.status === 'complete' && !saved.id))) throw new Error('账号清单损坏：' + spec.username);
+		if (saved?.id && ids.has(saved.id)) throw new Error('账号清单出现重复 ID：' + spec.username);
+		if (saved?.id) ids.add(saved.id);
+		const existing = users.find(user => user.host == null && user.usernameLower === spec.username.toLowerCase());
+		if (existing && (!saved?.id || existing.id !== saved.id || existing.id === adminId)) {
+			throw new Error('同名账号不属于种子清单，已保留账号和密码：' + spec.username);
+		}
+		if (saved?.id && (!existing || existing.id !== saved.id)) throw new Error('清单中的种子账号已不存在或被改名：' + spec.username);
+		if (saved?.status === 'pending' && !saved.id) throw new Error('账号创建结果不明，请先核对清单：' + spec.username);
+		if (existing && (!existing.token || existing.isDeleted)) throw new Error('清单账号已删除或令牌不可用：' + spec.username);
 	}
 }
 
-async function prepareAccounts(db, admin) {
+export async function prepareAccounts(db, admin, seedJournal, specs = ACCOUNTS, create = requestApi) {
 	const accounts = { admin };
-	const hash = await bcrypt.hash(PASSWORD, 10);
-
-	for (const account of ACCOUNTS) {
-		const found = (await db.query('select id, token from "user" where "usernameLower" = $1 and host is null', [account.username.toLowerCase()])).rows[0];
+	const users = (await db.query(
+		'select id, "usernameLower", host, token, "isDeleted" from "user" where (host is null and "usernameLower" = any($1::varchar[])) or id = any($2::varchar[])',
+		[specs.map(account => account.username.toLowerCase()), Object.values(seedJournal.manifest.accounts).map(account => account.id).filter(Boolean)],
+	)).rows;
+	// 一次核对所有冲突后才允许创建，未知同名账号不因 API 报错或密码相同被认领。
+	assertSeedAccountOwnership(specs, seedJournal.manifest, users, admin.id);
+	for (const account of specs) {
+		const saved = seedJournal.manifest.accounts[account.key];
+		const found = saved?.id && users.find(user => user.id === saved.id);
 		if (found) {
-			await db.query('update user_profile set password = $1 where "userId" = $2', [hash, found.id]);
 			accounts[account.key] = { ...account, id: found.id, token: found.token };
-			stats.skipped++;
+			seedJournal.stats.skipped++;
 			continue;
 		}
-		const created = await api('admin/accounts/create', { username: account.username, password: PASSWORD }, admin.token).catch(async (error) => {
-			const saved = (await db.query('select id, token from "user" where "usernameLower" = $1 and host is null', [account.username.toLowerCase()])).rows[0];
-			if (!saved) throw error;
-			console.warn(`  ! ${account.username} 创建接口报错（${error.message}），账号已存在，继续使用`);
-			return saved;
-		});
+		seedJournal.manifest.accounts[account.key] = { username: account.username, status: 'pending' };
+		await seedJournal.persist(seedJournal.manifest);
+		let created;
+		try {
+			created = await create('admin/accounts/create', { username: account.username, password: PASSWORD }, admin.token);
+		} catch (error) {
+			if (error instanceof ApiError && error.status >= 400 && error.status < 500) seedJournal.manifest.accounts[account.key].status = 'failed';
+			await seedJournal.persist(seedJournal.manifest);
+			throw error;
+		}
+		if (!created?.id || !created.token || created.id === admin.id) throw new Error('创建账号返回无效结果：' + account.username);
+		seedJournal.manifest.accounts[account.key] = { username: account.username, id: created.id, status: 'complete' };
+		await seedJournal.persist(seedJournal.manifest);
 		accounts[account.key] = { ...account, id: created.id, token: created.token };
-		stats.ok++;
-		console.log(`  + 创建账号 ${account.username}`);
+		seedJournal.stats.ok++;
+		console.log('  + 创建账号 ' + account.username);
 	}
-	await db.query('update user_profile set password = $1 where "userId" = any($2::varchar[])', [
-		hash, ACCOUNTS.map(account => accounts[account.key]?.id).filter(Boolean),
-	]);
-	await db.query('update user_profile set password = $1 where "userId" = $2', [hash, admin.id]);
 	return accounts;
 }
 
-async function hasManagedSeedData(db, admin) {
-	const row = (await db.query(`
-		select exists(
-			select 1 from "user"
-			where "usernameLower" = any($1::varchar[]) and id <> $2
-		) or exists(
-			select 1 from registry_item
-			where "userId" = $2 and (scope && $3::varchar[] or scope && $4::varchar[])
-		) as exists
-	`, [[...new Set([...LEGACY_USERNAMES, ...SEED_USERNAMES])], admin.id, MARKER_SCOPE, LEGACY_SCOPE])).rows[0]?.exists;
-	return row === true;
-}
-
-// 已完成的分组记录在管理员的注册表里，重跑时跳过，避免重复发帖。
-async function runSection(accounts, name, fn) {
-	const key = `section_${name}`;
-	if (!force) {
-		const done = await api('i/registry/get', { key, scope: MARKER_SCOPE }, accounts.admin.token).catch(() => null);
-		if (done) {
-			console.log(`• ${name}：已写入过，跳过（--reset 可重建）`);
-			stats.skipped++;
-			return;
-		}
-	}
-	console.log(`• ${name}`);
-	const result = await fn();
-	await api('i/registry/set', { key, value: new Date().toISOString(), scope: MARKER_SCOPE }, accounts.admin.token);
-	return result;
+async function runSection(name, fn) {
+	console.log('• ' + name);
+	// 主流程不消费分组返回值，产物已逐操作记录，避免重复存储整份内容与用户信息。
+	return journal.runSection(name, async () => { await fn(); });
 }
 
 // 重跑或数据已存在时这些错误视为已完成。
@@ -912,13 +867,13 @@ async function act(label, fn) {
 		stats.ok++;
 		return result;
 	} catch (error) {
-		if (error instanceof ApiError && (ALREADY.has(error.code) || /^ALREADY_/.test(error.code ?? ''))) {
+		if (error instanceof ApiError && ALREADY.has(error.code)) {
 			stats.skipped++;
 			return null;
 		}
 		stats.failed++;
 		console.warn(`  ✗ ${label}: ${error.message}`);
-		return null;
+		throw error;
 	}
 }
 
@@ -1190,14 +1145,16 @@ async function seedInstanceSettings(a) {
 }
 
 async function seedRoles(a, db) {
-	const existing = (await db.query('select id from role where name = $1', ['社区共建者'])).rows[0];
-	const role = existing ?? await step('创建社区共建者角色', () => api('admin/roles/create', {
+	const owned = seedIds('admin/roles/create');
+	const conflicts = (await db.query('select id, name from role where name = any($1::varchar[])', [['社区共建者', '原创作者', '手作店主']])).rows.filter(role => !owned.includes(role.id));
+	if (conflicts.length > 0) throw new Error(`存在未受种子清单管理的同名角色：${conflicts.map(role => role.name).join('、')}`);
+	const role = await step('创建社区共建者角色', () => api('admin/roles/create', {
 		name: '社区共建者', description: '参与新朋友引导、活动组织和反馈整理。', color: '#0ea5e9', iconUrl: null,
 		target: 'manual', condFormula: {}, isPublic: true, isModerator: true, isAdministrator: false, asBadge: true,
 		canEditMembersByModerator: false, displayOrder: 10, policies: {},
 	}, a.admin.token));
 	if (role) await act('分配社区共建者角色', () => api('admin/roles/assign', { roleId: role.id, userId: a.mod.id }, a.admin.token));
-	const creator = (await db.query('select id from role where name = $1', ['原创作者'])).rows[0] ?? await step('创建原创作者角色', () => api('admin/roles/create', {
+	const creator = await step('创建原创作者角色', () => api('admin/roles/create', {
 		name: '原创作者', description: '持续分享原创文章、摄影和设计作品。', color: '#d97706', iconUrl: null,
 		target: 'manual', condFormula: {}, isPublic: true, isModerator: false, isAdministrator: false, asBadge: true,
 		canEditMembersByModerator: false, displayOrder: 8, policies: {},
@@ -1205,7 +1162,7 @@ async function seedRoles(a, db) {
 	if (creator) for (const key of ['writer', 'designer', 'travel', 'books', 'kitchen']) {
 		await act(`分配原创作者角色 ${key}`, () => api('admin/roles/assign', { roleId: creator.id, userId: a[key].id }, a.admin.token));
 	}
-	const maker = (await db.query('select id from role where name = $1', ['手作店主'])).rows[0] ?? await step('创建手作店主角色', () => api('admin/roles/create', {
+	const maker = await step('创建手作店主角色', () => api('admin/roles/create', {
 		name: '手作店主', description: '在集市发布原创手作和设计作品。', color: '#b45309', iconUrl: null,
 		target: 'manual', condFormula: {}, isPublic: true, isModerator: false, isAdministrator: false, asBadge: true,
 		canEditMembersByModerator: false, displayOrder: 6, policies: {},
@@ -1275,7 +1232,7 @@ async function seedChannels(a) {
 }
 
 async function seedRelationships(a, db) {
-	const frontendChannel = (await db.query('select id from channel where name = $1 limit 1', ['前端手记'])).rows[0];
+	const frontendChannel = (await db.query('select id from channel where id = any($1::varchar[]) and name = $2 limit 1', [seedIds('channels/create'), '前端手记'])).rows[0];
 	if (frontendChannel) {
 		await act('静音前端频道', () => api('channels/mute/create', {
 			channelId: frontendChannel.id,
@@ -1289,7 +1246,7 @@ async function seedRelationships(a, db) {
 	// 主账号这周在集中整理采访稿，暂时静音店主的日常动态。
 	await act('暂时静音店主', () => api('mute/create', {
 		userId: a.seller.id,
-		expiresAt: Date.now() + 7 * 86400000,
+		expiresAt: seedTime() + 7 * 86400000,
 	}, a.main.token));
 }
 
@@ -1300,7 +1257,7 @@ async function post(a, key, params) {
 
 async function seedNotes(a, db) {
 	const channelNames = ['城市散步', '前端手记', '视觉与排版', '书影音客厅', '手作与器物', '厨房小事', '新朋友请进'];
-	const channelIds = Object.fromEntries((await db.query('select id, name from channel where name = any($1::varchar[])', [channelNames])).rows.map(row => [row.name, row.id]));
+	const channelIds = Object.fromEntries((await db.query('select id, name from channel where id = any($1::varchar[]) and name = any($2::varchar[])', [seedIds('channels/create'), channelNames])).rows.map(row => [row.name, row.id]));
 	const assets = {};
 	const media = [
 		['market', 'main', 'market-morning.jpg', unsplash('photo-1488459716781-31db52582fe9', 1280, 960), ['#b45309', '#166534']],
@@ -1381,8 +1338,7 @@ async function seedNotes(a, db) {
 		channelId: channelIds['书影音客厅'],
 	});
 	n.writerSpoiler = await post(a, 'writer', {
-		cw: '《长夜》结尾剧透',
-		text: '看到最后才明白，主角根本没离开那座城。前面所有“出发”都是他给自己编的路线。\n合上书以后有点生气，又觉得作者是对的。#阅读',
+		text: '《长夜》结尾剧透\n\n看到最后才明白，主角根本没离开那座城。前面所有“出发”都是他给自己编的路线。\n合上书以后有点生气，又觉得作者是对的。#阅读',
 	});
 	n.writerReadingClub = await post(a, 'writer', {
 		text: '十一月共读先定《看不见的城市》。周日晚八点线上聊，没读完也能来。\n报名页明晚补，今天实在不想再改字了。#书影音',
@@ -1724,7 +1680,7 @@ async function seedNotes(a, db) {
 	}
 
 	if (n.modHello) {
-		await act('推广社区指南', () => api('admin/promo/create', { noteId: n.modHello.id, expiresAt: Date.now() + 30 * 86400000 }, a.admin.token));
+		await act('推广社区指南', () => api('admin/promo/create', { noteId: n.modHello.id, expiresAt: seedTime() + 30 * 86400000 }, a.admin.token));
 		for (const key of ['main', 'newbie', 'writer']) {
 			await act('阅读社区指南', () => api('promo/read', { noteId: n.modHello.id }, a[key].token));
 		}
@@ -1746,7 +1702,6 @@ async function seedDiscovery(a, db) {
 			and "renoteId" is null
 			and "channelId" is null
 			and "deletedBy" is null
-			and cw is null
 		order by id desc
 	`, [shareSourceKeys.map(key => a[key].id)])).rows;
 	const shareTarget = new Map();
@@ -2554,11 +2509,11 @@ async function seedViews(a, db) {
 		from note n
 		join "user" u on u.id = n."userId"
 		where u.host is null
-			and u.username = any($1::varchar[])
+			and n.id = any($1::varchar[])
 			and n.visibility = 'public'
 			and n."renoteId" is null
 		order by n.id desc
-	`, [[...SEED_USERNAMES, a.admin.username.toLowerCase()]])).rows;
+	`, [seedIds('notes/create')])).rows;
 
 	// 按账号活跃度抽样阅读，让阅读数有自然差异，同时保证每篇公开帖子至少被一人看到。
 	const readRates = {
@@ -2587,9 +2542,9 @@ async function seedViews(a, db) {
 	const articles = (await db.query(`
 		select id, "userId"
 		from page
-		where "articleCategoryId" is not null
+		where "articleCategoryId" is not null and id = any($1::varchar[])
 		order by id
-	`)).rows;
+	`, [seedIds('pages/create')])).rows;
 	for (const article of articles) {
 		const candidates = viewerKeys.filter(key => a[key].id !== article.userId);
 		const readers = candidates
@@ -3127,10 +3082,9 @@ async function seedChat(a, db) {
 
 async function seedAdminRoom(a, db) {
 	const roomName = '社区共建室';
-	let room = (await db.query(
-		'select id from chat_room where "ownerId" = $1 and name = $2 order by id desc limit 1',
-		[a.admin.id, roomName],
-	)).rows[0];
+	const ownRoomIds = seedIds('chat/rooms/create');
+	const conflicts = (await db.query('select id from chat_room where "ownerId" = $1 and name = $2', [a.admin.id, roomName])).rows.filter(room => !ownRoomIds.includes(room.id));
+	if (conflicts.length > 0) throw new Error('管理员已有同名群聊，已保留；种子不会接管它。');
 	const avatar = await step('共建室头像', () => uploadAsset(
 		a.admin.token,
 		'room:community-builders',
@@ -3138,15 +3092,13 @@ async function seedAdminRoom(a, db) {
 		adAsset('community-builders-room.png'),
 		['#17443e', '#d9ef74'],
 	));
-	if (!room) {
-		room = await step('创建管理员群聊', () => api('chat/rooms/create', {
-			name: roomName,
-			description: '讨论社区规则、活动排期和反馈收尾。申请时请写明想参与的具体事项。',
-			joinPolicy: 'approval',
-			avatarId: avatar?.id ?? null,
-			initialUserIds: ['mod', 'main'].map(key => a[key].id),
-		}, a.admin.token));
-	}
+	const room = await step('创建管理员群聊', () => api('chat/rooms/create', {
+		name: roomName,
+		description: '讨论社区规则、活动排期和反馈收尾。申请时请写明想参与的具体事项。',
+		joinPolicy: 'approval',
+		avatarId: avatar?.id ?? null,
+		initialUserIds: ['mod', 'main'].map(key => a[key].id),
+	}, a.admin.token));
 	if (!room) return null;
 
 	await step('更新共建室信息', () => api('chat/rooms/update', {
@@ -3183,11 +3135,7 @@ async function seedAdminRoom(a, db) {
 		[room.id, a.writer.id],
 	)).rows.length > 0;
 
-	const messageCount = (await db.query(
-		'select count(*)::int as count from chat_message where "toRoomId" = $1 and text is not null and "systemEvent" is null',
-		[room.id],
-	)).rows[0].count;
-	if (messageCount === 0) {
+	{
 		const intro = await roomMessage(
 			a,
 			'admin',
@@ -3315,8 +3263,8 @@ async function seedWallet(a, db) {
 		['home-with-less', [['main', 6.6, '先看东西从哪里来，比先买收纳盒具体多了。'], ['designer', 8.8, '玄关和门口那把椅子，几乎是每个家的默认堆叠区。']]],
 		['color-and-tone', [['dev', 10, '灰度截图这招解决了我最近调暗色界面的问题。'], ['writer', 6.6, '先关掉色板只看明度，写文章时也像在排轻重。']]],
 	];
-	const pages = (await db.query('select id, name, "userId" from page where name = any($1::varchar[])', [
-		pageTips.map(([name]) => name),
+	const pages = (await db.query('select id, name, "userId" from page where name = any($1::varchar[]) and id = any($2::varchar[])', [
+		pageTips.map(([name]) => name), seedIds('pages/create'),
 	])).rows;
 	const pagesByName = new Map(pages.map(page => [page.name, page]));
 	for (const [pageName, tips] of pageTips) {
@@ -3349,7 +3297,7 @@ async function seedRedPackets(a, db) {
 		recipientIds: [a.writer.id], message: '谢谢你这周帮我改稿', coverId: 'classic', requestId: requestId('rp:direct'),
 	}, a.main.token));
 	if (direct) await dm(a, 'main', 'writer', null, { redPacketId: direct.id });
-	const room = (await db.query('select id from chat_room where name = $1 order by id desc limit 1', ['周末散步小组'])).rows[0];
+	const room = (await db.query('select id from chat_room where name = $1 and id = any($2::varchar[]) order by id desc limit 1', ['周末散步小组', seedIds('chat/rooms/create')])).rows[0];
 	if (room) {
 		const roomPacket = await step('群红包', () => api('red-packets/create', {
 			kind: 'group', audience: 'room', mode: 'random', totalCoins: 60, count: 4, roomId: room.id,
@@ -3417,19 +3365,28 @@ async function seedCheckin(a) {
 	for (const key of communityKeys) if (a[key]) await act(`${key} 签到`, () => api('i/checkin', {}, a[key].token));
 	const cards = await step('补签卡兑换码', () => api('admin/benefits/codes/create', {
 		name: '秋季共读签到礼', rewardType: 'makeupCards', amount: 2, maxRedemptions: 80,
-		expiresAt: new Date(Date.now() + 60 * 86400000).toISOString(),
+		expiresAt: new Date(seedTime() + 60 * 86400000).toISOString(),
 	}, a.admin.token));
 	if (cards) for (const key of ['seller', 'buyer', 'writer', 'main', 'newbie', 'books', 'kitchen']) {
 		if (!a[key]) continue;
 		await act('补签卡兑换', () => api('i/benefits/redeem', { code: cards.code }, a[key].token));
 		if (['seller', 'buyer', 'writer'].includes(key)) {
-			for (const days of [1, 2]) await api('i/checkin-makeup', { date: daysAgo(days) }, a[key].token).then(() => stats.ok++, () => stats.skipped++);
+			for (const days of [1, 2]) {
+				await act(`${key} 补签 ${daysAgo(days)}`, async () => {
+					try {
+						return await api('i/checkin-makeup', { date: daysAgo(days) }, a[key].token);
+					} catch (error) {
+						// 刚创建的账号没有注册日前的签到记录，属于预期不可补签。
+						if (error instanceof ApiError && error.code === 'INVALID_CHECKIN_DATE') return null;
+						throw error;
+					}
+				});
+			}
 		}
 	}
-	await step('积分兑换补签卡', () => api('i/checkin-exchange', { requestId: requestId('checkin:writer:exchange') }, a.writer.token));
 	const points = await step('积分兑换码', () => api('admin/benefits/codes/create', {
 		name: '秋季共读积分礼', rewardType: 'points', amount: 20, maxRedemptions: 80,
-		expiresAt: new Date(Date.now() + 60 * 86400000).toISOString(),
+		expiresAt: new Date(seedTime() + 60 * 86400000).toISOString(),
 	}, a.admin.token));
 	if (points) for (const key of ['main', 'newbie', 'books', 'kitchen']) {
 		await act('积分兑换', () => api('i/benefits/redeem', { code: points.code }, a[key].token));
@@ -3439,103 +3396,103 @@ async function seedCheckin(a) {
 const PRODUCTS = [
 	{
 		key: 'whiteMug', seller: 'seller', name: '手捏白瓷马克杯', description: '景德镇高温白瓷，容量约 220 毫升。杯口手工修过，握着舒服，但杯口弧度和釉面流纹每只都不一样。有一只杯底有很浅的釉缩，我会单独拍照确认，不接受就不发。',
-		type: 'physical', category: '陶瓷', unit: '只', price: 128, stockLimit: 12,
+		type: 'physical', category: '陶瓷', price: 128, stockLimit: 12,
 		imageUrl: unsplash('photo-1610701596007-11502861dcfa', 800, 800), colors: ['#92400e', '#e7e5e4'],
 		deliveryText: '每周三开窑后发货，默认顺丰陆运。请在下单后私信确认收货地址。',
 	},
 	{
 		key: 'smallDishes', seller: 'seller', name: '窑变釉小碟两只', description: '直径约 11 厘米，灰蓝和铁锈红随机搭两只。放茶点、戒指或咖啡豆都行。窑变颜色差别很大，可能一只深一只浅，不能指定成照片里的样子。',
-		type: 'physical', category: '陶瓷', unit: '套', price: 96, stockLimit: 18,
+		type: 'physical', category: '陶瓷', price: 96, stockLimit: 18,
 		imageUrl: unsplash('photo-1490312278390-ab64016e0aa9', 800, 800), colors: ['#475569', '#b45309'],
 		deliveryText: '两只一套，颜色随机搭配。下单后三天内发货，易碎品会双层加固。',
 	},
 	{
 		key: 'linenApron', seller: 'seller', name: '草木染亚麻围裙', description: '中厚亚麻，植物染浅茶色。洗过几次会变软，颜色也会慢慢浅下去。胸前两个口袋，左边那只缝线有点歪，是打版时留下的。',
-		type: 'physical', category: '织物', unit: '件', price: 168, stockLimit: 20, perUserLimit: 2,
+		type: 'physical', category: '织物', price: 168, stockLimit: 20, perUserLimit: 2,
 		imageUrl: unsplash('photo-1452860606245-08befc0ff44b', 800, 800), colors: ['#78716c', '#166534'],
 		deliveryText: '首次使用前建议冷水单独手洗。下单后五天内发货。',
 	},
 	{
 		key: 'iconPack', seller: 'designer', name: '城市漫游线性图标包', description: '80 枚日常界面图标，按 24 像素网格画，2 像素描边。包含 SVG 和 Figma 源文件。卫生间、无障碍和公交三类图标改了两次，购买后如果发现断线可以告诉我。',
-		type: 'virtual', category: '设计素材', unit: '份', price: 39, stockLimit: 0,
+		type: 'virtual', category: '设计素材', price: 39, stockLimit: 0,
 		imageUrl: unsplash('photo-1558655146-9f40138edfeb', 800, 800), colors: ['#be185d', '#312e81'],
 		deliveryText: '下单后凭订单号私信，我会发送源文件下载说明。可用于个人和商业项目，不可转售。',
 	},
 	{
 		key: 'autumnWallpaper', seller: 'designer', name: '秋日壁纸十二张', description: '六张手机竖版、六张桌面横版，都是低饱和的秋天小景。画面没有统一构图，有两张留白很多，在锁屏上可能显得空。仅供自用。',
-		type: 'virtual', category: '数字', unit: '份', price: 12, stockLimit: 0,
+		type: 'virtual', category: '数字', price: 12, stockLimit: 0,
 		imageUrl: unsplash('photo-1507371341162-763b5e419408', 800, 800), colors: ['#c2410c', '#1e1b4b'],
 		deliveryText: '下单后凭订单号私信获取高清文件，仅供自用。',
 	},
 	{
 		key: 'writingSession', seller: 'writer', name: '文章结构一对一梳理', description: '60 分钟线上聊一篇卡住的稿子，重点看主题、结构和开头，不改全文。请提前发草稿和三个具体问题；如果稿子还没成形，可能先建议你继续写，费用会退。每周最多两单。',
-		type: 'virtual', category: '服务', unit: '次', price: 199, stockLimit: 8, perUserLimit: 1,
+		type: 'virtual', category: '服务', price: 199, stockLimit: 8, perUserLimit: 1,
 		imageUrl: unsplash('photo-1455390582262-044cdead277a', 800, 800), colors: ['#9a3412', '#facc15'],
 		deliveryText: '购买后请私信发送文章草稿和希望解决的问题，三天内约时间。',
 	},
 	{
 		key: 'breakfastPdf', seller: 'kitchen', name: '工作日早餐食谱 PDF', description: '十套我实际反复做过的早餐，含采购清单、能提前准备的步骤和大概用时。没有精致摆盘，也有一半是“来不及时的替代方案”。用手机看的排版，打印出来字会偏小。',
-		type: 'virtual', category: '食谱', unit: '份', price: 19, stockLimit: 0,
+		type: 'virtual', category: '食谱', price: 19, stockLimit: 0,
 		imageUrl: unsplash('photo-1533777324565-a040eb52facd', 800, 800), colors: ['#b45309', '#166534'],
 		deliveryText: '下单后凭订单号私信获取 PDF。后续有更新会免费补发。',
 	},
 	{
 		key: 'chengduGuide', seller: 'travel', name: '成都慢走路线图', description: '三条自己走过很多次的步行路线，写了早饭摊、能坐下来的河边和厕所位置。不是完整旅游攻略，不包所有景点，部分小店可能会搬走，买前我会说明最近一次更新时间。',
-		type: 'virtual', category: '旅行', unit: '份', price: 29, stockLimit: 0,
+		type: 'virtual', category: '旅行', price: 29, stockLimit: 0,
 		imageUrl: unsplash('photo-1519608487953-e999c86e7455', 800, 800), colors: ['#0369a1', '#065f46'],
 		deliveryText: '下单后凭订单号私信获取地图和文字说明，路线会按季节更新。',
 	},
 	{
 		key: 'bookList', seller: 'books', name: '十一月私人书单', description: '告诉我最近读完的三本书，以及哪本不太喜欢，我手工整理五本候选，附两三句理由。不是算法推荐，可能有一两本你读不下去；不接受“只要心理学”或马上要交报告式催单。',
-		type: 'virtual', category: '阅读', unit: '份', price: 10, stockLimit: 30, perUserLimit: 1,
+		type: 'virtual', category: '阅读', price: 10, stockLimit: 30, perUserLimit: 1,
 		imageUrl: unsplash('photo-1524995997946-a1c2e315a42f', 800, 800), colors: ['#7c2d12', '#1e3a8a'],
 		deliveryText: '购买后私信三本最近读过的书，三到五天内发送书单。',
 	},
 	{
 		key: 'recipeCard', seller: 'kitchen', name: '番茄炖牛腩家庭配方卡', description: 'A5 配方卡，两人份和四人份的用量都写了，附冷藏和复热建议。锅、火力和牛腩部位会改变时间，卡上给的是我家燃气灶的大概时长，不是标准答案。',
-		type: 'virtual', category: '食谱', unit: '份', price: 6, stockLimit: 0,
+		type: 'virtual', category: '食谱', price: 6, stockLimit: 0,
 		imageUrl: unsplash('photo-1504674900247-0877df9cc836', 800, 800), colors: ['#b45309', '#7c2d12'],
 		deliveryText: '下单后凭订单号私信获取可打印 PDF。',
 	},
 	{
 		key: 'kilnBell', seller: 'seller', name: '冬日窑变陶铃', description: '手捏陶铃，灰白釉里带一点铁锈色。声音偏闷，不像玻璃铃，风大时才听得清。这一窑只有两只，一只釉色深，一只铃舌稍小。',
-		type: 'physical', category: '陶瓷', unit: '只', price: 58, stockLimit: 2,
+		type: 'physical', category: '陶瓷', price: 58, stockLimit: 2,
 		imageUrl: unsplash('photo-1610701596007-11502861dcfa', 800, 800), colors: ['#78716c', '#b45309'],
 		deliveryText: '两只都在本轮窑里，售完后不再补同款。下单后三天内发货，附手写养护说明。',
 	},
 	{
 		key: 'teaCupTrio', seller: 'seller', name: '小满杯三只装', description: '三只不同器型的小杯，容量大约 80、110、150 毫升。能叠放，但不要硬卡太紧。釉色随机，整套不会完全同色，买前会先发实拍。',
-		type: 'physical', category: '陶瓷', unit: '套', price: 118, stockLimit: 7,
+		type: 'physical', category: '陶瓷', price: 118, stockLimit: 7,
 		imageUrl: unsplash('photo-1490312278390-ab64016e0aa9', 800, 800), colors: ['#0f766e', '#d6d3d1'],
 		deliveryText: '每套三只，釉色随机。下单后本周三或下周三开窑后发货，破损包补。',
 	},
 	{
 		key: 'furnitureGuide', seller: 'buyer', name: '杭州旧家具淘货地图', description: '常去的旧货市场、两家修木工坊和搬运联系方式，加一份看家具时要检查的清单。市场摊位变化很快，我每月会更新一次；不负责估价，也不替你和老板砍价。',
-		type: 'virtual', category: '城市生活', unit: '份', price: 16, stockLimit: 0, perUserLimit: 1,
+		type: 'virtual', category: '城市生活', price: 16, stockLimit: 0, perUserLimit: 1,
 		imageUrl: unsplash('photo-1484101403633-562f891dc89a', 800, 800), colors: ['#78716c', '#0f766e'],
 		deliveryText: '下单后私信说明想找的家具类型，我会发地图，并补充最近一次逛市场的价格变化。',
 	},
 	{
 		key: 'interviewWorkshop', seller: 'writer', name: '人物采访提纲工作坊', description: '90 分钟一起改采访提纲，重点看问题顺序和怎么追问。适合已经约到采访对象、至少写过一版提纲的人。只带着“想学采访”来，可能会觉得太具体。',
-		type: 'virtual', category: '服务', unit: '次', price: 159, stockLimit: 6, perUserLimit: 1,
+		type: 'virtual', category: '服务', price: 159, stockLimit: 6, perUserLimit: 1,
 		imageUrl: unsplash('photo-1455390582262-044cdead277a', 800, 800), colors: ['#9a3412', '#e7e5e4'],
 		deliveryText: '购买后私信发送采访对象、主题和已经列出的问题，三日内约时间。',
 	},
 	{
 		key: 'nightTrainGuide', seller: 'travel', name: '西南慢车夜行手册', description: '四段自己坐过的慢车路线，写了车厢、停站、沿途看点和几个容易坐错的方向。时刻表会变，出发前必须再查一次；它不是铁路官方指南，也不推荐为了拍照冒险下车。',
-		type: 'virtual', category: '旅行', unit: '份', price: 36, stockLimit: 80, perUserLimit: 1,
+		type: 'virtual', category: '旅行', price: 36, stockLimit: 80, perUserLimit: 1,
 		imageUrl: unsplash('photo-1470770841072-f978cf4d019e', 800, 800), colors: ['#334155', '#0f766e'],
 		deliveryText: '下单后凭订单号私信获取 PDF。路线会按铁路运行图变化更新，已购用户免费补发。',
 	},
 	{
 		key: 'communityWorkshop', seller: 'mod', name: '社区活动策划一对一', description: '围绕一次读书会、市集或线上分享，聊目标、流程和分工，结束后给你一份能直接改的清单。不能替你拉赞助或做完整执行；活动太赶时，我会直说来不及。',
-		type: 'virtual', category: '服务', unit: '次', price: 99, stockLimit: 4, perUserLimit: 1,
+		type: 'virtual', category: '服务', price: 99, stockLimit: 4, perUserLimit: 1,
 		imageUrl: unsplash('photo-1516321318423-f06f85e504b3', 800, 800), colors: ['#475569', '#0e7490'],
 		deliveryText: '购买后私信写清活动人数、时间和目前卡住的地方，我会先看一遍，再约 45 分钟沟通。',
 	},
 	{
 		key: 'rainGlazeTray', seller: 'seller', name: '雨灰釉试片托盘', description: '这一批专门试雨灰釉，每只颜色深浅不同，两只边缘有很小流釉。放首饰、茶匙或钥匙都行。试片盘不追求整齐，尺寸会有一两毫米误差，发货前逐只拍照。',
-		type: 'physical', category: '陶瓷', unit: '只', price: 88, stockLimit: 10,
+		type: 'physical', category: '陶瓷', price: 88, stockLimit: 10,
 		imageUrl: unsplash('photo-1490312278390-ab64016e0aa9', 800, 800), colors: ['#334155', '#94a3b8'],
 		deliveryText: '试片盘的釉色和尺寸略有差异，会在发货前逐只确认。下一批烧成后再重新上架。',
 	},
@@ -3549,7 +3506,7 @@ async function seedShop(a) {
 		const image = await step('商品图', () => api('products/images/import', { url: product.imageUrl }, seller.token));
 		const created = await step(`商品 ${product.name}`, () => api('products/create', {
 			name: product.name, description: product.description, type: product.type, category: product.category,
-			imageUrl: image?.url ?? '', unit: product.unit, price: product.price, perUserLimit: product.perUserLimit ?? 0,
+			imageUrl: image?.url ?? '', price: product.price, perUserLimit: product.perUserLimit ?? 0,
 			stockLimit: product.stockLimit, deliveryText: product.deliveryText, enabled: true, requestId: requestId(`product:${product.name}`),
 		}, seller.token));
 		if (created) products[product.key] = { ...created, imageUrl: image?.url ?? created.imageUrl };
@@ -3580,7 +3537,7 @@ async function seedShop(a) {
 		await step('下架雨灰釉试片托盘', () => api('products/update', {
 			productId: offSale.id, expectedVersion: offSale.version,
 			name: offSale.name, description: offSale.description, type: offSale.type, category: offSale.category,
-			imageUrl: offSale.imageUrl, unit: offSale.unit, price: offSale.price,
+			imageUrl: offSale.imageUrl, price: offSale.price,
 			perUserLimit: offSale.perUserLimit, stockLimit: offSale.stockLimit,
 			deliveryText: offSaleSpec.deliveryText, enabled: false,
 		}, a.seller.token));
@@ -3634,7 +3591,7 @@ async function seedModeration(a, db) {
 		comment: '该账号最近连续发布商品内容，想确认是否都符合社区规范。',
 		requestId: userReportRequestId,
 	}, a.newbie.token));
-	const userReport = (await db.query('select id from abuse_user_report where "requestId" = $1', [userReportRequestId])).rows[0];
+	const userReport = (await db.query('select id from abuse_user_report where "requestId" = $1 and "reporterId" = $2', [userReportRequestId, a.newbie.id])).rows[0];
 	if (userReport) {
 		await step('补充举报处理说明', () => api('admin/update-abuse-user-report', {
 			reportId: userReport.id,
@@ -3831,14 +3788,14 @@ async function seedMediaNotes(a, db) {
 	));
 	if (sensitive) {
 		await step('标记敏感', () => api('drive/files/update', { fileId: sensitive.id, isSensitive: true }, a.designer.token));
-		await post(a, 'designer', { cw: '人体结构速写，含身体线条', text: '最近的练习，比例还是有点不稳，先留个记录。', fileIds: [sensitive.id] });
+		await post(a, 'designer', { text: '人体结构速写，含身体线条\n\n最近的练习，比例还是有点不稳，先留个记录。', fileIds: [sensitive.id] });
 	}
 
 	await post(a, 'writer', { text: '@linzhixia @zhouyi_dev 新文章写好了，帮我看看开头是不是太慢？' });
 	await post(a, 'main', { visibility: 'specified', visibleUserIds: [a.writer.id], text: '@shenyan_writes 私下说一句：你上次推荐的书真的很好看。' });
 	await post(a, 'mod', { text: '本周精选：@shenyan_writes 的写作复盘、@ali_studio 的排版文章，还有 @anran_onroad 的慢车旅行。感谢大家的分享 🙏 #每周精选' });
 
-	const channel = (await db.query('select id from channel where name = $1 order by id desc limit 1', ['前端手记'])).rows[0];
+	const channel = (await db.query('select id from channel where name = $1 and id = any($2::varchar[]) order by id desc limit 1', ['前端手记', seedIds('channels/create')])).rows[0];
 	if (channel) {
 		const pinned = [];
 		for (const text of ['频道规则：只讨论前端相关话题，提问请附上复现步骤和预期结果。', '资源汇总：Vue 文档、MDN、TypeScript Handbook，以及一个常用浏览器兼容表。']) {
@@ -3856,15 +3813,15 @@ async function seedMediaNotes(a, db) {
 	}, a.main.token));
 	await step('定时帖子', () => api('notes/drafts/create', {
 		text: '明早九点发一篇城市散步路线，写绍兴的那条河。路线不长，适合一个人慢慢走。#城市散步',
-		visibility: 'public', scheduledAt: Date.now() + 86400000, isActuallyScheduled: true,
+		visibility: 'public', scheduledAt: seedTime() + 86400000, isActuallyScheduled: true,
 	}, a.travel.token));
 }
 
 async function seedChannelLife(a, db) {
 	const names = ['城市散步', '前端手记', '视觉与排版', '书影音客厅', '手作与器物', '厨房小事', '新朋友请进'];
 	const channelRows = (await db.query(
-		'select id, name, "pinnedNoteIds" from channel where name = any($1::varchar[])',
-		[names],
+		'select id, name, "pinnedNoteIds" from channel where name = any($1::varchar[]) and id = any($2::varchar[])',
+		[names, seedIds('channels/create')],
 	)).rows;
 	const channel = Object.fromEntries(channelRows.map(row => [row.name, row]));
 	const notes = {};
@@ -4089,7 +4046,7 @@ const TIMELINE_LIFE_TEXTS = Object.freeze({
 	privateFog: '雨停以后从公交站走回家，路灯把积水照得一块一块。\n最近在整理夜班公交的照片，先留一张，明早还要上班。',
 	mainHome: '明早九点去运河边拍开门前的店铺，下午回来整采访提纲。\n这条只留在首页，成稿以后再发。',
 	writerPoll: '天气一凉，周末更想怎么过？',
-	designerCw: '凌晨三点醒着，听见楼下冰箱启动、远处一辆车经过，还有自己翻身时床单的声音。\n第二天看这些句子挺无聊，但昨晚只能靠写它们耗到困。',
+	designerInsomnia: '凌晨三点醒着，听见楼下冰箱启动、远处一辆车经过，还有自己翻身时床单的声音。\n第二天看这些句子挺无聊，但昨晚只能靠写它们耗到困。',
 	devChannelQuestion: '长列表大家会提前加载，还是到底再加载？\n我这两天来回改了三次。提前加载顺，但网慢时拉一堆；到底加载省请求，又容易看到空白。想听真实项目里怎么选。#前端 #交互',
 	booksChannelRec: '这周翻到一本很薄的随笔，写菜市场、旧楼和公交站，几乎不总结道理。\n看到一半才发现作者和我住过同一片街区，但写的是十年前，很多店已经没有了。准备周末写篇短的。#阅读 #书店',
 	newbieReply: '我会拍今天中午在图书馆台阶上吃的便当，盒盖边上压了一片银杏叶。',
@@ -4101,8 +4058,8 @@ const TIMELINE_LIFE_TEXTS = Object.freeze({
 async function seedTimelineLife(a, db, redis) {
 	const channelNames = ['城市散步', '前端手记', '书影音客厅'];
 	const channelIds = Object.fromEntries((await db.query(
-		'select id, name from channel where name = any($1::varchar[])',
-		[channelNames],
+		'select id, name from channel where name = any($1::varchar[]) and id = any($2::varchar[])',
+		[channelNames, seedIds('channels/create')],
 	)).rows.map(row => [row.name, row.id]));
 
 	const media = {};
@@ -4185,9 +4142,8 @@ async function seedTimelineLife(a, db, redis) {
 			expiredAfter: 8 * 86400000,
 		},
 	});
-	notes.designerCw = await post(a, 'designer', {
-		cw: '一段关于失眠的记录',
-		text: TIMELINE_LIFE_TEXTS.designerCw,
+	notes.designerInsomnia = await post(a, 'designer', {
+		text: '一段关于失眠的记录\n\n' + TIMELINE_LIFE_TEXTS.designerInsomnia,
 	});
 	notes.devChannelQuestion = await post(a, 'dev', {
 		text: TIMELINE_LIFE_TEXTS.devChannelQuestion,
@@ -4248,7 +4204,7 @@ async function seedTimelineLife(a, db, redis) {
 		kitchenSoup: [['main', '🍲'], ['writer', '❤️'], ['buyer', '🥣'], ['seller', '👏'], ['newbie', '😋']],
 		booksTicket: [['main', '🚌'], ['writer', '📚'], ['travel', '❤️'], ['kitchen', '☕'], ['newbie', '✨']],
 		writerPoll: [['main', '🙋'], ['dev', '📚'], ['books', '❤️'], ['travel', '🌙']],
-		designerCw: [['main', '🌃'], ['dev', '❤️'], ['writer', '🌙'], ['newbie', '👀']],
+		designerInsomnia: [['main', '🌃'], ['dev', '❤️'], ['writer', '🌙'], ['newbie', '👀']],
 		devChannelQuestion: [['main', '💡'], ['designer', '🙌'], ['mod', '🧭'], ['newbie', '👀'], ['writer', '👍']],
 		booksChannelRec: [['main', '📚'], ['writer', '❤️'], ['kitchen', '☕'], ['newbie', '👏']],
 		privateFog: [['main', '🌧️']],
@@ -4570,7 +4526,7 @@ async function seedMoreGallery(a) {
 	}
 }
 
-async function seedExtras(a) {
+async function seedExtras(a, db) {
 	await step('文章云端草稿', () => api('articles/drafts/save', {
 		draftId: 'city-walk-notes-draft', expectedRevision: 0, title: '城市散步时，我会带什么',
 		summary: '一篇还在整理的随身物品清单。', text: '## 出发前\n\n带一双舒服的鞋。\n\n## 路上\n\n水、纸巾、一支笔，还有一台不急着拍的相机。\n',
@@ -4585,19 +4541,14 @@ async function seedExtras(a) {
 	}, a.main.token));
 	let routeAccessToken = null;
 	if (routeApp) {
-		const authorization = await step('发起路线助手授权', () => api('auth/session/generate', {
-			appSecret: routeApp.secret,
-		}));
-		if (authorization) {
-			await step('确认路线助手授权', () => api('auth/accept', {
-				token: authorization.token,
-			}, a.main.token));
-			const userkey = await step('签发路线助手访问令牌', () => api('auth/session/userkey', {
-				appSecret: routeApp.secret,
-				token: authorization.token,
-			}));
-			routeAccessToken = userkey?.accessToken ?? null;
-		}
+		routeAccessToken = await step('路线助手授权', async () => {
+			const saved = (await db.query('select token from access_token where "appId" = $1 and "userId" = $2 limit 1', [routeApp.id, a.main.id])).rows[0];
+			if (saved) return saved.token;
+			const authorization = await requestApi('auth/session/generate', { appSecret: routeApp.secret });
+			await requestApi('auth/accept', { token: authorization.token }, a.main.token);
+			const userkey = await requestApi('auth/session/userkey', { appSecret: routeApp.secret, token: authorization.token });
+			return userkey.accessToken;
+		});
 	}
 	if (routeAccessToken) {
 		await step('路线助手天气提醒', () => api('notifications/create', {
@@ -4667,7 +4618,7 @@ async function waitForNotifications(redis, specs, timeout = 30000) {
 }
 
 async function seedLifecycle(a, db, redis) {
-	const startedAt = Date.now();
+	const startedAt = seedTime();
 	const pollExpiresAt = startedAt + 10000;
 	const scheduledAt = startedAt + 15000;
 	const failedScheduledAt = startedAt + 16000;
@@ -4704,6 +4655,8 @@ async function seedLifecycle(a, db, redis) {
 		'rainy-route-map.jpg',
 		unsplash('photo-1524661135-423995f22d0b', 1280, 960),
 		['#334155', '#0f766e'],
+		null,
+		true,
 	));
 	let failedScheduledDraft = null;
 	if (scheduledAttachment) {
@@ -4714,7 +4667,7 @@ async function seedLifecycle(a, db, redis) {
 			scheduledAt: failedScheduledAt,
 			isActuallyScheduled: true,
 		}, a.main.token));
-		// 用户临时删除了还没发布的配图，定时任务应在到点时给出失败提醒。
+		// 仅删除本样本强制新建的独立附件，避免上传去重复用用户文件后误删。
 		await step('删除已排程图片', () => api('drive/files/delete', {
 			fileId: scheduledAttachment.id,
 		}, a.main.token));
@@ -4722,29 +4675,35 @@ async function seedLifecycle(a, db, redis) {
 
 	await step('新设备登录', async () => {
 		const existingSignins = (await db.query(
-			'select count(*)::int as count from signin where "userId" = $1 and success = true',
+			`select headers->>'user-agent' as "userAgent" from signin where "userId" = $1 and success = true`,
 			[a.writer.id],
-		)).rows[0].count;
-		if (existingSignins !== 0) throw new Error(`登录样本账号已有 ${existingSignins} 条成功记录，无法稳定验证新设备提醒`);
-
-		await signinFlow(a.writer.username, SIGNIN_DESKTOP_UA);
+		)).rows;
+		if (existingSignins.some(row => ![SIGNIN_DESKTOP_UA, SIGNIN_IPHONE_UA].includes(row.userAgent))) throw new Error('登录样本账号已有其他设备记录，已保留，无法用这套样本验证新设备提醒');
+		const desktopMissing = !existingSignins.some(row => row.userAgent === SIGNIN_DESKTOP_UA);
+		const phoneMissing = !existingSignins.some(row => row.userAgent === SIGNIN_IPHONE_UA);
+		if (!desktopMissing && !phoneMissing) return;
+		// 仅在补登录样本时使用用户提供的当前密码，不修改密码或把它保存到清单。
+		const password = process.env.MISSKEY_SEED_SIGNIN_PASSWORD ?? PASSWORD;
+		const profile = (await db.query('select password from user_profile where "userId" = $1', [a.writer.id])).rows[0];
+		if (!profile?.password || !await bcrypt.compare(password, profile.password)) throw new Error('登录样本账号已修改密码，请用 MISSKEY_SEED_SIGNIN_PASSWORD 提供当前密码后补样本；现有密码保持原样。');
+		if (desktopMissing) await signinFlow(a.writer.username, SIGNIN_DESKTOP_UA, password);
 		await waitUntil(async () => {
 			const count = (await db.query(
-				'select count(*)::int as count from signin where "userId" = $1 and success = true',
-				[a.writer.id],
+				`select count(*)::int as count from signin where "userId" = $1 and success = true and headers->>'user-agent' = $2`,
+				[a.writer.id, SIGNIN_DESKTOP_UA],
 			)).rows[0].count;
-			return count === 1;
+			return count > 0;
 		}, 5000, '桌面端登录记录写入超时');
 
 		// 登录接口对同一 IP 限制每秒一次，同时等待上一条历史记录完整落库。
 		await sleep(1200);
-		await signinFlow(a.writer.username, SIGNIN_IPHONE_UA);
+		if (phoneMissing) await signinFlow(a.writer.username, SIGNIN_IPHONE_UA, password);
 		await waitUntil(async () => {
 			const count = (await db.query(
-				'select count(*)::int as count from signin where "userId" = $1 and success = true',
-				[a.writer.id],
+				`select count(*)::int as count from signin where "userId" = $1 and success = true and headers->>'user-agent' = $2`,
+				[a.writer.id, SIGNIN_IPHONE_UA],
 			)).rows[0].count;
-			return count === 2;
+			return count > 0;
 		}, 5000, '手机端登录记录写入超时');
 	});
 
@@ -4756,7 +4715,7 @@ async function seedLifecycle(a, db, redis) {
 		permission: ['read:account', 'read:notes'],
 	}, a.main.token));
 
-	const editingRoom = (await db.query('select id from chat_room where name = $1 order by id desc limit 1', ['城市观察编辑会'])).rows[0];
+	const editingRoom = (await db.query('select id from chat_room where name = $1 and id = any($2::varchar[]) order by id desc limit 1', ['城市观察编辑会', seedIds('chat/rooms/create')])).rows[0];
 	if (editingRoom) {
 		const existingMember = (await db.query(
 			'select 1 from chat_room_membership where "roomId" = $1 and "userId" = $2',
@@ -4828,86 +4787,40 @@ async function seedLifecycle(a, db, redis) {
 }
 
 async function seedIntegrationData(a, db) {
-	await step('钱包设置', () => api('admin/wallet/update-settings', {
-		exchangeEnabled: false,
-		exchangeRate: 1,
+	const ownedWebhooks = seedIds('admin/system-webhook/create');
+	const ownedRecipients = seedIds('admin/abuse-report/notification-recipient/create');
+	const webhookConflicts = (await db.query('select id from system_webhook where name = $1', [MODERATION_WEBHOOK_NAME])).rows.filter(item => !ownedWebhooks.includes(item.id));
+	const recipientConflicts = (await db.query('select id from abuse_report_notification_recipient where name = $1 and method = $2', [MODERATION_RECIPIENT_NAME, 'webhook'])).rows.filter(item => !ownedRecipients.includes(item.id));
+	if (webhookConflicts.length > 0 || recipientConflicts.length > 0) throw new Error('治理集成存在未受种子清单管理的同名配置，已保留。');
+
+	const communityWebhook = await step('社区内容 Webhook', () => api('i/webhooks/create', {
+		name: COMMUNITY_WEBHOOK_NAME, url: COMMUNITY_WEBHOOK_URL, secret: '', on: ['note', 'reply', 'mention'],
+	}, a.writer.token));
+	await step('停用社区内容 Webhook', () => api('i/webhooks/update', { webhookId: communityWebhook.id, active: false }, a.writer.token));
+	const moderationWebhook = await step('社区治理系统 Webhook', () => api('admin/system-webhook/create', {
+		isActive: false, name: MODERATION_WEBHOOK_NAME,
+		on: ['abuseReport', 'abuseReportResolved', 'userCreated', 'inactiveModeratorsWarning'],
+		url: MODERATION_WEBHOOK_URL, secret: '',
 	}, a.admin.token));
-
-	let communityWebhook = (await db.query(
-		'select id from webhook where "userId" = $1 and name = $2 order by id desc limit 1',
-		[a.writer.id, COMMUNITY_WEBHOOK_NAME],
-	)).rows[0];
-	if (!communityWebhook) {
-		communityWebhook = await step('社区内容 Webhook', () => api('i/webhooks/create', {
-			name: COMMUNITY_WEBHOOK_NAME,
-			url: COMMUNITY_WEBHOOK_URL,
-			secret: '',
-			on: ['note', 'reply', 'mention'],
-		}, a.writer.token));
-	}
-	if (communityWebhook) {
-		await step('停用社区内容 Webhook', () => api('i/webhooks/update', {
-			webhookId: communityWebhook.id,
-			active: false,
-		}, a.writer.token));
-	}
-
-	let moderationWebhook = (await db.query(
-		'select id, "isActive" from system_webhook where name = $1 order by id desc limit 1',
-		[MODERATION_WEBHOOK_NAME],
-	)).rows[0];
-	if (!moderationWebhook) {
-		moderationWebhook = await step('社区治理系统 Webhook', () => api('admin/system-webhook/create', {
-			isActive: false,
-			name: MODERATION_WEBHOOK_NAME,
-			on: ['abuseReport', 'abuseReportResolved', 'userCreated', 'inactiveModeratorsWarning'],
-			url: MODERATION_WEBHOOK_URL,
-			secret: '',
-		}, a.admin.token));
-	} else if (moderationWebhook.isActive) {
-		moderationWebhook = await step('停用社区治理系统 Webhook', () => api('admin/system-webhook/update', {
-			id: moderationWebhook.id,
-			isActive: false,
-			name: MODERATION_WEBHOOK_NAME,
-			on: ['abuseReport', 'abuseReportResolved', 'userCreated', 'inactiveModeratorsWarning'],
-			url: MODERATION_WEBHOOK_URL,
-			secret: '',
-		}, a.admin.token));
-	}
-
-	if (moderationWebhook) {
-		const recipient = (await db.query(
-			'select id from abuse_report_notification_recipient where name = $1 and method = $2 order by id desc limit 1',
-			[MODERATION_RECIPIENT_NAME, 'webhook'],
-		)).rows[0];
-		if (!recipient) {
-			await step('举报事件接收配置', () => api('admin/abuse-report/notification-recipient/create', {
-				isActive: false,
-				name: MODERATION_RECIPIENT_NAME,
-				method: 'webhook',
-				systemWebhookId: moderationWebhook.id,
-			}, a.admin.token));
-		}
-	}
+	await step('举报事件接收配置', () => api('admin/abuse-report/notification-recipient/create', {
+		isActive: false, name: MODERATION_RECIPIENT_NAME, method: 'webhook', systemWebhookId: moderationWebhook.id,
+	}, a.admin.token));
 
 	const noteRows = (await db.query(`
 		select id, text, "fileIds", "channelId"
 		from note
-		where text = any($1::varchar[]) and "deletedBy" is null
-	`, [[TIMELINE_LIFE_TEXTS.mainCanal, TIMELINE_LIFE_TEXTS.designerType]] )).rows;
+		where text = any($1::varchar[]) and "deletedBy" is null and id = any($2::varchar[])
+	`, [[TIMELINE_LIFE_TEXTS.mainCanal, TIMELINE_LIFE_TEXTS.designerType], seedIds('notes/create')])).rows;
 	const canalNote = noteRows.find(note => note.text === TIMELINE_LIFE_TEXTS.mainCanal);
 	const designNote = noteRows.find(note => note.text === TIMELINE_LIFE_TEXTS.designerType);
-	const frontendChannel = (await db.query('select id from channel where name = $1 limit 1', ['前端手记'])).rows[0];
+	const frontendChannel = (await db.query('select id from channel where name = $1 and id = any($2::varchar[]) limit 1', ['前端手记', seedIds('channels/create')])).rows[0];
 
 	const createDraftIfMissing = async (label, account, text, params = {}) => {
 		const existing = (await db.query(
-			'select id from note_draft where "userId" = $1 and text = $2 order by id desc limit 1',
-			[account.id, text],
+			'select id from note_draft where "userId" = $1 and text = $2 and id <> all($3::varchar[]) limit 1',
+			[account.id, text, seedIds('notes/drafts/create')],
 		)).rows[0];
-		if (existing) {
-			stats.skipped++;
-			return existing;
-		}
+		if (existing) throw new Error(`同名帖子草稿不属于种子清单，已保留：${label}`);
 		return await step(label, async () => {
 			const result = await api('notes/drafts/create', { text, ...params }, account.token);
 			return result.createdDraft;
@@ -4917,10 +4830,9 @@ async function seedIntegrationData(a, db) {
 	await createDraftIfMissing(
 		'路线核对草稿',
 		a.main,
-		'周六可能从拱宸桥走到小河直街，路上有两家店想进去看看。先记路线，晚点核一下桥西那边的施工围挡。',
+		'路线还没核对，别提前转发。\n\n周六可能从拱宸桥走到小河直街，路上有两家店想进去看看。先记路线，晚点核一下桥西那边的施工围挡。',
 		{
 			visibility: 'public',
-			cw: '路线还没核对，别提前转发。',
 			hashtag: '城市散步',
 			fileIds: canalNote?.fileIds ?? [],
 		},
@@ -4952,7 +4864,7 @@ async function seedIntegrationData(a, db) {
 			poll: {
 				choices: ['今天几点开始忙', '在这里摆摊多久了', '最近哪件小事最难忘', '收摊以后会去哪里'],
 				multiple: false,
-				expiresAt: Date.now() + 3 * 86400000,
+				expiresAt: seedTime() + 3 * 86400000,
 			},
 		},
 	);
@@ -4979,18 +4891,16 @@ async function seedIntegrationData(a, db) {
 	);
 
 	const designerArticle = (await db.query(
-		'select id, name, title from page where "userId" = $1 and name = $2 limit 1',
-		[a.designer.id, 'color-and-tone'],
+		'select id, name, title from page where "userId" = $1 and name = $2 and id = any($3::varchar[]) limit 1',
+		[a.designer.id, 'color-and-tone', seedIds('pages/create')],
 	)).rows[0];
 	const saveArticleDraftIfMissing = async (draftId, account, data) => {
 		const existing = (await db.query(
 			'select "draftId", revision, data from article_draft where "userId" = $1 and "draftId" = $2',
 			[account.id, draftId],
 		)).rows[0];
-		if (existing) {
-			stats.skipped++;
-			return existing;
-		}
+		const owned = Object.values(journal.section.operations).some(operation => operation.endpoint === 'articles/drafts/save' && operation.actorId === account.id && operation.objectKey === JSON.stringify(['draftId', draftId]) && operation.status === 'complete');
+		if (existing && !owned) throw new Error(`同名文章草稿不属于种子清单，已保留：${draftId}`);
 		return await step(`文章草稿 ${draftId}`, () => api('articles/drafts/save', {
 			draftId,
 			expectedRevision: 0,
@@ -5115,15 +5025,15 @@ async function simulateBubbleGame(mode, seed, laneOffset) {
 
 async function seedAdCreatives(a, db) {
 	const pages = (await db.query(
-		'select id, name from page where name = any($1::varchar[])',
-		[['reread-invisible-cities', 'weekday-breakfast']],
+		'select id, name from page where name = any($1::varchar[]) and id = any($2::varchar[])',
+		[['reread-invisible-cities', 'weekday-breakfast'], seedIds('pages/create')],
 	)).rows;
 	const pagesByName = new Map(pages.map(page => [page.name, page]));
 	const walkRoom = (await db.query(
-		'select id from chat_room where name = $1 order by id desc limit 1',
-		['周末散步小组'],
+		'select id from chat_room where name = $1 and id = any($2::varchar[]) order by id desc limit 1',
+		['周末散步小组', seedIds('chat/rooms/create')],
 	)).rows[0];
-	const now = Date.now();
+	const now = seedTime();
 	const specs = [
 		{
 			memo: '周末手作市集：陶瓷、织物与私人书单',
@@ -5165,10 +5075,8 @@ async function seedAdCreatives(a, db) {
 		));
 		if (!image) continue;
 
-		const existing = (await db.query(
-			'select id from ad where memo = $1 order by id desc limit 1',
-			[spec.memo],
-		)).rows[0];
+		const conflicts = (await db.query('select id from ad where memo = $1', [spec.memo])).rows.filter(ad => !seedIds('admin/ad/create').includes(ad.id));
+		if (conflicts.length > 0) throw new Error('存在未受种子清单管理的同名广告：' + spec.memo);
 		const payload = {
 			url: spec.url,
 			memo: spec.memo,
@@ -5181,22 +5089,7 @@ async function seedAdCreatives(a, db) {
 			dayOfWeek: 0,
 			isSensitive: false,
 		};
-		if (existing) {
-			await step(`更新广告 ${spec.memo}`, () => api('admin/ad/update', {
-				id: existing.id,
-				...payload,
-			}, a.admin.token));
-		} else {
-			await step(`创建广告 ${spec.memo}`, () => api('admin/ad/create', payload, a.admin.token));
-		}
-	}
-
-	const legacyAdFiles = (await db.query(DRIVE_REFERENCE_QUERY, [[a.admin.id]])).rows
-		.filter(file => file.name === 'community-market-ad.jpg' && file.references === 0);
-	for (const file of legacyAdFiles) {
-		await step('清理旧广告图片', () => api('drive/files/delete', {
-			fileId: file.id,
-		}, a.admin.token));
+		await step(`创建广告 ${spec.memo}`, () => api('admin/ad/create', payload, a.admin.token));
 	}
 }
 
@@ -5207,9 +5100,9 @@ async function seedProfileExtras(a, db) {
 		if (decorations[index]) await step(`佩戴头像框 ${key}`, () => api('i/update', { avatarDecorations: [{ id: decorations[index].id }] }, a[key].token));
 	}
 
-	const portfolio = (await db.query('select id from page where "userId" = $1 and name = $2', [a.designer.id, 'ali-portfolio'])).rows[0];
+	const portfolio = (await db.query('select id from page where "userId" = $1 and name = $2 and id = any($3::varchar[])', [a.designer.id, 'ali-portfolio', seedIds('pages/create')])).rows[0];
 	if (portfolio) await step('置顶页面', () => api('i/update', { pinnedPageId: portfolio.id }, a.designer.token));
-	const list = (await db.query('select id from user_list where "userId" = $1 order by id desc limit 1', [a.main.id])).rows[0];
+	const list = (await db.query('select id from user_list where "userId" = $1 and id = any($2::varchar[]) order by id desc limit 1', [a.main.id, seedIds('users/lists/create')])).rows[0];
 	if (list) {
 		await step('公开用户列表', () => api('users/lists/update', { listId: list.id, isPublic: true }, a.main.token));
 		await act('收藏用户列表', () => api('users/lists/favorite', { listId: list.id }, a.buyer.token));
@@ -5222,7 +5115,7 @@ async function seedProfileExtras(a, db) {
 		['yen', 'seller'], ['yen', 'buyer'], ['yen', 'travel'],
 		['sweets', 'books'], ['sweets', 'writer'], ['sweets', 'private'],
 	];
-	const gameStartedAt = Date.now();
+	const gameStartedAt = seedTime();
 	for (const [recordIndex, [gameMode, key]] of gameRecords.entries()) {
 		const seed = String(gameStartedAt - recordIndex * 45_000);
 		const result = await simulateBubbleGame(gameMode, seed, recordIndex);
@@ -5264,6 +5157,11 @@ async function verifySeedData(a, db, redis) {
 	console.log('• 数据自检');
 	const accountIds = [...Object.values(a).map(account => account.id)];
 	const communityAccountIds = communityKeys.map(key => a[key]?.id).filter(Boolean);
+	const pageIds = seedIds('pages/create');
+	const productIds = seedIds('products/create');
+	const channelIds = seedIds('channels/create');
+	const chatRoomIds = seedIds('chat/rooms/create');
+	const articleCommentIds = seedIds('articles/comments/create');
 
 	await step('自检：账号与密码', async () => {
 		const rows = (await db.query(`
@@ -5281,8 +5179,7 @@ async function verifySeedData(a, db, redis) {
 			.filter(row => /^(?:66666666|123456|demo_|test|bot)/i.test(row.username) || /(?:^|_)(?:test|bot)(?:_|$)/i.test(row.username))
 			.map(row => row.username);
 		ensureSeed(placeholderUsers.length === 0, `种子账号仍含占位用户名：${placeholderUsers.join('、')}`);
-		const invalid = rows.filter(row => !row.password || !bcrypt.compareSync(PASSWORD, row.password));
-		ensureSeed(invalid.length === 0, `密码校验失败：${invalid.map(row => row.username).join('、')}`);
+		ensureSeed(rows.every(row => row.password), '种子账号缺少密码记录');
 	});
 
 	await step('自检：真实内容与计数', async () => {
@@ -5293,19 +5190,19 @@ async function verifySeedData(a, db, redis) {
 				(select count(*) from note where "userId" = any($1::varchar[]) and "renoteId" is not null and "deletedBy" is null)::int as renotes,
 				(select count(*) from poll poll_row join note poll_note on poll_note.id = poll_row."noteId"
 					where poll_note."userId" = any($1::varchar[]) and poll_note."deletedBy" is null)::int as polls,
-				(select count(*) from page)::int as pages,
-				(select count(*) from page where "articleCategoryId" is not null)::int as articles,
-				(select count(*) from article_comment)::int as article_comments,
-				(select count(*) from article_comment where "replyId" is not null)::int as nested_article_comments,
-				(select count(*) from product)::int as products,
-				(select count(*) from "order")::int as orders,
-				(select count(*) from chat_message)::int as chat_messages,
-				(select count(*) from chat_message where "editedAt" is not null)::int as edited_chat_messages,
+				(select count(*) from page where id = any($2::varchar[]))::int as pages,
+				(select count(*) from page where id = any($2::varchar[]) and "articleCategoryId" is not null)::int as articles,
+				(select count(*) from article_comment where id = any($3::varchar[]))::int as article_comments,
+				(select count(*) from article_comment where id = any($3::varchar[]) and "replyId" is not null)::int as nested_article_comments,
+				(select count(*) from product where id = any($4::varchar[]))::int as products,
+				(select count(*) from "order" where "productId" = any($4::varchar[]))::int as orders,
+				(select count(*) from chat_message where "toRoomId" = any($5::varchar[]) or ("fromUserId" = any($1::varchar[]) and "toUserId" = any($1::varchar[])))::int as chat_messages,
+				(select count(*) from chat_message where "editedAt" is not null and ("toRoomId" = any($5::varchar[]) or ("fromUserId" = any($1::varchar[]) and "toUserId" = any($1::varchar[]))))::int as edited_chat_messages,
 				(select count(*) from red_packet where "userId" = any($1::varchar[]))::int as red_packets,
-				(select count(*) from gallery_post)::int as gallery_posts,
-				(select count(*) from flash)::int as flash_posts,
-				(select count(*) from bubble_game_record)::int as bubble_games
-		`, [communityAccountIds])).rows[0];
+				(select count(*) from gallery_post where id = any($6::varchar[]))::int as gallery_posts,
+				(select count(*) from flash where id = any($7::varchar[]))::int as flash_posts,
+				(select count(*) from bubble_game_record where "userId" = any($8::varchar[]))::int as bubble_games
+		`, [communityAccountIds, pageIds, articleCommentIds, productIds, chatRoomIds, seedIds('gallery/posts/create'), seedIds('flash/create'), accountIds])).rows[0];
 		ensureSeed(counts.notes === 171, `种子账号帖子数量异常：${counts.notes}`);
 		ensureSeed(counts.replies === 46, `种子账号楼中楼数量异常：${counts.replies}`);
 		ensureSeed(counts.renotes === 16, `引用和转发数量异常：${counts.renotes}`);
@@ -5319,7 +5216,7 @@ async function verifySeedData(a, db, redis) {
 		ensureSeed(counts.chat_messages >= 100, `聊天消息不足：${counts.chat_messages}`);
 		ensureSeed(counts.edited_chat_messages >= 3, '缺少聊天消息编辑记录');
 		ensureSeed(counts.red_packets === 7, `红包数量异常：${counts.red_packets}`);
-		ensureSeed(counts.gallery_posts === 7, `图集数量异常：${counts.gallery_posts}`);
+		ensureSeed(counts.gallery_posts === seedIds('gallery/posts/create').length, `图集数量异常：${counts.gallery_posts}`);
 		ensureSeed(counts.flash_posts === 12, `互动应用数量异常：${counts.flash_posts}`);
 		ensureSeed(counts.bubble_games === 13, `合成游戏记录异常：${counts.bubble_games}`);
 
@@ -5330,7 +5227,8 @@ async function verifySeedData(a, db, redis) {
 				count(*) filter (where c."replyId" is not null and parent."articleId" <> c."articleId")::int as cross_article_replies
 			from article_comment c
 			left join article_comment parent on parent.id = c."replyId"
-		`)).rows[0];
+			where c.id = any($1::varchar[])
+		`, [articleCommentIds])).rows[0];
 		ensureSeed(articleComments.deleted === 1, `文章评论删除样本异常：${articleComments.deleted}`);
 		ensureSeed(articleComments.orphan_replies === 0, '存在找不到父评论的楼中楼');
 		ensureSeed(articleComments.cross_article_replies === 0, '存在跨文章的楼中楼回复');
@@ -5340,13 +5238,13 @@ async function verifySeedData(a, db, redis) {
 		const texts = Object.values(TIMELINE_LIFE_TEXTS);
 		const notes = (await db.query(`
 			select
-				n.id, n."userId", n.text, n.visibility, n.cw, n."replyId", n."renoteId", n."channelId",
+				n.id, n."userId", n.text, n.visibility, n."replyId", n."renoteId", n."channelId",
 				cardinality(n."fileIds")::int as files,
 				(select count(*) from note_like l where l."noteId" = n.id)::int as likes,
 				coalesce((select sum(value::int) from jsonb_each_text(n.reactions)), 0)::int as reactions
 			from note n
-			where n."deletedBy" is null and n.text = any($1::varchar[])
-		`, [texts])).rows;
+			where n."deletedBy" is null and n.text = any($1::varchar[]) and n.id = any($2::varchar[])
+		`, [texts, seedIds('notes/create')])).rows;
 		ensureSeed(notes.length === texts.length, `时间线内容数量异常：${notes.length}/${texts.length}`);
 		ensureSeed(new Set(notes.map(note => note.userId)).size === 12, '时间线内容作者数量不足');
 
@@ -5359,15 +5257,15 @@ async function verifySeedData(a, db, redis) {
 		ensureSeed(notes.filter(note => note.renoteId != null).length === 1, '时间线引用数量异常');
 		ensureSeed(notes.filter(note => note.channelId != null).length === 3, '时间线频道帖子数量异常');
 		ensureSeed(notes.filter(note => note.files > 0).length === 8, '时间线图片帖子数量异常');
-		ensureSeed(notes.filter(note => note.cw === '一段关于失眠的记录').length === 1, '缺少时间线内容警告样本');
+		ensureSeed(notes.filter(note => note.text?.startsWith('一段关于失眠的记录\n\n')).length === 1, '缺少时间线失眠记录样本');
 
 		const poll = (await db.query(`
 			select 1
 			from poll p
 			join note n on n.id = p."noteId"
-			where n.text = $1 and n."deletedBy" is null
+			where n.text = $1 and n."deletedBy" is null and n.id = any($2::varchar[])
 			limit 1
-		`, [TIMELINE_LIFE_TEXTS.writerPoll])).rows[0];
+		`, [TIMELINE_LIFE_TEXTS.writerPoll, seedIds('notes/create')])).rows[0];
 		ensureSeed(poll != null, '缺少时间线投票');
 
 		const local = await api('notes/local-timeline', { limit: 100, withRenotes: true }, null);
@@ -5406,17 +5304,17 @@ async function verifySeedData(a, db, redis) {
 	await step('自检：聊天结构与可见状态', async () => {
 		const chat = (await db.query(`
 			select
-				(select count(*) from chat_room)::int as rooms,
-				(select count(*) from chat_room_membership)::int as memberships,
-				(select count(*) from chat_message)::int as messages,
-				(select count(*) from chat_message where "toRoomId" is not null)::int as room_messages,
-				(select count(*) from chat_message where "toUserId" is not null)::int as direct_messages,
-				(select count(*) from chat_message where "editedAt" is not null)::int as edited_messages,
-				(select count(*) from chat_message where "redPacketId" is not null)::int as packet_messages,
-				(select count(*) from chat_message where "toRoomId" is not null and "replyType" = 'quote')::int as quoted_room_messages,
-				(select count(*) from chat_message where "toRoomId" is not null and "fileId" is not null)::int as file_room_messages,
-				(select count(*) from chat_message where "toRoomId" is not null and cardinality("reactions") > 0)::int as reacted_room_messages
-		`)).rows[0];
+				(select count(*) from chat_room where id = any($1::varchar[]))::int as rooms,
+				(select count(*) from chat_room_membership where "roomId" = any($1::varchar[]))::int as memberships,
+				(select count(*) from chat_message where id = any($2::varchar[]))::int as messages,
+				(select count(*) from chat_message where id = any($2::varchar[]) and "toRoomId" is not null)::int as room_messages,
+				(select count(*) from chat_message where id = any($2::varchar[]) and "toUserId" is not null)::int as direct_messages,
+				(select count(*) from chat_message where id = any($2::varchar[]) and "editedAt" is not null)::int as edited_messages,
+				(select count(*) from chat_message where id = any($2::varchar[]) and "redPacketId" is not null)::int as packet_messages,
+				(select count(*) from chat_message where id = any($2::varchar[]) and "toRoomId" is not null and "replyType" = 'quote')::int as quoted_room_messages,
+				(select count(*) from chat_message where id = any($2::varchar[]) and "toRoomId" is not null and "fileId" is not null)::int as file_room_messages,
+				(select count(*) from chat_message where id = any($2::varchar[]) and "toRoomId" is not null and cardinality("reactions") > 0)::int as reacted_room_messages
+		`, [chatRoomIds, [...seedIds('chat/messages/create-to-user'), ...seedIds('chat/messages/create-to-room')]])).rows[0];
 		ensureSeed(chat.rooms >= 7, `聊天群数量不足：${chat.rooms}`);
 		ensureSeed(chat.memberships >= 34, `聊天成员数量不足：${chat.memberships}`);
 		ensureSeed(chat.messages >= 100 && chat.room_messages >= 60 && chat.direct_messages >= 41, `聊天消息分布异常：${JSON.stringify(chat)}`);
@@ -5440,8 +5338,8 @@ async function verifySeedData(a, db, redis) {
 				(select count(*) from chat_room_invitation request
 					where request."roomId" = room.id and request."isRequest" = true and request.ignored = false)::int as pending_requests
 			from chat_room room
-			where room.name = any($1::varchar[])
-		`, [roomNames])).rows;
+			where room.name = any($1::varchar[]) and room.id = any($2::varchar[])
+		`, [roomNames, chatRoomIds])).rows;
 		ensureSeed(rooms.length === roomNames.length, `群聊名称覆盖异常：${rooms.length}/${roomNames.length}`);
 		ensureSeed(rooms.every(room => room.joinPolicy && room.announcement.trim() && room.description.trim() && room.avatarId != null), '群聊缺少公告、简介或头像');
 		const roomByName = Object.fromEntries(rooms.map(room => [room.name, room]));
@@ -5461,16 +5359,16 @@ async function verifySeedData(a, db, redis) {
 			ensureSeed(room?.pending_requests === pendingRequests, `群聊「${name}」申请状态异常：${room?.pending_requests}`);
 		}
 		const roomAdmins = (await db.query(
-			'select count(*)::int as count from chat_room_membership where role = $1',
-			['administrator'],
+			'select count(*)::int as count from chat_room_membership where role = $1 and "roomId" = any($2::varchar[])',
+			['administrator', chatRoomIds],
 		)).rows[0].count;
 		ensureSeed(roomAdmins >= 5, `群聊管理员数量不足：${roomAdmins}`);
 		const adminRooms = (await db.query(
 			`select count(distinct room.id)::int as count
 			from chat_room room
 			left join chat_room_membership member on member."roomId" = room.id
-			where room."ownerId" = $1 or member."userId" = $1`,
-			[a.admin.id],
+			where (room."ownerId" = $1 or member."userId" = $1) and room.id = any($2::varchar[])`,
+			[a.admin.id, chatRoomIds],
 		)).rows[0].count;
 		ensureSeed(adminRooms >= 7, `管理员加入的群聊数量不足：${adminRooms}`);
 		const adminOwnedRoom = (await db.query(`
@@ -5484,9 +5382,9 @@ async function verifySeedData(a, db, redis) {
 				(select count(*) from chat_message message where message."toRoomId" = room.id)::int as messages,
 				(select role from chat_room_membership member where member."roomId" = room.id and member."userId" = $2 limit 1) as moderator_role
 			from chat_room room
-			where room."ownerId" = $1 and room.name = $3
+			where room."ownerId" = $1 and room.name = $3 and room.id = any($4::varchar[])
 			limit 1
-		`, [a.admin.id, a.mod.id, '社区共建室'])).rows[0];
+		`, [a.admin.id, a.mod.id, '社区共建室', chatRoomIds])).rows[0];
 		ensureSeed(adminOwnedRoom != null, '管理员没有创建自己的群聊');
 		ensureSeed(adminOwnedRoom.joinPolicy === 'approval', '社区共建室入群方式异常');
 		ensureSeed(adminOwnedRoom.avatarId != null && adminOwnedRoom.description.trim() && adminOwnedRoom.announcement.trim(), '社区共建室资料不完整');
@@ -5499,8 +5397,8 @@ async function verifySeedData(a, db, redis) {
 				count(*) filter (where message."replyId" is not null and parent.id is not null and parent."toRoomId" is distinct from message."toRoomId")::int as cross_room_replies
 			from chat_message message
 			left join chat_message parent on parent.id = message."replyId"
-			where message."toRoomId" is not null
-		`)).rows[0];
+			where message."toRoomId" = any($1::varchar[])
+		`, [chatRoomIds])).rows[0];
 		ensureSeed(replyIntegrity.orphan_replies === 0, '存在找不到父消息的群聊回复');
 		ensureSeed(replyIntegrity.cross_room_replies === 0, '存在跨群聊的引用回复');
 
@@ -5508,14 +5406,14 @@ async function verifySeedData(a, db, redis) {
 			select 1
 			from chat_room room
 			join chat_room_membership member on member."roomId" = room.id
-			where room.name = '城市观察编辑会' and member."userId" = $1
+			where room.name = '城市观察编辑会' and member."userId" = $1 and room.id = any($2::varchar[])
 			limit 1
-		`, [a.books.id])).rows[0];
+		`, [a.books.id, chatRoomIds])).rows[0];
 		ensureSeed(removedMembership == null, '已移出的临时协作者仍在群成员列表中');
 	});
 
 	await step('自检：频道、商品与红包状态', async () => {
-		const channels = (await db.query('select name, cardinality("pinnedNoteIds") as pinned from channel')).rows;
+		const channels = (await db.query('select name, cardinality("pinnedNoteIds") as pinned from channel where id = any($1::varchar[])', [channelIds])).rows;
 		ensureSeed(channels.length === 7, `频道数量异常：${channels.length}`);
 		ensureSeed(channels.every(channel => channel.pinned > 0), '存在没有置顶内容的频道');
 
@@ -5526,11 +5424,12 @@ async function verifySeedData(a, db, redis) {
 				count(*) filter (where p.enabled)::int as enabled,
 				count(*) filter (where not p.enabled)::int as disabled,
 				count(*) filter (where p."soldCount" <> coalesce((select sum(o.quantity) from "order" o where o."productId" = p.id), 0))::int as sold_mismatch,
-				(select count(*) from product_image image where not exists (select 1 from product p2 where p2.id = image."productId"))::int as orphan_images,
-				(select count(*) from "order" o where not exists (select 1 from product p3 where p3.id = o."productId"))::int as orphan_orders,
-				(select count(*) from product_image)::int as imported_images
+				(select count(*) from product_image image where image."productId" = any($1::varchar[]) and not exists (select 1 from product p2 where p2.id = image."productId"))::int as orphan_images,
+				(select count(*) from "order" o where o."productId" = any($1::varchar[]) and not exists (select 1 from product p3 where p3.id = o."productId"))::int as orphan_orders,
+				(select count(*) from product_image where "productId" = any($1::varchar[]))::int as imported_images
 			from product p
-		`)).rows[0];
+			where p.id = any($1::varchar[])
+		`, [productIds])).rows[0];
 		ensureSeed(productImages.products === productImages.with_cover, '存在没有封面的商品');
 		ensureSeed(productImages.with_cover === productImages.imported_images, '商品封面与图片记录数量不一致');
 		ensureSeed(productImages.enabled === 16 && productImages.disabled === 1, `商品上下架分布异常：${JSON.stringify(productImages)}`);
@@ -5586,15 +5485,15 @@ async function verifySeedData(a, db, redis) {
 				file.properties->>'height' as height
 			from ad
 			left join drive_file file on file.url = ad."imageUrl"
-			where ad.memo = any($1::varchar[])
+			where ad.memo = any($1::varchar[]) and ad.id = any($2::varchar[])
 			order by ad.id
-		`, [MANAGED_AD_MEMOS])).rows;
+		`, [MANAGED_AD_MEMOS, seedIds('admin/ad/create')])).rows;
 		ensureSeed(ads.length === MANAGED_AD_MEMOS.length, `广告素材数量异常：${ads.length}/${MANAGED_AD_MEMOS.length}`);
 		ensureSeed(new Set(ads.map(ad => ad.memo)).size === MANAGED_AD_MEMOS.length, '广告素材存在重复标题');
 		ensureSeed(ads.every(ad => ad.place === 'horizontal' && ad.ratio > 0 && ad.dayOfWeek === 0), '广告投放参数异常');
 		ensureSeed(ads.every(ad => new Date(ad.startsAt).getTime() <= Date.now() && new Date(ad.expiresAt).getTime() > Date.now()), '广告投放时间异常');
 		ensureSeed(ads.every(ad => ad.imageUrl && ad.fileName?.endsWith('.png') && ad.type === 'image/png'), '广告图片记录不完整');
-		ensureSeed(ads.every(ad => ad.width === '1200' && ad.height === '250'), '广告素材尺寸不是 1200×250');
+		ensureSeed(ads.every(ad => ad.width === '1200' && ad.height === '144'), '广告素材尺寸不是 1200×144');
 		ensureSeed(ads.some(ad => ad.memo === '十一月社区共读：《看不见的城市》'), '缺少共读广告');
 		ensureSeed(ads.some(ad => ad.memo === '周六城市散步：8 公里，不赶路'), '缺少散步广告');
 
@@ -5609,11 +5508,11 @@ async function verifySeedData(a, db, redis) {
 			from note n
 			join poll p on p."noteId" = n.id
 			left join poll_vote v on v."noteId" = n.id
-			where n.text = $1 and n."deletedBy" is null
+			where n.text = $1 and n."deletedBy" is null and n.id = any($2::varchar[])
 			group by p."expiresAt"
 			order by p."expiresAt" desc
 			limit 1
-		`, [LIFECYCLE_POLL_TEXT])).rows[0];
+		`, [LIFECYCLE_POLL_TEXT, seedIds('notes/create')])).rows[0];
 		ensureSeed(poll != null, '缺少投票生命周期样本');
 		ensureSeed(new Date(poll.expiresAt).getTime() < Date.now(), '投票生命周期样本尚未结束');
 		ensureSeed(poll.votes === 3, `投票样本票数异常：${poll.votes}`);
@@ -5682,12 +5581,6 @@ async function verifySeedData(a, db, redis) {
 		ensureSeed(articleDrafts.active >= 3, `文章云稿不足：${articleDrafts.active}`);
 		ensureSeed(articleDrafts.deleted_versions >= 1, '缺少文章草稿删除版本');
 
-		const walletSettings = (await db.query(
-			'select "exchangeEnabled", "exchangeRate" from wallet_settings where id = $1 limit 1',
-			['default'],
-		)).rows[0];
-		ensureSeed(walletSettings?.exchangeEnabled === false && walletSettings.exchangeRate === 1, '钱包设置未初始化');
-
 		const webhook = (await db.query(
 			'select "active", "on" from webhook where "userId" = $1 and name = $2 order by id desc limit 1',
 			[a.writer.id, COMMUNITY_WEBHOOK_NAME],
@@ -5714,9 +5607,6 @@ async function verifySeedData(a, db, redis) {
 	});
 
 	await step('自检：重复数据', async () => {
-		const duplicateFiles = await findUnreferencedDuplicateDriveFiles(db, accountIds);
-		ensureSeed(duplicateFiles.length === 0, `仍有 ${duplicateFiles.length} 个无引用重复网盘文件`);
-
 		const duplicateNotes = (await db.query(`
 			select count(*)::int as count
 			from (
@@ -5814,84 +5704,105 @@ async function verifySeedData(a, db, redis) {
 		console.log(`  - 通知 API 已覆盖 ${requiredTypes.length} 种真实类型`);
 	});
 
-	await step('自检：无演示与测试标记', async () => {
+	await step('自检：种子内容无占位标记', async () => {
 		const markers = (await db.query(`
 			select
 				(select count(*) from "user" where id = any($1::varchar[]) and username ~* '(^demo_|test|bot)')::int as users,
-				(select count(*) from "user" where "usernameLower" = any($2::varchar[]) and host is null)::int as legacy_users,
-				(select count(*) from note where text ~* '(【演示】|demo_|测试账号|测试数据|模板数据|机器人账号)')::int as notes,
-				(select count(*) from page where title ~* '(【演示】|demo_|测试账号|测试数据|模板数据|机器人账号)' or coalesce(summary, '') ~* '(【演示】|demo_|测试账号|测试数据|模板数据|机器人账号)')::int as pages,
-				(select count(*) from product where name ~* '(【演示】|demo_|测试账号|测试数据|模板数据|机器人账号)' or description ~* '(【演示】|demo_|测试账号|测试数据|模板数据|机器人账号)')::int as products
-		`, [accountIds, LEGACY_USERNAMES.map(username => username.toLowerCase())])).rows[0];
+				(select count(*) from note where id = any($2::varchar[]) and text ~* '(【演示】|demo_|测试账号|测试数据|模板数据|机器人账号)')::int as notes,
+				(select count(*) from page where id = any($3::varchar[]) and (title ~* '(【演示】|demo_|测试账号|测试数据|模板数据|机器人账号)' or coalesce(summary, '') ~* '(【演示】|demo_|测试账号|测试数据|模板数据|机器人账号)'))::int as pages,
+				(select count(*) from product where id = any($4::varchar[]) and (name ~* '(【演示】|demo_|测试账号|测试数据|模板数据|机器人账号)' or description ~* '(【演示】|demo_|测试账号|测试数据|模板数据|机器人账号)'))::int as products
+		`, [communityAccountIds, seedIds('notes/create'), pageIds, productIds])).rows[0];
 		ensureSeed(Object.values(markers).every(count => count === 0), `检测到演示数据：${JSON.stringify(markers)}`);
 	});
 }
 
 async function main() {
-	await api('meta', {}).catch(() => {
-		console.error(`无法连接 ${baseUrl}，请先运行 pnpm dev。`);
-		process.exit(1);
-	});
-	const db = await openDatabase();
-	const redis = await openRedis();
+	seedOptions(process.argv.slice(2).filter(arg => arg !== '--'));
+	const yaml = require('js-yaml');
+	config = yaml.load(readFileSync(resolve(root, '.config/default.yml'), 'utf8'));
+	assertLocalSeedTargets(config);
+	baseUrl = String(config.url).replace(/\/$/, '');
+	redisKeyPrefix = `${config.redis.prefix ?? new URL(baseUrl).host}:`;
+	pg = require('pg');
+	Redis = require('ioredis');
+	bcrypt = require('bcryptjs');
+	WebSocket = require('ws');
+	Reversi = require('misskey-reversi');
+	await requestApi('meta', {});
+	let db;
+	let redis;
 	try {
+		db = await openDatabase();
+		database = db;
+		const lock = (await db.query('select pg_try_advisory_lock(20261105, 1) as locked')).rows[0];
+		if (!lock?.locked) throw new Error('另一份社区种子正在运行，请等它结束后重试。');
 		const admin = await prepareAdmin(db);
-		const version = await getRegistryValue(db, admin, 'community_version');
-		const hasSeedData = await hasManagedSeedData(db, admin);
-		if (force || (hasSeedData && version !== SEED_VERSION)) {
-			await resetManagedData(db, admin, redis);
-		}
+		const identity = await requestApi('i', {}, admin.token);
+		if (identity?.id !== admin.id) throw new Error('HTTP 实例与数据库管理员不一致，拒绝写入。');
+		const registry = await requestApi('i/registry/get-all', { scope: MARKER_SCOPE }, admin.token);
+		const manifest = seedManifest(registry.manifest, admin.id);
+		journal = new SeedJournal(manifest, value => requestApi('i/registry/set', { key: 'manifest', value, scope: MARKER_SCOPE }, admin.token), stats);
 
 		console.log('• 账号');
-		const a = await prepareAccounts(db, admin);
-		await runSection(a, 'profiles', () => seedProfiles(a));
-		await runSection(a, 'follows', () => seedFollows(a));
-		await runSection(a, 'adminPresence', () => seedAdminPresence(a));
-		await runSection(a, 'instanceSettings', () => seedInstanceSettings(a));
-		await runSection(a, 'roles', () => seedRoles(a, db));
-		await runSection(a, 'channels', () => seedChannels(a));
-		await runSection(a, 'relationships', () => seedRelationships(a, db));
-		await runSection(a, 'notes', () => seedNotes(a, db));
-		await runSection(a, 'reversi', () => seedReversi(a));
-		await runSection(a, 'articles', () => seedArticles(a));
-		await runSection(a, 'discovery', () => seedDiscovery(a, db));
-		await runSection(a, 'chat', () => seedChat(a, db));
-		await runSection(a, 'adminRoom', () => seedAdminRoom(a, db));
-		await runSection(a, 'wallet', () => seedWallet(a, db));
-		await runSection(a, 'redPackets', () => seedRedPackets(a, db));
-		await runSection(a, 'checkin', () => seedCheckin(a));
-		await runSection(a, 'shop', () => seedShop(a));
-		await runSection(a, 'feedback', () => seedFeedback(a));
-		await runSection(a, 'moderation', () => seedModeration(a, db));
-		await runSection(a, 'gallery', () => seedGallery(a));
-		await runSection(a, 'personal', () => seedPersonal(a));
-		await runSection(a, 'privateAccount', () => seedPrivateAccount(a));
-		await runSection(a, 'emojis', () => seedEmojis(a, db));
-		await runSection(a, 'mediaNotes', () => seedMediaNotes(a, db));
-		await runSection(a, 'channelLife', () => seedChannelLife(a, db));
-		await runSection(a, 'pages', () => seedPages(a, db));
-		await runSection(a, 'plays', () => seedPlays(a));
-		await runSection(a, 'moreGallery', () => seedMoreGallery(a));
-		await runSection(a, 'extras', () => seedExtras(a));
-		await runSection(a, 'lifecycle', () => seedLifecycle(a, db, redis));
-		await runSection(a, 'timelineLife', () => seedTimelineLife(a, db, redis));
-		await runSection(a, 'integrationData', () => seedIntegrationData(a, db));
-		await runSection(a, 'profileExtras', () => seedProfileExtras(a, db));
-		await runSection(a, 'adCreatives', () => seedAdCreatives(a, db));
-		await runSection(a, 'views', () => seedViews(a, db));
-		await runSection(a, 'socialBoundaries', () => seedSocialBoundaries(a));
-		await cleanupDuplicateDriveFiles(a, db);
+		const a = await prepareAccounts(db, admin, journal);
+		for (const account of Object.values(a)) tokenOwners.set(account.token, account.id);
+		redis = await openRedis();
+		await runSection('profiles', () => seedProfiles(a));
+		await runSection('follows', () => seedFollows(a));
+		await runSection('adminPresence', () => seedAdminPresence(a));
+		await runSection('instanceSettings', () => seedInstanceSettings(a));
+		await runSection('roles', () => seedRoles(a, db));
+		await runSection('channels', () => seedChannels(a));
+		await runSection('relationships', () => seedRelationships(a, db));
+		await runSection('notes', () => seedNotes(a, db));
+		await runSection('reversi', () => seedReversi(a));
+		await runSection('articles', () => seedArticles(a));
+		await runSection('discovery', () => seedDiscovery(a, db));
+		await runSection('chat', () => seedChat(a, db));
+		await runSection('adminRoom', () => seedAdminRoom(a, db));
+		await runSection('wallet', () => seedWallet(a, db));
+		await runSection('redPackets', () => seedRedPackets(a, db));
+		await runSection('checkin', () => seedCheckin(a));
+		await runSection('shop', () => seedShop(a));
+		await runSection('feedback', () => seedFeedback(a));
+		await runSection('moderation', () => seedModeration(a, db));
+		await runSection('gallery', () => seedGallery(a));
+		await runSection('personal', () => seedPersonal(a));
+		await runSection('privateAccount', () => seedPrivateAccount(a));
+		await runSection('emojis', () => seedEmojis(a, db));
+		await runSection('mediaNotes', () => seedMediaNotes(a, db));
+		await runSection('channelLife', () => seedChannelLife(a, db));
+		await runSection('pages', () => seedPages(a, db));
+		await runSection('plays', () => seedPlays(a));
+		await runSection('moreGallery', () => seedMoreGallery(a));
+		await runSection('extras', () => seedExtras(a, db));
+		await runSection('lifecycle', () => seedLifecycle(a, db, redis));
+		await runSection('timelineLife', () => seedTimelineLife(a, db, redis));
+		await runSection('integrationData', () => seedIntegrationData(a, db));
+		await runSection('profileExtras', () => seedProfileExtras(a, db));
+		await runSection('adCreatives', () => seedAdCreatives(a, db));
+		await runSection('views', () => seedViews(a, db));
+		await runSection('socialBoundaries', () => seedSocialBoundaries(a));
 		await verifySeedData(a, db, redis);
 		if (stats.failed === 0) {
-			await api('i/registry/set', { key: 'community_version', value: SEED_VERSION, scope: MARKER_SCOPE }, admin.token);
+			manifest.verifiedAt = new Date().toISOString();
+			await journal.persist(manifest);
 		}
 		console.log(`\n完成：成功 ${stats.ok}，跳过 ${stats.skipped}，失败 ${stats.failed}`);
-		console.log(`社区账号（密码均为 ${PASSWORD}）：${ACCOUNTS.filter(account => a[account.key]).map(account => account.username).join('、')}`);
+		console.log(`社区账号（初始密码 ${PASSWORD}，已有密码不改写）：${ACCOUNTS.filter(account => a[account.key]).map(account => account.username).join('、')}`);
 		if (stats.failed > 0) process.exitCode = 1;
 	} finally {
-		await redis.quit();
-		await db.end();
+		try {
+			if (redis) await redis.quit();
+		} finally {
+			if (db) await db.end();
+		}
 	}
 }
 
-await main();
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+	await main().catch(error => {
+		console.error(`种子写入失败：${error.message}`);
+		process.exitCode = 1;
+	});
+}

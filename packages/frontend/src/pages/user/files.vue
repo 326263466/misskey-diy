@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div class="_pageBody">
 	<div>
-		<MkPagination v-slot="{items}" :paginator="paginator" withControl controlCard pageEmpty>
+		<MkPagination v-slot="{items}" :paginator="paginator" :controlTarget="toolbarTarget" withControl controlCard pageEmpty>
 			<div :class="$style.stream">
 				<MkNoteMediaGrid v-for="note in items" :note="note" square/>
 			</div>
@@ -22,9 +22,12 @@ import MkNoteMediaGrid from '@/components/MkNoteMediaGrid.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { Paginator } from '@/utility/paginator.js';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	user: Misskey.entities.UserDetailed;
-}>();
+	toolbarTarget?: HTMLElement | null;
+}>(), {
+	toolbarTarget: null,
+});
 
 const paginator = markRaw(new Paginator('users/notes', {
 	limit: 15,

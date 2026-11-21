@@ -7,6 +7,12 @@ import { Injectable } from '@nestjs/common';
 import { FeedbackService } from '@/core/FeedbackService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+
+const response = paginationResponse({
+	type: 'array', optional: false, nullable: false,
+	items: { type: 'object', optional: false, nullable: false, ref: 'Feedback' },
+});
 
 export const meta = {
 	tags: ['feedback'],
@@ -17,10 +23,9 @@ export const meta = {
 		signinRequired: { message: 'Sign in to view your feedback.', code: 'CREDENTIAL_REQUIRED', id: '41ed0a69-5f10-4d45-a4d0-ddf84789e701', httpStatusCode: 401 },
 	},
 	res: {
-		type: 'object', optional: false, nullable: false,
+		...response,
 		properties: {
-			items: { type: 'array', optional: false, nullable: false, items: { type: 'object', optional: false, nullable: false, ref: 'Feedback' } },
-			total: { type: 'integer', optional: false, nullable: false },
+			...response.properties,
 			counts: {
 				type: 'object', optional: false, nullable: false,
 				properties: {
@@ -38,8 +43,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
-		offset: { type: 'integer', minimum: 0, default: 0 },
+		...paginationParams,
 		query: { type: 'string', maxLength: 100 },
 		category: { type: 'string', enum: ['bug', 'feature', 'other'] },
 		status: { type: 'string', enum: ['open', 'inProgress', 'resolved', 'closed'] },

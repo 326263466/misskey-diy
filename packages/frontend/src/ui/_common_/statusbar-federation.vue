@@ -63,9 +63,9 @@ const key = ref(0);
 const tick = () => {
 	misskeyApi('federation/instances', {
 		sort: '+latestRequestReceivedAt',
-		limit: 30,
+		pageSize: 30,
 	}).then(res => {
-		instances.value = res;
+		instances.value = res.items;
 		fetching.value = false;
 		key.value++;
 	});

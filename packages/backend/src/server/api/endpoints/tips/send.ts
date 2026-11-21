@@ -16,6 +16,7 @@ export const meta = {
 	errors: {
 		noSuchUser: { message: 'No such user.', code: 'NO_SUCH_USER', id: 'ce3c213d-a9ca-4b4b-b707-617a21b80c2f' },
 		notAllowed: { message: 'These accounts cannot send or receive tips.', code: 'WALLET_NOT_ALLOWED', id: 'cfbffdb9-55f3-4b0b-b0d6-c34430bf2f72' },
+		tippingDisabled: { message: 'This user has disabled tips.', code: 'TIPPING_DISABLED', id: 'aee02fb1-dad3-42df-ab87-a14ce4ece604' },
 		invalidAmount: { message: 'Supply 1 to 1000 points with at most two decimal places and a message of up to 100 characters.', code: 'INVALID_AMOUNT', id: '6d7fd834-b4b1-47d2-8dd1-37ac9f7465cc' },
 		insufficientBalance: { message: 'Not enough points.', code: 'INSUFFICIENT_BALANCE', id: 'b8da13f3-44ef-4b2e-bf57-fad2d0a7e60b' },
 		balanceLimit: { message: 'The recipient wallet balance would exceed the limit.', code: 'BALANCE_LIMIT_EXCEEDED', id: '6bfae74c-2a10-470a-b1c2-2dab39f35dc2' },
@@ -51,6 +52,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			} catch (error) {
 				if (error instanceof WalletService.NoSuchUserError) throw new ApiError(meta.errors.noSuchUser);
 				if (error instanceof WalletService.NotAllowedError) throw new ApiError(meta.errors.notAllowed);
+				if (error instanceof TipService.TippingDisabledError) throw new ApiError(meta.errors.tippingDisabled);
 				if (error instanceof WalletService.InvalidAmountError) throw new ApiError(meta.errors.invalidAmount);
 				if (error instanceof WalletService.InsufficientBalanceError) throw new ApiError(meta.errors.insufficientBalance);
 				if (error instanceof WalletService.BalanceLimitError) throw new ApiError(meta.errors.balanceLimit);

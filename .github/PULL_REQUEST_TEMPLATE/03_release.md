@@ -2,19 +2,19 @@
 This is a release PR.
 
 For more information on the release instructions, please see:
-https://github.com/misskey-dev/misskey/blob/develop/CONTRIBUTING.md#release
+https://github.com/misskey-dev/misskey/blob/develop/docs/contributing/maintainer-guide.md#release
 
 ## For reviewers
-- CHANGELOGに抜け漏れは無いか
-- バージョンの上げ方は適切か
-- 他にこのリリースに含めなければならない変更は無いか
-- 全体的な変更内容を俯瞰し問題は無いか
-- レビューされていないコミットがある場合は、それが問題ないか
-- 最終的な動作確認を行い問題は無いか
+- CHANGELOG 是否有遗漏
+- 版本号升级是否正确
+- 是否还有应纳入本次发布的变更
+- 从整体看，变更是否存在问题
+- 是否有未经审查的提交，其内容是否妥当
+- 最终功能验证是否发现问题
 
-などを確認し、リリースする準備が整っていると思われる場合は approve してください。
+完成以上检查，认为已准备好发布时，请 approve。
 
 ## Checklist
-- [ ] package.jsonのバージョンが正しく更新されている
-- [ ] CHANGELOGが過不足無く更新されている
-- [ ] CIが全て通っている
+- [ ] package.json 版本号已正确更新
+- [ ] CHANGELOG 已完整、准确更新
+- [ ] 所有 CI 检查通过

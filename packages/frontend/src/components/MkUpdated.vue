@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkModal ref="modal" preferType="dialog" :zPriority="'middle'" @click="modal?.close()" @closed="emit('closed')">
-	<div :class="$style.root">
+	<div class="_dialogSurface" :class="$style.root">
 		<div :class="$style.title"><MkSparkle>{{ i18n.tsx.instanceUpgraded({ name: instance.name || instanceName }) }}</MkSparkle></div>
 		<div :class="$style.version">✨{{ version }}🚀</div>
 		<div v-if="isBeta" :class="$style.beta">{{ i18n.ts.thankYouForTestingBeta }}</div>
@@ -55,7 +55,10 @@ onMounted(() => {
 </script>
 
 <style lang="scss" module>
+@use '@/styles/dialog.scss' as dialog;
+
 .root {
+	@include dialog.surface;
 	margin: auto;
 	position: relative;
 	padding: 32px;
@@ -63,8 +66,6 @@ onMounted(() => {
 	max-width: 480px;
 	box-sizing: border-box;
 	text-align: center;
-	background: var(--MI_THEME-panel);
-	border-radius: var(--MI-radius);
 }
 
 .title {

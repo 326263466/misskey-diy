@@ -60,7 +60,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps) => {
 			const now = Date.now();
-			// 结果对所有人相同并会被缓存：只计入公开和首页可见的帖子，不按查看者过滤。
+			// 结果对所有人相同并会被缓存，统一使用匿名访问范围。
 			const query = this.notesRepository.createQueryBuilder('note')
 				.innerJoin('note.user', 'user')
 				.leftJoin('note.reply', 'reply')
@@ -71,12 +71,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.addSelect('COUNT(*) FILTER (WHERE note.id >= :weekId)', 'week')
 				.addSelect('COUNT(*) FILTER (WHERE note.id >= :todayId)', 'today')
 				.where(':tag <@ note.tags', { tag: [normalizeTag(ps.tag)] })
-				.andWhere('note.visibility IN (\'public\', \'home\')')
 				.setParameters({
-					weekId: this.idService.gen(now - DAY * 7),
-					todayId: this.idService.gen(now - DAY),
+					weekId: this.idService.getTimeBoundary(now - DAY * 7),
+					todayId: this.idService.getTimeBoundary(now - DAY),
 				});
-			this.queryService.generateBaseNoteFilteringQuery(query, null);
+			this.queryService.generatePublicNoteQueryForVisitor(query, now);
 
 			const row = await query.getRawOne<{ total: string; week: string; today: string }>();
 			return {

@@ -4,19 +4,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="480" :height="560" :closeOnBackdrop="joiningId == null" @close="close" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :width="480" :height="560" autoHeight :closeOnBackdrop="joiningId == null" @close="close" @closed="emit('closed')">
 	<template #header>{{ i18n.ts._chat.searchRooms }}</template>
 	<div :class="$style.body">
 		<form role="search" :class="$style.search" @submit.prevent="submitSearch">
-			<MkInput v-model="query" type="search" :autofocus="true" :placeholder="i18n.ts._chat.searchRoomsPlaceholder" :maxLength="256" :disabled="joiningId != null" :class="$style.searchInput" @enter="submitSearch">
-				<template #label>{{ i18n.ts._chat.searchRooms }}</template>
+			<MkInput v-model="query" type="search" :placeholder="i18n.ts._chat.searchRoomsPlaceholder" :maxLength="256" :disabled="joiningId != null" :class="$style.searchInput" @enter="submitSearch" @compositionstart="composing = true" @compositionend="composing = false">
 				<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
 			</MkInput>
 		</form>
 		<section :aria-label="i18n.ts.searchResult" :class="$style.results">
 			<MkLoading v-if="fetching"/>
 			<MkError v-else-if="failed" @retry="search"/>
-			<MkResult v-else-if="rooms.length === 0" type="empty" :text="i18n.ts._chat.noRooms"/>
+			<MkResult v-else-if="rooms.length === 0" type="empty" :text="i18n.ts._chat.noRooms" :class="$style.empty"/>
 			<article v-for="room in rooms" :key="room.id" class="_panel _card" :class="$style.room">
 				<img v-if="room.avatarUrl" :src="room.avatarUrl" alt="" :class="$style.avatar"/>
 				<MkAvatar v-else :user="room.owner" :link="false" :preview="false" :class="$style.avatar"/>
@@ -30,9 +29,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<MkButton small primary :disabled="joiningId != null || (!room.isMember && (room.joinPolicy === 'closed' || (!room.invitationExists && ((room.joinPolicy === 'approval' && room.joinRequestPending) || room.joinPolicy === 'invitation'))))" @click="select(room)">{{ joinLabel(room) }}</MkButton>
 			</article>
-			<div v-if="canFetchMore && !fetching && !fetchingMore && !failedMore && joiningId == null" v-appear="fetchMore" :class="$style.sentinel" aria-hidden="true"></div>
+			<div v-if="canFetchMore && !fetching && !fetchingMore && !failedMore && joiningId == null" v-appear.scroll="fetchMore" :class="$style.sentinel" aria-hidden="true"></div>
 			<MkLoading v-if="fetchingMore"/>
-			<MkButton v-else-if="failedMore" :disabled="joiningId != null" full @click="fetchMore">{{ i18n.ts.retry }}</MkButton>
+			<MkButton v-else-if="canFetchMore" :disabled="joiningId != null || fetching" full @click="fetchMore">{{ failedMore ? i18n.ts.retry : i18n.ts.loadMore }}</MkButton>
 		</section>
 	</div>
 </MkModalWindow>
@@ -48,6 +47,7 @@ import { misskeyApiWithErrorToast } from '@/utility/misskey-api-with-toast.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
+import { REMOTE_SEARCH_DELAY } from '@/composables/use-search-query.js';
 import * as os from '@/os.js';
 
 const emit = defineEmits<{
@@ -56,9 +56,9 @@ const emit = defineEmits<{
 }>();
 
 const PAGE_SIZE = 20;
-const SEARCH_DELAY = 300;
 const dialogEl = useTemplateRef('dialogEl');
 const query = ref('');
+const composing = ref(false);
 const rooms = ref<Misskey.entities.ChatRoom[]>([]);
 useGlobalEvent('chatRoomUpdated', room => {
 	const index = rooms.value.findIndex(item => item.id === room.id);
@@ -78,15 +78,21 @@ let searchController: AbortController | null = null;
 let disposed = false;
 
 function close() {
-	if (joiningId.value == null) dialogEl.value?.close();
+	if (joiningId.value != null) return;
+	disposed = true;
+	requestRevision++;
+	searchController?.abort();
+	window.clearTimeout(searchTimer);
+	dialogEl.value?.close();
 }
 
 function submitSearch() {
+	if (composing.value) return;
 	if (searchTimer != null || query.value.trim() !== searchedQuery || failed.value) void search();
 }
 
 async function search() {
-	if (joiningId.value != null || disposed) return;
+	if (joiningId.value != null || disposed || composing.value) return;
 	window.clearTimeout(searchTimer);
 	searchTimer = undefined;
 	searchController?.abort();
@@ -118,21 +124,24 @@ async function search() {
 }
 
 async function fetchMore() {
-	if (disposed || joiningId.value != null || fetching.value || fetchingMore.value || !canFetchMore.value) return;
+	if (disposed || composing.value || joiningId.value != null || fetching.value || fetchingMore.value || !canFetchMore.value) return;
 	const revision = requestRevision;
+	const controller = new AbortController();
+	searchController = controller;
 	const untilId = cursor;
 	fetchingMore.value = true;
 	failedMore.value = false;
 	try {
-		const result = await misskeyApiWithErrorToast('chat/rooms/search', { query: searchedQuery, limit: PAGE_SIZE, untilId });
-		if (disposed || revision !== requestRevision) return;
+		const result = await misskeyApi('chat/rooms/search', { query: searchedQuery, limit: PAGE_SIZE, untilId }, undefined, controller.signal);
+		if (disposed || controller.signal.aborted || revision !== requestRevision) return;
 		rooms.value.push(...result.filter(room => !rooms.value.some(existing => existing.id === room.id)));
 		canFetchMore.value = result.length === PAGE_SIZE && result.at(-1)?.id !== untilId;
 		cursor = result.at(-1)?.id;
 	} catch {
-		if (!disposed && revision === requestRevision) failedMore.value = true;
+		if (!disposed && !controller.signal.aborted && revision === requestRevision) failedMore.value = true;
 	} finally {
 		if (!disposed && revision === requestRevision) fetchingMore.value = false;
+		if (searchController === controller) searchController = null;
 	}
 }
 
@@ -145,7 +154,7 @@ function joinLabel(room: Misskey.entities.ChatRoom): string {
 }
 
 async function select(room: Misskey.entities.ChatRoom) {
-	if (joiningId.value != null) return;
+	if (disposed || fetching.value || joiningId.value != null) return;
 	if (room.isMember) {
 		emit('selected', room);
 		dialogEl.value?.close();
@@ -199,7 +208,9 @@ function scheduleSearch() {
 	requestRevision++;
 	searchController?.abort();
 	searchController = null;
-	if (joiningId.value != null || disposed) return;
+	fetching.value = false;
+	fetchingMore.value = false;
+	if (joiningId.value != null || disposed || composing.value) return;
 	const value = query.value.trim();
 	if (!value) {
 		void search();
@@ -211,10 +222,10 @@ function scheduleSearch() {
 	failedMore.value = false;
 	canFetchMore.value = false;
 	rooms.value = [];
-	searchTimer = window.setTimeout(() => { void search(); }, SEARCH_DELAY);
+	searchTimer = window.setTimeout(() => { void search(); }, REMOTE_SEARCH_DELAY);
 }
 
-watch(query, scheduleSearch);
+watch([() => query.value.trim(), composing], scheduleSearch, { flush: 'sync' });
 
 onMounted(() => { void search(); });
 onBeforeUnmount(() => {
@@ -250,6 +261,8 @@ onBeforeUnmount(() => {
 	min-height: 0;
 	padding: 0 16px 16px;
 }
+
+.empty { padding: 0; }
 
 .sentinel { height: 1px; }
 

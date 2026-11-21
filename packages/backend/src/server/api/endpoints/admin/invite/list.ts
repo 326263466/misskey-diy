@@ -5,6 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 import type { RegistrationTicketsRepository } from '@/models/_.js';
 import { InviteCodeEntityService } from '@/core/entities/InviteCodeEntityService.js';
 import { DI } from '@/di-symbols.js';
@@ -16,7 +17,7 @@ export const meta = {
 	requireModerator: true,
 	kind: 'read:admin:invite-codes',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -24,14 +25,13 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'InviteCode',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 30 },
-		offset: { type: 'integer', default: 0 },
+		...paginationParams,
 		type: { type: 'string', enum: ['unused', 'used', 'expired', 'all'], default: 'all' },
 		sort: { type: 'string', enum: ['+createdAt', '-createdAt', '+usedAt', '-usedAt'] },
 	},
@@ -57,20 +57,21 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				case 'expired': query.andWhere('ticket.expiresAt < :now', { now: new Date() }); break;
 			}
 
+			const total = await query.clone().getCount();
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
+
 			switch (ps.sort) {
 				case '+createdAt': query.orderBy('ticket.id', 'DESC'); break;
 				case '-createdAt': query.orderBy('ticket.id', 'ASC'); break;
-				case '+usedAt': query.orderBy('ticket.usedAt', 'DESC', 'NULLS LAST'); break;
-				case '-usedAt': query.orderBy('ticket.usedAt', 'ASC', 'NULLS FIRST'); break;
+				case '+usedAt': query.orderBy('ticket.usedAt', 'DESC', 'NULLS LAST').addOrderBy('ticket.id', 'DESC'); break;
+				case '-usedAt': query.orderBy('ticket.usedAt', 'ASC', 'NULLS FIRST').addOrderBy('ticket.id', 'ASC'); break;
 				default: query.orderBy('ticket.id', 'DESC'); break;
 			}
 
-			query.limit(ps.limit);
-			query.offset(ps.offset);
+			const tickets = await query.skip((page - 1) * ps.pageSize).take(ps.pageSize).getMany();
 
-			const tickets = await query.getMany();
-
-			return await this.inviteCodeEntityService.packMany(tickets, me);
+			const items = await this.inviteCodeEntityService.packMany(tickets, me);
+			return { items, total, page, pageSize: ps.pageSize };
 		});
 	}
 }

@@ -4,13 +4,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" @close="cancel()" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" autoHeight @close="cancel()" @closed="emit('closed')">
 	<template #header>:{{ emoji.name }}:</template>
 	<template #default>
 		<div class="_spacer _spacerCard">
 			<div style="display: flex; flex-direction: column; gap: 1em;">
 				<div :class="$style.emojiImgWrapper">
-					<MkCustomEmoji :name="emoji.name" :normal="true" :useOriginalSize="true" style="height: 100%;"></MkCustomEmoji>
+					<MkCustomEmoji :name="emoji.name" :normal="true" :useOriginalSize="true" :class="$style.emojiImg"/>
 				</div>
 				<MkKeyValue :copy="`:${emoji.name}:`">
 					<template #key>{{ i18n.ts.name }}</template>
@@ -84,11 +84,18 @@ function cancel() {
 <style lang="scss" module>
 .emojiImgWrapper {
   max-width: 100%;
-  height: 40cqh;
   background-image: repeating-linear-gradient(45deg, transparent, transparent 8px, light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.05)) 8px, light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.05)) 14px);
   border-radius: var(--MI-radius);
   margin: auto;
   overflow-y: hidden;
+}
+
+.emojiImgWrapper > .emojiImg {
+	display: block;
+	max-width: 100%;
+	max-height: min(200px, 40dvh);
+	height: auto;
+	object-fit: contain;
 }
 
 .aliases {

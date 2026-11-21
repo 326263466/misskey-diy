@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader contentCard :overridePageMetadata="{ title: announcement?.title ?? i18n.ts.announcements, icon: 'ti ti-speakerphone' }" :actions="headerActions" :tabs="headerTabs">
 	<div class="_pageBody">
 		<Transition
 			:enterActiveClass="prefer.s.animation ? $style.fadeEnterActive : ''"
@@ -13,9 +13,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:leaveToClass="prefer.s.animation ? $style.fadeLeaveTo : ''"
 			mode="out-in"
 		>
-			<div v-if="announcement" :key="announcement.id" class="_panel" :class="$style.announcement">
+			<div v-if="announcement" :key="announcement.id">
 				<div v-if="announcement.forYou" :class="$style.forYou"><i class="ti ti-pin"></i> {{ i18n.ts.forYou }}</div>
-				<div :class="$style.header">
+				<div :class="$style.status">
 					<span v-if="$i && !announcement.silence && !announcement.isRead" style="margin-right: 0.5em;">🆕</span>
 					<span style="margin-right: 0.5em;">
 						<i v-if="announcement.icon === 'info'" class="ti ti-info-circle"></i>
@@ -23,7 +23,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<i v-else-if="announcement.icon === 'error'" class="ti ti-circle-x" style="color: var(--MI_THEME-error);"></i>
 						<i v-else-if="announcement.icon === 'success'" class="ti ti-check" style="color: var(--MI_THEME-success);"></i>
 					</span>
-					<Mfm :text="announcement.title" class="_selectable"/>
 				</div>
 				<div :class="$style.content">
 					<Mfm :text="announcement.text" class="_selectable"/>
@@ -42,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 			<MkError v-else-if="error" @retry="_fetch_()"/>
-			<MkLoading v-else/>
+			<MkLoading v-else page data-content-loading/>
 		</Transition>
 	</div>
 </PageWithHeader>
@@ -128,8 +127,6 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
-@use '@/styles/card-header.scss';
-
 .fadeEnterActive,
 .fadeLeaveActive {
 	transition: opacity 0.125s ease;
@@ -137,10 +134,6 @@ definePage(() => ({
 .fadeEnterFrom,
 .fadeLeaveTo {
 	opacity: 0;
-}
-
-.announcement {
-	padding: 0 var(--MI-cardPadding) var(--MI-cardPadding);
 }
 
 .forYou {
@@ -152,8 +145,10 @@ definePage(() => ({
 	color: #d28a3f;
 }
 
-.header {
-	@include card-header.title;
+.status {
+	display: flex;
+	align-items: center;
+	margin-bottom: var(--MI-marginHalf);
 }
 
 .content {

@@ -19,103 +19,103 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton small :disabled="loading || redeeming" @click="loadBalance">{{ i18n.ts.retry }}</MkButton>
 		</div>
 		<section class="_gaps" :aria-label="i18n.ts._benefits.history">
-			<div :class="$style.historyHead">
-				<h2>{{ i18n.ts._benefits.history }}</h2>
-				<MkA to="/my/checkin" class="_link">{{ i18n.ts._checkin.dailyCheckin }}</MkA>
-			</div>
-			<div :class="$style.filters" role="group" :aria-label="i18n.ts.filter">
-				<button v-for="tab in historyTabs" :key="tab.key" type="button" class="_button _tabUnderline" :class="[$style.filterTab, { [$style.filterTabActive]: historyType === tab.key }]" :aria-pressed="historyType === tab.key" @click="selectHistory(tab.key)">{{ tab.label }}</button>
-			</div>
-			<MkLoading v-if="historyLoading && !history.length"/>
-			<div v-if="historyError" class="_gaps_s" role="alert">
-				<MkInfo warn>{{ i18n.ts._checkin._history.loadFailed }}</MkInfo>
-				<MkButton @click="historyList.retry">{{ i18n.ts.retry }}</MkButton>
-			</div>
-			<MkResult v-if="!historyLoading && !historyError && history.length === 0" type="empty" :text="i18n.ts._checkin._history.empty"/>
-			<ul v-if="history.length" :class="$style.history" data-testid="benefits-history">
-				<li v-for="entry in history" :key="entry.id" :class="$style.record">
-					<div :class="$style.recordHeading">
-						<strong v-if="entry.kind === 'redemption'">{{ i18n.ts._checkin._history.sourceRedemption }}</strong>
-						<strong v-else>{{ historyType === 'use' ? i18n.tsx._checkin.makeupDate({ date: entry.date ?? '' }) : sourceLabel(entry.source) }}</strong>
-						<span :class="[$style.amount, { [$style.amountIn]: historyType !== 'use' }]">{{ entry.kind === 'redemption' ? benefitRewardLabel(entry.rewardType, entry.amount) : `${historyType === 'use' ? '-' : '+'}${entry.amount.toLocaleString()}` }}</span>
+			<MkStickyContainer>
+				<template #header>
+					<div class="_gaps" :class="$style.historyToolbar">
+						<div :class="$style.historyHead">
+							<h2>{{ i18n.ts._benefits.history }}</h2>
+							<MkA to="/checkin" class="_link">{{ i18n.ts._checkin.dailyCheckin }}</MkA>
+						</div>
+						<div class="_tabList" :class="$style.filters" role="group" :aria-label="i18n.ts.filter">
+							<button v-for="tab in historyTabs" :key="tab.key" type="button" class="_button _tabUnderline" :class="[$style.filterTab, { [$style.filterTabActive]: historyType === tab.key, _tabUnderlineAnimated: prefer.s.animation }]" :aria-pressed="historyType === tab.key" @click="selectHistory(tab.key)">{{ tab.label }}</button>
+						</div>
 					</div>
-					<div :class="$style.recordDetail">
-						<MkTime :time="entry.createdAt" mode="detail"/>
-						<span v-if="entry.kind === 'card' && entry.pointsSpent != null">{{ i18n.ts._checkin._history.pointsSpent }}: {{ entry.pointsSpent.toLocaleString() }}</span>
-					</div>
-					<dl v-if="entry.kind === 'card' && historyType === 'earned'" :class="$style.recordStats">
-						<div><dt>{{ i18n.ts._checkin._history.remaining }}</dt><dd>{{ entry.remaining?.toLocaleString() ?? i18n.ts.unknown }}</dd></div>
-						<div><dt>{{ i18n.ts._checkin._history.used }}</dt><dd>{{ entry.used?.toLocaleString() ?? i18n.ts.unknown }}</dd></div>
-						<div v-if="entry.revoked"><dt>{{ i18n.ts._checkin._history.revoked }}</dt><dd>{{ entry.revoked.toLocaleString() }}</dd></div>
-					</dl>
-				</li>
-			</ul>
-			<p v-if="!historyLoading && !historyError && history.some(entry => entry.kind === 'card' && entry.source === 'legacy')" :class="$style.description">{{ i18n.ts._checkin._history.legacyDescription }}</p>
-			<MkLoading v-if="historyLoading && history.length"/>
-			<div v-if="historyList.canLoad.value && historyList.hasMore.value && !historyLoading && !historyError && !redeeming" v-appear="historyList.loadMore" :class="$style.sentinel" aria-hidden="true"></div>
+				</template>
+				<MkPagination :paginator="historyPaginator" :disabled="redeeming" inPageFooter>
+					<template #error><div class="_gaps_s" role="alert"><MkInfo warn>{{ i18n.ts._checkin._history.loadFailed }}</MkInfo><MkButton @click="historyPaginator.reload">{{ i18n.ts.retry }}</MkButton></div></template>
+					<template #empty><MkResult type="empty" :text="i18n.ts._checkin._history.empty"/></template>
+					<template #default="{ items }">
+						<ul :class="$style.history" data-testid="benefits-history">
+							<li v-for="entry in getHistoryEntries(items)" :key="entry.id" :class="$style.record">
+								<div :class="$style.recordHeading">
+									<strong v-if="entry.kind === 'redemption'">{{ i18n.ts._checkin._history.sourceRedemption }}</strong>
+									<strong v-else>{{ historyType === 'use' ? i18n.tsx._checkin.makeupDate({ date: entry.date ?? '' }) : sourceLabel(entry.source) }}</strong>
+									<span :class="[$style.amount, { [$style.amountIn]: historyType !== 'use' }]">{{ entry.kind === 'redemption' ? benefitRewardLabel(entry.rewardType, entry.amount) : `${historyType === 'use' ? '-' : '+'}${entry.amount.toLocaleString()}` }}</span>
+								</div>
+								<div :class="$style.recordDetail">
+									<MkTime :time="entry.createdAt" mode="detail"/>
+								</div>
+								<dl v-if="entry.kind === 'card' && historyType === 'earned'" :class="$style.recordStats">
+									<div><dt>{{ i18n.ts._checkin._history.remaining }}</dt><dd>{{ entry.remaining?.toLocaleString() ?? i18n.ts.unknown }}</dd></div>
+									<div><dt>{{ i18n.ts._checkin._history.used }}</dt><dd>{{ entry.used?.toLocaleString() ?? i18n.ts.unknown }}</dd></div>
+									<div v-if="entry.revoked"><dt>{{ i18n.ts._checkin._history.revoked }}</dt><dd>{{ entry.revoked.toLocaleString() }}</dd></div>
+								</dl>
+							</li>
+						</ul>
+						<p v-if="historyType !== 'redemption' && getHistoryEntries(items).some(entry => entry.kind === 'card' && entry.source === 'legacy')" :class="$style.description">{{ i18n.ts._checkin._history.legacyDescription }}</p>
+					</template>
+				</MkPagination>
+			</MkStickyContainer>
 		</section>
 	</section>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, inject, markRaw, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkInfo from '@/components/MkInfo.vue';
+import MkPagination from '@/components/MkPagination.vue';
 import { DI } from '@/di.js';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { publishCheckinStatus } from '@/composables/use-checkin-status.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { useInfiniteList } from '@/composables/use-infinite-list.js';
-import { usePageHistoryRestore } from '@/composables/use-page-history-restore.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
+import type { IPagedPaginator } from '@/utility/paged-paginator.js';
 import { benefitRewardLabel } from '@/utility/benefits.js';
+import { prefer } from '@/preferences.js';
 
 type HistoryEntry =
 	| ({ kind: 'redemption' } & entities.IBenefitsHistoryResponse['items'][number])
 	| ({ kind: 'card' } & entities.ICheckinHistoryResponse['items'][number]);
+type HistoryItem = entities.IBenefitsHistoryResponse['items'][number] | entities.ICheckinHistoryResponse['items'][number];
 
 const account = ensureSignin();
 const loading = ref(false);
 const loadError = ref(false);
 const code = ref('');
-const normalizedCode = computed(() => code.value.trim().toUpperCase());
-const validCode = computed(() => /^[A-F0-9]{32}$/.test(normalizedCode.value));
+const trimmedCode = computed(() => code.value.trim());
+const validCode = computed(() => /^[A-F0-9]{32}$/i.test(trimmedCode.value));
 const redeeming = ref(false);
 const redemptionMessage = ref('');
 const redeemError = ref('');
-const historyType = ref<'redemption' | 'earned' | 'exchange' | 'use'>('redemption');
+const historyType = ref<'redemption' | 'earned' | 'use'>('redemption');
 const historyTabs = computed(() => [
 	{ key: 'redemption', label: i18n.ts._benefits.redemptionHistory },
 	{ key: 'earned', label: i18n.ts._benefits.cardsEarned },
 	{ key: 'use', label: i18n.ts._benefits.cardsUsed },
-	{ key: 'exchange', label: i18n.ts._benefits.pointsExchange },
 ] as const);
-const pageSize = 10;
-const historyList = useInfiniteList<HistoryEntry, number>(async (cursor, signal) => {
-	const offset = cursor ?? 0;
-	if (historyType.value === 'redemption') {
-		const result = await misskeyApi('i/benefits/history', { limit: pageSize, offset }, undefined, signal);
-		const next = offset + result.items.length;
-		return { items: result.items.map(entry => ({ kind: 'redemption' as const, ...entry })), next: result.items.length > 0 && next < result.total && next <= 100000 ? next : null };
-	}
-	const result = await misskeyApi('i/checkin-history', { type: historyType.value, limit: pageSize, offset }, undefined, signal);
-	const next = offset + result.items.length;
-	return { items: result.items.map(entry => ({ kind: 'card' as const, ...entry })), next: result.items.length > 0 && next < result.total && next <= 100000 ? next : null };
-});
-const { items: history, loading: historyLoading, error: historyError } = historyList;
+const redemptionHistory = markRaw(new PagedPaginator('i/benefits/history', { pageSize: 10 }));
+const cardHistory = markRaw(new PagedPaginator('i/checkin-history', {
+	pageSize: 10,
+	computedParams: computed(() => ({ type: historyType.value === 'use' ? 'use' : 'earned' })),
+}));
+const historyPaginator = computed<IPagedPaginator<HistoryItem>>(() => historyType.value === 'redemption' ? redemptionHistory : cardHistory);
 const pageActive = inject(DI.pageActive, ref(true));
-const historyRestoring = usePageHistoryRestore();
 let active = true;
 let mounted = false;
 let balanceRequest = 0;
 
+function getHistoryEntries(items: HistoryItem[]): HistoryEntry[] {
+	return items.map<HistoryEntry>(entry => 'rewardType' in entry ? { kind: 'redemption', ...entry } : { kind: 'card', ...entry });
+}
+
 function sourceLabel(source: entities.ICheckinHistoryResponse['items'][number]['source']) {
 	const labels = {
-		exchange: i18n.ts._checkin._history.sourceExchange,
 		reward: i18n.ts._checkin._history.sourceReward,
 		redemption: i18n.ts._checkin._history.sourceRedemption,
 		legacy: i18n.ts._checkin._history.sourceLegacy,
@@ -138,7 +138,7 @@ async function loadBalance() {
 	}
 }
 
-function loadHistory() { return historyList.refresh(); }
+function loadHistory() { return historyPaginator.value.reload(); }
 
 async function redeem() {
 	if (!mounted || redeeming.value) return;
@@ -152,13 +152,15 @@ async function redeem() {
 	++balanceRequest;
 	loading.value = false;
 	try {
-		const result = await misskeyApi('i/benefits/redeem', { code: normalizedCode.value });
+		const result = await misskeyApi('i/benefits/redeem', { code: trimmedCode.value });
 		if (!mounted) return;
 		loadError.value = false;
 		redemptionMessage.value = result.newlyRedeemed ? i18n.tsx._benefits.redeemSucceeded({ reward: benefitRewardLabel(result.rewardType, result.amount) }) : i18n.ts._benefits.alreadyRedeemed;
 		code.value = '';
+		const refreshHistory = historyType.value === 'redemption';
+		redemptionHistory.page.value = 1;
 		historyType.value = 'redemption';
-		void historyList.reset();
+		if (refreshHistory) void redemptionHistory.reset();
 		void loadBalance();
 	} catch (cause) {
 		if (!mounted) return;
@@ -181,31 +183,26 @@ async function redeem() {
 function selectHistory(type: typeof historyType.value) {
 	if (historyType.value === type) return;
 	historyType.value = type;
-	void historyList.reset();
 }
 
-function refreshPage(preserveHistory: boolean) {
+function refresh() {
 	if (!mounted || !active || !pageActive.value || redeeming.value || window.document.visibilityState === 'hidden') return;
 	void loadBalance();
-	if (preserveHistory && history.value.length > 0) {
-		if (historyError.value && !historyLoading.value) void historyList.retry();
-	} else if (!preserveHistory || !historyLoading.value) {
-		void loadHistory();
-	}
+	void loadHistory();
 }
 
-function refresh() { refreshPage(false); }
+function refreshBalanceOnActivation() {
+	if (mounted && active && pageActive.value && !redeeming.value && window.document.visibilityState !== 'hidden') void loadBalance();
+}
 
-function refreshOnActivation() { refreshPage(historyRestoring.value); }
-
-watch(pageActive, value => { if (value) refreshOnActivation(); });
+watch(pageActive, value => { if (value) refreshBalanceOnActivation(); });
 onMounted(() => {
 	mounted = true;
-	refresh();
+	void loadBalance();
 	window.addEventListener('focus', refresh);
 	window.addEventListener('online', refresh);
 });
-onActivated(() => { const wasInactive = !active; active = true; if (wasInactive) refreshOnActivation(); });
+onActivated(() => { const wasInactive = !active; active = true; if (wasInactive) refreshBalanceOnActivation(); });
 onDeactivated(() => { active = false; });
 onUnmounted(() => {
 	mounted = false;
@@ -246,6 +243,11 @@ definePage(() => ({ title: i18n.ts._benefits.title, icon: 'ti ti-ticket' }));
 	min-width: 0;
 }
 
+.historyToolbar {
+	padding-bottom: var(--MI-margin);
+	background: var(--MI_THEME-panel);
+}
+
 .historyHead {
 	display: flex;
 	align-items: center;
@@ -256,13 +258,23 @@ definePage(() => ({ title: i18n.ts._benefits.title, icon: 'ti ti-ticket' }));
 
 .filters {
 	display: flex;
-	flex-wrap: wrap;
-	gap: var(--MI-margin);
-	border-bottom: var(--MI-divider);
+	align-items: center;
+	flex-wrap: nowrap;
+	justify-content: flex-end;
+	max-width: 100%;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
 }
 
 .filterTab {
-	padding: var(--MI-marginHalf) 0;
+	flex: none;
+	display: flex;
+	align-items: center;
+	height: 32px;
+	padding: 0;
+	font-size: 1em;
+	white-space: nowrap;
 	color: var(--MI_THEME-fgTransparentWeak);
 
 	&:hover { color: var(--MI_THEME-fg); }
@@ -314,5 +326,4 @@ definePage(() => ({ title: i18n.ts._benefits.title, icon: 'ti ti-ticket' }));
 	dd { margin: 0; }
 }
 
-.sentinel { height: 1px; }
 </style>

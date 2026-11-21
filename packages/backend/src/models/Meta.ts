@@ -710,11 +710,10 @@ export class MiMeta {
 	})
 	public federationHosts: string[];
 
-	@Column('varchar', {
-		length: 128,
-		default: 'local',
+	@Column('boolean', {
+		default: false,
 	})
-	public ugcVisibilityForVisitor: 'all' | 'local' | 'none';
+	public loginRequired: boolean;
 
 	@Column('varchar', {
 		length: 64,
@@ -771,7 +770,6 @@ export class MiMeta {
 		default: { },
 	})
 	public clientOptions: {
-		openGuestAccess?: boolean;
 		entrancePageStyle: 'classic' | 'simple';
 		showTimelineForVisitor: boolean;
 		showActivitiesForVisitor: boolean;

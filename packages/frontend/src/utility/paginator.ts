@@ -7,16 +7,23 @@ import { ref, shallowRef, triggerRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { ComputedRef, Ref, ShallowRef, UnwrapRef } from 'vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { deepEqual } from '@/utility/deep-equal.js';
 
 const MAX_ITEMS = 30;
 const MAX_QUEUE_ITEMS = 100;
-const FIRST_FETCH_LIMIT = 15;
-const SECOND_FETCH_LIMIT = 30;
+const DEFAULT_PAGE_SIZE = 15;
 
 export type MisskeyEntity = {
 	id: string;
 	createdAt: string;
 	_shouldInsertAd_?: boolean;
+};
+
+export type PaginatorPage<T> = {
+	items: T[];
+	hasMore?: boolean;
+	firstCursor?: string | null;
+	nextCursor?: string | null;
 };
 
 type AbsEndpointType = {
@@ -32,9 +39,10 @@ export type PaginatorCompatibleEndpoints = {
 	[K in PaginatorCompatibleEndpointPaths]: Misskey.Endpoints[K];
 };
 
-export type ExtractorFunction<P extends IPaginator, T> = (item: UnwrapRef<P['items']>[number]) => T;
+export type ExtractorFunction<P extends { items: Ref<unknown[]> }, T> = (item: UnwrapRef<P['items']>[number]) => T;
 
 export interface IPaginator<T = unknown, _T = T & MisskeyEntity> {
+	readonly kind: 'feed';
 	/**
 	 * 外部から直接操作しないでください
 	 */
@@ -49,6 +57,7 @@ export interface IPaginator<T = unknown, _T = T & MisskeyEntity> {
 	canFetchNewer: Ref<boolean>;
 	canSearch: boolean;
 	error: Ref<boolean>;
+	refreshError?: Ref<boolean>;
 	errorMessage?: Ref<string | null>;
 	computedParams: ComputedRef<Misskey.Endpoints[PaginatorCompatibleEndpointPaths]['req'] | null | undefined> | null;
 	initialId: MisskeyEntity['id'] | null;
@@ -78,6 +87,7 @@ export class Paginator<
 	T extends E['res'][number] & MisskeyEntity = E['res'][number] & MisskeyEntity,
 	SRef extends boolean = false,
 > implements IPaginator {
+	public readonly kind = 'feed' as const;
 	/**
 	 * 外部から直接操作しないでください
 	 */
@@ -93,10 +103,12 @@ export class Paginator<
 	public canFetchNewer = ref(false);
 	public canSearch = false;
 	public error = ref(false);
+	public refreshError = ref(false);
 	public errorMessage = ref<string | null>(null);
 	private getErrorMessage: (error: unknown) => string | null;
+	private beforeFetch: (() => Promise<void>) | undefined;
 	private endpoint: Endpoint;
-	private limit: number;
+	protected readonly limit: number;
 	private params: E['req'] | (() => E['req']);
 	public computedParams: ComputedRef<E['req'] | null | undefined> | null;
 	public initialId: MisskeyEntity['id'] | null = null;
@@ -112,10 +124,13 @@ export class Paginator<
 	public searchQuery = ref<null | string>('');
 	private searchParamName: keyof E['req'] | 'search';
 	private canFetchDetection: 'safe' | 'limit' | null = null;
-	private aheadQueue: T[] = [];
+	protected aheadQueue: T[] = [];
 	private useShallowRef: SRef;
 	private requestId = 0;
 	private nextOffset = 0;
+	private retainOnInit = false;
+	private lastInitScope: string | null = null;
+	private removedDuringInit = new Set<string>();
 
 	// 配列内の要素をどのような順序で並べるか
 	// newest: 新しいものが先頭 (default)
@@ -127,6 +142,7 @@ export class Paginator<
 		limit?: number;
 		params?: E['req'] | (() => E['req']);
 		getErrorMessage?: (error: unknown) => string | null;
+		beforeFetch?: () => Promise<void>;
 		computedParams?: ComputedRef<E['req'] | null | undefined>;
 
 		/**
@@ -153,6 +169,7 @@ export class Paginator<
 	}) {
 		this.endpoint = endpoint;
 		this.getErrorMessage = props.getErrorMessage ?? (() => null);
+		this.beforeFetch = props.beforeFetch;
 		this.useShallowRef = (props.useShallowRef ?? false) as SRef;
 		if (this.useShallowRef) {
 			this.items = shallowRef<T[]>([]);
@@ -160,7 +177,7 @@ export class Paginator<
 			this.items = ref<T[]>([]) as Ref<T[]>;
 		}
 
-		this.limit = props.limit ?? FIRST_FETCH_LIMIT;
+		this.limit = props.limit ?? DEFAULT_PAGE_SIZE;
 		this.params = props.params ?? {};
 		this.computedParams = props.computedParams ?? null;
 		this.order = ref(props.order ?? 'newest');
@@ -201,6 +218,34 @@ export class Paginator<
 		return this.items.value.map(x => x.id).sort().at(0);
 	}
 
+	protected getRequestCursor(direction: 'older' | 'newer'): string | null | undefined {
+		return direction === 'older' ? this.getOldestId() : this.getNewestId();
+	}
+
+	protected async fetchPage(data: E['req'], _direction: 'older' | 'newer', _limit: number): Promise<PaginatorPage<T>> {
+		const items = await misskeyApi<T[], Endpoint, E['req']>(this.endpoint, data);
+		return { items };
+	}
+
+	protected commitPage(_page: PaginatorPage<T>, _direction: 'older' | 'newer', _initial: boolean): void {
+	}
+
+	protected getInitialScope(data: E['req']): string {
+		return JSON.stringify({ ...data, recommendationId: undefined, order: this.order.value });
+	}
+
+	protected trimQueue(): void {
+		this.aheadQueue = this.aheadQueue.slice(0, MAX_QUEUE_ITEMS);
+	}
+
+	private pageHasProgress(page: PaginatorPage<T>, cursor: string | null | undefined, direction: 'older' | 'newer'): boolean {
+		if (page.nextCursor !== undefined) {
+			// 服务端游标的顺序不一定等于字符串顺序，只检查是否变化。
+			return page.nextCursor != null && page.nextCursor !== cursor;
+		}
+		return this.offsetMode || page.items.some(item => cursor == null || (direction === 'older' ? item.id < cursor : item.id > cursor));
+	}
+
 	private async hasMore(data: E['req'], items: T[], direction: 'older' | 'newer', limit: number): Promise<boolean> {
 		if (this.noPaging || items.length === 0) return false;
 		if (items.length >= limit) return true;
@@ -224,25 +269,14 @@ export class Paginator<
 
 	public async init(): Promise<void> {
 		const requestId = ++this.requestId;
-		this.nextOffset = 0;
-		this.fetching.value = true;
-		this.errorMessage.value = null;
-		this.items.value = [];
-		this.aheadQueue = [];
-		this.queuedAheadItemsCount.value = 0;
-		this.fetchingOlder.value = false;
-		this.fetchingNewer.value = false;
-		this.olderError.value = false;
-		this.newerError.value = false;
-		this.canFetchOlder.value = false;
-		this.canFetchNewer.value = false;
-
+		const direction = this.initialDirection;
+		const order = this.order.value;
 		const data: E['req'] = {
 			...(typeof this.params === 'function' ? this.params() : this.params),
 			...(this.computedParams ? this.computedParams.value : {}),
 			...(this.searchQuery.value != null && this.searchQuery.value.trim() !== '' ? { [this.searchParamName]: this.searchQuery.value } : {}),
-			limit: this.limit ?? FIRST_FETCH_LIMIT,
-			allowPartial: true,
+			limit: this.limit,
+			allowPartial: false,
 			...((this.initialId == null && this.initialDate == null) && this.initialDirection === 'newer' ? {
 				sinceId: '0',
 			} : this.initialDirection === 'newer' ? {
@@ -253,21 +287,52 @@ export class Paginator<
 				untilDate: this.initialDate ?? undefined,
 			} : {}),
 		};
+		// 推荐编号每次刷新都会改变，但查询范围未变时仍保留旧内容等待替换。
+		const scope = this.getInitialScope(data);
+		const retainItems = this.retainOnInit && this.lastInitScope === scope && this.items.value.length > 0;
+		const previousQueue = retainItems ? this.aheadQueue : [];
+		this.retainOnInit = false;
+		this.removedDuringInit.clear();
+		this.fetching.value = true;
+		this.refreshError.value = false;
+		this.errorMessage.value = null;
+		if (!retainItems) {
+			this.nextOffset = 0;
+			this.items.value = [];
+			this.canFetchOlder.value = false;
+			this.canFetchNewer.value = false;
+		}
+		this.aheadQueue = [];
+		this.queuedAheadItemsCount.value = 0;
+		this.fetchingOlder.value = false;
+		this.fetchingNewer.value = false;
+		this.olderError.value = false;
+		this.newerError.value = false;
 
-		const apiRes = (await misskeyApi(this.endpoint, data).catch(error => {
+		const page = await (async () => {
+			if (this.beforeFetch) await this.beforeFetch();
+			if (requestId !== this.requestId) return null;
+			return await this.fetchPage(data, direction, this.limit);
+		})().catch(error => {
 			if (requestId !== this.requestId) return null;
 			this.errorMessage.value = this.getErrorMessage(error);
-			this.error.value = true;
+			this.error.value = !retainItems;
+			this.refreshError.value = retainItems;
+			const seen = new Set(this.aheadQueue.map(item => item.id));
+			this.aheadQueue.push(...previousQueue.filter(item => !seen.has(item.id) && !this.removedDuringInit.has(item.id)));
+			this.trimQueue();
+			this.queuedAheadItemsCount.value = this.aheadQueue.length;
 			this.fetching.value = false;
 			return null;
-		})) as T[] | null;
+		});
 
-		if (requestId !== this.requestId || apiRes == null) {
+		if (requestId !== this.requestId || page == null) {
 			return;
 		}
+		const apiRes = page.items;
 
 		// 游标方向决定接口返回顺序，展示顺序可能与它相反。
-		if ((this.initialDirection === 'newer') !== (this.order.value === 'oldest')) {
+		if ((direction === 'newer') !== (order === 'oldest')) {
 			apiRes.reverse();
 		}
 
@@ -276,25 +341,47 @@ export class Paginator<
 			if (i === 3) item._shouldInsertAd_ = true;
 		}
 
-		this.pushItems(apiRes);
-
-		const canFetchMore = await this.hasMore(data, apiRes, this.initialDirection, this.limit);
+		const canFetchMore = page.hasMore ?? await this.hasMore(data, apiRes, direction, this.limit);
 		if (requestId !== this.requestId) return;
-		if (this.offsetMode) this.nextOffset = ((data as { offset?: number }).offset ?? 0) + apiRes.length;
-		(this.initialDirection === 'older' ? this.canFetchOlder : this.canFetchNewer).value = canFetchMore;
+		const previousItems = new Map(this.items.value.map(item => [item.id, item]));
+		const remainingItems = apiRes.filter(item => !this.removedDuringInit.has(item.id));
+		const nextItems = remainingItems.map(item => {
+			const previous = previousItems.get(item.id);
+			return previous && deepEqual(previous as Parameters<typeof deepEqual>[0], item as Parameters<typeof deepEqual>[0]) ? previous : item;
+		});
+		// 校验分页后一次替换，未变化的条目复用原引用，避免刷新时先卸载整张列表。
+		this.commitPage(page, direction, true);
+		this.replaceItems(nextItems, apiRes);
+		this.lastInitScope = scope;
+		this.nextOffset = 0;
+		if (this.offsetMode) this.nextOffset = ((data as { offset?: number }).offset ?? 0) + remainingItems.length;
+		this.canFetchOlder.value = false;
+		this.canFetchNewer.value = false;
+		(direction === 'older' ? this.canFetchOlder : this.canFetchNewer).value = canFetchMore;
 
 		this.error.value = false;
 		this.fetching.value = false;
 	}
 
 	public reload(): Promise<void> {
+		this.retainOnInit = true;
 		return this.init();
 	}
 
+	protected replaceItems(items: T[], _fetchedItems: T[]): void {
+		const seen = new Set<string>();
+		this.items.value = items.filter(item => {
+			if (seen.has(item.id)) return false;
+			seen.add(item.id);
+			return true;
+		});
+	}
+
 	public async fetchOlder(): Promise<void> {
-		if (!this.canFetchOlder.value || this.fetching.value || this.fetchingOlder.value || this.items.value.length === 0) return;
+		if (!this.canFetchOlder.value || this.fetching.value || this.fetchingOlder.value) return;
 		const requestId = this.requestId;
-		const oldestId = this.getOldestId();
+		const oldestId = this.getRequestCursor('older');
+		if (oldestId == null && (!this.offsetMode || this.items.value.length === 0)) return;
 		const offset = this.nextOffset;
 		this.fetchingOlder.value = true;
 		this.olderError.value = false;
@@ -303,7 +390,8 @@ export class Paginator<
 			...(typeof this.params === 'function' ? this.params() : this.params),
 			...(this.computedParams ? this.computedParams.value : {}),
 			...(this.searchQuery.value != null && this.searchQuery.value.trim() !== '' ? { [this.searchParamName]: this.searchQuery.value } : {}),
-			limit: SECOND_FETCH_LIMIT,
+			limit: this.limit,
+			allowPartial: false,
 			...(this.offsetMode ? {
 				offset,
 			} : {
@@ -312,25 +400,28 @@ export class Paginator<
 		};
 
 		this.errorMessage.value = null;
-		const apiRes = (await misskeyApi<T[], Endpoint, E['req']>(this.endpoint, data).catch(error => {
+		const page = await this.fetchPage(data, 'older', this.limit).catch(error => {
 			if (requestId === this.requestId) this.errorMessage.value = this.getErrorMessage(error);
 			return null;
-		})) as T[] | null;
+		});
 
 		if (requestId !== this.requestId) return;
-		if (apiRes == null) {
+		if (page == null) {
 			this.olderError.value = true;
 			this.fetchingOlder.value = false;
 			return;
 		}
+		const apiRes = page.items;
 
 		for (let i = 0; i < apiRes.length; i++) {
 			const item = apiRes[i];
 			if (i === 10) item._shouldInsertAd_ = true;
 		}
 
-		const canFetchMore = await this.hasMore(data, apiRes, 'older', SECOND_FETCH_LIMIT);
+		const hasMore = page.hasMore ?? await this.hasMore(data, apiRes, 'older', this.limit);
 		if (requestId !== this.requestId) return;
+		const canFetchMore = hasMore && this.pageHasProgress(page, oldestId, 'older');
+		this.commitPage(page, 'older', false);
 		// offset 按原始响应推进，避免去重或展示裁剪造成重复请求。
 		if (this.offsetMode) this.nextOffset = Math.max(this.nextOffset, offset + apiRes.length);
 		if (this.order.value === 'oldest') {
@@ -340,7 +431,7 @@ export class Paginator<
 		}
 
 		// ID 游标必须前进；offset 即使遇到重复页也已消费原始结果。
-		this.canFetchOlder.value = canFetchMore && (this.offsetMode || apiRes.some(item => oldestId == null || item.id < oldestId));
+		this.canFetchOlder.value = canFetchMore;
 		this.fetchingOlder.value = false;
 	}
 
@@ -349,7 +440,9 @@ export class Paginator<
 	} = {}): Promise<void> {
 		if (this.noPaging || this.fetching.value || this.fetchingNewer.value) return;
 		const requestId = this.requestId;
-		const newestId = this.getNewestId();
+		const newestId = this.getRequestCursor('newer');
+		const fromEmpty = newestId == null && !this.offsetMode;
+		const direction = fromEmpty ? 'older' : 'newer';
 		const offset = this.nextOffset;
 		this.fetchingNewer.value = true;
 		this.newerError.value = false;
@@ -358,7 +451,8 @@ export class Paginator<
 			...(typeof this.params === 'function' ? this.params() : this.params),
 			...(this.computedParams ? this.computedParams.value : {}),
 			...(this.searchQuery.value != null && this.searchQuery.value.trim() !== '' ? { [this.searchParamName]: this.searchQuery.value } : {}),
-			limit: SECOND_FETCH_LIMIT,
+			limit: this.limit,
+			allowPartial: false,
 			...(this.offsetMode ? {
 				offset,
 			} : {
@@ -367,43 +461,50 @@ export class Paginator<
 		};
 
 		this.errorMessage.value = null;
-		const apiRes = (await misskeyApi<T[], Endpoint, E['req']>(this.endpoint, data).catch(error => {
+		const page = await this.fetchPage(data, direction, this.limit).catch(error => {
 			if (requestId === this.requestId) this.errorMessage.value = this.getErrorMessage(error);
 			return null;
-		})) as T[] | null;
+		});
 
 		if (requestId !== this.requestId) return;
-		if (apiRes == null) {
+		if (page == null) {
 			this.newerError.value = true;
 			this.fetchingNewer.value = false;
 			return;
 		}
+		const apiRes = page.items;
 
 		if (apiRes.length === 0) {
+			this.commitPage(page, direction, fromEmpty);
+			const canFetchMore = page.hasMore === true && this.pageHasProgress(page, newestId, direction);
 			this.fetchingNewer.value = false;
-			this.canFetchNewer.value = false;
+			if (fromEmpty) this.canFetchOlder.value = canFetchMore;
+			this.canFetchNewer.value = !fromEmpty && canFetchMore;
 			// 余計なre-renderを防止するためここで終了
 			return;
 		}
 
-		const canFetchMore = await this.hasMore(data, apiRes, 'newer', SECOND_FETCH_LIMIT);
+		// 空列表没有 sinceId，接口返回最新一批的倒序，需同时恢复向旧内容翻页的能力。
+		const hasMore = page.hasMore ?? await this.hasMore(data, apiRes, direction, this.limit);
 		if (requestId !== this.requestId) return;
+		const canFetchMore = hasMore && this.pageHasProgress(page, newestId, direction);
+		this.commitPage(page, direction, fromEmpty);
 		if (this.offsetMode) this.nextOffset = Math.max(this.nextOffset, offset + apiRes.length);
+		const newestFirst = fromEmpty ? apiRes : apiRes.toReversed();
 		if (options.toQueue) {
-			this.aheadQueue.unshift(...apiRes.toReversed());
-			if (this.aheadQueue.length > MAX_QUEUE_ITEMS) {
-				this.aheadQueue = this.aheadQueue.slice(0, MAX_QUEUE_ITEMS);
-			}
+			this.aheadQueue.unshift(...newestFirst);
+			this.trimQueue();
 			this.queuedAheadItemsCount.value = this.aheadQueue.length;
 		} else {
 			if (this.order.value === 'oldest') {
-				this.pushItems(apiRes);
+				this.pushItems(newestFirst.toReversed());
 			} else {
-				this.unshiftItems(apiRes.toReversed(), false);
+				this.unshiftItems(newestFirst, false);
 			}
 		}
 
-		this.canFetchNewer.value = canFetchMore && (this.offsetMode || apiRes.some(item => newestId == null || item.id > newestId));
+		if (fromEmpty) this.canFetchOlder.value = canFetchMore;
+		this.canFetchNewer.value = !fromEmpty && canFetchMore;
 		this.fetchingNewer.value = false;
 	}
 
@@ -443,39 +544,47 @@ export class Paginator<
 		if (this.useShallowRef) triggerRef(this.items);
 	}
 
-	public enqueue(item: T): void {
-		this.aheadQueue.unshift(item);
-		if (this.aheadQueue.length > MAX_QUEUE_ITEMS) {
-			this.aheadQueue.pop();
+	public enqueue(item: T, options: { sortById?: boolean } = {}): void {
+		if (options.sortById) {
+			if (this.items.value.some(existing => existing.id === item.id)) return;
+			this.aheadQueue = this.aheadQueue.filter(existing => existing.id !== item.id);
 		}
+		this.aheadQueue.unshift(item);
+		if (options.sortById) this.aheadQueue.sort((a, b) => a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+		this.trimQueue();
 		this.queuedAheadItemsCount.value = this.aheadQueue.length;
 	}
 
-	public releaseQueue(): void {
+	public releaseQueue(options: { sortById?: boolean } = {}): void {
 		if (this.aheadQueue.length === 0) return; // これやらないと余計なre-renderが走る
-		this.unshiftItems(this.aheadQueue);
+		this.unshiftItems(this.aheadQueue, false);
+		if (options.sortById) this.items.value.sort((a, b) => a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+		this.trim();
 		this.aheadQueue = [];
 		this.queuedAheadItemsCount.value = 0;
 	}
 
 	public removeItem(id: string): void {
+		if (this.fetching.value) this.removedDuringInit.add(id);
 		const queueLength = this.aheadQueue.length;
 		this.aheadQueue = this.aheadQueue.filter(item => item.id !== id);
 		if (this.aheadQueue.length !== queueLength) this.queuedAheadItemsCount.value = this.aheadQueue.length;
 
 		const index = this.items.value.findIndex(x => x.id === id);
+		let reloadAfterRemoval = false;
 		if (this.offsetMode && (index !== -1 || this.aheadQueue.length !== queueLength)) {
-			if (this.fetchingOlder.value || this.fetchingNewer.value) {
-				// 在途请求仍使用删除前的 offset，重新读取并废弃旧响应，防止漏项。
-				void this.reload();
-				return;
-			}
+			reloadAfterRemoval = this.fetchingOlder.value || this.fetchingNewer.value;
 			// 删除已消费记录后，服务端 offset 结果会前移；重复删除不再次回退。
 			this.nextOffset = Math.max(0, this.nextOffset - 1);
 		}
 		if (index !== -1) {
 			this.items.value.splice(index, 1);
 			if (this.useShallowRef) triggerRef(this.items);
+		}
+		if (reloadAfterRemoval) {
+			// 在途请求仍使用删除前的 offset；先移除条目，再刷新并防止旧响应将它带回。
+			void this.reload();
+			this.removedDuringInit.add(id);
 		}
 	}
 

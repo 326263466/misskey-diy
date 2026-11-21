@@ -33,37 +33,25 @@ function createService(selected = reply, subtree = [selected], ancestors = [pare
 		findBy: vi.fn(async () => [user]),
 		findOneBy: vi.fn(async () => makeNote('renote-target')),
 		delete: vi.fn(async (entity: unknown) => { if (entity === MiNote) exists = false; return { affected: 1 }; }),
-		update: vi.fn(async (_entity: unknown, _where: unknown, values: Partial<MiNote>) => {
-			selected = new MiNote({ ...selected, ...values });
-			return { affected: 1 };
-		}),
 		decrement: vi.fn().mockResolvedValue({ affected: 1 }),
 		createQueryBuilder: () => ({ update: () => query }),
 	};
 	const commit = vi.fn();
 	const db = { transaction: vi.fn(async (work: (transaction: typeof manager) => Promise<void>) => { await work(manager); commit(); }) };
 	const events = { publishNoteStream: vi.fn(), publishUserStats: vi.fn() };
-	const search = { unindexNote: vi.fn().mockResolvedValue(undefined) };
 	const charts = { update: vi.fn() };
 	const users = { findOneByOrFail: vi.fn().mockResolvedValue(user) };
 	const moderation = { log: vi.fn() };
-	const packets = { cancelInTransaction: vi.fn().mockResolvedValue(undefined) };
 	const service = new NoteDeleteService(
 		db as never, null as never, {} as never, users as never, repository as never, null as never,
 		{ isLocalUser: () => false, isRemoteUser: () => false } as never, events as never,
-		null as never, null as never, null as never, null as never, search as never, moderation as never,
+		null as never, null as never, null as never, null as never, moderation as never,
 		charts as never, charts as never, null as never,
 	);
-	return { service, manager, repository, events, search, charts, commit, db, query, moderation, packets };
+	return { service, manager, repository, events, charts, commit, db, query, moderation };
 }
 
 describe('NoteDeleteService', () => {
-	test.each([false, true])('deletes packet content without settling the independent voucher (comment=%s)', async comment => {
-		const selected = makeNote('packet-note', { redPacketId: 'packet', ...(comment ? { replyId: parent.id } : {}) });
-		const fixture = createService(selected, [selected], comment ? [parent] : []);
-		await fixture.service.delete(user, selected, true);
-		expect(fixture.packets.cancelInTransaction).not.toHaveBeenCalled();
-	});
 	test('invalidates every affected author once after deletion and count recalculation commit', async () => {
 		const otherAuthor = { ...user, id: 'other-author' };
 		const otherReply = makeNote('other-reply', { userId: otherAuthor.id, replyId: parent.id });
@@ -79,7 +67,7 @@ describe('NoteDeleteService', () => {
 		const fixture = createService();
 		const deletedBy = actorId === user.id ? 'author' : 'community';
 		await fixture.service.delete(user, reply, false, actor);
-		expect(fixture.manager.update).toHaveBeenCalledWith(MiNote, { id: reply.id }, expect.objectContaining({ deletedBy }));
+		expect(fixture.manager.delete).toHaveBeenCalledWith(MiNote, { id: expect.objectContaining({ _value: [reply.id] }) });
 		expect(fixture.events.publishNoteStream).toHaveBeenCalledWith(reply, 'deleted', { deletedAt: expect.any(Date), deletedBy });
 		if (actorId !== user.id) {
 			expect(fixture.moderation.log).toHaveBeenCalledWith(actor, 'deleteNote', expect.objectContaining({ noteId: reply.id }));
@@ -97,19 +85,21 @@ describe('NoteDeleteService', () => {
 		expect(fixture.moderation.log).not.toHaveBeenCalled();
 	});
 
-	test('clears only comment content while preserving related data, descendants and ancestor totals', async () => {
+	test('deletes a comment subtree and subtracts its size from every surviving ancestor', async () => {
 		const child = makeNote('child', { replyId: reply.id });
 		const grandparent = makeNote('grandparent');
-		const fixture = createService(reply, [reply, child], [parent, grandparent]);
+		const ancestor = makeNote(parent.id, { replyId: grandparent.id });
+		const fixture = createService(reply, [reply, child], [ancestor, grandparent]);
 		await fixture.service.delete(user, reply);
-		expect(fixture.manager.delete).not.toHaveBeenCalled();
-		expect(fixture.manager.decrement).not.toHaveBeenCalled();
-		expect(fixture.manager.update).toHaveBeenCalledExactlyOnceWith(MiNote, { id: reply.id }, expect.objectContaining({ text: null, cw: null, fileIds: [] }));
-		expect(fixture.manager.update.mock.calls[0][2]).not.toHaveProperty('repliesCount');
-		expect(fixture.manager.update.mock.calls[0][2]).not.toHaveProperty('reactions');
-		expect(fixture.events.publishNoteStream).toHaveBeenCalledWith(parent, 'unreplied', { noteId: reply.id, deletedBy: 'author' });
+		expect(fixture.manager.delete).toHaveBeenCalledExactlyOnceWith(MiNote, { id: expect.objectContaining({ _value: [reply.id, child.id] }) });
+		expect(fixture.manager.decrement.mock.calls).toEqual([
+			[MiNote, { id: ancestor.id }, 'repliesCount', 2],
+			[MiNote, { id: grandparent.id }, 'repliesCount', 2],
+		]);
+		expect(fixture.events.publishNoteStream).toHaveBeenCalledWith(ancestor, 'unreplied', { noteId: reply.id, deletedBy: 'author' });
 		expect(fixture.events.publishNoteStream).toHaveBeenCalledWith(grandparent, 'unreplied', { noteId: reply.id, deletedBy: 'author' });
-		expect(fixture.search.unindexNote.mock.calls.map(([note]) => note.id)).toEqual(['reply']);
+		expect(fixture.events.publishNoteStream).toHaveBeenCalledWith(reply, 'deleted', { deletedAt: expect.any(Date), deletedBy: 'author' });
+		expect(fixture.events.publishNoteStream).toHaveBeenCalledWith(child, 'deleted', { deletedAt: expect.any(Date), deletedBy: undefined });
 		expect(fixture.commit.mock.invocationCallOrder[0]).toBeLessThan(fixture.events.publishNoteStream.mock.invocationCallOrder[0]);
 	});
 
@@ -118,7 +108,6 @@ describe('NoteDeleteService', () => {
 		await fixture.service.delete(user, parent, true);
 		expect(fixture.manager.delete).toHaveBeenCalledWith(MiNote, { id: expect.objectContaining({ _value: ['parent', 'reply'] }) });
 		expect(fixture.manager.decrement).not.toHaveBeenCalled();
-		expect(fixture.search.unindexNote).toHaveBeenCalledTimes(2);
 	});
 
 	test('does not attribute cascading comment deletions to the root author or overwrite earlier moderation', async () => {
@@ -135,8 +124,8 @@ describe('NoteDeleteService', () => {
 		const fixture = createService();
 		await fixture.service.delete(user, reply);
 		await fixture.service.delete(user, reply);
-		expect(fixture.manager.update).toHaveBeenCalledOnce();
-		expect(fixture.search.unindexNote).toHaveBeenCalledOnce();
+		expect(fixture.manager.delete).toHaveBeenCalledOnce();
+		expect(fixture.manager.decrement).toHaveBeenCalledExactlyOnceWith(MiNote, { id: parent.id }, 'repliesCount', 1);
 	});
 
 	test('does not delete a different author\'s selected note', async () => {
@@ -145,14 +134,13 @@ describe('NoteDeleteService', () => {
 		expect(fixture.manager.delete).not.toHaveBeenCalled();
 	});
 
-	test.each(['update', 'commit'] as const)('publishes no deletion or search updates if %s fails', async stage => {
+	test.each(['delete', 'commit'] as const)('publishes no deletion updates if %s fails', async stage => {
 		const fixture = createService();
 		const error = new Error('transaction failed');
-		if (stage === 'update') fixture.manager.update.mockRejectedValueOnce(error);
+		if (stage === 'delete') fixture.manager.delete.mockRejectedValueOnce(error);
 		if (stage === 'commit') fixture.commit.mockImplementationOnce(() => { throw error; });
 		await expect(fixture.service.delete(user, reply)).rejects.toThrow(error);
 		expect(fixture.events.publishNoteStream).not.toHaveBeenCalled();
-		expect(fixture.search.unindexNote).not.toHaveBeenCalled();
 	});
 
 	test.each([false, true])('keeps renote counts scoped to the removed note, self renote: %s', async selfRenote => {

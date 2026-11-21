@@ -9,6 +9,22 @@ import type * as Misskey from 'misskey-js';
 import { publishUserProfileUpdate, useUserProfile } from '@/composables/use-user-profile.js';
 
 describe('confirmed public profile updates', () => {
+	test('shares refreshed staff identity and badge metadata without copying private remarks', () => {
+		const user = useUserProfile({ id: 'staff-identity', name: 'Public name', staffRole: null } as Misskey.entities.UserDetailed);
+		const response = {
+			staffRole: 'moderator' as const,
+			badgeRoles: [{ name: 'Staff', iconUrl: null, displayOrder: 1, isModerator: true, isAdministrator: false }],
+			remarkName: 'Private nickname', memo: 'Private note',
+		};
+		publishUserProfileUpdate('staff-identity', response);
+		expect(user.value.staffRole).toBe('moderator');
+		expect(user.value.badgeRoles?.[0]).toMatchObject({ isModerator: true, isAdministrator: false });
+		expect(user.value).not.toHaveProperty('remarkName');
+		expect(user.value).not.toHaveProperty('memo');
+		publishUserProfileUpdate('staff-identity', { staffRole: null });
+		expect(user.value.staffRole).toBeNull();
+	});
+
 	test('does not rerun subscribers for duplicate pushes, private updates or other users', () => {
 		const user = useUserProfile({ id: 'stable-profile', name: 'Old' } as Misskey.entities.UserDetailed);
 		const profile = {
@@ -152,6 +168,7 @@ describe('confirmed public profile updates', () => {
 			verifiedLinks: ['https://example.test'],
 			emojis: { smile: 'https://example.test/smile.png' },
 			avatarDecorations: [{ id: 'decoration', url: 'https://example.test/decoration.png', angle: 1, token: 'private' }],
+			badgeRoles: [{ id: 'badge', name: 'Confirmed badge', iconUrl: null, displayOrder: 1, isPublic: true, token: 'private', privateNotes: 'staff only' }],
 		};
 		publishUserProfileUpdate('nested', account);
 		const user = useUserProfile({ id: 'nested' } as Misskey.entities.UserDetailed);
@@ -159,9 +176,11 @@ describe('confirmed public profile updates', () => {
 		account.verifiedLinks.push('https://draft.example');
 		account.emojis.smile = 'https://draft.example/smile.png';
 		account.avatarDecorations[0].angle = 2;
+		account.badgeRoles[0].name = 'Draft badge';
 		expect(user.value.fields).toEqual([{ name: 'Website', value: 'https://example.test' }]);
 		expect(user.value.verifiedLinks).toEqual(['https://example.test']);
 		expect(user.value.emojis).toEqual({ smile: 'https://example.test/smile.png' });
 		expect(user.value.avatarDecorations).toEqual([{ id: 'decoration', url: 'https://example.test/decoration.png', angle: 1 }]);
+		expect(user.value.badgeRoles).toEqual([{ id: 'badge', name: 'Confirmed badge', iconUrl: null, displayOrder: 1, isPublic: true }]);
 	});
 });

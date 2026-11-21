@@ -8,14 +8,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkModalWindow ref="dialog" :width="400" :height="480" headerIcon="ti ti-users" :autoHeight="true" @close="close" @esc="close" @closed="emit('closed')">
 	<template #header>{{ count == null ? i18n.ts._channel.members : i18n.tsx._channel.membersWithCount({ n: count }) }}</template>
 	<div :class="$style.content">
-		<MkPagination :paginator="paginator" :pullToRefresh="false">
-			<template #empty><MkResult type="empty" :text="i18n.ts.noUsers"/></template>
+		<MkPagination :paginator="paginator" :pullToRefresh="false" :paged="false" compactLoadMore>
+			<template #loading><MkLoading style="padding: 0;"/></template>
+			<template #empty><MkResult type="empty" :text="i18n.ts.noUsers" :class="$style.empty"/></template>
 			<template #default="{ items }">
 				<div :class="$style.users">
 					<div v-for="user in items" :key="user.id" :class="$style.user">
 						<div :class="$style.identity">
 							<MkA :to="userPage(user)" :class="$style.avatarLink" @click="close">
-								<MkAvatar :user="user" :class="$style.avatar" indicator/>
+								<MkAvatar :user="user" :class="$style.avatar" imageOnly/>
 							</MkA>
 							<div :class="$style.names">
 								<MkA :to="userPage(user)" :class="$style.nameLink" @click="close"><MkUserName :user="user" :class="$style.name"/></MkA>
@@ -41,7 +42,7 @@ import { userPage } from '@@/js/user.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkFollowButton from '@/components/MkFollowButton.vue';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 
@@ -55,9 +56,8 @@ const emit = defineEmits<{
 }>();
 
 const dialog = useTemplateRef('dialog');
-const paginator = markRaw(new Paginator('channels/participants', {
-	limit: 20,
-	offsetMode: true,
+const paginator = markRaw(new PagedPaginator('channels/participants', {
+	pageSize: 20,
 	params: { channelId: props.channelId },
 }));
 
@@ -70,7 +70,8 @@ function close(): void { dialog.value?.close(); }
 </script>
 
 <style lang="scss" module>
-.content { padding: 8px; }
+.content { min-width: 0; padding: var(--MI-cardPadding, 18px); }
+.empty { padding: 0; }
 .users {
 	display: flex;
 	flex-direction: column;
@@ -81,12 +82,10 @@ function close(): void { dialog.value?.close(); }
 	align-items: center;
 	gap: 8px;
 	min-width: 0;
-	padding: 8px;
+	padding: 8px 0;
 	border-radius: var(--MI-radius);
-	transition: background-color .15s ease;
-	&:hover,
-	&:focus-within { background: var(--MI_THEME-panelHighlight); }
-	&:hover .name { color: var(--MI_THEME-link); }
+	&:first-child { padding-top: 0; }
+	&:last-child { padding-bottom: 0; }
 }
 .identity {
 	display: flex;
@@ -100,6 +99,7 @@ function close(): void { dialog.value?.close(); }
 	display: block;
 	min-width: 0;
 	text-decoration: none;
+	&:hover .name { color: var(--MI_THEME-link); }
 }
 .avatar { flex-shrink: 0; width: 36px; height: 36px; }
 .names {
@@ -133,15 +133,10 @@ function close(): void { dialog.value?.close(); }
 }
 
 @media (max-width: 420px) {
-	.content { padding: 6px; }
 	.user {
 		gap: 6px;
-		padding: 8px 6px;
 	}
 	.identity { gap: 8px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-	.user { transition: none; }
-}
 </style>

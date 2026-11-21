@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #label>{{ i18n.ts.name }}</template>
 				</MkInput>
 				<div v-if="isOwner" :class="$style.avatarActions">
-					<MkButton small :disabled="saving || selectingAvatar" @click="selectAvatar">{{ i18n.ts._profile.changeAvatar }}</MkButton>
+					<MkButton small :disabled="saving" @click="selectAvatar">{{ i18n.ts._profile.changeAvatar }}</MkButton>
 					<MkButton v-if="avatarId_" small :disabled="saving || selectingAvatar" @click="resetAvatar">{{ i18n.ts.resetToDefaultValue }}</MkButton>
 				</div>
 			</div>
@@ -43,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<section v-if="isOwner || $i.isAdmin || $i.isModerator" :aria-label="i18n.ts._chat.dangerZone" :class="[$style.section, $style.dangerSection]">
 		<h3 :class="$style.sectionTitle">{{ i18n.ts._chat.dangerZone }}</h3>
 		<p :class="$style.sectionDescription">{{ i18n.ts._chat.deleteRoomDescription }}</p>
-		<MkButton danger :disabled="saving || selectingAvatar || deleting" @click="del">{{ i18n.ts._chat.deleteRoom }}</MkButton>
+		<MkButton danger :disabled="$i.policies.chatAvailability !== 'available' || saving || selectingAvatar || deleting" @click="del">{{ i18n.ts._chat.deleteRoom }}</MkButton>
 	</section>
 </div>
 </template>
@@ -60,7 +60,7 @@ import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import { useRouter } from '@/router.js';
-import { chooseDriveFile } from '@/utility/drive.js';
+import { selectFile } from '@/utility/drive.js';
 import MkAvatar from '@/components/global/MkAvatar.vue';
 import { globalEvents } from '@/events.js';
 
@@ -111,11 +111,16 @@ const emit = defineEmits<{
 	(ev: 'close'): void;
 }>();
 
-async function selectAvatar() {
+async function selectAvatar(ev: PointerEvent) {
 	if (!isOwner.value || saving.value || selectingAvatar.value) return;
 	selectingAvatar.value = true;
 	try {
-		const [file] = await chooseDriveFile({ multiple: false, resolveOnCancel: true });
+		const file = await selectFile({
+			anchorElement: ev.currentTarget,
+			multiple: false,
+			label: i18n.ts.avatar,
+			includeUrl: false,
+		});
 		if (disposed || !file) return;
 		if (!file.type.startsWith('image/')) {
 			os.toast(i18n.ts._chat.avatarImageOnly, 'error');
@@ -162,7 +167,7 @@ async function save() {
 }
 
 async function del() {
-	if (deleting.value || saving.value || selectingAvatar.value || !(isOwner.value || $i.isAdmin || $i.isModerator)) return;
+	if ($i.policies.chatAvailability !== 'available' || deleting.value || saving.value || selectingAvatar.value || !(isOwner.value || $i.isAdmin || $i.isModerator)) return;
 	deleting.value = true;
 	try {
 		const { canceled } = await os.confirm({

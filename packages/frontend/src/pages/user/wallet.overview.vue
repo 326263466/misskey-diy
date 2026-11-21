@@ -16,8 +16,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div><dt>{{ i18n.ts._wallet.periodExpense }}</dt><dd>{{ stats ? signedAmount(-stats.expense) : '-' }}</dd></div>
 		</dl>
 		<section v-if="wallet" class="_gaps_s">
-			<div :class="$style.tabs" role="group" :aria-label="i18n.ts._wallet.flowTrend">
-				<button v-for="days in ranges" :key="days" type="button" class="_button _tabUnderline" :class="[$style.tab, { [$style.selected]: range === days }]" :aria-pressed="range === days" @click="range = days">{{ i18n.ts._wallet._ranges[days] }}</button>
+			<div class="_tabList" :class="$style.tabs" role="group" :aria-label="i18n.ts._wallet.flowTrend">
+				<button v-for="days in ranges" :key="days" type="button" class="_button _tabUnderline" :class="[$style.tab, { [$style.selected]: range === days, _tabUnderlineAnimated: prefer.s.animation }]" :aria-pressed="range === days" @click="range = days">{{ i18n.ts._wallet._ranges[days] }}</button>
 			</div>
 			<XCharts v-if="stats" :stats="stats"/>
 			<div v-else :class="$style.chartsPlaceholder">
@@ -52,6 +52,7 @@ import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { DI } from '@/di.js';
+import { prefer } from '@/preferences.js';
 
 // 图表库较大，只在打开积分概览时加载；进入页面就和接口并行下载，数据回来时图表可以一起显示。
 const chartsLoader = import('./wallet.overview.charts.vue').then(module => module.default);
@@ -61,7 +62,7 @@ ensureSignin();
 const ranges = [7, 30, 90] as const;
 const range = ref<typeof ranges[number]>(30);
 const wallet = ref<entities.IWalletResponse | null>(null);
-const transactions = ref<entities.IWalletTransactionsResponse>([]);
+const transactions = ref<entities.IWalletTransactionsResponse['items']>([]);
 const stats = ref<entities.IWalletStatsResponse | null>(null);
 const loading = ref(false);
 const loadError = ref(false);
@@ -86,14 +87,14 @@ async function refresh() {
 	try {
 		const [balance, history, summary] = await Promise.all([
 			misskeyApi('i/wallet'),
-			misskeyApi('i/wallet/transactions', { limit: 5 }),
+			misskeyApi('i/wallet/transactions', { pageSize: 5 }),
 			statsRequest,
 			// 图表代码下载失败时由图表区域自己处理，不影响余额和流水。
 			chartsLoader.catch(() => null),
 		]);
 		if (!active || request !== generation) return;
 		wallet.value = balance;
-		transactions.value = history;
+		transactions.value = history.items;
 		stats.value = summary;
 		statsError.value = summary == null;
 	} catch {
@@ -135,7 +136,7 @@ definePage(() => ({ title: i18n.ts._wallet.overview, icon: 'ti ti-wallet' }));
 .balances dt { color: var(--MI_THEME-fgTransparentWeak); }
 .balances dd { margin: var(--MI-marginHalf) 0 0; font-size: 1.8em; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .tabs { display: flex; flex-wrap: wrap; border-bottom: var(--MI-divider); }
-.tab { --MI-tabPaddingInline: 8px; padding: 10px var(--MI-tabPaddingInline); font-size: .85em; color: var(--MI_THEME-fgTransparentWeak); }
+.tab { padding: 10px 0; font-size: .85em; color: var(--MI_THEME-fgTransparentWeak); }
 .selected { --MI-tabUnderlineOpacity: 1; color: var(--MI_THEME-accent); }
 // 与图表区域高度一致，加载完成时不跳动。
 .chartsPlaceholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--MI-marginHalf); min-height: 520px; }

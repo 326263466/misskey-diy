@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { get } from 'idb-keyval';
+import { get, set } from 'idb-keyval';
+import { formatPageTitle } from 'i18n/const';
 import * as Misskey from 'misskey-js';
 import refreshIcon from '@@/icons/refresh.svg';
 import { FETCH_TIMEOUT_MS } from '@/const.js';
@@ -68,6 +69,7 @@ async function offlineContentHTML() {
 		? `<p class="description">${escapeHtml(messages.description)}</p>`
 		: '';
 	const pageLang = await swLang.lang.catch(() => 'zh-CN');
+	const siteName = await get<string>('siteName').catch(() => undefined);
 
 	return `<!DOCTYPE html>
 <html lang="${escapeHtml(pageLang)}">
@@ -75,16 +77,16 @@ async function offlineContentHTML() {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f2f3f5">
-<title>${escapeHtml(messages.title)}</title>
+<title>${escapeHtml(formatPageTitle(messages.title, siteName || location.host))}</title>
 <style>
 :root {
 	color-scheme: light;
-	--background: #f2f3f5;
-	--foreground: #252933;
-	--muted: #687686;
-	--accent: #1e80ff;
-	--accent-strong: #086ded;
-	--accent-hover: #0060dd;
+	--background: #f3f8fc;
+	--silver: #c9dce9;
+	--foreground: #10243e;
+	--muted: #526b83;
+	--accent: #145fe6;
+	--cyan: #35c8e8;
 	--ease: cubic-bezier(.22, 1, .36, 1);
 }
 * { box-sizing: border-box; }
@@ -98,220 +100,203 @@ body {
 	min-height: 100vh;
 	min-height: 100svh;
 	overflow-x: hidden;
-	background: var(--background);
+	background:
+		radial-gradient(ellipse at 85% 8%, rgba(84, 174, 242, .12), transparent 52%),
+		linear-gradient(135deg, #fcfdff, var(--background) 56%, var(--silver));
 	color: var(--foreground);
-	font-family: "Aptos", "Segoe UI Variable Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+	font-family: "Avenir Next", "Aptos", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
 	line-height: 1.6;
 	-webkit-font-smoothing: antialiased;
 }
-body::before {
+.page::before {
 	content: "";
 	position: fixed;
 	z-index: 0;
-	inset: -28%;
-	background:
-		radial-gradient(circle at 33% 24%, rgba(30, 128, 255, .16), transparent 25rem),
-		radial-gradient(circle at 74% 70%, rgba(112, 196, 255, .13), transparent 28rem);
-	filter: blur(52px);
-	pointer-events: none;
-	animation: ambient-drift 22s ease-in-out infinite alternate;
-}
-body::after {
-	content: "";
-	position: fixed;
-	z-index: 1;
 	inset: 0;
-	background:
-		linear-gradient(180deg, rgba(255, 255, 255, .5), transparent 26%),
-		linear-gradient(0deg, rgba(255, 255, 255, .7), transparent 30%);
 	pointer-events: none;
+	background:
+		linear-gradient(0deg, rgba(244, 249, 253, .66), transparent 18%),
+		linear-gradient(120deg, rgba(244, 249, 253, .96) 12%, rgba(244, 249, 253, .7) 34%, transparent 66%);
 }
 .page {
 	position: relative;
-	z-index: 2;
+	z-index: 1;
 	isolation: isolate;
 	width: 100%;
 	min-height: 100vh;
 	min-height: 100svh;
-	padding: 32px 24px 0;
+	padding: 48px clamp(28px, 8vw, 120px) 0;
 	display: grid;
-	grid-template-rows: minmax(0, 1fr) auto;
-	overflow-x: hidden;
+	grid-template-rows: minmax(min-content, 1fr) auto;
 }
 .content {
+	position: relative;
 	align-self: center;
 	justify-self: center;
-	width: min(520px, 100%);
-	margin-top: -4vh;
-	text-align: center;
-	animation: content-in .7s var(--ease) .06s backwards;
+	width: min(1040px, 100%);
+	margin: -10svh 0 0;
+	padding: 40px 0 64px;
+	text-align: left;
 }
 .signal {
-	width: min(300px, 74vw);
-	margin: 0 auto 26px;
+	/* 固定曲面边界，光谱单独平移，避免大面积背景逐帧重绘。 */
+	position: fixed;
+	z-index: -1;
+	left: -10vw;
+	top: 52svh;
+	width: 130vw;
+	height: max(88svh, 50vw);
+	overflow: hidden;
+	border-radius: 50% 50% 0 0 / 31svh 31svh 0 0;
+	background: var(--silver);
+	transform: rotate(-11deg);
+	pointer-events: none;
 }
-.signal svg {
-	display: block;
-	width: 100%;
-	height: auto;
-	overflow: visible;
+.signal::before,
+.signal::after {
+	content: "";
+	position: absolute;
+	inset: 0;
 }
-.signal-line,
-.signal-pulse {
-	fill: none;
-	stroke-linecap: round;
+.signal::before {
+	right: -960px;
+	background: linear-gradient(90deg, var(--silver), #e6f1f8 13%, #4a8cf0 26%, var(--accent) 39%, #319edc 49%, #b6d3e6 64%, #f2faff 73%, var(--cyan) 78%, #afeaf5 82%, #e6f1f8 86%, var(--silver)) 0 0 / 960px 100% repeat-x;
+	will-change: transform;
+	animation: light-flow 24s linear infinite;
 }
-.signal-line {
-	stroke-width: 1.5;
-}
-.signal-line.left { stroke: url("#signal-left"); }
-.signal-line.right { stroke: url("#signal-right"); }
-.signal-pulse {
-	stroke: var(--accent);
-	stroke-width: 2;
-	stroke-dasharray: 1 16;
-	opacity: .72;
-	animation: signal-flow-left 3.2s linear infinite;
-}
-.signal-pulse.right {
-	animation-name: signal-flow-right;
-}
-.signal-node {
-	fill: #f9fcff;
-	stroke: rgba(30, 128, 255, .45);
-	stroke-width: 1.5;
-}
-.signal-core {
-	fill: var(--accent);
-	animation: node-pulse 2.4s ease-in-out infinite;
+.signal::after {
+	background: linear-gradient(174deg, rgba(245, 250, 254, .8), rgba(235, 246, 253, .38) 10%, transparent 29%, rgba(12, 63, 125, .1) 65%, rgba(235, 248, 255, .52) 92%);
 }
 h1 {
+	max-width: 9em;
 	margin: 0;
-	font-family: "Bahnschrift", "Aptos Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-	font-size: clamp(1.55rem, 2.35vw, 1.95rem);
-	font-weight: 600;
-	letter-spacing: -.025em;
-	line-height: 1.28;
+	font-family: "Avenir Next", "DengXian", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+	font-size: clamp(2.5rem, 4.8vw, 4.5rem);
+	font-weight: 500;
+	letter-spacing: -.035em;
+	line-height: 1.45;
 	line-break: strict;
 	text-wrap: balance;
-	word-break: keep-all;
 	overflow-wrap: anywhere;
 }
-h1:lang(zh) { white-space: nowrap; }
 .description {
-	max-width: 28em;
-	margin: 11px auto 0;
+	max-width: 30em;
+	margin: 24px 0 0;
 	color: var(--muted);
-	font-size: .9375rem;
-	line-height: 1.7;
+	font-size: 1rem;
+	line-height: 1.9;
 	text-wrap: pretty;
 }
 .retry {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: 8px;
-	min-width: 124px;
-	min-height: 44px;
+	gap: .625rem;
+	min-width: 9.5rem;
+	min-height: 3.125rem;
 	max-width: 100%;
-	margin-top: 24px;
-	padding: 10px 20px;
-	border: 0;
-	border-radius: 8px;
-	background: var(--accent-strong);
-	color: #ffffff;
+	margin-top: 2rem;
+	padding: .8125rem 1.625rem;
+	border: .0625rem solid rgba(15, 67, 169, .18);
+	border-radius: 999rem;
+	background: var(--accent);
+	color: #fff;
 	font: inherit;
-	font-size: .875rem;
-	font-weight: 700;
-	line-height: 1.2;
+	font-size: .9375rem;
+	font-weight: 500;
+	line-height: 1.3;
 	cursor: pointer;
-	box-shadow: 0 1px 2px rgba(15, 70, 140, .12);
+	box-shadow: inset 0 .0625rem 0 rgba(255, 255, 255, .12);
 	transition:
-		background-color .18s ease,
-		box-shadow .18s ease,
-		transform .18s var(--ease);
+		background-color .2s ease,
+		transform .2s var(--ease);
 	-webkit-tap-highlight-color: transparent;
 }
 .retry svg {
-	width: 17px;
-	height: 17px;
+	width: 1.0625rem;
+	height: 1.0625rem;
 	flex: none;
 }
 @media (hover: hover) and (pointer: fine) {
 	.retry:hover {
-		background: var(--accent-hover);
-		box-shadow:
-			0 1px 2px rgba(15, 70, 140, .16),
-			0 8px 20px rgba(30, 128, 255, .2);
-		transform: translateY(-1px);
-	}
-	.retry:hover svg {
-		transform: rotate(180deg);
-		transition: transform .45s var(--ease);
+		background-color: #0e4ec4;
+		transform: translateY(-.0625rem);
 	}
 }
 .retry:active {
-	transform: translateY(0);
-	box-shadow: 0 1px 2px rgba(15, 70, 140, .12);
+	transform: translateY(.0625rem);
 }
 .retry:focus-visible {
-	outline: 2px solid var(--accent-strong);
-	outline-offset: 3px;
+	outline: .1875rem solid var(--accent);
+	outline-offset: .25rem;
 }
 .foot {
-	padding: 18px 0 24px;
-	color: var(--muted);
-	font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
-	font-size: 11px;
-	letter-spacing: .06em;
-	text-align: center;
+	position: relative;
+	z-index: 1;
+	justify-self: center;
+	width: min(1040px, 100%);
+	padding: 20px 0 28px;
+	color: var(--foreground);
+	font-size: 12px;
+	letter-spacing: .02em;
+	text-align: left;
 }
-.version { opacity: .72; }
-@keyframes ambient-drift {
-	from { transform: translate3d(-1.6%, -1%, 0) scale(1); }
-	to { transform: translate3d(1.6%, 1.4%, 0) scale(1.06); }
+.version {
+	font-variant-numeric: tabular-nums;
 }
-@keyframes content-in {
-	from { opacity: 0; transform: translateY(10px); }
-	to { opacity: 1; transform: translateY(0); }
+@keyframes light-flow {
+	/* 光谱平移一个完整周期，不回跳，也不淡出。 */
+	from { transform: translate3d(0, 0, 0); }
+	to { transform: translate3d(-960px, 0, 0); }
 }
-@keyframes signal-flow-left {
-	to { stroke-dashoffset: -34; }
-}
-@keyframes signal-flow-right {
-	to { stroke-dashoffset: 34; }
-}
-@keyframes node-pulse {
-	0%, 100% { opacity: .5; }
-	50% { opacity: 1; }
-}
-@media (max-width: 600px) {
+@media (max-width: 760px) {
+	.signal {
+		left: -20vw;
+		top: 59svh;
+		width: 180vw;
+		height: max(72svh, 65vw);
+		border-radius: 50% 50% 0 0 / 25svh 25svh 0 0;
+		transform: rotate(-17deg);
+	}
+	.page::before {
+		background:
+			linear-gradient(0deg, rgba(244, 249, 253, .66), transparent 18%),
+			linear-gradient(180deg, rgba(244, 249, 253, .92) 8%, rgba(244, 249, 253, .64) 35%, transparent 74%);
+	}
 	.page {
-		padding: 28px 22px 0;
-		grid-template-rows: minmax(0, 1fr) auto;
+		padding: 28px 28px 0;
 	}
 	.content {
-		margin-top: -3vh;
-	}
-	.signal {
-		width: min(250px, 70vw);
-		margin-bottom: 24px;
+		margin-top: -13svh;
+		padding: 28px 0 40px;
 	}
 	h1 {
-		font-size: clamp(1.4rem, 6.5vw, 1.7rem);
-		line-height: 1.32;
-		text-wrap: pretty;
+		max-width: 6.8em;
+		font-size: clamp(2.25rem, 9.6vw, 3.75rem);
+		letter-spacing: -.035em;
 	}
 	.description {
-		margin-top: 11px;
-		font-size: .875rem;
+		max-width: 24em;
+		margin-top: 22px;
+		font-size: .9375rem;
 	}
 	.retry {
-		width: min(240px, 100%);
-		min-height: 46px;
-		margin-top: 22px;
+		gap: .5rem;
+		min-width: 8.5rem;
+		min-height: 2.75rem;
+		margin-top: 1.75rem;
+		padding: .6875rem 1.375rem;
+		font-size: .875rem;
 	}
-	.foot { padding: 16px 0 22px; font-size: 10px; }
+	.retry svg { width: 1rem; height: 1rem; }
+	.foot { padding: 18px 0 24px; }
+}
+@media (max-height: 480px) and (min-width: 761px) {
+	.page { padding-top: 24px; }
+	.content { margin-top: 0; padding: 20px 0 28px; }
+	h1 { font-size: 2.75rem; }
+	.description { margin-top: 16px; }
+	.retry { margin-top: 1.25rem; }
 }
 @media (prefers-reduced-motion: reduce) {
 	*, *::before, *::after {
@@ -319,6 +304,7 @@ h1:lang(zh) { white-space: nowrap; }
 		transition: none !important;
 		scroll-behavior: auto !important;
 	}
+	.signal::before { will-change: auto; }
 	.retry:active, .retry:hover { transform: none; }
 }
 </style>
@@ -326,35 +312,7 @@ h1:lang(zh) { white-space: nowrap; }
 <body>
 <main class="page" aria-labelledby="title">
 	<section class="content">
-		<div class="signal" aria-hidden="true">
-			<svg viewBox="0 0 300 64">
-				<defs>
-					<linearGradient id="signal-left" x1="0" y1="0" x2="1" y2="0">
-						<stop offset="0" stop-color="#1e80ff" stop-opacity="0"/>
-						<stop offset=".7" stop-color="#1e80ff" stop-opacity=".35"/>
-						<stop offset="1" stop-color="#1e80ff" stop-opacity=".72"/>
-					</linearGradient>
-					<linearGradient id="signal-right" x1="0" y1="0" x2="1" y2="0">
-						<stop offset="0" stop-color="#1e80ff" stop-opacity=".72"/>
-						<stop offset=".3" stop-color="#1e80ff" stop-opacity=".35"/>
-						<stop offset="1" stop-color="#1e80ff" stop-opacity="0"/>
-					</linearGradient>
-					<radialGradient id="signal-glow">
-						<stop offset="0" stop-color="#1e80ff" stop-opacity=".12"/>
-						<stop offset="1" stop-color="#1e80ff" stop-opacity="0"/>
-					</radialGradient>
-				</defs>
-				<circle cx="150" cy="32" r="32" fill="url(#signal-glow)"/>
-				<path class="signal-line left" d="M0 32H118"/>
-				<path class="signal-line right" d="M182 32H300"/>
-				<path class="signal-pulse left" d="M0 32H118"/>
-				<path class="signal-pulse right" d="M182 32H300"/>
-				<circle class="signal-node" cx="118" cy="32" r="6"/>
-				<circle class="signal-core" cx="118" cy="32" r="2.5"/>
-				<circle class="signal-node" cx="182" cy="32" r="6"/>
-				<circle class="signal-core" cx="182" cy="32" r="2.5" style="animation-delay:-1.2s"/>
-			</svg>
-		</div>
+		<div class="signal" aria-hidden="true"></div>
 		<h1 id="title">${escapeHtml(messages.header)}</h1>
 		${descriptionMarkup}
 		<button class="retry" id="retry" type="button">
@@ -370,17 +328,30 @@ h1:lang(zh) { white-space: nowrap; }
 (() => {
 	const retry = document.getElementById('retry');
 	let refreshing = false;
+	let active = true;
+	let request = null;
 	retry.addEventListener('click', () => location.reload());
 	async function checkServer() {
-		if (refreshing) return;
+		if (!active || refreshing || request) return;
+		const controller = new AbortController();
+		request = controller;
+		const timeout = setTimeout(() => controller.abort(), ${FETCH_TIMEOUT_MS});
 		try {
-			const response = await fetch('/api/meta', { method: 'POST', body: '{}', cache: 'no-store', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'cache-control': 'no-cache' } });
-			if (response.ok) { refreshing = true; location.reload(); }
-		} catch {}
+			const response = await fetch('/api/meta', { method: 'POST', body: '{}', cache: 'no-store', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'cache-control': 'no-cache' }, signal: controller.signal });
+			if (active && response.ok) { refreshing = true; location.reload(); }
+		} catch {} finally {
+			clearTimeout(timeout);
+			request = null;
+		}
 	}
 	const connectionTimer = setInterval(checkServer, 2500);
 	window.addEventListener('online', checkServer);
-	window.addEventListener('pagehide', () => clearInterval(connectionTimer), { once: true });
+	window.addEventListener('pagehide', () => {
+		active = false;
+		clearInterval(connectionTimer);
+		window.removeEventListener('online', checkServer);
+		request?.abort();
+	}, { once: true });
 	checkServer();
 })();
 </script>
@@ -393,18 +364,29 @@ globalThis.addEventListener('install', (ev) => {
 	ev.waitUntil(globalThis.skipWaiting());
 
 	// 次の問題が発生するため、ServiceWorkerAutoPreload をオプトアウトする必要がある
+	// ルールを1つでも登録すればオプトアウトされる
 	// https://issues.chromium.org/issues/466790291
 	if ('addRoutes' in ev) {
 		// doc: https://developer.mozilla.org/en-US/docs/Web/API/InstallEvent/addRoutes
-		// @ts-expect-error 実験的なAPIなので型定義がない
-		ev.addRoutes({
-			condition: {
-				// doc: https://developer.mozilla.org/ja/docs/Web/API/URLPattern
-				// @ts-expect-error 実験的なAPIなので型定義がない
-				urlPattern: new URLPattern({}),
-			},
+		const addRoutes = (rules: unknown) => (ev.addRoutes as (rules: unknown) => Promise<void>).call(ev, rules);
+
+		// doc: https://developer.mozilla.org/ja/docs/Web/API/URLPattern
+		const anyUrl = new URLPattern({});
+		const urlEndsWithSlash = new URLPattern({ pathname: '*/', search: '' });
+
+		ev.waitUntil(addRoutes([
+			{ condition: { requestMode: 'navigate' }, source: 'fetch-event' },
+			// fetchハンドラーはURLが/で終わるリクエストもHTMLとして扱う (クエリが付くと/では終わらない)
+			{ condition: { urlPattern: urlEndsWithSlash }, source: 'fetch-event' },
+			// ルールは先に一致したものが優先されるので、これは上記以外のすべてに当たる
+			{ condition: { urlPattern: anyUrl }, source: 'network' },
+		]).catch(() => addRoutes({
+			// 上記のルールを受け付けないブラウザでも、オプトアウトは維持する
+			condition: { urlPattern: anyUrl },
 			source: 'fetch-event',
-		});
+		})).catch(() => {
+			// ルールの登録に失敗してもインストールは止めない
+		}));
 	}
 });
 
@@ -592,7 +574,8 @@ globalThis.addEventListener('message', (ev: ServiceWorkerGlobalScopeEventMap['me
 
 			if (otype === 'object') {
 				if (ev.data.msg === 'initialize') {
-					swLang.setLang(ev.data.lang);
+					if (typeof ev.data.siteName === 'string') await set('siteName', ev.data.siteName).catch(() => {});
+					await swLang.setLang(ev.data.lang);
 				}
 			}
 		}

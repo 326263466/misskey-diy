@@ -10,11 +10,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #func="{ buttonStyleClass }"><button class="_button _iconButton" :class="buttonStyleClass" @click="configure"><i class="ti ti-settings"></i></button></template>
 
 	<div class="ekmkgxbj">
-		<MkLoading v-if="fetching"/>
-		<MkResult v-else-if="(!items || items.length === 0) && widgetProps.showHeader" type="empty"/>
-		<div v-else :class="$style.feed">
+		<div v-if="items.length > 0" :class="$style.feed">
 			<a v-for="item in items" :key="item.link" :class="$style.item" :href="item.link" rel="nofollow noopener" target="_blank" :title="item.title">{{ item.title }}</a>
 		</div>
+		<MkLoading v-else-if="fetching"/>
+		<MkError v-else-if="loadFailed" @retry="tick"/>
+		<MkResult v-else type="empty"/>
 	</div>
 </MkContainer>
 </template>
@@ -71,24 +72,40 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 const rawItems = ref<Misskey.entities.FetchRssResponse['items']>([]);
 const items = computed(() => rawItems.value.slice(0, widgetProps.maxEntries));
 const fetching = ref(true);
+const loadFailed = ref(false);
 const fetchEndpoint = computed(() => {
 	const url = new URL('/api/fetch-rss', base);
 	url.searchParams.set('url', widgetProps.url);
 	return url.toString();
 });
 let intervalClear: (() => void) | null | undefined = null;
+let requestInProgress = false;
 
-const tick = () => {
-	window.fetch(fetchEndpoint.value, {})
-		.then(res => res.json())
-		.then((feed: Misskey.entities.FetchRssResponse) => {
-			rawItems.value = feed.items.filter((item) => {
-				if (!item.link) return false;
-				const itemUrl = tryParseUrl(item.link, base);
-				return itemUrl != null && ['http:', 'https:'].includes(itemUrl.protocol);
-			});
-			fetching.value = false;
+const tick = async () => {
+	if (requestInProgress) return;
+	requestInProgress = true;
+	fetching.value = true;
+	loadFailed.value = false;
+	const endpoint = fetchEndpoint.value;
+	try {
+		const res = await window.fetch(endpoint, {});
+		if (!res.ok) throw new Error('Failed to fetch RSS');
+		const feed: Misskey.entities.FetchRssResponse = await res.json();
+		if (!Array.isArray(feed.items)) throw new Error('Invalid RSS response');
+		if (endpoint !== fetchEndpoint.value) return;
+		rawItems.value = feed.items.filter((item) => {
+			if (typeof item.link !== 'string' || !item.link.trim() || typeof item.title !== 'string' || !item.title.trim()) return false;
+			const itemUrl = tryParseUrl(item.link, base);
+			return itemUrl != null && ['http:', 'https:'].includes(itemUrl.protocol);
 		});
+	} catch {
+		if (endpoint === fetchEndpoint.value) loadFailed.value = true;
+	} finally {
+		fetching.value = false;
+		requestInProgress = false;
+		// 配置在拉取时变化，旧响应不覆盖新订阅，并在当前请求结束后拉取新地址。
+		if (endpoint !== fetchEndpoint.value) void tick();
+	}
 };
 
 watch(fetchEndpoint, tick);

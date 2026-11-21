@@ -13,25 +13,24 @@
 	padding: 0;
 	box-sizing: border-box;
 	border-radius: 8px;
-	color: var(--MI_THEME-fg);
+	color: var(--MI_THEME-fgTransparentWeak);
 	font-size: 15px;
 	font-weight: normal;
 	line-height: 1;
 
 	> i { font-size: inherit; line-height: inherit; }
-	&:hover:not(:disabled) { color: var(--MI_THEME-accent); }
+	&:hover:not(:disabled) { background: var(--MI_THEME-buttonHoverBg); }
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
 
 	@media (prefers-reduced-motion: no-preference) {
-		transition: color 0.15s, transform 0.12s ease-out;
+		transition: background-color 0.15s, transform 0.12s ease-out;
 		&:active:not(:disabled) { transform: scale(0.92); }
 	}
 }
 
-// 次要操作只改变图标颜色，减少顶栏色块。
+// 窗口控制等次要操作使用更窄的点击区域。
 @mixin plainAction {
 	@include action;
 	flex-basis: var(--MI-chatPlainActionSize);
 	width: var(--MI-chatPlainActionSize);
-	color: var(--MI_THEME-fgTransparent);
 }

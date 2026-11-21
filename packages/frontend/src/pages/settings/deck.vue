@@ -38,6 +38,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkPreferenceContainer>
 		</SearchMarker>
 
+		<SearchMarker :keywords="['post', 'form', 'channel', 'column']">
+			<MkPreferenceContainer k="showFixedPostFormInChannel">
+				<MkSwitch v-model="showFixedPostFormInChannel">
+					<template #label><SearchLabel>{{ i18n.ts.showFixedPostFormInChannel }}</SearchLabel></template>
+				</MkSwitch>
+			</MkPreferenceContainer>
+		</SearchMarker>
+
 		<SearchMarker :keywords="['column', 'align']">
 			<MkPreferenceContainer k="deck.columnAlign">
 				<MkRadios
@@ -115,6 +123,7 @@ import { suggestReload } from '@/utility/reload-suggest.js';
 const navWindow = prefer.model('deck.navWindow');
 const useSimpleUiForNonRootPages = prefer.model('deck.useSimpleUiForNonRootPages');
 const alwaysShowMainColumn = prefer.model('deck.alwaysShowMainColumn');
+const showFixedPostFormInChannel = prefer.model('showFixedPostFormInChannel');
 const columnAlign = prefer.model('deck.columnAlign');
 const columnGap = prefer.model('deck.columnGap');
 const menuPosition = prefer.model('deck.menuPosition');
@@ -130,6 +139,7 @@ function setWallpaper(ev: PointerEvent) {
 		anchorElement: ev.currentTarget ?? ev.target,
 		multiple: false,
 	}).then(file => {
+		if (!file) return;
 		wallpaper.value = file.url;
 	});
 }

@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <section v-if="notes.length > 0" class="_panel" :class="$style.root" :aria-labelledby="titleId">
 	<h2 :id="titleId" :class="$style.title">{{ i18n.ts._noteDetail.related }}</h2>
 	<ol :class="$style.list">
-		<li v-for="note in notes" :key="note.id">
+		<li v-for="note in notes" :key="note.id" :ref="el => setNoteElement(note.id, el)">
 			<MkA :to="`/notes/${note.id}`" :class="$style.item">
 				<span :class="$style.text"><Mfm :text="getNoteSummary(note)" :plain="true" :author="note.user" :emojiUrls="note.emojis"/></span>
 				<span :class="$style.meta">{{ i18n.tsx._noteDetail.stats({ likes: note.likeCount ?? 0, comments: note.repliesCount }) }}</span>
@@ -18,9 +18,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, useId, watch } from 'vue';
-import type * as Misskey from 'misskey-js';
+import { computed, inject, onActivated, onDeactivated, ref, shallowReactive, useId, watch } from 'vue';
+import * as Misskey from 'misskey-js';
+import { $i } from '@/i.js';
+import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
+import { DI } from '@/di.js';
+import { checkNoteWordMute } from '@/composables/use-note.js';
+import { useNoteViews } from '@/composables/use-note-views.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
 
@@ -28,36 +33,60 @@ const LIMIT = 5;
 
 const props = withDefaults(defineProps<{
 	excludeId?: string | null;
-	// 帖子所在频道；优先推荐同频道的热门帖子，没有时再推荐全站。
-	channelId?: string | null;
 }>(), {
 	excludeId: null,
-	channelId: null,
 });
 
 const titleId = useId();
-const notes = ref<Misskey.entities.Note[]>([]);
+const candidates = ref<Misskey.entities.Note[]>([]);
+const notes = computed(() => candidates.value.filter(note => !$i || (
+	!checkNoteWordMute(note, $i, $i.mutedWords) && !checkNoteWordMute(note, $i, $i.hardMutedWords)
+)).slice(0, LIMIT));
+const noteElements = shallowReactive(new Map<string, HTMLElement>());
+const pageActive = inject(DI.pageActive, ref(true));
+const activated = ref(true);
+const exposureEnabled = computed(() => pageActive.value && activated.value);
+onActivated(() => { activated.value = true; });
+onDeactivated(() => { activated.value = false; });
 
-async function fetchFeatured(channelId: string | null, signal: AbortSignal): Promise<Misskey.entities.Note[]> {
-	const result = await misskeyApi('notes/featured', { limit: LIMIT + 1, ...(channelId != null ? { channelId } : {}) }, undefined, signal);
-	return result.filter(note => (props.excludeId == null || note.id !== props.excludeId) && getNoteSummary(note).trim() !== '');
+for (let index = 0; index < LIMIT; index++) {
+	const note = computed(() => notes.value[index]);
+	useNoteViews(
+		computed(() => note.value ? noteElements.get(note.value.id) : null),
+		computed(() => note.value ? (Misskey.note.isPureRenote(note.value) ? note.value.renoteId ?? note.value.id : note.value.id) : ''),
+		exposureEnabled,
+	);
 }
 
-async function fetchRecent(signal: AbortSignal): Promise<Misskey.entities.Note[]> {
-	const result = await misskeyApi('notes/local-timeline', { limit: LIMIT + 1, withReplies: false, withRenotes: false }, undefined, signal);
-	return result.filter(note => (props.excludeId == null || note.id !== props.excludeId) && getNoteSummary(note).trim() !== '');
+function setNoteElement(id: string, element: unknown): void {
+	if (element instanceof HTMLElement) noteElements.set(id, element);
+	else noteElements.delete(id);
 }
 
-watch(() => [props.excludeId, props.channelId] as const, async ([, channelId], _previous, onCleanup) => {
+const scope = computed<'global' | 'local' | null>(() => {
+	const policies = $i == null ? instance.policies : $i.policies;
+	if (policies?.gtlAvailable) return 'global';
+	if (policies?.ltlAvailable) return 'local';
+	return null;
+});
+
+watch(() => [props.excludeId, scope.value, $i?.id] as const, async ([excludeId, currentScope], _previous, onCleanup) => {
 	const controller = new AbortController();
 	onCleanup(() => controller.abort());
-	notes.value = [];
+	candidates.value = [];
+	if (currentScope == null || excludeId == null) return;
 	try {
-		let result = channelId != null ? await fetchFeatured(channelId, controller.signal).catch(() => []) : [];
-		if (result.length === 0) result = await fetchFeatured(null, controller.signal).catch(() => []);
-		if (result.length === 0) result = await fetchRecent(controller.signal).catch(() => []);
+		const result = await misskeyApi('notes/recommended', {
+			scope: currentScope,
+			sourceNoteId: excludeId,
+			recommendationId: crypto.randomUUID(),
+			limit: LIMIT + 1,
+		}, undefined, controller.signal);
 		if (controller.signal.aborted) return;
-		notes.value = result.slice(0, LIMIT);
+		candidates.value = result.filter(note => {
+			const contentId = Misskey.note.isPureRenote(note) ? note.renoteId : note.id;
+			return note.id !== excludeId && contentId !== excludeId && getNoteSummary(note).trim() !== '';
+		});
 	} catch {
 		// 推荐只是补充内容，加载失败时不显示卡片。
 	}

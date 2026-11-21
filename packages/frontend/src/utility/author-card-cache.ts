@@ -28,11 +28,12 @@ export function readAuthorCard(path: string): AuthorCardSnapshot | null {
 }
 
 export function saveAuthorCard(snapshot: Omit<AuthorCardSnapshot, 'savedAt'>): void {
-	const { id, name, username, host, avatarUrl, avatarBlurhash, avatarDecorations, isBot, isCat, emojis } = snapshot.user;
+	const { id, name, username, host, avatarUrl, avatarBlurhash, avatarDecorations, isBot, isCat, emojis, badgeRoles, staffRole } = snapshot.user;
+	const publicBadges = badgeRoles?.filter(role => role.isPublic === true).slice(0, 1).map(({ id, name, color, iconUrl, description, isPublic, displayOrder, isAdministrator, isModerator }) => ({ id, name, color, iconUrl, description, isPublic, displayOrder, isAdministrator, isModerator }));
 	try {
 		window.sessionStorage.setItem(key(), JSON.stringify({
 			...snapshot,
-			user: { id, name, username, host, avatarUrl, avatarBlurhash, avatarDecorations, isBot, isCat, emojis, onlineStatus: 'unknown' },
+			user: { id, name, username, host, avatarUrl, avatarBlurhash, avatarDecorations, isBot, isCat, emojis, badgeRoles: publicBadges, selectedBadgeRoleId: publicBadges?.[0]?.id ?? null, staffRole, onlineStatus: 'unknown' },
 			savedAt: Date.now(),
 		}));
 	} catch { /* 存储不可用时仍正常请求资料。 */ }

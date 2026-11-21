@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { defineAsyncComponent, ref, toRaw } from 'vue';
+import { defineAsyncComponent, nextTick, ref, toRaw } from 'vue';
 import * as Misskey from 'misskey-js';
 import { apiUrl, host } from '@@/js/config.js';
 import { userPage } from '@@/js/user.js';
@@ -21,6 +21,8 @@ import { getOnlineStatusMenu } from '@/utility/online-status.js';
 import { publishUserProfileUpdate } from '@/composables/use-user-profile.js';
 import { deepEqual } from '@/utility/deep-equal.js';
 import { getAccountSessionErrorReason } from '@/utility/account-session-error.js';
+import { resetUserRemarks } from '@/composables/use-user-remark.js';
+import { navigationIcons } from '@/navigation-icons.js';
 
 type AccountWithToken = Misskey.entities.MeDetailed & { token: string };
 
@@ -54,9 +56,11 @@ export async function getAccounts(): Promise<{
 }
 
 async function addAccount(host: string, user: Misskey.entities.MeDetailed, token: AccountWithToken['token']) {
+	await Promise.all([
+		store.set('accountTokens', { ...store.s.accountTokens, [host + '/' + user.id]: token }),
+		store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + user.id]: user }),
+	]);
 	if (!prefer.s.accounts.some(x => x[0] === host && x[1].id === user.id)) {
-		store.set('accountTokens', { ...store.s.accountTokens, [host + '/' + user.id]: token });
-		store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + user.id]: user });
 		prefer.commit('accounts', [...prefer.s.accounts, [host, { id: user.id, username: user.username }]]);
 	}
 }
@@ -73,8 +77,16 @@ export async function removeAccount(host: string, id: AccountWithToken['id']) {
 	await Promise.all([saveTokens, saveInfos]);
 }
 
-const isAccountUnavailable = Symbol('isAccountUnavailable');
+class AccountUnavailableError extends Error {
+	constructor(readonly reason: NonNullable<ReturnType<typeof getAccountSessionErrorReason>>) {
+		super('Account unavailable');
+	}
+}
+
+const displayedAccountErrors = new WeakSet<object>();
 let invalidSessionRecovery: Promise<void> | undefined;
+let accountSwitching: Promise<void> | undefined;
+const accountSigninDialogs = new Set<string>();
 
 function recoverInvalidSession(account: { id: string; token: string }, showDialog: () => Promise<unknown>): Promise<void> {
 	return invalidSessionRecovery ??= (async () => {
@@ -88,6 +100,7 @@ function recoverInvalidSession(account: { id: string; token: string }, showDialo
 			} else {
 				// An invalid token cannot flush cloud preferences. Preserve drafts, settings,
 				// and other accounts, and never try another potentially invalid saved token.
+				resetUserRemarks();
 				miLocalStorage.removeItem('account');
 				let timeout: number | undefined;
 				try {
@@ -123,7 +136,7 @@ export function handleInvalidSession(error: unknown, token: string): Promise<voi
 	return recoverInvalidSession({ id: $i.id, token }, showDialog);
 }
 
-async function fetchAccount(token: string, id?: string, forceShowDialog?: boolean): Promise<Misskey.entities.MeDetailed> {
+async function fetchAccount(token: string, id?: string, forceShowDialog?: boolean, beforeErrorDialog?: () => Promise<void>): Promise<Misskey.entities.MeDetailed> {
 	const response = await window.fetch(`${apiUrl}/i`, {
 		method: 'POST',
 		body: JSON.stringify({ i: token }),
@@ -135,17 +148,20 @@ async function fetchAccount(token: string, id?: string, forceShowDialog?: boolea
 	if (!('error' in res)) return res;
 
 	const error = res.error;
+	await beforeErrorDialog?.();
+	const reason = getAccountSessionErrorReason(error);
 	const showDialog = getAccountSessionErrorDialog(error);
 
-	if (showDialog) {
+	if (reason && showDialog) {
 		if ($i && token === $i.token) {
 			await handleInvalidSession(error, token);
 		} else if (forceShowDialog || $i && id === $i.id) {
 			await showDialog();
 		}
-		throw isAccountUnavailable;
+		throw new AccountUnavailableError(reason);
 	}
 
+	if (typeof error === 'object' && error !== null) displayedAccountErrors.add(error);
 	await alert({
 		type: 'error',
 		title: i18n.ts.failedToFetchAccountInformation,
@@ -216,7 +232,7 @@ export async function refreshCurrentAccount(options: { throwOnError?: boolean } 
 			});
 		}
 	}).catch(reason => {
-		if (reason !== isAccountUnavailable && options.throwOnError) {
+		if (!(reason instanceof AccountUnavailableError) && options.throwOnError) {
 			throw reason;
 		}
 	});
@@ -231,44 +247,99 @@ export async function login(token: AccountWithToken['token'], redirect?: string)
 		closed: () => dispose(),
 	});
 
-	const me = await fetchAccount(token, undefined, true).catch(reason => {
+	async function stopWaiting() {
+		if (!showing.value) return;
 		showing.value = false;
-		throw reason;
-	});
-
-	miLocalStorage.setItem('account', JSON.stringify({
-		...me,
-		token,
-	}));
-
-	await addAccount(host, me, token);
-
-	if (redirect) {
-		// 他のタブは再読み込みするだけ
-		reloadChannel.postMessage(null);
-		// このページはredirectで指定された先に移動
-		window.location.href = redirect;
-		return;
+		dispose();
+		// Remove the high-priority modal even if its async component has not mounted.
+		await nextTick();
 	}
 
-	unisonReload();
+	try {
+		const me = await fetchAccount(token, undefined, true, stopWaiting);
+		await addAccount(host, me, token);
+
+		resetUserRemarks();
+		miLocalStorage.setItem('account', JSON.stringify({
+			...me,
+			token,
+		}));
+
+		if (redirect) {
+			// 他のタブは再読み込みするだけ
+			reloadChannel.postMessage(null);
+			// このページはredirectで指定された先に移動
+			window.location.href = redirect;
+			return;
+		}
+
+		unisonReload();
+	} finally {
+		await stopWaiting();
+	}
 }
 
-export async function switchAccount(host: string, id: string) {
-	const token = store.s.accountTokens[host + '/' + id];
-	if (token) {
-		login(token);
-	} else {
-		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkSigninDialog.vue')), {}, {
-			done: async (res: Misskey.entities.SigninFlowResponse & { finished: true }) => {
-				store.set('accountTokens', { ...store.s.accountTokens, [host + '/' + res.id]: res.i });
-				login(res.i);
-			},
-			closed: () => {
-				dispose();
-			},
-		});
-	}
+async function showAccountSwitchError(error: unknown) {
+	if (error instanceof AccountUnavailableError) return;
+	if (typeof error === 'object' && error !== null && displayedAccountErrors.has(error)) return;
+	await alert({
+		type: 'error',
+		title: i18n.ts.failedToFetchAccountInformation,
+		text: error instanceof Response ? `${error.status} ${error.statusText}` : error instanceof Error ? error.message : JSON.stringify(error),
+	});
+}
+
+function showAccountSigninDialog(host: string, id: string) {
+	const key = host + '/' + id;
+	if (accountSigninDialogs.has(key)) return;
+	accountSigninDialogs.add(key);
+	const username = prefer.s.accounts.find(([savedHost, user]) => savedHost === host && user.id === id)?.[1].username;
+	const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkSigninDialog.vue')), {
+		initialUsername: username,
+	}, {
+		done: async (res: Misskey.entities.SigninFlowResponse & { finished: true }) => {
+			try {
+				await login(res.i);
+			} catch (error) {
+				await showAccountSwitchError(error);
+			}
+		},
+		closed: () => {
+			accountSigninDialogs.delete(key);
+			dispose();
+		},
+	});
+}
+
+export function switchAccount(host: string, id: string): Promise<void> {
+	return accountSwitching ??= (async () => {
+		const key = host + '/' + id;
+		const token = store.s.accountTokens[key];
+		if (!token) {
+			showAccountSigninDialog(host, id);
+			return;
+		}
+		try {
+			await login(token);
+		} catch (error) {
+			if (error instanceof AccountUnavailableError && error.reason === 'revoked' && token !== $i?.token) {
+				// A different tab may have saved a replacement token while the alert was open.
+				if (store.s.accountTokens[key] !== token) return;
+				const tokens = { ...store.s.accountTokens };
+				delete tokens[key];
+				try {
+					await store.set('accountTokens', tokens);
+				} catch (err) {
+					console.error('Failed to remove the revoked saved token', err);
+				}
+				showAccountSigninDialog(host, id);
+			} else {
+				await showAccountSwitchError(error);
+			}
+		}
+	})().finally(() => {
+		accountSwitching = undefined;
+	});
 }
 
 export async function getAccountMenu(opts: {
@@ -347,17 +418,23 @@ export async function getAccountMenu(opts: {
 
 	if (opts.withExtraOperation) {
 		menuItems.push({
+			type: 'label',
+			text: i18n.ts.profile,
+		}, {
 			type: 'link',
 			icon: 'ti ti-user',
 			text: i18n.ts.profilePage,
 			to: userPage(me),
-		}, {
+		}, getOnlineStatusMenu(), {
 			type: 'link',
 			icon: 'ti ti-settings',
 			text: i18n.ts.userSettings,
 			to: '/settings',
-		}, getOnlineStatusMenu(), {
+		}, {
 			type: 'divider',
+		}, {
+			type: 'label',
+			text: i18n.ts.accounts,
 		});
 
 		if (opts.includeCurrentAccount) {
@@ -403,7 +480,23 @@ export async function getAccountMenu(opts: {
 			to: '/settings/accounts',
 		}, {
 			type: 'divider',
-		}, {
+		});
+
+		if (me.isAdmin || me.isModerator) {
+			menuItems.push({
+				type: 'label',
+				text: i18n.ts.administration,
+			}, {
+				type: 'link',
+				icon: navigationIcons.controlPanel,
+				text: i18n.ts.controlPanel,
+				to: '/admin',
+			}, {
+				type: 'divider',
+			});
+		}
+
+		menuItems.push({
 			type: 'button',
 			icon: 'ti ti-logout',
 			text: i18n.ts.logout,
@@ -412,6 +505,8 @@ export async function getAccountMenu(opts: {
 					type: 'warning',
 					title: i18n.ts.logoutConfirm,
 					text: i18n.ts.logoutWillClearClientData,
+					okText: i18n.ts.logout,
+					cancelText: i18n.ts.cancel,
 				});
 				if (canceled) return;
 				await signout();

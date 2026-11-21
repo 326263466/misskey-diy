@@ -1,0 +1,23 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// 只缩放图案，保持工具栏按钮的点击范围、间距和中心不变。
+@mixin hover {
+	@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+		:global(html:not([data-animation="off"])) & {
+			> :global(.ti)::before {
+				transition: scale 160ms ease-out;
+			}
+
+			&:not(:disabled):not([aria-disabled="true"]):hover > :global(.ti)::before {
+				scale: 1.12;
+			}
+
+			&:not(:disabled):not([aria-disabled="true"]):active > :global(.ti)::before {
+				scale: 1;
+			}
+		}
+	}
+}

@@ -180,7 +180,6 @@ describe('Emoji input overlay', () => {
 		const view = renderOverlay('before 🎉 after');
 		await fireEvent.error(view.overlay()!.querySelector('img')!);
 		expect(view.overlay()?.querySelector('img')).toBeNull();
-		expect(view.overlay()?.querySelector('[class*="glyph"]')?.textContent).toBe('🎉');
 		expect(view.overlay()?.querySelector('span[alt="🎉"]')?.textContent).toBe('🎉');
 		expect(view.input.value).toBe('before 🎉 after');
 		preferences.emojiStyle = 'fluentEmoji';

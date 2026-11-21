@@ -232,14 +232,8 @@ watch(() => props.offset, tick);
 
 function calcColors() {
 	const themeValue = themeManager.currentCompiledTheme!;
-	const dark = tinycolor(themeValue.bg).isDark();
 	const periodColor = tinycolor.mix(themeValue.accent, themeValue.fg, 50);
 	dialColors.value = {
-		'--MI-clockDial-fg': dark ? '#e2eae5' : '#3b4941',
-		'--MI-clockDial-soft': dark ? '#a2afa7' : '#68756d',
-		'--MI-clockDial-track': dark ? '#35423b' : '#dce5df',
-		'--MI-clockDial-inactive': dark ? '#53625a' : '#b7c3bc',
-		'--MI-clockShape-accent': dark ? 'var(--MI_THEME-accent)' : 'color-mix(in srgb, var(--MI_THEME-accent), black 50%)',
 		'--MI-clockDial-period': tinycolor.isReadable(themeValue.panel ?? themeValue.bg, periodColor, { level: 'AA', size: 'small' }) ? periodColor.toHexString() : themeValue.fg,
 	};
 }
@@ -259,6 +253,7 @@ onBeforeUnmount(() => {
 
 <style lang="scss" module>
 .root {
+	--MI-clockShape-accent: var(--MI-clockDial-period);
 	display: block;
 	max-width: 100%;
 	aspect-ratio: 1;
@@ -270,6 +265,14 @@ onBeforeUnmount(() => {
 	aspect-ratio: auto;
 }
 
+.linear {
+	.shapeAccentLine,
+	[data-clock-minute-marker],
+	[data-clock-second-marker] {
+		--MI-clockShape-accent: var(--MI_THEME-accent);
+	}
+}
+
 .words {
 	height: 136px;
 	aspect-ratio: auto;
@@ -277,42 +280,40 @@ onBeforeUnmount(() => {
 
 .englishWords { height: 152px; }
 
-.shapeCaption { fill: var(--MI-clockDial-soft); font-size: 10px; }
-.shapeDigits { fill: var(--MI-clockDial-fg); font-family: "SFMono-Regular", Consolas, monospace; font-variant-numeric: tabular-nums; }
+.shapeCaption { fill: var(--MI_THEME-fg); font-size: 10px; }
+.shapeDigits { fill: var(--MI_THEME-fg); font-variant-numeric: tabular-nums; }
 .shapeHero { font-size: 35px; }
-.shapeSeparator { fill: var(--MI-clockDial-soft); font-size: 26px; }
+.shapeSeparator { fill: var(--MI_THEME-fg); font-size: 26px; }
 .shapeSeconds { font-size: 14px; }
-.shapeTrack { fill: none; stroke: var(--MI-clockDial-track); stroke-width: 0.8; vector-effect: non-scaling-stroke; }
+.shapeTrack { fill: none; stroke: var(--MI-dividerColor); stroke-width: 0.8; vector-effect: non-scaling-stroke; }
 .shapeAccentLine { fill: none; stroke: var(--MI-clockShape-accent); stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .shapeAccent { fill: var(--MI-clockShape-accent); }
 .shapeGlow { filter: drop-shadow(0 0 2px color-mix(in srgb, var(--MI-clockShape-accent), transparent 60%)); }
 .digitalSegment {
-	fill: color-mix(in srgb, var(--MI-clockDial-track), transparent 42%);
+	fill: color-mix(in srgb, var(--MI-dividerColor), transparent 42%);
 
-	&.lit { fill: var(--MI-clockDial-fg); }
+	&.lit { fill: var(--MI_THEME-fg); }
 }
 
 .word {
 	font-size: 14px;
 	font-weight: 400;
-	fill: var(--MI-clockDial-inactive);
+	fill: var(--MI_THEME-fgTransparentVeryWeak);
 
-	&.lit { fill: var(--MI-clockDial-fg); }
-		&.period {
-			fill: var(--MI-clockDial-period);
-		}
+	&.lit { fill: var(--MI_THEME-fg); }
+	&.period { fill: var(--MI-clockDial-period); }
 }
 
 .englishWord { font-size: 11px; }
 
 .track, .subDial, .tick, .segment {
 	fill: none;
-	stroke: var(--MI-clockDial-track);
+	stroke: var(--MI-dividerColor);
 }
 
 .tick { stroke-width: 0.7; }
 .majorTick {
-	stroke: var(--MI-clockDial-soft);
+	stroke: var(--MI_THEME-fgTransparent);
 	stroke-width: 1.2;
 }
 
@@ -328,14 +329,13 @@ onBeforeUnmount(() => {
 }
 
 .caption {
-	fill: var(--MI-clockDial-soft);
+	fill: var(--MI_THEME-fg);
 	font-size: 14px;
 	font-weight: 400;
 }
 
 .digitalTime, .digitalSeconds {
-	fill: var(--MI-clockDial-fg);
-	font-family: "SFMono-Regular", Consolas, monospace;
+	fill: var(--MI_THEME-fg);
 	font-variant-numeric: tabular-nums;
 }
 
@@ -343,7 +343,7 @@ onBeforeUnmount(() => {
 .digitalSeconds { font-size: 14px; }
 
 .hand {
-	stroke: var(--MI-clockDial-fg);
+	stroke: var(--MI_THEME-fg);
 	stroke-linecap: round;
 }
 

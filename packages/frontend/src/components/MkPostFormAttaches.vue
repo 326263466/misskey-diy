@@ -4,8 +4,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-show="props.modelValue.length != 0" :class="$style.root" @dragstart.capture="onDragStart">
+<div v-show="props.modelValue.length != 0" :class="[$style.root, { [$style.removable]: removable }]" @dragstart.capture="onDragStart">
+	<template v-if="removable">
+		<div v-for="file in modelValue" :key="file.id" :class="$style.fileChip">
+			<i class="ti ti-paperclip" aria-hidden="true"></i>
+			<button type="button" class="_button" :class="$style.fileName" :title="file.name" :disabled="disabled" @click="showFileMenu(file, $event)">{{ file.name }}</button>
+			<button v-tooltip="i18n.ts.attachCancel" type="button" class="_button" :class="$style.remove" :disabled="disabled" :aria-label="`${i18n.ts.attachCancel}: ${file.name}`" @click="detachMedia(file.id)"><i class="ti ti-x" aria-hidden="true"></i></button>
+		</div>
+	</template>
 	<MkDraggable
+		v-else
 		:modelValue="props.modelValue"
 		:class="$style.files"
 		direction="horizontal"
@@ -32,6 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 	</MkDraggable>
 	<p
+		v-if="!removable"
 		:class="[$style.remain, {
 			[$style.exceeded]: props.modelValue.length > 16,
 		}]"
@@ -61,6 +70,7 @@ const props = defineProps<{
 	detachMediaFn?: (id: string) => void;
 	editing?: boolean;
 	disabled?: boolean;
+	removable?: boolean;
 }>();
 
 const mock = inject(DI.mock, false);
@@ -102,7 +112,10 @@ async function detachAndDeleteMedia(file: Misskey.entities.DriveFile) {
 
 	const { canceled } = await os.confirm({
 		type: 'warning',
-		text: i18n.tsx.driveFileDeleteConfirm({ name: file.name }),
+		title: i18n.tsx.driveFileDeleteConfirm({ name: file.name }),
+		text: i18n.ts._dialog.deleteFileDescription,
+		okText: i18n.ts.delete,
+		cancelText: i18n.ts.cancel,
 	});
 	if (canceled || props.editing || props.disabled) return;
 
@@ -262,6 +275,22 @@ function showFileMenu(file: Misskey.entities.DriveFile, ev: PointerEvent | Keybo
 .files {
 	display: flex;
 	flex-wrap: wrap;
+}
+
+.removable { display: flex; gap: 8px; overflow-x: auto; padding: 0 0 8px; }
+.fileChip { display: flex; flex: none; align-items: center; gap: 6px; max-width: 85%; padding: 4px 6px; box-sizing: border-box; border: var(--MI-divider); border-radius: 5px; font-size: .85em; }
+.fileChip > i { flex: none; color: var(--MI_THEME-fgTransparentWeak); }
+.fileName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.fileName:focus-visible { outline: 2px solid var(--MI_THEME-focus); }
+.remove {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 24px;
+	height: 24px;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: 14px;
+	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); }
 }
 
 .file {

@@ -8,9 +8,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_pageBody">
 		<div class="jqqmcavi">
 			<MkButton v-if="pageId && author != null" class="button" inline type="routerLink" :to="`/@${ author.username }/pages/${ currentName }`"><i class="ti ti-external-link"></i> {{ i18n.ts._pages.viewPage }}</MkButton>
-			<MkButton v-if="!readonly" inline primary class="button" :disabled="!validTextFields" @click="save"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
-			<MkButton v-if="pageId" inline class="button" @click="duplicate"><i class="ti ti-copy"></i> {{ i18n.ts.duplicate }}</MkButton>
-			<MkButton v-if="pageId && !readonly" inline class="button" danger @click="del"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
+			<MkButton v-if="!readonly" inline primary class="button" :disabled="pendingAction !== null || !validTextFields" @click="save"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
+			<MkButton v-if="pageId" inline class="button" :disabled="pendingAction !== null" @click="duplicate"><i class="ti ti-copy"></i> {{ i18n.ts.duplicate }}</MkButton>
+			<MkButton v-if="pageId && !readonly" inline class="button" danger :disabled="pendingAction !== null" @click="del"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
 		</div>
 
 		<div v-if="tab === 'settings'">
@@ -59,7 +59,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, provide, watch, ref } from 'vue';
+import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, provide, watch, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
 import XBlocks from './page-editor.blocks.vue';
@@ -78,6 +78,9 @@ import { mainRouter } from '@/router.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import { getPageBlockList } from '@/pages/page-editor/common.js';
 import { isArticle } from '@/utility/article.js';
+import { deepClone } from '@/utility/clone.js';
+import { deepEqual } from '@/utility/deep-equal.js';
+import { DI } from '@/di.js';
 
 const props = defineProps<{
 	initPageId?: string;
@@ -114,6 +117,19 @@ const contentText = computed(() => collectText(content.value));
 const contentLength = computed(() => Array.from(contentText.value).length);
 const alignCenter = ref(false);
 const hideTitleWhenPinned = ref(false);
+const pendingAction = ref<'save' | 'duplicate' | 'delete' | null>(null);
+const pageActive = inject(DI.pageActive, ref(true));
+let active = true;
+let pageGeneration = 0;
+watch(pageActive, value => { if (!value) pageGeneration++; }, { flush: 'sync' });
+watch(() => [props.initPageId, props.initPageName, props.initUser], () => { pageGeneration++; }, { flush: 'sync' });
+onActivated(() => { active = true; });
+onDeactivated(() => { active = false; pageGeneration++; });
+onBeforeUnmount(() => { active = false; pageGeneration++; });
+
+function isCurrent(generation: number) {
+	return active && pageActive.value && generation === pageGeneration;
+}
 
 provide('readonly', readonly.value);
 
@@ -127,7 +143,7 @@ watch(eyeCatchingImageId, async () => {
 	}
 });
 
-function getSaveOptions(): Misskey.entities.PagesCreateRequest {
+function getSaveOptions() {
 	return {
 		title: title.value === page.value?.title ? title.value : title.value.trim(),
 		name: name.value.trim(),
@@ -136,10 +152,10 @@ function getSaveOptions(): Misskey.entities.PagesCreateRequest {
 		script: '',
 		hideTitleWhenPinned: hideTitleWhenPinned.value,
 		alignCenter: alignCenter.value,
-		content: content.value,
+		content: deepClone(content.value),
 		variables: [],
 		eyeCatchingImageId: eyeCatchingImageId.value,
-	};
+	} satisfies Misskey.entities.PagesCreateRequest;
 }
 
 function collectText(blocks: Misskey.entities.Page['content']): string {
@@ -148,87 +164,89 @@ function collectText(blocks: Misskey.entities.Page['content']): string {
 }
 
 async function save() {
-	if (!validTextFields.value) return;
+	if (pendingAction.value !== null || readonly.value || !validTextFields.value || !active || !pageActive.value) return;
 	if (contentLength.value > Misskey.CONTENT_LIMITS.articleText && contentText.value !== collectText(page.value?.content ?? [])) {
 		os.toast(i18n.tsx.inputTooLong({ limit: Misskey.CONTENT_LIMITS.articleText }), 'error');
 		return;
 	}
 	const options = getSaveOptions();
-
-	if (pageId.value) {
-		const updateOptions: Misskey.entities.PagesUpdateRequest = {
-			pageId: pageId.value,
-			...options,
-		};
-
-		await os.apiWithDialog('pages/update', updateOptions, undefined, {
-			'2298a392-d4a1-44c5-9ebb-ac1aeaa5a9ab': {
-				title: i18n.ts.somethingHappened,
-				text: i18n.ts._pages.nameAlreadyExists,
-			},
-		});
-
-		currentName.value = name.value.trim();
-	} else {
-		const created = await os.apiWithDialog('pages/create', options, undefined, {
-			'4650348e-301c-499a-83c9-6aa988c66bc1': {
-				title: i18n.ts.somethingHappened,
-				text: i18n.ts._pages.nameAlreadyExists,
-			},
-		});
-
-		pageId.value = created.id;
-		currentName.value = name.value.trim();
-		mainRouter.replace('/pages/edit/:initPageId', {
-			params: {
-				initPageId: pageId.value,
-			},
-		});
+	const draft = deepClone(options);
+	const id = pageId.value;
+	const target = [props.initPageId, props.initPageName, props.initUser];
+	const generation = pageGeneration;
+	pendingAction.value = 'save';
+	try {
+		if (id) {
+			await os.apiWithDialog('pages/update', { pageId: id, ...options }, undefined, {
+				'2298a392-d4a1-44c5-9ebb-ac1aeaa5a9ab': { title: i18n.ts.somethingHappened, text: i18n.ts._pages.nameAlreadyExists },
+			});
+			if (!deepEqual(target, [props.initPageId, props.initPageName, props.initUser])) return;
+			currentName.value = options.name;
+			if (page.value) page.value = { ...page.value, ...options } as Misskey.entities.Page;
+		} else {
+			const created = await os.apiWithDialog('pages/create', { ...options }, undefined, {
+				'4650348e-301c-499a-83c9-6aa988c66bc1': { title: i18n.ts.somethingHappened, text: i18n.ts._pages.nameAlreadyExists },
+			});
+			if (!deepEqual(target, [props.initPageId, props.initPageName, props.initUser])) return;
+			const unchanged = deepEqual(getSaveOptions(), draft);
+			page.value = created;
+			pageId.value = created.id;
+			currentName.value = created.name;
+			if (!isCurrent(generation)) return;
+			if (unchanged) {
+				mainRouter.replace('/pages/edit/:initPageId', { params: { initPageId: created.id } });
+			}
+		}
+		if (isCurrent(generation)) os.toast(i18n.ts.saved, 'success');
+	} catch {
+		// apiWithDialog 已提示错误，保留当前草稿以便重试。
+	} finally {
+		pendingAction.value = null;
 	}
-	os.toast(i18n.ts.saved, 'success');
 }
 
 async function del() {
-	if (!pageId.value) return;
-
-	const { canceled } = await os.confirm({
-		type: 'warning',
-		text: i18n.tsx.deleteAreYouSure({ x: title.value.trim() }),
-	});
-
-	if (canceled) return;
-
-	await os.apiWithDialog('pages/delete', {
-		pageId: pageId.value,
-	});
-	os.toast(i18n.ts.deleteSucceeded, 'success');
-
-	mainRouter.replace('/pages');
+	if (pendingAction.value !== null || !pageId.value || readonly.value || !active || !pageActive.value) return;
+	const id = pageId.value;
+	const generation = pageGeneration;
+	pendingAction.value = 'delete';
+	try {
+		const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx.deleteAreYouSure({ x: title.value.trim() }) });
+		if (canceled || !isCurrent(generation)) return;
+		await os.apiWithDialog('pages/delete', { pageId: id });
+		if (!isCurrent(generation)) return;
+		os.toast(i18n.ts.deleteSucceeded, 'success');
+		mainRouter.replace('/pages');
+	} catch {
+		// apiWithDialog 已提示错误。
+	} finally {
+		pendingAction.value = null;
+	}
 }
 
 async function duplicate() {
-	title.value = i18n.tsx._pages.duplicateTitle({ title: title.value });
-	name.value = name.value + '-copy';
-	if (Array.from(title.value.trim()).length > Misskey.CONTENT_LIMITS.articleTitle || Array.from(summary.value ?? '').length > Misskey.CONTENT_LIMITS.articleSummary || Array.from(name.value.trim()).length > 256 || contentLength.value > Misskey.CONTENT_LIMITS.articleText) {
+	if (pendingAction.value !== null || !pageId.value || !active || !pageActive.value) return;
+	const draft = getSaveOptions();
+	const options = { ...draft, title: i18n.tsx._pages.duplicateTitle({ title: title.value }).trim(), name: (name.value + '-copy').trim() };
+	if (options.name === '' || Array.from(options.title).length > Misskey.CONTENT_LIMITS.articleTitle || Array.from(options.summary ?? '').length > Misskey.CONTENT_LIMITS.articleSummary || Array.from(options.name).length > 256 || contentLength.value > Misskey.CONTENT_LIMITS.articleText) {
 		os.toast(i18n.ts._article.invalidArticle, 'error');
 		return;
 	}
-
-	const created = await os.apiWithDialog('pages/create', getSaveOptions(), undefined, {
-		'4650348e-301c-499a-83c9-6aa988c66bc1': {
-			title: i18n.ts.somethingHappened,
-			text: i18n.ts._pages.nameAlreadyExists,
-		},
-	});
-
-	pageId.value = created.id;
-	currentName.value = name.value.trim();
-
-	mainRouter.push('/pages/edit/:initPageId', {
-		params: {
-			initPageId: pageId.value,
-		},
-	});
+	const generation = pageGeneration;
+	pendingAction.value = 'duplicate';
+	try {
+		const created = await os.apiWithDialog('pages/create', { ...options }, undefined, {
+			'4650348e-301c-499a-83c9-6aa988c66bc1': { title: i18n.ts.somethingHappened, text: i18n.ts._pages.nameAlreadyExists },
+		});
+		if (!isCurrent(generation)) return;
+		os.toast(i18n.ts.created, 'success');
+		if (!deepEqual(getSaveOptions(), draft)) return;
+		mainRouter.push('/pages/edit/:initPageId', { params: { initPageId: created.id } });
+	} catch {
+		// 副本失败不改原稿，也不切换编辑目标。
+	} finally {
+		pendingAction.value = null;
+	}
 }
 
 async function add() {
@@ -275,6 +293,7 @@ function setEyeCatchingImage(ev: PointerEvent) {
 		anchorElement: ev.currentTarget ?? ev.target,
 		multiple: false,
 	}).then(file => {
+		if (!file) return;
 		eyeCatchingImageId.value = file.id;
 	});
 }
@@ -310,7 +329,7 @@ async function init() {
 		font.value = page.value.font;
 		hideTitleWhenPinned.value = page.value.hideTitleWhenPinned;
 		alignCenter.value = page.value.alignCenter;
-		content.value = page.value.content;
+		content.value = deepClone(page.value.content);
 		eyeCatchingImageId.value = page.value.eyeCatchingImageId;
 	} else {
 		const id = genId();

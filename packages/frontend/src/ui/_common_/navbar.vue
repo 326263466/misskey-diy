@@ -50,9 +50,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</component>
 			</template>
 			<div :class="$style.divider"></div>
-			<MkA v-if="$i != null && ($i.isAdmin || $i.isModerator)" v-tooltip.right="iconOnly ? i18n.ts.controlPanel : null" :class="$style.item" :activeClass="$style.active" :aria-label="i18n.ts.controlPanel" to="/admin">
-				<i :class="[$style.itemIcon, navigationIcons.controlPanel]" class="ti-fw" style="view-transition-name: navbar-controlPanel;"></i><span :class="$style.itemText">{{ i18n.ts.controlPanel }}</span>
-			</MkA>
 			<button v-tooltip.right="iconOnly ? i18n.ts.more : null" class="_button" :class="$style.item" :aria-label="i18n.ts.more" @click="more">
 				<i :class="[$style.itemIcon, navigationIcons.more]" class="ti-fw" style="view-transition-name: navbar-more;"></i><span :class="$style.itemText">{{ i18n.ts.more }}</span>
 				<span v-if="otherMenuItemIndicated" :class="$style.itemIndicator" class="_blink"><i class="_indicatorCircle"></i></span>

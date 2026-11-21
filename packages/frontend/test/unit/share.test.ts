@@ -17,7 +17,6 @@ const sharePlatforms: SharePlatform[] = ['qq', 'qzone', 'weibo', 'x', 'telegram'
 const originalClipboard = navigator.clipboard;
 const originalShare = navigator.share;
 const originalCanShare = navigator.canShare;
-const originalExecCommand = document.execCommand;
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -27,7 +26,6 @@ beforeEach(() => {
 		share: { configurable: true, value: vi.fn().mockResolvedValue(undefined) },
 		canShare: { configurable: true, value: undefined },
 	});
-	Object.defineProperty(document, 'execCommand', { configurable: true, value: vi.fn().mockReturnValue(true) });
 });
 
 afterEach(() => {
@@ -36,7 +34,6 @@ afterEach(() => {
 		share: { configurable: true, value: originalShare },
 		canShare: { configurable: true, value: originalCanShare },
 	});
-	Object.defineProperty(document, 'execCommand', { configurable: true, value: originalExecCommand });
 });
 
 describe('share text', () => {
@@ -147,38 +144,22 @@ describe('link copying', () => {
 		finish();
 		await copying;
 		expect(result).toHaveBeenCalledWith(true);
-		expect(document.execCommand).not.toHaveBeenCalled();
 	});
 
-	test('uses selection copying when clipboard permission is denied and restores focus', async () => {
+	test('reports failure when clipboard permission is denied', async () => {
 		vi.mocked(navigator.clipboard.writeText).mockRejectedValue(new Error('Denied'));
-		const button = document.createElement('button');
-		document.body.appendChild(button);
-		button.focus();
-		expect(await copyShareLink(data.url)).toBe(true);
-		expect(document.execCommand).toHaveBeenCalledWith('copy');
-		expect(document.activeElement).toBe(button);
-		expect(document.querySelector('textarea')).toBeNull();
-		button.remove();
-	});
-
-	test('returns failure when neither clipboard method is available', async () => {
-		Object.defineProperty(navigator, 'clipboard', { value: undefined });
-		Object.defineProperty(document, 'execCommand', { value: undefined });
 		expect(await copyShareLink(data.url)).toBe(false);
-		expect(document.querySelector('textarea')).toBeNull();
 	});
 
-	test('treats a failed selection copy as a failure', async () => {
+	test('returns failure when the clipboard is unavailable', async () => {
 		Object.defineProperty(navigator, 'clipboard', { value: undefined });
-		vi.mocked(document.execCommand).mockReturnValue(false);
 		expect(await copyShareLink(data.url)).toBe(false);
 	});
 });
 
 describe('note share content', () => {
 	const note = {
-		id: 'note', text: 'Body', cw: null, visibility: 'public',
+		id: 'note', text: 'Body', visibility: 'public',
 		user: { username: 'author', name: 'Author' },
 	} as Misskey.entities.Note;
 
@@ -197,7 +178,6 @@ describe('note share content', () => {
 
 	test('preserves the requested renote URL in the clipboard failure fallback', async () => {
 		vi.mocked(navigator.clipboard.writeText).mockRejectedValue(new Error('Denied'));
-		vi.mocked(document.execCommand).mockReturnValue(false);
 		const renote = { ...note, id: 'renote', renote: note, renoteId: note.id, text: null, visibility: 'followers' as const };
 		await copyNoteLink(renote);
 		expect(mocks.popup).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
@@ -206,24 +186,13 @@ describe('note share content', () => {
 		expect(mocks.toast).not.toHaveBeenCalled();
 	});
 
-	test('keeps content-warning text and hides the spoiler body', () => {
-		expect(getNoteShareData({ ...note, cw: 'Spoiler' }).text).toBe('Spoiler');
-	});
-
-	test('does not reveal the body when a content warning is empty', () => {
-		const shareData = getNoteShareData({ ...note, cw: '' });
-		expect(shareData.text).toBe('');
-		expect(getShareText(shareData)).not.toContain(note.text);
-	});
-
 	test.each(['followers', 'specified'] as const)('does not place %s content in external previews', visibility => {
-		const shareData = getNoteShareData({ ...note, visibility, cw: 'Hidden warning' });
+		const shareData = getNoteShareData({ ...note, visibility });
 		expect(shareData).toMatchObject({ restricted: true, text: undefined });
 		expect(getShareText(shareData)).not.toContain(note.text);
 		for (const platform of sharePlatforms) {
 			const values = [...new URL(getShareUrl(platform, shareData)).searchParams.values()].join('\n');
 			expect(values).not.toContain(note.text);
-			expect(values).not.toContain('Hidden warning');
 		}
 	});
 });

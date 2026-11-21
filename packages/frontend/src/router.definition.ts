@@ -3,12 +3,15 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { defineAsyncComponent } from 'vue';
+import { defineAsyncComponent, defineComponent, h } from 'vue';
 import type { AsyncComponentLoader } from 'vue';
 import type { RouteDef } from '@/lib/nirax.js';
 import { $i, iAmAdmin, iAmModerator } from '@/i.js';
+import { instance } from '@/instance.js';
 import MkError from '@/pages/_error_.vue';
 import PageTimeline from '@/pages/timeline.vue';
+import ArticleLayout from '@/pages/articles/index.vue';
+import TimelineLayout from '@/pages/timeline/index.vue';
 
 export const page = (loader: AsyncComponentLoader) => defineAsyncComponent({
 	loader: loader,
@@ -20,12 +23,14 @@ function chatPage(...args: Parameters<typeof page>) {
 }
 
 const chatRoomPage = chatPage(() => import('@/pages/chat/room.vue'));
+const canManageCustomEmojis = !!($i && ($i.isAdmin || $i.policies.canManageCustomEmojis));
+const canManageAvatarDecorations = !!($i && ($i.isAdmin || $i.policies.canManageAvatarDecorations));
 
-// 旧注册表地址转到设置页内；路由取参时已解码，需逐段重新编码。
-function registryPath(kind: 'keys' | 'value', props: Map<string, string | boolean>) {
-	const encode = (segment: string) => encodeURIComponent(segment).replace(/%40/g, '@').replace(/%3A/gi, ':');
-	const path = String(props.get('path') ?? '').split('/').filter(Boolean).map(encode).join('/');
-	return `/settings/registry/${kind}/${encode(String(props.get('domain')))}${path ? `/${path}` : ''}`;
+const FlashIndex = page(() => import('@/pages/flash/flash-index.vue'));
+
+// 分类属于叶路由，不读取可能已切走的全局当前路由。
+function flashDirectoryPage(directory: 'featured' | 'latest' | 'search' | 'my' | 'liked') {
+	return defineComponent((_, { attrs }) => () => h(FlashIndex, { ...attrs, directory }), { inheritAttrs: false });
 }
 
 export const ROUTE_DEF = [{
@@ -35,6 +40,16 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/my/index.vue')),
 	loginRequired: true,
 	children: [{
+		path: '/content/notes', name: 'my-notes', component: page(() => import('@/pages/my/notes.vue')),
+	}, {
+		path: '/content/articles', name: 'my-articles', component: page(() => import('@/pages/my/articles.vue')),
+	}, {
+		path: '/content/gallery', name: 'my-gallery', component: page(() => import('@/pages/my/gallery.vue')),
+	}, {
+		path: '/content/flashs', name: 'my-flashs', component: page(() => import('@/pages/my/flashs.vue')),
+	}, {
+		path: '/content/activity', redirect: '/my',
+	}, {
 		path: '/wallet/transactions', name: 'transactions', component: page(() => import('@/pages/user/wallet.transactions.vue')),
 	}, {
 		path: '/wallet/red-packets', name: 'red-packets', component: page(() => import('@/pages/user/wallet.red-packets.vue')),
@@ -49,21 +64,20 @@ export const ROUTE_DEF = [{
 	}, {
 		path: '/products', name: 'products', component: page(() => import('@/pages/products-manage.vue')),
 	}, {
-		path: '/orders/:orderId', name: 'orders', component: page(() => import('@/pages/order-detail.vue')),
-	}, {
 		path: '/orders', name: 'orders', component: page(() => import('@/pages/orders.vue')),
 	}, {
-		path: '/sales/:orderId', name: 'sales', component: page(() => import('@/pages/order-detail.vue')),
-	}, {
 		path: '/sales', name: 'sales', component: page(() => import('@/pages/my/sales.vue')),
-	}, {
-		path: '/drive/folder/:folder', name: 'drive', component: page(() => import('@/pages/drive.vue')),
 	}, {
 		path: '/drive/file/:fileId', name: 'drive', component: page(() => import('@/pages/drive.file.vue')),
 		query: { tab: 'initialTab' },
 		reuseOnPropsChange: ['initialTab'],
 	}, {
 		path: '/drive', name: 'drive', component: page(() => import('@/pages/drive.vue')),
+		children: [{
+			path: '/folder/:folder', component: page(() => import('@/pages/drive.files.vue')),
+		}, {
+			path: '/', component: page(() => import('@/pages/drive.files.vue')),
+		}],
 	}, {
 		path: '/favorites', name: 'favorites', component: page(() => import('@/pages/favorites.vue')),
 	}, {
@@ -79,61 +93,17 @@ export const ROUTE_DEF = [{
 	}, {
 		path: '/antennas', name: 'antennas', component: page(() => import('@/pages/my-antennas/index.vue')),
 	}, {
-		path: '/checkin', name: 'checkin', component: page(() => import('@/pages/checkin.vue')),
-	}, {
 		path: '/benefits', name: 'benefits', component: page(() => import('@/pages/benefits.vue')),
 	}, {
-		path: '/achievements', name: 'achievements', component: page(() => import('@/pages/achievements.vue')),
+		path: '/achievements', name: 'achievements', component: page(() => import('@/pages/my/achievements.vue')),
 	}, {
 		path: '/menu', component: page(() => import('@/pages/_empty_.vue')),
 	}, {
 		path: '/', name: 'home', component: page(() => import('@/pages/my/home.vue')),
 	}],
 }, {
-	// 以下旧地址已并入个人中心，保留跳转以兼容收藏和已分享的链接。
-	path: '/checkin',
-	redirect: '/my/checkin',
-	loginRequired: true,
-}, {
-	path: '/orders/:orderId',
-	redirect: props => `/my/orders/${encodeURIComponent(String(props.get('orderId')))}`,
-	loginRequired: true,
-}, {
-	path: '/orders',
-	query: { mode: 'mode' },
-	redirect: props => props.get('mode') === 'sales' ? '/my/sales' : '/my/orders',
-	loginRequired: true,
-}, {
-	path: '/products/:productId/edit',
-	redirect: props => `/my/products/${encodeURIComponent(String(props.get('productId')))}/edit`,
-	loginRequired: true,
-}, {
-	path: '/products/new',
-	redirect: '/my/products/new',
-	loginRequired: true,
-}, {
-	path: '/products/manage',
-	redirect: '/my/products',
-	loginRequired: true,
-}, {
-	path: '/wallet/overview',
-	redirect: '/my/wallet',
-	loginRequired: true,
-}, {
-	path: '/wallet/transactions',
-	redirect: '/my/wallet/transactions',
-	loginRequired: true,
-}, {
-	path: '/wallet/red-packets',
-	redirect: '/my/wallet/red-packets',
-	loginRequired: true,
-}, {
-	path: '/wallet/transfers',
-	redirect: '/my/wallet/transfers',
-	loginRequired: true,
-}, {
-	path: '/wallet',
-	redirect: '/my/wallet',
+	path: '/orders/:orderId/result',
+	component: page(() => import('@/pages/purchase-result.vue')),
 	loginRequired: true,
 }, {
 	path: '/products/:productId',
@@ -153,9 +123,14 @@ export const ROUTE_DEF = [{
 	query: { type: 'type' },
 	reuseOnPropsChange: ['type'],
 }, {
+	path: '/checkin',
+	name: 'checkin',
+	component: page(() => import('@/pages/checkin.vue')),
+	loginRequired: true,
+}, {
 	name: 'index',
 	path: '/',
-	component: $i ? page(() => import('@/pages/articles/index.vue')) : page(() => import('@/pages/welcome.vue')),
+	component: !$i && instance.requireSetup ? page(() => import('@/pages/welcome.vue')) : ArticleLayout,
 	children: [{
 		path: '/',
 		component: page(() => import('@/pages/articles/list.vue')),
@@ -192,20 +167,12 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/timeline',
-	component: page(() => import('@/pages/timeline/index.vue')),
+	component: TimelineLayout,
 	children: [{
 		path: '/:initialTab?',
 		component: PageTimeline,
 		reuseOnPropsChange: ['initialTab'],
 	}],
-}, {
-	path: '/@:acct/wallet',
-	redirect: '/my/wallet',
-	loginRequired: true,
-}, {
-	// 资料页的“管理”已并入个人中心；访问他人的旧地址时回到其主页。
-	path: '/@:acct/management',
-	redirect: props => props.get('acct') === $i?.username ? '/my' : `/@${String(props.get('acct'))}`,
 }, {
 	path: '/@:username/pages/:pageName(*)',
 	component: page(() => import('@/pages/page.vue')),
@@ -216,6 +183,9 @@ export const ROUTE_DEF = [{
 	path: '/@:acct/followers',
 	component: page(() => import('@/pages/user/followers.vue')),
 }, {
+	path: '/@:acct/raw',
+	component: page(() => import('@/pages/not-found.vue')),
+}, {
 	name: 'user',
 	path: '/@:acct',
 	component: page(() => import('@/pages/user/index.vue')),
@@ -225,7 +195,6 @@ export const ROUTE_DEF = [{
 		reuseOnPropsChange: ['page'],
 	}],
 }, {
-	// 帖子卡片不跳转到这里，只有复制或分享的链接会打开详情页。
 	name: 'note',
 	path: '/notes/:noteId',
 	component: page(() => import('@/pages/note.vue')),
@@ -302,6 +271,10 @@ export const ROUTE_DEF = [{
 		path: '/avatar-decoration',
 		name: 'avatarDecoration',
 		component: page(() => import('@/pages/settings/avatar-decoration.vue')),
+	}, {
+		path: '/role-badges',
+		name: 'roleBadges',
+		component: page(() => import('@/pages/settings/role-badges.vue')),
 	}, {
 		path: '/privacy',
 		name: 'privacy',
@@ -437,6 +410,15 @@ export const ROUTE_DEF = [{
 	path: '/signup-complete/:code',
 	component: page(() => import('@/pages/signup-complete.vue')),
 }, {
+	path: '/usage-notes',
+	component: page(() => import('@/pages/usage-notes.vue')),
+}, {
+	path: '/privacy-policy',
+	component: page(() => import('@/pages/privacy-policy.vue')),
+}, {
+	path: '/terms-of-service',
+	component: page(() => import('@/pages/terms-of-service.vue')),
+}, {
 	path: '/verify-email/:code',
 	component: page(() => import('@/pages/verify-email.vue')),
 }, {
@@ -448,8 +430,6 @@ export const ROUTE_DEF = [{
 }, {
 	path: '/about',
 	component: page(() => import('@/pages/about.vue')),
-	hash: 'initialTab',
-	reuseOnPropsChange: ['initialTab'],
 }, {
 	path: '/contact',
 	component: page(() => import('@/pages/contact.vue')),
@@ -457,46 +437,22 @@ export const ROUTE_DEF = [{
 	path: '/feedback',
 	component: page(() => import('@/pages/feedback.vue')),
 }, {
-	path: '/about-misskey',
-	component: page(() => import('@/pages/about-misskey.vue')),
-}, {
 	path: '/invite',
 	name: 'invite',
 	component: page(() => import('@/pages/invite.vue')),
 }, {
 	path: '/ads',
 	component: page(() => import('@/pages/ads.vue')),
-	}, {
-		// 旧地址，主题编辑器已并入设置页，保留跳转以兼容收藏和已分享的链接。
-		path: '/theme-editor',
-		redirect: '/settings/theme/editor',
-		loginRequired: true,
-	}, {
-	path: '/roles/:roleId',
-	component: page(() => import('@/pages/role.vue')),
 }, {
 	path: '/user-tags/:tag',
 	component: page(() => import('@/pages/user-tag.vue')),
-}, {
-	path: '/explore',
-	component: page(() => import('@/pages/explore/index.vue')),
-	children: [{
-		path: '/:initialTab?',
-		component: page(() => import('@/pages/explore.vue')),
-		reuseOnPropsChange: ['initialTab'],
-	}],
 }, {
 	path: '/search',
 	component: page(() => import('@/pages/search.vue')),
 	reuseOnPropsChange: ['query', 'type'],
 	query: {
 		q: 'query',
-		userId: 'userId',
-		username: 'username',
-		host: 'host',
-		channel: 'channel',
 		type: 'type',
-		origin: 'origin',
 	},
 }, {
 	// Legacy Compatibility
@@ -583,26 +539,26 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/flash/flash-layout.vue')),
 	children: [{
 		path: '/search',
-		name: 'search',
-		component: page(() => import('@/pages/flash/flash-index.vue')),
-		query: { q: 'query' },
+		component: flashDirectoryPage('search'),
+		query: { q: 'query', sort: 'sort' },
+	}, {
+		path: '/latest',
+		component: flashDirectoryPage('latest'),
 	}, {
 		path: '/my',
-		name: 'my',
-		component: page(() => import('@/pages/flash/flash-index.vue')),
+		component: flashDirectoryPage('my'),
 	}, {
 		path: '/liked',
-		name: 'liked',
-		component: page(() => import('@/pages/flash/flash-index.vue')),
+		component: flashDirectoryPage('liked'),
+		query: { q: 'query' },
 	}, {
 		path: '/',
-		name: 'featured',
-		component: page(() => import('@/pages/flash/flash-index.vue')),
+		component: flashDirectoryPage('featured'),
+	}, {
+		path: '/:id',
+		component: flashDirectoryPage('featured'),
+		reuseOnPropsChange: ['id'],
 	}],
-}, {
-	path: '/play/:id',
-	component: page(() => import('@/pages/flash/flash.vue')),
-	reuseOnPropsChange: ['id'],
 }, {
 	path: '/gallery/:postId/edit',
 	component: page(() => import('@/pages/gallery/edit.vue')),
@@ -673,20 +629,15 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/channel.vue')),
 }, {
 	path: '/custom-emojis-manager',
-	component: page(() => import('@/pages/custom-emojis-manager.vue')),
+	component: canManageCustomEmojis ? page(() => import('@/pages/custom-emojis-manager.vue')) : page(() => import('@/pages/not-found.vue')),
+	notFound: !canManageCustomEmojis,
+	loginRequired: true,
 }, {
 	path: '/avatar-decorations',
 	name: 'avatarDecorations',
-	component: page(() => import('@/pages/avatar-decorations.vue')),
-}, {
-	path: '/registry/keys/:domain/:path(*)?',
-	redirect: props => registryPath('keys', props),
-}, {
-	path: '/registry/value/:domain/:path(*)?',
-	redirect: props => registryPath('value', props),
-}, {
-	path: '/registry',
-	redirect: '/settings/registry',
+	component: canManageAvatarDecorations ? page(() => import('@/pages/avatar-decorations.vue')) : page(() => import('@/pages/not-found.vue')),
+	notFound: !canManageAvatarDecorations,
+	loginRequired: true,
 }, {
 	path: '/install-extentions',
 	redirect: '/install-extensions',
@@ -703,6 +654,10 @@ export const ROUTE_DEF = [{
 		path: '/overview',
 		name: 'overview',
 		component: page(() => import('@/pages/admin/overview.vue')),
+	}, {
+		path: '/charts',
+		name: 'charts',
+		component: page(() => import('@/pages/admin/charts.vue')),
 	}, {
 		path: '/users',
 		name: 'users',
@@ -728,15 +683,18 @@ export const ROUTE_DEF = [{
 	}, {
 		path: '/emojis',
 		name: 'emojis',
-		component: page(() => import('@/pages/custom-emojis-manager.vue')),
+		component: canManageCustomEmojis ? page(() => import('@/pages/custom-emojis-manager.vue')) : page(() => import('@/pages/not-found.vue')),
+		notFound: !canManageCustomEmojis,
 	}, {
 		path: '/emojis2',
 		name: 'emojis2',
-		component: page(() => import('@/pages/admin/custom-emojis-manager2.vue')),
+		component: canManageCustomEmojis ? page(() => import('@/pages/admin/custom-emojis-manager2.vue')) : page(() => import('@/pages/not-found.vue')),
+		notFound: !canManageCustomEmojis,
 	}, {
 		path: '/avatar-decorations',
 		name: 'avatarDecorations',
-		component: page(() => import('@/pages/avatar-decorations.vue')),
+		component: canManageAvatarDecorations ? page(() => import('@/pages/avatar-decorations.vue')) : page(() => import('@/pages/not-found.vue')),
+		notFound: !canManageAvatarDecorations,
 	}, {
 		path: '/federation-job-queue',
 		name: 'federationJobQueue',
@@ -745,6 +703,8 @@ export const ROUTE_DEF = [{
 		path: '/job-queue',
 		name: 'jobQueue',
 		component: page(() => import('@/pages/admin/job-queue.vue')),
+		query: { queue: 'queue' },
+		reuseOnPropsChange: ['queue'],
 	}, {
 		path: '/files',
 		name: 'files',
@@ -875,10 +835,6 @@ export const ROUTE_DEF = [{
 		component: page(() => import('@/pages/notifications.vue')),
 		reuseOnPropsChange: ['initialTab'],
 	}],
-}, {
-	path: '/my/follow-requests',
-	redirect: '/my/notifications/follow-requests',
-	loginRequired: true,
 }, {
 	path: '/timeline/list/:listId',
 	component: page(() => import('@/pages/user-list-timeline.vue')),

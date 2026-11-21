@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span :class="[$style.titleTexts, { [$style.groupTitleTexts]: room != null }]">
 						<MkUserName v-if="titleUser" :class="$style.chatTitleText" :user="titleUser" :nowrap="true"/>
 						<Mfm v-else :class="$style.chatTitleText" :text="titleText" :plain="true" :nowrap="true"/>
-						<span v-if="titleUser" :class="$style.chatSubtitle"><MkAcct :user="titleUser"/></span>
+						<span v-if="titleUser && !floatingLayout" :class="$style.chatSubtitle"><MkAcct :user="titleUser"/></span>
 						<span v-else-if="room" :class="$style.memberCount">({{ room.memberCount }})</span>
 					</span>
 				</button>
@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button v-tooltip="i18n.ts._chat.openChatWindow" type="button" class="_button" :class="$style.plainHeaderButton" :aria-label="i18n.ts._chat.openChatWindow" @click="restoreChatPopup"><i class="ti ti-arrows-minimize" aria-hidden="true"></i></button>
 				</template>
 				<div :class="$style.headerMenu">
-					<button v-if="!initialized || canParticipate || canModify || canInvite || attentionMessages.length" type="button" class="_button" :class="$style.plainHeaderButton" :disabled="!initialized" :aria-label="i18n.ts.more" aria-haspopup="menu" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+					<button v-if="!initialized || canParticipate || canInspectRoom || canInvite || attentionMessages.length" type="button" class="_button" :class="$style.plainHeaderButton" :disabled="!initialized" :aria-label="i18n.ts.more" aria-haspopup="menu" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 				</div>
 			</div>
 		</template>
@@ -41,8 +41,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div ref="conversationContentEl" :class="$style.conversationContent" :style="{ visibility: initialPositionReady ? undefined : 'hidden' }">
 				<div>
 					<div v-if="initializing" aria-busy="true"></div>
-					<MkError v-else-if="initializationFailed" @retry="initialize"/>
-					<div v-else-if="room?.isMember === false" :class="$style.emptyState">
+					<MkResult v-else-if="fetchError === 'notFound'" type="notFound"/>
+					<MkError v-else-if="fetchError === 'error'" @retry="initialize"/>
+					<div v-else-if="room?.isMember === false && !canViewTimeline" :class="$style.emptyState">
 						<div>{{ i18n.ts._chat.notMemberOfRoom }}</div>
 					</div>
 					<div v-else-if="initialized" ref="timelineEl" :class="$style.timeline">
@@ -52,7 +53,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div v-for="item in timeline.toReversed()" v-show="item.type === 'date' || ((!roomId || !isUserBlocked(item.data.fromUserId) || item.data.systemEvent) && (!hiddenMembers.includes(item.data.fromUserId) || item.data.systemEvent || item.data.id === readingMarkerId || item.data.id === revealedMessageId))" :key="item.type === 'date' ? getDateDividerKey(item.next) : item.id" :class="$style.timelineItem" :data-chat-message-row="item.type === 'item' ? item.data.id : undefined">
 								<template v-if="item.type === 'item'">
 									<div v-if="item.data.id === readingMarkerId" data-chat-reading-marker :class="$style.readingMarker"><span>{{ i18n.ts._chat.lastReadPosition }}</span></div>
-									<XMessage v-show="!hiddenMembers.includes(item.data.fromUserId) || item.data.systemEvent || item.data.id === revealedMessageId" :message="item.data" :nickname="nicknames.get(item.data.fromUserId)" :roomRole="memberRoles.get(item.data.fromUserId)" :memberMenu="room != null" :canEdit="!roomSilenced && canSendMessage" :canCompose="canSendMessage" :silenced="roomSilenced" :liveSync="true" @edit="startEdit" @compose="compose" @showReply="jumpToMessage" @poke="poke" @avatarMenu="showAvatarMenu" @deleted="onDeleted"/>
+									<XMessage v-show="!hiddenMembers.includes(item.data.fromUserId) || item.data.systemEvent || item.data.id === revealedMessageId" :message="item.data" :nickname="nicknames.get(item.data.fromUserId)" :roomRole="memberRoles.get(item.data.fromUserId)" :memberMenu="room != null && canParticipate" :canEdit="!roomSilenced && canSendMessage" :canCompose="canSendMessage" :readonly="!canParticipate" :silenced="roomSilenced" :liveSync="true" @edit="startEdit" @compose="compose" @showReply="jumpToMessage" @poke="poke" @avatarMenu="showAvatarMenu" @deleted="onDeleted"/>
 								</template>
 								<div v-else :class="$style.dateDivider" :data-chat-date-divider="getDateDividerKey(item.next)"><span>{{ item.prevText }}</span></div>
 								</div>
@@ -71,7 +72,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button v-if="initialized && initialPositionReady && attentionAbove.length" type="button" class="_button" :class="[$style.messagePrompt, $style.attentionAbove]" :disabled="jumpingToMessage || refreshingAttention" :aria-label="i18n.tsx._chat.attentionAbove({ message: attentionLabel(attentionAbove[0]) })" data-chat-attention="above" @click="showAttention(attentionAbove[0])"><i class="ti ti-arrow-up" aria-hidden="true"></i><span>{{ attentionLabel(attentionAbove[0]) }}</span><span v-if="attentionAbove.length > 1" :class="$style.promptCount">{{ attentionAbove.length }}</span></button>
 		<div v-if="initialized && initialPositionReady" :class="$style.messagePrompts">
 			<button v-if="attentionBelow.length" type="button" class="_button" :class="$style.messagePrompt" :disabled="jumpingToMessage || refreshingAttention" :aria-label="i18n.tsx._chat.attentionBelow({ message: attentionLabel(attentionBelow[0]) })" data-chat-attention="below" @click="showAttention(attentionBelow[0])"><i class="ti ti-at" aria-hidden="true"></i><span>{{ attentionLabel(attentionBelow[0]) }}</span><span v-if="attentionBelow.length > 1" :class="$style.promptCount">{{ attentionBelow.length }}</span></button>
-			<button v-if="!atLatest || unreadCount > 0" type="button" class="_button" :class="$style.messagePrompt" :disabled="loadingLatest" data-chat-latest @click="showLatest"><i class="ti ti-arrow-down" aria-hidden="true"></i><span>{{ unreadCount > 0 ? i18n.tsx._chat.unreadMessages({ count: unreadCount }) : i18n.ts._chat.latestMessages }}</span></button>
+			<button v-if="!atLatest || unreadCount > 0" type="button" class="_button" :class="[$style.messagePrompt, $style.latestPrompt]" :disabled="loadingLatest" data-chat-latest @click="showLatest"><i class="ti ti-arrow-down" aria-hidden="true"></i> <span>{{ unreadCount > 0 ? i18n.tsx._chat.unreadMessages({ count: unreadCount }) : i18n.ts._chat.latestMessages }}</span></button>
 		</div>
 
 	</div>
@@ -177,8 +178,8 @@ export type NormalizedChatMessage = Omit<Misskey.entities.ChatMessageLite, 'from
 
 const initializing = ref(false);
 const initialPositionReady = ref(false);
-const initializationFailed = ref(false);
 const initialized = ref(false);
+const fetchError = ref<'notFound' | 'error' | null>(null);
 const moreFetching = ref(false);
 const historyLoadFailed = ref(false);
 let oldestLoadedId: string | null = null;
@@ -205,8 +206,17 @@ const atLatest = ref(false);
 const hasNewerMessages = ref(false);
 const loadingLatest = ref(false);
 const fetchingNewer = ref(false);
-const deferredMessages = new Map<string, Misskey.entities.ChatMessageLite>();
+const deferredMessages = new Map<string, NormalizedChatMessage>();
 const deletedMessageIds = new Set<string>();
+type MessageChange = { revision: number } & (
+	{ type: 'edited'; text: Misskey.entities.ChatMessageLite['text']; editedAt: Misskey.entities.ChatMessageLite['editedAt'] } |
+	{ type: 'reaction'; reaction: string; user?: Misskey.entities.UserLite; add: boolean }
+);
+const pendingMessageChanges = new Map<string, MessageChange[]>();
+const timelineSnapshotRevisions = new WeakMap<Misskey.entities.ChatMessageLite, number>();
+const messageEditedAt = new Map<string, string>();
+let messageChangeRevision = 0;
+let timelineLoads = 0;
 type ScrollPosition = { anchorId: string; beforeId: string | null; sinceDate: number; offset: number; atLatest?: boolean };
 const scrollStorageKey = `chat-scroll:${$i.id}:${props.userId ? `user:${props.userId}` : `room:${props.roomId}`}` as const;
 let storedPosition: ScrollPosition | null = null;
@@ -269,7 +279,7 @@ function updateAttentionCursors() {
 watch([() => attentionMessages.value.join(','), () => messages.value.map(message => message.id).join(','), initialPositionReady, membersOpen], updateAttentionCursors, { flush: 'post' });
 
 function collectLoadedAttentionMessages() {
-	if (firstUnreadId == null) return;
+	if (!canParticipate.value || firstUnreadId == null) return;
 	const unreadStartId = firstUnreadId;
 	const loadedAttention = messages.value
 		.filter(message => message.fromUserId !== $i.id && message.id >= unreadStartId && (lastAcknowledgedId == null || message.id > lastAcknowledgedId) && (unreadSnapshotLastId == null || message.id <= unreadSnapshotLastId))
@@ -279,7 +289,7 @@ function collectLoadedAttentionMessages() {
 }
 
 function clearReadAttention(id: string, exact = false) {
-	if (!initialPositionReady.value || !isReading()) return;
+	if (!canParticipate.value || !initialPositionReady.value || !isReading()) return;
 	const bounds = getReadingBounds();
 	const remaining = attentionMessages.value.filter(messageId => {
 		if (messageId > id || (exact && messageId !== id)) return true;
@@ -294,6 +304,7 @@ function clearReadAttention(id: string, exact = false) {
 }
 
 async function refreshAttention(throughId: string) {
+	if (!canParticipate.value) return;
 	const request = ++attentionRequest;
 	refreshingAttention.value = true;
 	try {
@@ -336,10 +347,13 @@ watch(() => [room.value?.isSilenced, room.value?.silenceUntil, room.value?.myIsS
 useGlobalEvent('chatRoomUpdated', updated => {
 	if (room.value?.id === updated.id) room.value = updated;
 });
-const canParticipate = computed(() => room.value?.isMember !== false);
+const canParticipate = computed(() => props.roomId == null || room.value?.isMember === true);
+const canReviewRoom = computed(() => room.value != null && ($i.isAdmin || $i.isModerator));
+const canViewTimeline = computed(() => canParticipate.value || canReviewRoom.value);
 const directBlocked = computed(() => user.value != null && user.value.id !== $i.id && ((getUserBlockingState(user.value.id) ?? user.value.isBlocking) || user.value.isBlocked));
 const canSendMessage = computed(() => canParticipate.value && !directBlocked.value);
 const canModify = computed(() => initialized.value && $i.policies.chatAvailability === 'available' && (room.value?.ownerId === $i.id || room.value?.myRole === 'administrator'));
+const canInspectRoom = computed(() => initialized.value && (canModify.value || canReviewRoom.value));
 const canInvite = computed(() => initialized.value && $i.policies.chatAvailability === 'available' && (props.roomId
 	? (room.value?.ownerId === $i.id || room.value?.myRole === 'administrator') && room.value?.joinPolicy !== 'closed'
 	: user.value?.host === null && user.value.id !== $i.id));
@@ -361,7 +375,7 @@ let savedChatScrollTop = 0;
 let lastAcknowledgedId: string | null = null;
 
 function publishUnreadCount() {
-	if (initialized.value && !roomLeft) globalEvents.emit('chatUnreadChanged', { id: props.roomId ? `room:${props.roomId}` : `user:${props.userId}`, count: unreadCount.value, throughId: lastAcknowledgedId });
+	if (initialized.value && canParticipate.value && !roomLeft) globalEvents.emit('chatUnreadChanged', { id: props.roomId ? `room:${props.roomId}` : `user:${props.userId}`, count: unreadCount.value, throughId: lastAcknowledgedId });
 }
 
 watch([unreadCount, initialized], publishUnreadCount);
@@ -387,7 +401,7 @@ function isMessageRowReadVisible(row: HTMLElement, bounds: { top: number; bottom
 }
 
 function acknowledgeNewest() {
-	if (!initialized.value || !initialPositionReady.value || pendingPosition || hasNewerMessages.value || !followBottom || !isReading()) return;
+	if (!canParticipate.value || !initialized.value || !initialPositionReady.value || pendingPosition || hasNewerMessages.value || !followBottom || !isReading()) return;
 	const scroller = conversationEl.value;
 	if (!scroller || -scroller.scrollTop >= 2) return;
 	const id = messages.value[0]?.id;
@@ -414,11 +428,12 @@ function clearReadPrompts(id: string) {
 
 function flushRead() {
 	window.clearTimeout(readTimer);
-	if (pendingReadId) connection.value?.send('read', { id: pendingReadId, count: true });
+	if (canParticipate.value && pendingReadId) connection.value?.send('read', { id: pendingReadId, count: true });
 	pendingReadId = null;
 }
 
 function syncUnreadCount(unread: { count: number; firstMessageId: string | null; lastMessageId: string | null; throughId: string }) {
+	if (!canParticipate.value) return;
 	if (lastAcknowledgedId && unread.throughId < lastAcknowledgedId) return;
 	unreadLiveIds = unreadLiveIds.filter(id => id > unread.throughId);
 	clearReadAttention(unread.throughId);
@@ -430,7 +445,7 @@ function syncUnreadCount(unread: { count: number; firstMessageId: string | null;
 }
 
 function acknowledgeVisible() {
-	if (!initialized.value || !initialPositionReady.value || pendingPosition || !isReading()) return;
+	if (!canParticipate.value || !initialized.value || !initialPositionReady.value || pendingPosition || !isReading()) return;
 	if (lastAcknowledgedId) clearReadAttention(lastAcknowledgedId);
 	if (unreadCount.value === 0) return;
 	const bounds = getReadingBounds();
@@ -586,34 +601,50 @@ function restoreScrollPosition() {
 	updateAttentionCursors();
 }
 
-function requestTimeline(params: { limit: number; sinceId?: string; untilId?: string; sinceDate?: number }) {
-	return props.userId
-		? misskeyApi('chat/messages/user-timeline', { userId: props.userId, ...params, markAsRead: false })
-		: misskeyApi('chat/messages/room-timeline', { roomId: props.roomId!, ...params, markAsRead: false });
+function beginTimelineLoad(): () => void {
+	timelineLoads++;
+	return () => {
+		if (--timelineLoads === 0) pendingMessageChanges.clear();
+	};
+}
+
+async function requestTimeline(params: { limit: number; sinceId?: string; untilId?: string; sinceDate?: number }) {
+	const revision = messageChangeRevision;
+	const batch = props.userId
+		? await misskeyApi('chat/messages/user-timeline', { userId: props.userId, ...params, markAsRead: false })
+		: await misskeyApi('chat/messages/room-timeline', { roomId: props.roomId!, ...params, markAsRead: false });
+	for (const message of batch) {
+		timelineSnapshotRevisions.set(message, revision);
+		rememberMessageVersion(message.id, message.editedAt);
+	}
+	return batch;
 }
 
 async function loadInitialTimeline(firstUnreadMessageId: string | null | undefined, version: number) {
-	const position = storedPosition?.atLatest && unreadCount.value === 0 ? null : storedPosition;
-	// 阅读位置需要前后两侧的消息，不能只加载锚点之后的内容再让浏览器夹紧位置。
-	const [batch, older] = await Promise.all([
-		requestTimeline({ limit: 30, ...(position ? position.beforeId ? { sinceId: position.beforeId } : { sinceDate: position.sinceDate } : {}) }),
-		position ? requestTimeline({ limit: 30, untilId: position.anchorId }) : Promise.resolve([]),
-	]);
-	if (disposed || version !== timelineVersion) return;
-	const ordered = [...(position ? batch.toReversed() : batch), ...older];
-	oldestLoadedId = ordered.at(-1)?.id ?? position?.anchorId ?? null;
-	const incoming = (!position || batch.length < 30) ? [...deferredMessages.values()].filter(message => ordered[0] == null || message.id > ordered[0].id) : [];
-	const initial = new Map([...incoming.sort((a, b) => b.id.localeCompare(a.id)), ...ordered].map(message => [message.id, message]));
-	messages.value = [...initial.values()].filter(message => !deletedMessageIds.has(message.id)).map(normalizeMessage);
-	if (!position || batch.length < 30) deferredMessages.clear();
-	readingMarkerId.value = firstUnreadMessageId ?? null;
-	// 首屏只查询第一条相关未读消息，加载窗口后补充其中的其他提示。
-	collectLoadedAttentionMessages();
-	hasNewerMessages.value = position != null && (batch.length === 30 || [...deferredMessages.keys()].some(id => id > (messages.value[0]?.id ?? '')));
-	canFetchMore.value = (position ? older : batch).length === 30;
-	pendingPosition = position ? getRestorablePosition(position) : null;
-	storedPosition = pendingPosition;
-	followBottom = position == null;
+	const finishLoad = beginTimelineLoad();
+	try {
+		const position = storedPosition?.atLatest && unreadCount.value === 0 ? null : storedPosition;
+		// 阅读位置需要前后两侧的消息，不能只加载锚点之后的内容再让浏览器夹紧位置。
+		const [batch, older] = await Promise.all([
+			requestTimeline({ limit: 30, ...(position ? position.beforeId ? { sinceId: position.beforeId } : { sinceDate: position.sinceDate } : {}) }),
+			position ? requestTimeline({ limit: 30, untilId: position.anchorId }) : Promise.resolve([]),
+		]);
+		if (disposed || version !== timelineVersion) return;
+		const ordered = [...(position ? batch.toReversed() : batch), ...older];
+		oldestLoadedId = ordered.at(-1)?.id ?? position?.anchorId ?? null;
+		const incoming = (!position || batch.length < 30) ? [...deferredMessages.values()].filter(message => ordered[0] == null || message.id > ordered[0].id) : [];
+		const initial = new Map([...incoming.sort((a, b) => b.id.localeCompare(a.id)), ...ordered].map(message => [message.id, message]));
+		messages.value = [...initial.values()].filter(message => !deletedMessageIds.has(message.id)).map(message => normalizeMessage(message));
+		if (!position || batch.length < 30) deferredMessages.clear();
+		readingMarkerId.value = firstUnreadMessageId ?? null;
+		// 首屏只查询第一条相关未读消息，加载窗口后补充其中的其他提示。
+		collectLoadedAttentionMessages();
+		hasNewerMessages.value = position != null && (batch.length === 30 || [...deferredMessages.keys()].some(id => id > (messages.value[0]?.id ?? '')));
+		canFetchMore.value = (position ? older : batch).length === 30;
+		pendingPosition = position ? getRestorablePosition(position) : null;
+		storedPosition = pendingPosition;
+		followBottom = position == null;
+	} finally { finishLoad(); }
 }
 
 async function fetchNewer() {
@@ -622,18 +653,20 @@ async function fetchNewer() {
 	if (!sinceId) return;
 	fetchingNewer.value = true;
 	const version = timelineVersion;
+	const finishLoad = beginTimelineLoad();
 	try {
 		const batch = await requestTimeline({ sinceId, limit: 30 });
 		if (disposed || loadingLatest.value || version !== timelineVersion) return;
 		const ids = new Set(messages.value.map(message => message.id));
-		messages.value.unshift(...batch.filter(message => !ids.has(message.id) && !deletedMessageIds.has(message.id)).toReversed().map(normalizeMessage));
+		messages.value.unshift(...batch.filter(message => !ids.has(message.id) && !deletedMessageIds.has(message.id)).toReversed().map(message => normalizeMessage(message)));
+		for (const message of batch) ids.add(message.id);
 		hasNewerMessages.value = batch.length === 30 && batch.some(message => message.id > sinceId);
 		for (const message of batch) deferredMessages.delete(message.id);
 		if (!hasNewerMessages.value && deferredMessages.size) {
-			messages.value.unshift(...[...deferredMessages.values()].filter(message => !ids.has(message.id)).map(normalizeMessage).sort((a, b) => b.id.localeCompare(a.id)));
+			messages.value.unshift(...[...deferredMessages.values()].filter(message => !ids.has(message.id) && !deletedMessageIds.has(message.id)).sort((a, b) => b.id.localeCompare(a.id)));
 			deferredMessages.clear();
 		}
-	} catch { /* 保留当前位置，滚动或点击最新消息时可重试。 */ } finally { fetchingNewer.value = false; }
+	} catch { /* 保留当前位置，滚动或点击最新消息时可重试。 */ } finally { finishLoad(); fetchingNewer.value = false; }
 }
 
 async function showLatest() {
@@ -642,6 +675,7 @@ async function showLatest() {
 	if (!hasNewerMessages.value) { scrollToLatest(); return; }
 	loadingLatest.value = true;
 	const version = ++timelineVersion;
+	const finishLoad = beginTimelineLoad();
 	try {
 		const batch = await requestTimeline({ limit: 30 });
 		if (disposed || version !== timelineVersion) return;
@@ -649,7 +683,7 @@ async function showLatest() {
 		const newestId = batch[0]?.id;
 		const incoming = [...deferredMessages.values()].filter(message => newestId == null || message.id > newestId);
 		const all = new Map([...batch, ...incoming].map(message => [message.id, message]));
-		messages.value = [...all.values()].filter(message => !deletedMessageIds.has(message.id)).map(normalizeMessage).sort((a, b) => b.id.localeCompare(a.id));
+		messages.value = [...all.values()].filter(message => !deletedMessageIds.has(message.id)).map(message => normalizeMessage(message)).sort((a, b) => b.id.localeCompare(a.id));
 		deferredMessages.clear();
 		hasNewerMessages.value = false;
 		canFetchMore.value = batch.length === 30;
@@ -662,7 +696,7 @@ async function showLatest() {
 		reconcileConversationLayout();
 	} catch {
 		if (!disposed && version === timelineVersion) os.toast(i18n.ts.somethingHappened, 'error');
-	} finally { loadingLatest.value = false; }
+	} finally { finishLoad(); loadingLatest.value = false; }
 }
 
 // 所有内容和视口变化共用这一处定位：跟随末尾，或保留当前阅读锚点。
@@ -692,8 +726,6 @@ function reconcileConversationLayout() {
 	captureScrollPosition();
 	if (followBottom) acknowledgeNewest();
 	updateAttentionCursors();
-	// 恢复窗口或删除后不足一屏，继续分页补齐；游标独立于可见消息，不被删除打断。
-	if (scroller.scrollHeight <= scroller.clientHeight + 1 && !historyLoadFailed.value) void fetchMore();
 }
 
 const conversationResizeObserver = new ResizeObserver(reconcileConversationLayout);
@@ -708,8 +740,42 @@ watch([conversationEl, conversationContentEl], ([scroller, content]) => {
 	conversationResizeObserver.observe(content);
 }, { flush: 'post' });
 
-function normalizeMessage(message: Misskey.entities.ChatMessageLite | Misskey.entities.ChatMessage): NormalizedChatMessage {
-	return {
+function applyMessageChange(message: NormalizedChatMessage, change: MessageChange) {
+	if (change.type === 'edited') {
+		if (!message.editedAt || !change.editedAt || change.editedAt >= message.editedAt) {
+			message.text = change.text;
+			message.editedAt = change.editedAt;
+		}
+		return;
+	}
+	const actor = props.roomId ? change.user : (message.fromUserId === $i.id ? user.value : $i);
+	if (!actor) return;
+	const reaction = normalizeReaction(change.reaction).replace('@.', '');
+	const matches = (record: NormalizedChatMessage['reactions'][number]) => record.user.id === actor.id && normalizeReaction(record.reaction).replace('@.', '') === reaction;
+	if (change.add) {
+		if (!message.reactions.some(matches)) message.reactions.push({ reaction: change.reaction, user: actor });
+	} else {
+		for (let index = message.reactions.length - 1; index >= 0; index--) {
+			if (matches(message.reactions[index])) message.reactions.splice(index, 1);
+		}
+	}
+}
+
+function rememberMessageVersion(id: string, editedAt: Misskey.entities.ChatMessageLite['editedAt']) {
+	if (editedAt && editedAt > (messageEditedAt.get(id) ?? '')) messageEditedAt.set(id, editedAt);
+}
+
+function applyReplyChange(message: NormalizedChatMessage, change: Extract<MessageChange, { type: 'edited' }>) {
+	if (!message.reply) return;
+	// 引用快照没有版本，复用本页已收到的主消息和编辑事件版本。
+	const latestEdit = messageEditedAt.get(message.reply.id);
+	if (latestEdit && change.editedAt && change.editedAt < latestEdit) return;
+	message.reply = { ...message.reply, text: change.text?.slice(0, 200) ?? null };
+}
+
+function normalizeMessage(message: Misskey.entities.ChatMessageLite | Misskey.entities.ChatMessage, snapshotRevision = timelineSnapshotRevisions.get(message) ?? messageChangeRevision): NormalizedChatMessage {
+	rememberMessageVersion(message.id, message.editedAt);
+	const normalized: NormalizedChatMessage = {
 		...message,
 		fromUser: message.fromUser ?? (message.fromUserId === $i.id ? $i : user.value!),
 		reactions: message.reactions.map(record => ({
@@ -717,6 +783,37 @@ function normalizeMessage(message: Misskey.entities.ChatMessageLite | Misskey.en
 			user: record.user ?? (message.fromUserId === $i.id ? user.value! : $i),
 		})),
 	};
+	// 合并时才重放请求开始后的事件，两页并行加载也不会提前丢掉更新。
+	for (const change of pendingMessageChanges.get(message.id) ?? []) {
+		if (change.revision > snapshotRevision) applyMessageChange(normalized, change);
+	}
+	if (normalized.reply && deletedMessageIds.has(normalized.reply.id)) {
+		normalized.replyId = null;
+		normalized.reply = null;
+	} else if (normalized.reply) {
+		for (const change of pendingMessageChanges.get(normalized.reply.id) ?? []) {
+			if (change.type === 'edited' && change.revision > snapshotRevision) applyReplyChange(normalized, change);
+		}
+	}
+	return normalized;
+}
+
+function recordMessageChange(id: string, change: MessageChange) {
+	if (change.type === 'edited') rememberMessageVersion(id, change.editedAt);
+	if (timelineLoads > 0) {
+		const changes = pendingMessageChanges.get(id) ?? [];
+		changes.push(change);
+		pendingMessageChanges.set(id, changes);
+	}
+	for (const message of [...messages.value, ...deferredMessages.values()]) {
+		if (message.id === id) applyMessageChange(message, change);
+		if (change.type === 'edited' && message.reply?.id === id) applyReplyChange(message, change);
+	}
+}
+
+function toFetchError(err: unknown): 'notFound' | 'error' {
+	const code = (err as { code?: string } | null)?.code;
+	return code === 'NO_SUCH_ROOM' || code === 'NO_SUCH_USER' ? 'notFound' : 'error';
 }
 
 async function initialize() {
@@ -724,7 +821,7 @@ async function initialize() {
 
 	initializing.value = true;
 	initialPositionReady.value = false;
-	initializationFailed.value = false;
+	fetchError.value = null;
 	historyLoadFailed.value = false;
 	oldestLoadedId = null;
 	const version = ++timelineVersion;
@@ -735,6 +832,12 @@ async function initialize() {
 	connection.value = null;
 	deferredMessages.clear();
 	deletedMessageIds.clear();
+	pendingMessageChanges.clear();
+	messageEditedAt.clear();
+	unreadCount.value = 0;
+	firstUnreadId = null;
+	unreadSnapshotLastId = null;
+	attentionMessages.value = [];
 	unreadLiveIds = [];
 	lastAcknowledgedId = null;
 	attentionRequest++;
@@ -763,24 +866,21 @@ async function initialize() {
 			connection.value.on('unreadCount', syncUnreadCount);
 			await loadInitialTimeline(unread?.firstMessageId, version);
 		} else if (props.roomId) {
-			const r = await misskeyApi('chat/rooms/show', { roomId: props.roomId }).catch(() => null);
+			const r = await misskeyApi('chat/rooms/show', { roomId: props.roomId });
 			if (disposed || version !== timelineVersion) return;
 
-			if (r == null) {
-				initialPositionReady.value = true;
-				initializationFailed.value = true;
-				initializing.value = false;
-				return;
-			}
-
 			room.value = r;
-			// 公开群直链只展示群信息，加入后才读取消息和订阅群频道。
-			if (r.isMember !== false) {
+			roomMemberships.value = [];
+			// 非成员只读审核时间线；成员列表、未读和发言仍按成员权限处理。
+			if (canViewTimeline.value) {
 				roomLeft = false;
-				globalEvents.emit('chatRoomUpdated', r);
-				const [unread, members] = await Promise.all([readUnread(version), misskeyApi('chat/rooms/members', { roomId: r.id, limit: 50 }).catch(() => null)]);
+				if (canParticipate.value) globalEvents.emit('chatRoomUpdated', r);
+				const [unread, members] = await Promise.all([
+					canParticipate.value ? readUnread(version) : Promise.resolve(null),
+					canParticipate.value ? misskeyApi('chat/rooms/members', { roomId: r.id, limit: 50 }).catch(() => null) : Promise.resolve(null),
+				]);
 				if (disposed || version !== timelineVersion) return;
-				membersFailed.value = members == null;
+				membersFailed.value = canParticipate.value && members == null;
 				if (members) roomMemberships.value = members;
 				connection.value = useStream().useChannel('chatRoom', {
 					roomId: room.value.id,
@@ -797,34 +897,37 @@ async function initialize() {
 				connection.value.on('edited', applyMessageEdit);
 				connection.value.on('react', onReact);
 				connection.value.on('unreact', onUnreact);
-				connection.value.on('unreadCount', syncUnreadCount);
+				if (canParticipate.value) connection.value.on('unreadCount', syncUnreadCount);
 				await loadInitialTimeline(unread?.firstMessageId, version);
+			} else {
+				messages.value = [];
 			}
 		}
 
 		await settingsReady;
 		if (disposed || version !== timelineVersion) return;
 		const setting = getChatConversationSetting(props.roomId ? `room:${props.roomId}` : `user:${props.userId}`);
-		if (setting?.hidden) {
+		if (canParticipate.value && setting?.hidden) {
 			await updateChatConversation(props.roomId ? { roomId: props.roomId } : { userId: props.userId! }, { hidden: false }).catch(() => {});
 		}
 		if (disposed || version !== timelineVersion) return;
 		// 时间线已清人工标记；打开历史不能顺带确认尚未看到的真实未读。
-		clearChatManualUnread(props.roomId ? `room:${props.roomId}` : `user:${props.userId}`);
+		if (canParticipate.value) clearChatManualUnread(props.roomId ? `room:${props.roomId}` : `user:${props.userId}`);
 		initialized.value = true;
 		initializing.value = false;
 		await nextTick();
 		restoreScrollPosition();
-	} catch {
+	} catch (err) {
 		if (!disposed && version === timelineVersion) {
 			initialPositionReady.value = true;
-			initializationFailed.value = true;
+			fetchError.value = toFetchError(err);
 			initializing.value = false;
 		}
 	}
 }
 
 async function readUnread(version: number) {
+	if (!canParticipate.value) return null;
 	const unread = await misskeyApi('chat/unread', props.userId ? { userId: props.userId } : { roomId: props.roomId! }).catch(() => null);
 	if (disposed || version !== timelineVersion) return null;
 	unreadCount.value = unread?.count ?? 0;
@@ -866,18 +969,9 @@ async function fetchMore() {
 	moreFetching.value = true;
 	historyLoadFailed.value = false;
 	const version = timelineVersion;
+	const finishLoad = beginTimelineLoad();
 	try {
-		const newMessages = props.userId ? await misskeyApi('chat/messages/user-timeline', {
-			userId: user.value!.id,
-			limit: LIMIT,
-			untilId,
-			markAsRead: false,
-		}) : await misskeyApi('chat/messages/room-timeline', {
-			roomId: room.value!.id,
-			limit: LIMIT,
-			untilId,
-			markAsRead: false,
-		});
+		const newMessages = await requestTimeline({ limit: LIMIT, untilId });
 
 		if (disposed || version !== timelineVersion) return;
 		captureScrollPosition();
@@ -887,6 +981,7 @@ async function fetchMore() {
 	} catch {
 		if (!disposed && version === timelineVersion) historyLoadFailed.value = true;
 	} finally {
+		finishLoad();
 		moreFetching.value = false;
 		await nextTick(reconcileConversationLayout);
 	}
@@ -896,10 +991,10 @@ function onMessage(message: Misskey.entities.ChatMessageLite) {
 	if (disposed || roomLeft) return;
 	if (deletedMessageIds.has(message.id) || deferredMessages.has(message.id) || messages.value.some(existing => existing.id === message.id)) return;
 	schedulePokeAvatar(message);
-	const beyondReadCursor = lastAcknowledgedId == null || message.id > lastAcknowledgedId;
+	const beyondReadCursor = canParticipate.value && (lastAcknowledgedId == null || message.id > lastAcknowledgedId);
 	const addsUnread = message.fromUserId !== $i.id && beyondReadCursor && (unreadSnapshotLastId == null || message.id > unreadSnapshotLastId);
 	if (hasNewerMessages.value || initializing.value || loadingLatest.value || jumpingToMessage.value) {
-		deferredMessages.set(message.id, message);
+		deferredMessages.set(message.id, normalizeMessage(message));
 		if (addsUnread) { unreadLiveIds.push(message.id); unreadCount.value++; }
 		if (beyondReadCursor && getMessageAttention(message)) attentionMessages.value.push(message.id);
 		if (!initializing.value && message.fromUserId === $i.id) void showLatest();
@@ -907,7 +1002,7 @@ function onMessage(message: Misskey.entities.ChatMessageLite) {
 	}
 	const scroller = conversationEl.value;
 	const followNewMessage = isReading() && (message.fromUserId === $i.id || (followBottom && (!scroller || -scroller.scrollTop < 2)));
-	if (message.fromUserId !== $i.id && !roomMuted.value && $i.onlineStatusOverride !== 'doNotDisturb') sound.playMisskeySfx('chatMessage');
+	if (canParticipate.value && message.fromUserId !== $i.id && !roomMuted.value && $i.onlineStatusOverride !== 'doNotDisturb') sound.playMisskeySfx('chatMessage');
 	captureScrollPosition();
 	followBottom = followNewMessage;
 	messages.value.unshift(normalizeMessage(message));
@@ -944,6 +1039,7 @@ async function jumpToMessage(id: string) {
 	const version = ++timelineVersion;
 	jumpingToMessage.value = true;
 	followBottom = false;
+	const finishLoad = beginTimelineLoad();
 	try {
 		if (!messages.value.some(message => message.id === id)) {
 			const previous = await requestTimeline({ untilId: id, limit: 1 });
@@ -951,7 +1047,7 @@ async function jumpToMessage(id: string) {
 			const batch = await requestTimeline({ limit: 30, ...(previous[0] ? { sinceId: previous[0].id } : { sinceDate: 1 }) });
 			if (controller.signal.aborted || disposed || version !== timelineVersion) return false;
 			if (deletedMessageIds.has(id) || !batch.some(message => message.id === id)) { os.toast(i18n.ts._chat.messageUnavailable, 'error'); return false; }
-			messages.value = batch.filter(message => !deletedMessageIds.has(message.id)).toReversed().map(normalizeMessage);
+			messages.value = batch.filter(message => !deletedMessageIds.has(message.id)).toReversed().map(message => normalizeMessage(message));
 			oldestLoadedId = batch[0]?.id ?? id;
 			historyLoadFailed.value = false;
 			canFetchMore.value = previous.length > 0;
@@ -968,16 +1064,19 @@ async function jumpToMessage(id: string) {
 			const rect = exists.getBoundingClientRect();
 			if (!bounds || rect.height <= 0 || rect.width <= 0 || rect.bottom <= bounds.top || rect.top >= bounds.bottom) return false;
 			// 查阅旧引用不能让本地已读游标倒退。
-			lastAcknowledgedId = lastAcknowledgedId && lastAcknowledgedId > id ? lastAcknowledgedId : id;
-			clearReadAttention(id, true);
-			pendingReadId = lastAcknowledgedId;
-			flushRead();
+			if (canParticipate.value) {
+				lastAcknowledgedId = lastAcknowledgedId && lastAcknowledgedId > id ? lastAcknowledgedId : id;
+				clearReadAttention(id, true);
+				pendingReadId = lastAcknowledgedId;
+				flushRead();
+			}
 		}
 		return exists != null;
 	} catch {
 		if (!controller.signal.aborted && !disposed) os.toast(i18n.ts.somethingHappened, 'error');
 		return false;
 	} finally {
+		finishLoad();
 		if (messageJumpController === controller) {
 			messageJumpController = null;
 			jumpingToMessage.value = false;
@@ -1168,6 +1267,7 @@ function onDeleted(id: string) {
 	if (disposed || deletedMessageIds.has(id)) return;
 	deletedMessageIds.add(id);
 	deferredMessages.delete(id);
+	pendingMessageChanges.delete(id);
 	const scroller = conversationEl.value;
 	// 删除按此刻的视口决定贴底或保留锚点，不沿用刷新阶段的阅读状态。
 	if (scroller?.clientHeight) followBottom = !hasNewerMessages.value && Math.abs(scroller.scrollTop) < 2;
@@ -1186,7 +1286,7 @@ function onDeleted(id: string) {
 		attentionRefreshNeeded = true;
 		void refreshAttention(lastAcknowledgedId ?? '');
 	}
-	for (const message of messages.value) {
+	for (const message of [...messages.value, ...deferredMessages.values()]) {
 		if (message.replyId === id) {
 			message.replyId = null;
 			message.reply = null;
@@ -1250,14 +1350,8 @@ onDeactivated(cancelMessageJump);
 onBeforeUnmount(cancelMessageJump);
 
 function applyMessageEdit(message: Misskey.entities.ChatMessageLite) {
-	for (const item of messages.value) {
-		if (item.reply?.id === message.id) item.reply.text = message.text?.slice(0, 200) ?? null;
-	}
-	const existing = messages.value.find(m => m.id === message.id);
-	if (existing) {
-		existing.text = message.text;
-		existing.editedAt = message.editedAt;
-	}
+	if (disposed || roomLeft || deletedMessageIds.has(message.id)) return;
+	recordMessageChange(message.id, { revision: ++messageChangeRevision, type: 'edited', text: message.text, editedAt: message.editedAt });
 }
 
 function onEdited(message: Misskey.entities.ChatMessageLite) {
@@ -1266,23 +1360,13 @@ function onEdited(message: Misskey.entities.ChatMessageLite) {
 }
 
 function onReact(ctx: Parameters<Misskey.Channels['chatUser']['events']['react']>[0] | Parameters<Misskey.Channels['chatRoom']['events']['react']>[0]) {
-	const message = messages.value.find(m => m.id === ctx.messageId);
-	if (!message) return;
-	const actor = room.value ? ctx.user : (message.fromUserId === $i.id ? user.value : $i);
-	if (!actor || message.reactions.some(record => record.user.id === actor.id && normalizeReaction(record.reaction).replace('@.', '') === normalizeReaction(ctx.reaction).replace('@.', ''))) return;
-	message.reactions.push({ reaction: ctx.reaction, user: actor });
+	if (disposed || roomLeft || deletedMessageIds.has(ctx.messageId)) return;
+	recordMessageChange(ctx.messageId, { revision: ++messageChangeRevision, type: 'reaction', reaction: ctx.reaction, user: ctx.user, add: true });
 }
 
 function onUnreact(ctx: Parameters<Misskey.Channels['chatUser']['events']['unreact']>[0] | Parameters<Misskey.Channels['chatRoom']['events']['unreact']>[0]) {
-	const message = messages.value.find(m => m.id === ctx.messageId);
-	if (!message) return;
-	const actor = room.value ? ctx.user : (message.fromUserId === $i.id ? user.value : $i);
-	if (!actor) return;
-	const reaction = normalizeReaction(ctx.reaction).replace('@.', '');
-	for (let index = message.reactions.length - 1; index >= 0; index--) {
-		const record = message.reactions[index];
-		if (record.user.id === actor.id && normalizeReaction(record.reaction).replace('@.', '') === reaction) message.reactions.splice(index, 1);
-	}
+	if (disposed || roomLeft || deletedMessageIds.has(ctx.messageId)) return;
+	recordMessageChange(ctx.messageId, { revision: ++messageChangeRevision, type: 'reaction', reaction: ctx.reaction, user: ctx.user, add: false });
 }
 
 function pauseReading() {
@@ -1350,6 +1434,7 @@ onBeforeUnmount(() => {
 	window.clearTimeout(scrollSaveTimer);
 	window.clearTimeout(silenceTimer);
 	disposed = true;
+	messageEditedAt.clear();
 	compactViewport.removeEventListener('change', onCompactViewportChange);
 	conversationResizeObserver.disconnect();
 	roomRefreshPending = false;
@@ -1458,6 +1543,8 @@ useGlobalEvent('chatRoomLeft', roomId => {
 	connection.value = null;
 	messages.value = [];
 	deferredMessages.clear();
+	pendingMessageChanges.clear();
+	messageEditedAt.clear();
 	if (isActivated && pageActive.value) router.push('/chat');
 });
 
@@ -1568,7 +1655,7 @@ function showMenu(ev: MouseEvent) {
 		menuItems.push({ type: 'divider' });
 	}
 	if (canParticipate.value) menuItems.push({ text: i18n.ts._chat.searchMessages, icon: 'ti ti-search', action: () => showPanel('search') });
-	if (canModify.value) menuItems.push({ text: i18n.ts._chat.modify, icon: 'ti ti-edit', action: () => showPanel('info') });
+	if (canInspectRoom.value) menuItems.push({ text: canModify.value ? i18n.ts._chat.modify : i18n.ts.info, icon: canModify.value ? 'ti ti-edit' : 'ti ti-info-circle', action: () => showPanel('info') });
 	if (canInvite.value) menuItems.push({ text: i18n.ts._chat.inviteUser, icon: 'ti ti-user-plus', action: requestInvite });
 	if (attentionMessages.value.length) menuItems.push({ text: i18n.ts._chat.unreadMentions, icon: 'ti ti-at', action: () => showAttention() });
 
@@ -1628,7 +1715,7 @@ function closePanel() {
 onDeactivated(closePanel);
 
 function showPanel(panel: 'search' | 'info' | 'members') {
-	if (!initialized.value || panelDispose || (panel === 'search' ? !canParticipate.value : !canModify.value)) return;
+	if (!initialized.value || panelDispose || (panel === 'search' ? !canParticipate.value : panel === 'info' ? !canInspectRoom.value : !canModify.value)) return;
 	const { dispose } = os.popup(defineAsyncComponent(() => import('./room.panel.vue')), {
 		panel,
 		userId: props.userId,
@@ -1658,13 +1745,14 @@ async function refreshRoom() {
 	const roomId = room.value.id;
 	const [updated, members] = await Promise.all([
 		misskeyApi('chat/rooms/show', { roomId }).catch(() => null),
-		misskeyApi('chat/rooms/members', { roomId, limit: 50 }).catch(() => null),
+		canParticipate.value ? misskeyApi('chat/rooms/members', { roomId, limit: 50 }).catch(() => null) : Promise.resolve(null),
 	]);
 	if (!disposed && updated && !roomRefreshPending && requestId === roomRefreshId && room.value?.id === roomId) {
 		room.value = updated;
-		membersFailed.value = members == null;
-		if (members) roomMemberships.value = members;
-		globalEvents.emit('chatRoomUpdated', updated);
+		membersFailed.value = canParticipate.value && members == null;
+		if (canParticipate.value && members) roomMemberships.value = members;
+		else if (!canParticipate.value) roomMemberships.value = [];
+		if (canParticipate.value) globalEvents.emit('chatRoomUpdated', updated);
 	}
 	roomRefreshRunning = false;
 	if (roomRefreshPending) {
@@ -1692,7 +1780,6 @@ definePage(computed(() => ({
 }
 
 .chatPage {
-	--MI-tabUnderlineHeight: 0px;
 	--MI-formGroupInset: 0px;
 	--MI-formGroupRadius: initial;
 	--MI-chatBackground: color-mix(in srgb, var(--MI_THEME-fg) 4%, var(--MI_THEME-panel));
@@ -1735,6 +1822,11 @@ definePage(computed(() => ({
 	grid-area: header;
 	flex: none;
 	background: var(--MI_THEME-panel);
+}
+
+.floating .pageHeader {
+	--MI-pageHeaderHeight: var(--MI-chatHeaderHeight);
+	--MI-pageContentPadding: 0px;
 }
 
 .conversationBody {
@@ -1790,14 +1882,17 @@ definePage(computed(() => ({
 
 .messagePrompts {
 	position: absolute;
+	left: 16px;
 	right: 16px;
 	bottom: 16px;
 	z-index: 4;
 	display: flex;
 	flex-direction: column;
-	align-items: flex-end;
+	align-items: center;
 	gap: 8px;
-	max-width: calc(100% - 32px);
+	pointer-events: none;
+
+	> button { pointer-events: auto; }
 }
 
 .promptCount {
@@ -1874,6 +1969,24 @@ definePage(computed(() => ({
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
 }
 
+.latestPrompt {
+	display: block;
+	min-height: 0;
+	padding: 6px 12px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--MI_THEME-accent);
+	box-shadow: none;
+	color: var(--MI_THEME-fgOnAccent);
+	font-size: 90%;
+	line-height: inherit;
+
+	> i { font-size: inherit; }
+
+	&:hover { background: hsl(from var(--MI_THEME-accent) h s calc(l + 5)); }
+	&:active { background: hsl(from var(--MI_THEME-accent) h s calc(l - 5)); }
+}
+
 .attentionAbove {
 	position: absolute;
 	top: 16px;
@@ -1899,6 +2012,10 @@ definePage(computed(() => ({
 	color: var(--MI_THEME-fg);
 
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
+}
+
+.floating .chatTitle {
+	height: 100%;
 }
 
 .titleAvatar {
@@ -2006,7 +2123,7 @@ definePage(computed(() => ({
 .timelineItem {
 	flex: none;
 	box-sizing: border-box;
-	padding-block: 10px;
+	padding-block: 8px;
 }
 
 .historyRetry {
@@ -2044,7 +2161,7 @@ definePage(computed(() => ({
 	}
 
 	.timelineItem {
-		padding-block: 8px;
+		padding-block: 5px;
 	}
 
 	.chatHeader {

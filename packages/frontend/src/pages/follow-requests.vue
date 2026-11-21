@@ -9,8 +9,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkPagination :paginator="paginator" pageEmpty>
 			<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts.noFollowRequests" page :loading="fetching"/></template>
 			<template #default="{items}">
-				<div class="mk-follow-requests _gaps">
-					<div v-for="req in items" :key="req.id" class="user _panel">
+				<div class="mk-follow-requests">
+					<div v-for="req in items" :key="req.id" class="user">
 						<MkAvatar class="avatar" :user="displayUser(req)" indicator link preview/>
 						<div class="body">
 							<div class="name">
@@ -43,14 +43,14 @@ import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { $i } from '@/i.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 
 // 未锁定账户也可能因新账户关注审批收到请求，有待处理请求时先显示收到的。
 const tab = ref($i?.isLocked || $i?.hasPendingReceivedFollowRequest ? 'list' : 'sent');
 const cancelingUserIds = ref(new Set<string>());
 
-const receivedPaginator = markRaw(new Paginator('following/requests/list', { limit: 10 }));
-const sentPaginator = markRaw(new Paginator('following/requests/sent', { limit: 10 }));
+const receivedPaginator = markRaw(new PagedPaginator('following/requests/list', { pageSize: 10 }));
+const sentPaginator = markRaw(new PagedPaginator('following/requests/sent', { pageSize: 10 }));
 const paginator = computed(() => tab.value === 'list' ? receivedPaginator : sentPaginator);
 
 function accept(user: Misskey.entities.UserLite) {
@@ -88,7 +88,7 @@ async function cancel(user: Misskey.entities.UserLite) {
 	}
 }
 
-function displayUser(req: Misskey.entities.FollowingRequestsListResponse[number]) {
+function displayUser(req: Misskey.entities.FollowingRequestsListResponse['items'][number]) {
 	return tab.value === 'list' ? req.follower : req.followee;
 }
 
@@ -115,6 +115,10 @@ definePage(() => ({
 	> .user {
 		display: flex;
 		padding-block: var(--MI-cardPadding);
+
+		& + .user { border-top: var(--MI-divider); }
+		&:first-child { padding-top: 0; }
+		&:last-child { padding-bottom: 0; }
 
 		> .avatar {
 			display: block;

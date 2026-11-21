@@ -41,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template v-else>
 							<span v-if="item.isMe" :class="$style.youSaid">{{ i18n.ts.you }}：</span>
 							<span v-else-if="item.room && item.message?.fromUser" :class="$style.youSaid"><MkUserName :user="item.message.fromUser"/>：</span>
-							<span v-if="item.message?.redPacket" :class="$style.previewText"><i class="mi-red-packet" aria-hidden="true"></i>{{ i18n.ts._redPacket.title }}</span>
+							<span v-if="item.message?.redPacket" :class="$style.previewText"><i :class="navigationIcons.redPacket" aria-hidden="true"></i>{{ i18n.ts._redPacket.title }}</span>
 							<span v-if="item.message?.file" :class="$style.previewAttachment">[{{ previewFileType(item.message.file) }}]</span>
 							<span v-if="item.message?.isPoke" :class="$style.previewText">{{ i18n.ts._chat.poked }} <MkUserName v-if="item.message.pokeUser" :user="item.message.pokeUser"/></span>
 							<Mfm v-if="item.message?.text" :class="$style.previewText" :text="item.message.text" :plain="true" :nowrap="true" :author="item.message.fromUser"/>
@@ -86,6 +86,7 @@ import * as Misskey from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { ensureSignin } from '@/i.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
 import * as os from '@/os.js';
@@ -1049,7 +1050,7 @@ onBeforeUnmount(() => {
 
 .previewText {
 	> i {
-		margin-right: 2px;
+		margin-right: var(--MI-iconTextGap);
 		font-size: 1em;
 		line-height: 1;
 	}

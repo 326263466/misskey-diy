@@ -48,35 +48,23 @@ describe('content like summary', () => {
 		expect(view.queryByRole('button')).toBeNull();
 	});
 
-	test('shows the only avatar and a short caption without a name', () => {
-		const view = renderSummary(1, [user('alice', 'Alice')]);
-		expect(view.getByRole('button', { name: '1 people liked this' }).textContent?.trim()).toBe('Liked');
-		expect(view.container.querySelectorAll('[data-avatar-user]')).toHaveLength(1);
+	test.each([1, 2, 3])('keeps the count accessible and all %i available avatars in order', count => {
+		const users = [user('alice', 'Alice'), user('bob', null), user('carol', 'Carol')].slice(0, count);
+		const view = renderSummary(count, users);
+		expect(view.getByRole('button', { name: `${count} people liked this` })).toBeTruthy();
+		expect(Array.from(view.container.querySelectorAll('[data-avatar-user]'), element => element.getAttribute('data-avatar-user'))).toEqual(users.map(value => value.id));
 	});
 
-	test('shows both avatars without displaying names or usernames', () => {
-		const view = renderSummary(2, [user('alice', 'Alice'), user('bob', null)]);
-		expect(view.getByRole('button', { name: '2 people liked this' }).textContent?.trim()).toBe('Liked');
-		expect(view.container.querySelectorAll('[data-avatar-user]')).toHaveLength(2);
-	});
-
-	test('shows every avatar without the "and others" caption when the count is fully covered', () => {
-		const users = [user('alice', 'Alice'), user('bob', 'Bob'), user('carol', 'Carol')];
-		const view = renderSummary(3, users);
-		expect(view.getByRole('button', { name: '3 people liked this' }).textContent?.trim()).toBe('Liked');
-		expect(Array.from(view.container.querySelectorAll('[data-avatar-user]'), element => element.getAttribute('data-avatar-user'))).toEqual(['alice', 'bob', 'carol']);
-	});
-
-	test.each([4, 100])('summarizes %i people as "and others" behind at most three avatars', count => {
+	test.each([4, 100])('keeps %i people accessible behind at most three avatars', count => {
 		const users = [user('alice', 'Alice'), user('bob', 'Bob'), user('carol', 'Carol'), user('dave', 'Dave')];
 		const view = renderSummary(count, users);
-		expect(view.getByRole('button', { name: `${count} people liked this` }).textContent?.trim()).toBe('and others liked');
+		expect(view.getByRole('button', { name: `${count} people liked this` })).toBeTruthy();
 		expect(Array.from(view.container.querySelectorAll('[data-avatar-user]'), element => element.getAttribute('data-avatar-user'))).toEqual(['alice', 'bob', 'carol']);
 	});
 
-	test('keeps the count accessible with a plain caption when no avatar is available', () => {
+	test('keeps the count accessible when no avatar is available', () => {
 		const view = renderSummary(30, []);
-		expect(view.getByRole('button', { name: '30 people liked this' }).textContent?.trim()).toBe('Liked');
+		expect(view.getByRole('button', { name: '30 people liked this' })).toBeTruthy();
 		expect(view.container.querySelectorAll('[data-avatar-user]')).toHaveLength(0);
 	});
 

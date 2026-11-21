@@ -75,7 +75,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<div class="_gaps_s">
 						<MkCode :code="result" lang="html" :copyButton="false" :class="$style.embedCodeGenResultCode"/>
-						<MkButton :class="$style.embedCodeGenResultButtons" rounded primary @click="doCopy"><i class="ti ti-copy"></i> {{ i18n.ts.copy }}</MkButton>
+						<MkCopyButton :class="$style.embedCodeGenResultButtons" :text="result" primary/>
 					</div>
 					<MkButton :class="$style.embedCodeGenResultButtons" rounded @click="close">{{ i18n.ts.close }}</MkButton>
 				</div>
@@ -96,11 +96,11 @@ import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkButton from '@/components/MkButton.vue';
+import MkCopyButton from '@/components/MkCopyButton.vue';
 import MkCode from '@/components/MkCode.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { i18n } from '@/i18n.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
-import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { normalizeEmbedParams, getEmbedCode } from '@/utility/get-embed-code.js';
 
 const emit = defineEmits<{
@@ -199,9 +199,6 @@ function generate() {
 	phase.value = 'result';
 }
 
-function doCopy() {
-	copyToClipboard(result.value);
-}
 //#endregion
 
 //#region プレビューのリサイズ

@@ -1,7 +1,7 @@
 # Misskey – Claude Code Guide
 
-ルール本体は [AGENTS.md](AGENTS.md) (Codex / Copilot と共有する単一ソース)。本ファイルは Claude Code 用の薄いラッパーで、`@AGENTS.md` 構文で本体規約をセッション開始時にコンテキストへ展開する。
+规则正文见 [AGENTS.md](AGENTS.md)（与 Codex / Copilot 共用的唯一来源）。本文件是 Claude Code 的简单包装，通过 `@AGENTS.md` 语法在会话开始时将正文规范载入上下文。
 
-Claude Code 固有の補助 (skills / agents / slash commands / docs) は `.claude/` 配下にコミット済。個人ローカル設定は `.claude/settings.local.json` に、MCP 認証情報は `.claude/.credentials.json` に置く (いずれも `.gitignore` 済)。
+Claude Code 专用的辅助内容 (skills / agents / slash commands / docs) 已提交在 `.claude/` 下。个人本地配置放在 `.claude/settings.local.json`，MCP 认证信息放在 `.claude/.credentials.json`（两者均已加入 `.gitignore`）。
 
 @AGENTS.md

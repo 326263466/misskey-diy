@@ -80,7 +80,9 @@ async function cancel() {
 	if (layers.length > 0) {
 		const { canceled } = await os.confirm({
 			type: 'warning',
-			text: i18n.ts._imageEffector.discardChangesConfirm,
+			title: i18n.ts._imageEffector.discardChangesConfirm,
+			okText: i18n.ts.discard,
+			cancelText: i18n.ts.continueEditing,
 		});
 		if (canceled) return;
 	}

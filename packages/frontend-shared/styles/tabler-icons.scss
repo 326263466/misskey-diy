@@ -10,7 +10,7 @@
 	initial-value: 0px;
 }
 
-:where(:has(> .ti, > .mi-red-packet)) {
+:where(:has(> .ti)) {
 	// 与原版普通表情（高 1.25em，下沉 0.25em）的中心一致。
 	--MI-inlineTextCenter: 0.375em;
 }

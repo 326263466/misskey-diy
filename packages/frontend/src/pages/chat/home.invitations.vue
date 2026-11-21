@@ -26,8 +26,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template v-else>{{ i18n.ts.noDescription }}</template>
 					</div>
 					<footer :class="$style.actions">
-						<MkButton small rounded primary :wait="pendingAction(invitation.id) === 'join'" :disabled="pendingAction(invitation.id) != null" @click="join(invitation)"><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts._chat.join }}</MkButton>
-						<MkButton small rounded :wait="pendingAction(invitation.id) === 'ignore'" :disabled="pendingAction(invitation.id) != null" @click="ignore(invitation)"><i class="ti ti-x" aria-hidden="true"></i> {{ i18n.ts._chat.ignore }}</MkButton>
+						<MkButton small rounded primary :wait="pendingAction(invitation.id) === 'join'" :disabled="pendingAction(invitation.id) != null" @click="join(invitation)">{{ i18n.ts._chat.join }}</MkButton>
+						<MkButton small rounded :wait="pendingAction(invitation.id) === 'ignore'" :disabled="pendingAction(invitation.id) != null" @click="ignore(invitation)">{{ i18n.ts._chat.ignore }}</MkButton>
 					</footer>
 				</article>
 			</div>
@@ -49,11 +49,11 @@ import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js
 import { getChatRoomJoinErrorMessage, isChatInvitationGoneError } from '@/utility/misskey-api-with-toast.js';
 import * as os from '@/os.js';
 import { useRouter } from '@/router.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 
 const router = useRouter();
 
-const paginator = markRaw(new Paginator('chat/rooms/invitations/inbox', { limit: 30 }));
+const paginator = markRaw(new PagedPaginator('chat/rooms/invitations/inbox', { withControl: true }));
 const pendingActions = ref<Record<string, 'join' | 'ignore'>>({});
 const actionStatus = ref('');
 let disposed = false;
@@ -73,14 +73,14 @@ function setPendingAction(invitationId: string, action: 'join' | 'ignore' | null
 	pendingActions.value = next;
 }
 
-function removeInvitation(invitationId: string) {
-	paginator.removeItem(invitationId);
+function removeInvitation() {
+	void paginator.reload();
 }
 
 // 跳转或列表项消失即为成功反馈；邀请已失效时移出列表，避免反复点击
 function onError(invitation: Misskey.entities.ChatRoomInvitation, error: unknown) {
 	if (isChatInvitationGoneError(error)) {
-		removeInvitation(invitation.id);
+		removeInvitation();
 		actionStatus.value = i18n.ts._chat.invitationExpired;
 	}
 	if (!isAccountSessionErrorHandled(error)) os.toast(getChatRoomJoinErrorMessage(error), 'error');
@@ -103,7 +103,7 @@ async function join(invitation: Misskey.entities.ChatRoomInvitation) {
 	}
 
 	if (disposed) return;
-	removeInvitation(invitation.id);
+	removeInvitation();
 	actionStatus.value = i18n.ts._chat.roomJoined;
 	if (router.currentRef.value._parsedRoute.fullPath !== originPath) return;
 	router.push('/chat/room/:roomId', {
@@ -129,7 +129,7 @@ async function ignore(invitation: Misskey.entities.ChatRoomInvitation) {
 	}
 
 	if (disposed) return;
-	removeInvitation(invitation.id);
+	removeInvitation();
 	actionStatus.value = i18n.ts._chat.invitationIgnored;
 }
 

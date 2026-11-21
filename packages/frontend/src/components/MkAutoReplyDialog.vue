@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="selection === 'custom'" class="_gaps_s">
 			<label :for="textId">{{ i18n.ts._onlineStatus.autoReplyContent }}</label>
 			<div :class="$style.inputArea">
-				<textarea :id="textId" ref="textEl" v-model="text" :class="$style.input" :disabled="saving" :aria-describedby="`${hintId} ${hintId}-count`" :aria-invalid="length > AUTO_REPLY_TEXT_LIMIT" :placeholder="i18n.ts._onlineStatus.autoReplyPlaceholder" rows="3"></textarea>
+				<textarea :id="textId" ref="textEl" v-model="text" :class="$style.input" :disabled="saving" :aria-describedby="`${hintId} ${hintId}-count`" :aria-invalid="length > AUTO_REPLY_TEXT_LIMIT" :placeholder="i18n.ts._onlineStatus.autoReplyPlaceholder" rows="2"></textarea>
 				<span :id="`${hintId}-count`" class="_inputCounter" :class="{ _inputCounterOver: length > AUTO_REPLY_TEXT_LIMIT }">{{ length }} / {{ AUTO_REPLY_TEXT_LIMIT }}</span>
 			</div>
 			<div :id="hintId" :class="[$style.hint, { [$style.error]: length > AUTO_REPLY_TEXT_LIMIT }]">
@@ -44,7 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</form>
 	<template #footer>
-		<div :class="$style.actions">
+		<div class="_dialogActions">
 			<MkButton :disabled="saving" @click="close">{{ i18n.ts.cancel }}</MkButton>
 			<MkButton primary :disabled="!valid || saving" :wait="saving" @click="submit">{{ i18n.ts.ok }}</MkButton>
 		</div>
@@ -53,7 +53,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onMounted, ref, useId, useTemplateRef } from 'vue';
+import { computed, nextTick, ref, useId, useTemplateRef } from 'vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkStatusIcon from '@/components/MkStatusIcon.vue';
@@ -106,16 +106,18 @@ function focusInput(): void {
 	else selectionEl.value?.focus();
 }
 
-onMounted(focusInput);
-
 async function showOptions(): Promise<void> {
 	if (saving.value || opening.value || !selectionEl.value) return;
 	opening.value = true;
+	let editingCustom = false;
 	try {
 		await popupMenu(options.map(option => ({
 			text: option.text,
 			active: computed(() => selection.value === option.value),
-			action: () => { selection.value = option.value; },
+			action: () => {
+				selection.value = option.value;
+				editingCustom = option.value === 'custom';
+			},
 		})), selectionEl.value, {
 			matchAnchorWidth: true,
 			width: selectionEl.value.getBoundingClientRect().width,
@@ -124,7 +126,12 @@ async function showOptions(): Promise<void> {
 	} finally {
 		opening.value = false;
 		await nextTick();
-		focusInput();
+		const active = window.document.activeElement;
+		// 菜单退场期间可能已经点选其他控件，不能在动画结束后抢回焦点。
+		if (active == null || active === window.document.body || active === selectionEl.value || !active.isConnected) {
+			if (editingCustom) textEl.value?.focus();
+			else selectionEl.value?.focus();
+		}
 	}
 }
 
@@ -253,10 +260,4 @@ async function submit(): Promise<void> {
 	color: var(--MI_THEME-error);
 }
 
-.actions {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: flex-end;
-	gap: 8px;
-}
 </style>

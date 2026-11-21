@@ -18,6 +18,7 @@ const settings = shallowRef<Record<string, Record<string, ChatConversationSettin
 const revisions = new Map<string, number>();
 const loadSequences = new Map<string, number>();
 const appliedLoads = new Map<string, number>();
+const updateQueues = new Map<string, Promise<void>>();
 let revision = 0;
 
 export function chatConversationKey(target: { userId?: string | null; roomId?: string | null }): string {
@@ -65,12 +66,24 @@ export async function loadChatConversationSettings(): Promise<void> {
 }
 
 export async function updateChatConversation(target: ChatConversationTarget, changes: { notificationMode?: ChatNotificationMode; hidden?: boolean; unread?: boolean }): Promise<ChatConversationSetting> {
-	const accountId = ensureSignin().id;
-	const result = await misskeyApiWithErrorToast('chat/conversations/update', { ...target, ...changes });
+	const { id: accountId, token } = ensureSignin();
 	const key = chatConversationKey(target);
-	revisions.set(`${accountId}:${key}`, ++revision);
-	settings.value = { ...settings.value, [accountId]: { ...settings.value[accountId], [key]: result } };
-	return result;
+	const queueKey = `${accountId}:${key}`;
+	const params = { ...target, ...changes };
+	// 同一会话的完整响应按保存顺序应用，避免不同入口的旧响应回滚确认值。
+	const update = (updateQueues.get(queueKey) ?? Promise.resolve()).then(async () => {
+		const account = ensureSignin();
+		if (account.id !== accountId || account.token !== token) throw new DOMException('Account session changed', 'AbortError');
+		const result = await misskeyApiWithErrorToast('chat/conversations/update', params, token);
+		revisions.set(queueKey, ++revision);
+		settings.value = { ...settings.value, [accountId]: { ...settings.value[accountId], [key]: result } };
+		return result;
+	});
+	const tail = update.then(() => undefined, () => undefined).finally(() => {
+		if (updateQueues.get(queueKey) === tail) updateQueues.delete(queueKey);
+	});
+	updateQueues.set(queueKey, tail);
+	return update;
 }
 
 export function getChatNotificationMode(key: string, room?: Misskey.entities.ChatRoom | null): ChatNotificationMode {

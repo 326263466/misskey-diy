@@ -248,6 +248,46 @@ describe('select dropdown positioning', () => {
 			.toMatchObject({ left: 740, top: 198, maxHeight: null });
 	});
 
+	test('keeps a phone picker above the keyboard when the visible height shrinks', () => {
+		const position = calcDropdownPosition(
+			{ width: 358, height: 400 },
+			{ left: 16, right: 190, top: 600, bottom: 640 },
+			{ width: 390, height: 330 },
+			{ allowSideFlip: false },
+		);
+		expect(position).toMatchObject({ left: 16, top: 16, maxHeight: 298 });
+	});
+
+	test('keeps layout-viewport coordinates when the visual viewport is offset', () => {
+		const position = calcDropdownPosition(
+			{ width: 220, height: 400 },
+			{ left: 20, right: 60, top: 100, bottom: 140 },
+			{ width: 280, height: 330, offsetLeft: 80, offsetTop: 120 },
+			{ allowSideFlip: false },
+		);
+		expect(position).toMatchObject({ left: 96, top: 136, maxHeight: 298 });
+		expect(position.top + position.maxHeight!).toBe(120 + 330 - 16);
+	});
+
+	test('clips the container to an offset visual viewport before trying its bounds', () => {
+		const position = calcDropdownPosition(
+			{ width: 130, height: 96 },
+			{ left: 130, right: 260, top: 300, bottom: 340 },
+			{ width: 300, height: 330, offsetLeft: 100, offsetTop: 120 },
+			{ allowSideFlip: false, boundary: { left: 60, right: 460, top: 60, bottom: 400 } },
+		);
+		expect(position).toMatchObject({ left: 130, top: 196, side: 'top', maxHeight: null });
+	});
+
+	test('restores the normal position when the keyboard and visual viewport offset disappear', () => {
+		const size = { width: 220, height: 400 };
+		const anchor = { left: 20, right: 160, top: 100, bottom: 140 };
+		expect(calcDropdownPosition(size, anchor, { width: 280, height: 330, offsetLeft: 80, offsetTop: 120 }, { allowSideFlip: false }))
+			.toMatchObject({ left: 96, top: 136, maxHeight: 298 });
+		expect(calcDropdownPosition(size, anchor, { width: 390, height: 844 }, { allowSideFlip: false }))
+			.toMatchObject({ left: 20, top: 148, maxHeight: null });
+	});
+
 	test.each([
 		{ top: -100, bottom: -60, expectedTop: 16 },
 		{ top: 850, bottom: 890, expectedTop: 688 },

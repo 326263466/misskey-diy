@@ -4,14 +4,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_pageBody" data-image-fade="off">
-	<div :class="$style.root">
-		<div v-if="!gameLoaded" :class="$style.loadingScreen">
-			<div>{{ i18n.ts.loading }}<MkEllipsis/></div>
+<div class="_pageBody" :class="$style.root">
+	<div v-if="!gameLoaded" :class="$style.loadingScreen">
+		<div>{{ i18n.ts.loading }}<MkEllipsis/></div>
+	</div>
+	<!-- ↓に対してTransitionコンポーネントを使うと何故かkeyを指定していてもキャッシュが効かず様々なコンポーネントが都度再評価されてパフォーマンスが低下する -->
+	<div v-show="gameLoaded" :class="$style.layout">
+		<div v-if="readyGo === 'ready'" :class="$style.readyGo_bg">
 		</div>
-		<div v-show="gameLoaded" class="_gaps_s">
-			<div v-if="readyGo === 'ready'" :class="$style.readyGo_bg">
-			</div>
+		<div :class="$style.boardColumn">
 			<Transition
 				:enterActiveClass="$style.transition_zoom_enterActive"
 				:leaveActiveClass="$style.transition_zoom_leaveActive"
@@ -27,33 +28,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<img src="/client-assets/drop-and-fusion/go.png" :class="$style.readyGo_img"/>
 				</div>
 			</Transition>
-
-			<div :class="$style.header">
-				<div class="_woodenFrame" :class="[$style.headerTitle]">
-					<div class="_woodenFrameInner">
-						<b>{{ i18n.ts.bubbleGame }}</b>
-						<div>- {{ gameModeName }} -</div>
-					</div>
-				</div>
-				<div class="_woodenFrame _woodenFrameH">
-					<div class="_woodenFrameInner">
-						<MkButton inline small @click="hold">{{ i18n.ts._bubbleGame.hold }}</MkButton>
-						<img v-if="holdingStock" :src="getTextureImageUrl(holdingStock.mono)" style="width: 32px; margin-left: 8px; vertical-align: bottom;"/>
-					</div>
-					<div class="_woodenFrameInner" :class="$style.stock" style="text-align: center;">
-						<TransitionGroup
-							:enterActiveClass="$style.transition_stock_enterActive"
-							:leaveActiveClass="$style.transition_stock_leaveActive"
-							:enterFromClass="$style.transition_stock_enterFrom"
-							:leaveToClass="$style.transition_stock_leaveTo"
-							:moveClass="$style.transition_stock_move"
-						>
-							<img v-for="x in stock" :key="x.id" :src="getTextureImageUrl(x.mono)" style="width: 32px; vertical-align: bottom;"/>
-						</TransitionGroup>
-					</div>
-				</div>
-			</div>
-
 			<div ref="containerEl" :class="[$style.gameContainer, { [$style.gameOver]: isGameOver && !replaying }]" @contextmenu.stop.prevent @click.stop.prevent="onClick" @touchmove.stop.prevent="onTouchmove" @touchend="onTouchend" @mousemove="onMousemove">
 				<img v-if="store.s.darkMode" src="/client-assets/drop-and-fusion/frame-dark.svg" :class="$style.mainFrameImg"/>
 				<img v-else src="/client-assets/drop-and-fusion/frame-light.svg" :class="$style.mainFrameImg"/>
@@ -68,6 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div v-show="combo > 1" :class="$style.combo" :style="{ fontSize: `${100 + ((comboPrev - 2) * 15)}%` }">{{ i18n.tsx._bubbleGame.chain({ count: comboPrev }) }}</div>
 				</Transition>
 				<div v-if="!isGameOver && !replaying && readyGo !== 'ready'" :class="$style.dropperContainer" :style="{ left: dropperX + 'px' }">
+					<!--<img v-if="currentPick" src="/client-assets/drop-and-fusion/dropper.png" :class="$style.dropper" :style="{ left: dropperX + 'px' }"/>-->
 					<Transition
 						:enterActiveClass="$style.transition_picked_enterActive"
 						:leaveActiveClass="$style.transition_picked_leaveActive"
@@ -105,53 +80,51 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<div v-if="replaying" :class="$style.replayIndicator"><span :class="$style.replayIndicatorText"><i class="ti ti-player-play"></i> {{ i18n.ts.replaying }}</span></div>
 			</div>
-
-			<div v-if="replaying" class="_woodenFrame">
-				<div class="_woodenFrameInner">
-					<progress :value="currentFrame" :max="endedAtFrame || 1" :aria-label="i18n.ts.replaying"></progress>
+		</div>
+		<aside :class="$style.sidebar">
+			<div class="_woodenFrame" :class="$style.controlPanel">
+				<div class="_woodenFrameInner" :class="$style.panelHeader">
+					<div :class="$style.gameIdentity">
+						<b>{{ i18n.ts.bubbleGame }}</b>
+						<span :class="$style.mode">{{ i18n.ts._bubbleGame._modes[gameMode] }}</span>
+					</div>
+					<button type="button" class="_button" :class="[$style.woodButton, $style.settingsButton]" :aria-label="i18n.ts.settings" :aria-expanded="showConfig" @click="showConfig = !showConfig"><i class="ti ti-settings" aria-hidden="true"></i></button>
 				</div>
-				<div class="_woodenFrameInner">
-					<div class="_buttonsCenter">
-						<MkButton @click="endReplay"><i class="ti ti-player-stop"></i> {{ i18n.ts.endReplay }}</MkButton>
-						<MkButton :primary="replayPlaybackRate === 4" @click="replayPlaybackRate = replayPlaybackRate === 4 ? 1 : 4"><i class="ti ti-player-track-next"></i> x4</MkButton>
-						<MkButton :primary="replayPlaybackRate === 16" @click="replayPlaybackRate = replayPlaybackRate === 16 ? 1 : 16"><i class="ti ti-player-track-next"></i> x16</MkButton>
+				<div class="_woodenFrameInner" :class="$style.scoreBar">
+					<div :class="$style.scoreMetric">
+						<span :class="$style.scoreLabel">{{ i18n.ts._bubbleGame._score.score }}</span>
+						<div :class="$style.scoreValue"><MkNumber :value="score"/><small>{{ getScoreUnit(gameMode) }}</small></div>
+					</div>
+					<div :class="$style.scoreMetric">
+						<span :class="$style.scoreLabel">{{ i18n.ts._bubbleGame._score.highScore }}</span>
+						<div :class="[$style.scoreValue, $style.bestScore]"><template v-if="highScore"><MkNumber :value="highScore"/><small>{{ getScoreUnit(gameMode) }}</small></template><span v-else>-</span></div>
+					</div>
+					<div v-if="gameMode === 'yen'" :class="$style.scoreExtra">
+						{{ i18n.ts._bubbleGame._score.scoreYen }}:
+						<I18n :src="i18n.ts._bubbleGame._score.yen" tag="b">
+							<template #yen><MkNumber :value="yenTotal ?? score"/></template>
+						</I18n>
 					</div>
 				</div>
-			</div>
-
-			<div v-if="isGameOver" class="_woodenFrame">
-				<div class="_woodenFrameInner">
-					<div class="_buttonsCenter">
-						<MkButton primary rounded @click="backToTitle">{{ i18n.ts.backToTitle }}</MkButton>
-						<MkButton primary rounded @click="replay">{{ i18n.ts.showReplay }}</MkButton>
-						<MkButton primary rounded @click="share"><i class="ti ti-share" aria-hidden="true"></i> {{ i18n.ts.share }}</MkButton>
-						<MkButton rounded @click="exportLog">{{ i18n.ts.copyReplayData }}</MkButton>
+				<div :class="$style.holdRow">
+					<div class="_woodenFrameInner" :class="$style.holdInner">
+						<button type="button" class="_button" :class="$style.woodButton" @click="hold">{{ i18n.ts._bubbleGame.hold }}</button>
+						<img v-if="holdingStock" :src="getTextureImageUrl(holdingStock.mono)" style="width: 32px; margin-left: 8px; vertical-align: bottom;"/>
+					</div>
+					<div class="_woodenFrameInner" :class="$style.stock" style="text-align: center;">
+						<TransitionGroup
+							:enterActiveClass="$style.transition_stock_enterActive"
+							:leaveActiveClass="$style.transition_stock_leaveActive"
+							:enterFromClass="$style.transition_stock_enterFrom"
+							:leaveToClass="$style.transition_stock_leaveTo"
+							:moveClass="$style.transition_stock_move"
+						>
+							<img v-for="x in stock" :key="x.id" :src="getTextureImageUrl(x.mono)" style="width: 32px; vertical-align: bottom;"/>
+						</TransitionGroup>
 					</div>
 				</div>
-			</div>
 
-			<div style="display: flex;">
-				<div class="_woodenFrame" style="flex: 1; margin-right: 10px;">
-					<div class="_woodenFrameInner">
-						<div>{{ i18n.ts._bubbleGame._score.score }}: <MkNumber :value="score"/>{{ getScoreUnit(gameMode) }}</div>
-						<div>{{ i18n.ts._bubbleGame._score.highScore }}: <b v-if="highScore"><MkNumber :value="highScore"/>{{ getScoreUnit(gameMode) }}</b><b v-else>-</b></div>
-						<div v-if="gameMode === 'yen'">
-							{{ i18n.ts._bubbleGame._score.scoreYen }}:
-							<I18n :src="i18n.ts._bubbleGame._score.yen" tag="b">
-								<template #yen><MkNumber :value="yenTotal ?? score"/></template>
-							</I18n>
-						</div>
-					</div>
-				</div>
-				<div class="_woodenFrame" style="margin-left: auto;">
-					<div class="_woodenFrameInner" style="text-align: center;">
-						<div @click="showConfig = !showConfig"><i class="ti ti-settings"></i></div>
-					</div>
-				</div>
-			</div>
-
-			<div v-if="showConfig" class="_woodenFrame">
-				<div class="_woodenFrameInner">
+				<div v-if="showConfig" class="_woodenFrameInner" :class="$style.soundSettings">
 					<div class="_gaps">
 						<MkRange v-model="bgmVolume" :min="0" :max="1" :step="0.01" :textConverter="(v) => `${Math.floor(v * 100)}%`" :continuousUpdate="true" @dragEnded="(v) => updateSettings('bgmVolume', v)">
 							<template #label>BGM {{ i18n.ts.volume }}</template>
@@ -161,27 +134,48 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</MkRange>
 					</div>
 				</div>
-			</div>
-
-			<div class="_woodenFrame">
-				<div class="_woodenFrameInner">
-					<div>{{ i18n.ts._bubbleGame.fusionSequence }}</div>
-					<div>
-						<div v-for="(mono, i) in game.monoDefinitions.sort((a, b) => a.level - b.level)" :key="mono.id" style="display: inline-block;">
-							<img :src="getTextureImageUrl(mono)" style="width: 32px; vertical-align: bottom;"/>
-							<div v-if="i < game.monoDefinitions.length - 1" style="display: inline-block; margin-left: 4px; vertical-align: bottom;"><i class="ti ti-arrow-big-right"></i></div>
+				<div class="_woodenFrameInner" :class="$style.recipeInner">
+					<div :class="$style.recipeLabel">{{ i18n.ts._bubbleGame.fusionSequence }}</div>
+					<div :class="$style.recipeSequence" tabindex="0" role="region" :aria-label="i18n.ts._bubbleGame.fusionSequence">
+						<div v-for="(mono, i) in game.monoDefinitions.sort((a, b) => a.level - b.level)" :key="mono.id" :class="$style.recipeItem">
+							<img :src="getTextureImageUrl(mono)" :class="$style.recipeImage"/>
+							<div v-if="i < game.monoDefinitions.length - 1" :class="$style.recipeArrow"><i class="ti ti-arrow-big-right" aria-hidden="true"></i></div>
 						</div>
 					</div>
 				</div>
 			</div>
 
-			<div class="_woodenFrame">
+			<div class="_woodenFrame" :class="$style.roundActions">
+				<template v-if="replaying">
+					<div class="_woodenFrameInner">
+						<div style="background: color-mix(in srgb, var(--MI_THEME-fg) 25%, transparent);">
+							<div style="height: 10px; background: var(--MI_THEME-accent); will-change: width;" :style="{ width: `${(currentFrame / endedAtFrame) * 100}%` }"></div>
+						</div>
+					</div>
+					<div class="_woodenFrameInner">
+						<div class="_buttonsCenter">
+							<button type="button" class="_button" :class="$style.woodButton" @click="endReplay">{{ i18n.ts.endReplay }}</button>
+							<button type="button" class="_button" :class="[$style.woodButton, { [$style.primary]: replayPlaybackRate === 4 }]" :aria-pressed="replayPlaybackRate === 4" :aria-label="`${i18n.ts.replay} x4`" @click="replayPlaybackRate = replayPlaybackRate === 4 ? 1 : 4">x4</button>
+							<button type="button" class="_button" :class="[$style.woodButton, { [$style.primary]: replayPlaybackRate === 16 }]" :aria-pressed="replayPlaybackRate === 16" :aria-label="`${i18n.ts.replay} x16`" @click="replayPlaybackRate = replayPlaybackRate === 16 ? 1 : 16">x16</button>
+						</div>
+					</div>
+				</template>
+
+				<div v-if="isGameOver" class="_woodenFrameInner">
+					<div class="_buttonsCenter">
+						<button type="button" class="_button" :class="[$style.woodButton, $style.primary]" @click="backToTitle">{{ i18n.ts.backToTitle }}</button>
+						<button type="button" class="_button" :class="[$style.woodButton, $style.primary]" @click="replay">{{ i18n.ts.showReplay }}</button>
+						<button type="button" class="_button" :class="[$style.woodButton, $style.primary]" @click="share">{{ i18n.ts.share }}</button>
+						<button type="button" class="_button" :class="$style.woodButton" @click="exportLog">{{ i18n.ts.copyReplayData }}</button>
+					</div>
+				</div>
+
 				<div class="_woodenFrameInner">
-					<MkButton v-if="!isGameOver && !replaying" full danger @click="surrender">{{ i18n.ts._bubbleGame.quit }}</MkButton>
-					<MkButton v-else full @click="restart">{{ i18n.ts.gameRetry }}</MkButton>
+					<button v-if="!isGameOver && !replaying" type="button" class="_button" :class="[$style.woodButton, $style.fullWidth, $style.danger]" @click="surrender">{{ i18n.ts._gameExit.endRound }}</button>
+					<button v-else type="button" class="_button" :class="[$style.woodButton, $style.fullWidth]" @click="restart">{{ i18n.ts.gameRetry }}</button>
 				</div>
 			</div>
-		</div>
+		</aside>
 	</div>
 </div>
 </template>
@@ -195,13 +189,10 @@ import { useInterval } from '@@/js/use-interval.js';
 import { apiUrl } from '@@/js/config.js';
 import type { Mono } from 'misskey-bubble-game';
 import { definePage } from '@/page.js';
-import { url } from '@@/js/config.js';
-import { openShareDialog } from '@/utility/share-dialog.js';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import * as os from '@/os.js';
 import MkNumber from '@/components/MkNumber.vue';
 import MkPlusOneEffect from '@/components/MkPlusOneEffect.vue';
-import MkButton from '@/components/MkButton.vue';
 import { claimAchievement } from '@/utility/achievements.js';
 import { store } from '@/store.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -211,6 +202,7 @@ import * as sound from '@/utility/sound.js';
 import MkRange from '@/components/MkRange.vue';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { prefer } from '@/preferences.js';
+import { confirmRound } from './games/confirm-round.js';
 
 type FrontendMonoDefinition = {
 	id: string;
@@ -518,8 +510,6 @@ const emit = defineEmits<{
 	(ev: 'end'): void;
 }>();
 
-const gameModeName = computed(() => i18n.ts._bubbleGame._modes[props.gameMode]);
-
 const monoDefinitions = computed(() => {
 	return props.gameMode === 'normal' ? NORAML_MONOS :
 		props.gameMode === 'square' ? SQUARE_MONOS :
@@ -763,13 +753,26 @@ function hold() {
 	game.hold();
 }
 
+let endDialogController: AbortController | null = null;
+
 async function surrender() {
-	const { canceled } = await os.confirm({
-		type: 'warning',
-		text: i18n.ts.areYouSure,
-	});
-	if (canceled) return;
-	game.surrender();
+	if (endDialogController || isGameOver.value || replaying.value) return;
+	const controller = new AbortController();
+	const currentGame = game;
+	endDialogController = controller;
+	try {
+		const confirmed = await confirmRound({
+			title: i18n.ts._gameExit.endRoundTitle,
+			description: i18n.ts._gameExit.endRoundDescription,
+			confirmText: i18n.ts._gameExit.endRound,
+			cancelText: i18n.ts._gameExit.continuePlaying,
+			accent: 'bubble',
+			signal: controller.signal,
+		});
+		if (confirmed && !controller.signal.aborted && game === currentGame && !isGameOver.value && !replaying.value) game.surrender();
+	} finally {
+		if (endDialogController === controller) endDialogController = null;
+	}
 }
 
 async function restart() {
@@ -802,6 +805,7 @@ function reset() {
 }
 
 function dispose() {
+	endDialogController?.abort();
 	game.dispose();
 	if (renderer) Matter.Render.stop(renderer);
 	if (tickRaf) {
@@ -894,7 +898,7 @@ function getGameImageDriveFile() {
 			ctx.fillStyle = '#000';
 			ctx.font = '16px bold sans-serif';
 			ctx.textBaseline = 'top';
-			ctx.fillText(`${i18n.ts._bubbleGame._score.score}: ${score.value.toLocaleString()}${getScoreUnit(props.gameMode)}`, 10, 10);
+			ctx.fillText(`SCORE: ${score.value.toLocaleString()}${getScoreUnit(props.gameMode)}`, 10, 10);
 
 			ctx.globalAlpha = 0.7;
 			ctx.drawImage(logo, game.GAME_WIDTH * 0.55, 6, game.GAME_WIDTH * 0.45, game.GAME_WIDTH * 0.45 * (logo.height / logo.width));
@@ -927,22 +931,14 @@ function getGameImageDriveFile() {
 	});
 }
 
-function share() {
-	openShareDialog({
-		title: gameModeName.value,
-		text: `#BubbleGame (${gameModeName.value})\n${i18n.ts._bubbleGame._score.score}: ${score.value.toLocaleString()}${getScoreUnit(props.gameMode)}`,
-		url: `${url}/bubble-game`,
-	}, { shareWithNote });
-}
-
-async function shareWithNote() {
+async function share() {
 	const uploading = getGameImageDriveFile();
 	os.promiseDialog(uploading);
 	const file = await uploading;
 	if (!file) return;
 	os.post({
-		initialText: `#BubbleGame (${gameModeName.value})
-${i18n.ts._bubbleGame._score.score}: ${score.value.toLocaleString()}${getScoreUnit(props.gameMode)}`,
+		initialText: `#BubbleGame (${props.gameMode})
+SCORE: ${score.value.toLocaleString()}${getScoreUnit(props.gameMode)}`,
 		initialFiles: [file],
 		instant: true,
 	});
@@ -1243,6 +1239,8 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+@use '../styles/game-play.scss' as gamePlay;
+
 .transition_zoom_move,
 .transition_zoom_enterActive,
 .transition_zoom_leaveActive {
@@ -1301,8 +1299,9 @@ definePage(() => ({
 }
 
 .root {
-	margin: 0 auto;
-	max-width: 600px;
+	@include gamePlay.page;
+	--MI-gameBoardWidth: 500px;
+	position: relative;
 	user-select: none;
 
 	* {
@@ -1345,28 +1344,6 @@ definePage(() => ({
 	max-width: 100%;
 }
 
-.header {
-	position: relative;
-	z-index: 10;
-	display: grid;
-	grid-template-columns: 1fr;
-	grid-template-rows: auto auto;
-	gap: 8px;
-
-	> .headerTitle {
-		text-align: center;
-	}
-
-	@media (min-width: 500px) {
-		grid-template-columns: 1fr auto;
-		grid-template-rows: auto;
-
-		> .headerTitle {
-			text-align: start;
-		}
-	}
-}
-
 .mainFrameImg {
 	position: absolute;
 	top: 0;
@@ -1390,7 +1367,7 @@ definePage(() => ({
 
 .gameContainer {
 	position: relative;
-	margin-top: -20px;
+	margin-top: 0;
 }
 
 .stock {
@@ -1513,5 +1490,265 @@ definePage(() => ({
 	50% { transform: translateY(0); }
 	75% { transform: translateY(-8px); }
 	100% { transform: translateY(0); }
+}
+
+.layout {
+	@include gamePlay.layout;
+	position: relative;
+	grid-template-areas: "board sidebar";
+}
+
+.recipeInner {
+	display: flex;
+	flex-direction: column;
+	gap: var(--MI-marginHalf);
+	min-width: 0;
+}
+
+.recipeLabel {
+	flex-shrink: 0;
+	white-space: nowrap;
+	font-size: .85em;
+	opacity: .75;
+}
+
+.recipeSequence {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	flex: 1;
+	gap: 8px 0;
+	min-width: 0;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	white-space: nowrap;
+	scrollbar-width: none;
+
+	&::-webkit-scrollbar { display: none; }
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 2px;
+	}
+}
+
+.recipeItem {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+}
+
+.recipeImage {
+	display: block;
+	flex-shrink: 0;
+	width: 32px;
+	height: 32px;
+	object-fit: contain;
+}
+
+.recipeArrow {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	height: 32px;
+	margin-left: 4px;
+	line-height: 1;
+}
+
+.woodButton {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-height: 32px;
+	padding: 4px 8px;
+	color: var(--MI_THEME-fg);
+	line-height: 1.5;
+	text-align: center;
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 2px;
+	}
+
+	&:disabled {
+		opacity: .5;
+	}
+
+	&[aria-pressed="true"] {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+}
+
+.primary {
+	font-weight: 700;
+}
+
+.danger {
+	color: var(--MI_THEME-error);
+}
+
+.fullWidth {
+	width: 100%;
+}
+
+.boardColumn {
+	position: relative;
+	grid-area: board;
+	width: 100%;
+	max-width: var(--MI-gameBoardWidth);
+	min-width: 0;
+}
+
+.sidebar {
+	grid-area: sidebar;
+	display: flex;
+	flex-direction: column;
+	gap: var(--MI-margin);
+	min-width: 0;
+	// 原棋盘图在 450px 宽的视图中预留约 50px 落子空间；木框和面板从同一水平线开始。
+	margin-top: calc(var(--MI-gameBoardWidth) / 9);
+}
+
+.controlPanel,
+.roundActions {
+	display: grid;
+	gap: 8px;
+	min-width: 0;
+
+	> :global(._woodenFrameInner) { margin-top: 0; }
+}
+
+.panelHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--MI-marginHalf);
+	min-width: 0;
+}
+
+.gameIdentity {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px var(--MI-marginHalf);
+	min-width: 0;
+}
+
+.mode {
+	font-size: .85em;
+	opacity: .7;
+}
+
+.settingsButton {
+	flex-shrink: 0;
+	width: 36px;
+	height: 36px;
+	padding: 0;
+	border-inline-start: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+	border-radius: 0;
+}
+
+.scoreBar {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px 0;
+	padding: 14px 8px;
+	min-width: 0;
+}
+
+.scoreMetric {
+	display: grid;
+	grid-template-rows: auto 1fr;
+	gap: 4px;
+	min-width: 0;
+	padding-inline: 8px;
+	text-align: center;
+
+	+ .scoreMetric {
+		border-inline-start: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+	}
+}
+
+.scoreLabel {
+	font-size: .85em;
+	opacity: .75;
+}
+
+.scoreValue {
+	display: flex;
+	align-self: center;
+	align-items: baseline;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 4px;
+	min-width: 0;
+	font-size: 1.8em;
+	font-weight: 700;
+	line-height: 1.2;
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+
+	> small {
+		font-size: .5em;
+		font-weight: 400;
+	}
+}
+
+.bestScore { font-size: 1.4em; }
+
+.scoreExtra {
+	grid-column: 1 / -1;
+	font-size: .85em;
+	text-align: center;
+}
+
+.holdRow {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 8px;
+	align-items: stretch;
+}
+
+.holdInner,
+.stock {
+	display: flex;
+	align-items: center;
+	margin-top: 0;
+}
+
+.holdInner {
+	position: relative;
+	flex-shrink: 0;
+
+	> .woodButton::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+	}
+}
+
+.stock {
+	position: relative;
+	flex: 1;
+	justify-content: center;
+	min-width: 0;
+}
+
+.soundSettings {
+	padding: var(--MI-margin);
+}
+
+@container (max-width: 820px) {
+	.layout { grid-template-areas: none; }
+	.controlPanel { order: 0; }
+	.boardColumn { grid-area: auto; justify-self: center; order: 2; }
+	.roundActions { order: 3; }
+	.sidebar { display: contents; margin-top: 0; }
+	.scoreBar { padding-block: 8px; }
+	.recipeSequence { flex-wrap: nowrap; }
 }
 </style>

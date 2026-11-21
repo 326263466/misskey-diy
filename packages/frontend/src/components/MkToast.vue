@@ -4,29 +4,41 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="modal" preferType="dialog" zPriority="high" :returnFocusTo="returnFocusTo" @click="dismiss" @esc="dismiss" @closed="emit('closed')">
+<Teleport :to="fullscreenTarget ?? 'body'">
+<Transition
+	:enterActiveClass="prefer.s.animation ? $style.enterActive : ''"
+	:enterFromClass="prefer.s.animation ? $style.enterFrom : ''"
+	:leaveActiveClass="prefer.s.animation ? $style.leaveActive : ''"
+	:leaveToClass="prefer.s.animation ? $style.leaveTo : ''"
+	:css="prefer.s.animation"
+	appear
+	@afterLeave="emit('closed')"
+>
 	<div
+		v-show="showing"
 		ref="container"
-		:class="$style.root"
-		role="dialog"
-		aria-modal="true"
-		:aria-labelledby="messageId"
-		tabindex="-1"
-		@mouseenter="pauseCountdown"
-		@mouseleave="resumeCountdown"
+		data-toast-host
+		:class="[$style.root, $style[status]]"
+		:style="{ zIndex: toastZIndex }"
+		:role="status === 'error' ? 'alert' : 'status'"
+		aria-atomic="true"
+		@mouseenter="clearTimer"
+		@mouseleave="startTimer"
 	>
 		<span :class="$style.icon" aria-hidden="true">
 			<MkSystemIcon :type="systemIconType" :class="$style.iconInner"/>
 		</span>
-		<div :id="messageId" class="_selectable" :class="$style.message">{{ message }}</div>
+		<div class="_selectable" :class="$style.message">{{ message }}</div>
 	</div>
-</MkModal>
+</Transition>
+</Teleport>
 </template>
 
 <script lang="ts" setup>
-import { computed, onBeforeUnmount, onMounted, useId, useTemplateRef } from 'vue';
-import MkModal from '@/components/MkModal.vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import MkSystemIcon from '@/components/global/MkSystemIcon.vue';
+import { toastZIndex } from '@/os.js';
+import { prefer } from '@/preferences.js';
 
 const props = withDefaults(defineProps<{
 	message: string;
@@ -48,72 +60,100 @@ const systemIconType = computed(() => {
 	}
 });
 
-const modal = useTemplateRef('modal');
+const fullscreenTarget = ref(window.document.fullscreenElement);
 const container = useTemplateRef('container');
-const messageId = useId();
-const returnFocusTo = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null;
+const showing = ref(true);
 let timeout: number | undefined;
-let closing = false;
-let remaining = 2000;
-let countdownStartedAt = 0;
 
-function pauseCountdown() {
-	if (timeout == null || closing) return;
-	remaining = Math.max(0, remaining - (performance.now() - countdownStartedAt));
+function clearTimer(): void {
 	window.clearTimeout(timeout);
 	timeout = undefined;
 }
 
-function resumeCountdown() {
-	if (closing || timeout != null) return;
-	countdownStartedAt = performance.now();
-	timeout = window.setTimeout(dismiss, remaining);
+function startTimer(): void {
+	clearTimer();
+	if (!showing.value || !container.value || container.value.matches(':hover')) return;
+	timeout = window.setTimeout(() => {
+		showing.value = false;
+		clearTimer();
+	}, 2000);
 }
 
-function dismiss() {
-	if (closing) return;
-	closing = true;
-	window.clearTimeout(timeout);
-	timeout = undefined;
-	modal.value?.close();
+function onFullscreenChange(): void {
+	fullscreenTarget.value = window.document.fullscreenElement;
+	nextTick(startTimer);
 }
 
 onMounted(() => {
-	container.value?.focus({ preventScroll: true });
-	if (!container.value?.matches(':hover')) resumeCountdown();
+	window.document.addEventListener('fullscreenchange', onFullscreenChange);
+	startTimer();
 });
 
 onBeforeUnmount(() => {
-	window.clearTimeout(timeout);
+	clearTimer();
+	window.document.removeEventListener('fullscreenchange', onFullscreenChange);
 });
 </script>
 
 <style lang="scss" module>
+.enterActive,
+.leaveActive {
+	transition: opacity 150ms ease;
+}
+
+.enterFrom,
+.leaveTo {
+	opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.enterActive,
+	.leaveActive {
+		transition: none;
+	}
+}
+
 .root {
-	position: relative;
+	position: fixed;
+	top: calc(16px + env(safe-area-inset-top, 0px));
+	left: 50%;
+	transform: translateX(-50%);
 	display: flex;
-	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	gap: 12px;
-	margin: auto;
-	padding: var(--MI-cardPadding);
+	gap: 8px;
+	padding: 10px 16px;
 	width: max-content;
-	max-width: min(320px, 100%);
-	min-width: min(120px, 100%);
-	min-height: 120px;
-	max-height: 100%;
+	max-width: calc(100% - 32px - env(safe-area-inset-left) - env(safe-area-inset-right));
 	box-sizing: border-box;
 	text-align: center;
 	color: var(--MI_THEME-fg);
 	background: var(--MI_THEME-panel);
 	border-radius: var(--MI-radius);
+	box-shadow: 0 4px 16px var(--MI_THEME-shadow);
+	pointer-events: auto;
+}
+
+.info {
+	background: color-mix(in srgb, var(--MI_THEME-link) 12%, var(--MI_THEME-panel));
+}
+
+.success {
+	background: color-mix(in srgb, var(--MI_THEME-success) 14%, var(--MI_THEME-panel));
+}
+
+.warning {
+	background: color-mix(in srgb, var(--MI_THEME-warn) 16%, var(--MI_THEME-panel));
+}
+
+.error {
+	background: color-mix(in srgb, var(--MI_THEME-error) 14%, var(--MI_THEME-panel));
 }
 
 .icon {
 	display: block;
 	flex-shrink: 0;
-	width: 40px;
+	width: 24px;
 }
 
 .iconInner {
@@ -124,12 +164,8 @@ onBeforeUnmount(() => {
 .message {
 	flex: 0 1 auto;
 	min-width: 0;
-	min-height: 0;
-	max-width: 100%;
-	overflow-y: auto;
 	font-weight: 500;
 	line-height: 1.5;
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
+	white-space: normal;
 }
 </style>

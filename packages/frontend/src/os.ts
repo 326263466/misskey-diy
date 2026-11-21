@@ -5,14 +5,14 @@
 
 // TODO: なんでもかんでもos.tsに突っ込むのやめたいのでよしなに分割する
 
-import { markRaw, ref, defineAsyncComponent, nextTick, computed } from 'vue';
+import { markRaw, ref, reactive, defineAsyncComponent, nextTick, computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { Component, CSSProperties, MaybeRef, Ref } from 'vue';
 import type { ComponentEmit, ComponentProps as CP } from 'vue-component-type-helpers';
 import type { Form, GetFormResultType } from '@/utility/form.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { MenuAlign, MenuSide } from '@/utility/menu-position.js';
-import type { PostFormProps } from '@/types/post-form.js';
+import type { PostFormDialogController, PostFormProps } from '@/types/post-form.js';
 import type { UploaderFeatures } from '@/composables/use-uploader.js';
 import type { MkSelectItem } from '@/components/MkSelect.vue';
 import type { OptionValue } from '@/types/option-value.js';
@@ -153,12 +153,14 @@ export const popups = ref<{
 	events: Record<string, any>;
 }[]>([]);
 
-const zIndexes = {
+const zIndexes = reactive({
 	veryLow: 500000,
 	low: 1000000,
 	middle: 2000000,
 	high: 3000000,
-};
+});
+export const toastZIndex = computed(() => zIndexes.high + 1);
+
 export function claimZIndex(priority: keyof typeof zIndexes = 'low'): number {
 	zIndexes[priority] += 100;
 	return zIndexes[priority];
@@ -251,6 +253,7 @@ export async function popupAsyncWithDialog<T extends Component>(
 }
 
 export function pageWindow(path: string, options?: { plainCanvas?: boolean }) {
+	if (!mainRouter.checkBeforeNavigate(path)) return;
 	if (deviceKind === 'smartphone' || window.innerWidth <= 500) {
 		mainRouter.pushByPath(path, 'forcePage');
 		return;
@@ -263,13 +266,30 @@ export function pageWindow(path: string, options?: { plainCanvas?: boolean }) {
 	});
 }
 
-export function toast(message: string, status: 'info' | 'success' | 'warning' | 'error' = 'info') {
+function showToast(message: string, status: 'info' | 'success' | 'warning' | 'error', onClosed?: () => void): { dispose: () => void } {
+	const previousToasts = popups.value.filter(item => item.component === MkToast);
+	popups.value = popups.value.filter(item => item.component !== MkToast);
+	for (const previous of previousToasts) previous.events.closed?.();
+	let closed = false;
 	const { dispose } = popup(MkToast, {
 		message,
 		status,
 	}, {
-		closed: () => dispose(),
+		closed: close,
 	});
+
+	function close(): void {
+		if (closed) return;
+		closed = true;
+		dispose();
+		onClosed?.();
+	}
+
+	return { dispose: close };
+}
+
+export function toast(message: string, status: 'info' | 'success' | 'warning' | 'error' = 'info') {
+	return showToast(message, status);
 }
 
 export function alert(props: {
@@ -527,12 +547,7 @@ export function select<C extends OptionValue, D extends C | null = null>(props: 
 // 成功反馈统一用 toast，不再弹出需等待关闭的对勾弹窗；调用方应尽量传入说明结果的文案。
 export function success(message: string = i18n.ts.operationSucceeded): Promise<void> {
 	return new Promise(resolve => {
-		const { dispose } = popup(MkToast, { message, status: 'success' }, {
-			closed: () => {
-				dispose();
-				resolve();
-			},
-		});
+		showToast(message, 'success', resolve);
 	});
 }
 
@@ -581,9 +596,9 @@ export function form<F extends Form>(title: string, f: F, options: { closeOnBack
 
 type SelectUserOptions = { title?: string; includeSelf?: boolean; localOnly?: boolean; excludeUserIds?: string[]; candidates?: Misskey.entities.UserLite[] };
 
-export function selectUser(opts: SelectUserOptions & { signal: AbortSignal }): Promise<Misskey.entities.UserDetailed | null>;
-export function selectUser(opts?: SelectUserOptions): Promise<Misskey.entities.UserDetailed>;
-export async function selectUser(opts: SelectUserOptions & { signal?: AbortSignal } = {}): Promise<Misskey.entities.UserDetailed | null> {
+export function selectUser(opts: SelectUserOptions & { requireDetails: true; signal?: AbortSignal }): Promise<Misskey.entities.UserDetailed | null>;
+export function selectUser(opts?: SelectUserOptions & { requireDetails?: false; signal?: AbortSignal }): Promise<Misskey.entities.UserLite | null>;
+export async function selectUser(opts: SelectUserOptions & { requireDetails?: boolean; signal?: AbortSignal } = {}): Promise<Misskey.entities.UserLite | null> {
 	const { signal, ...dialogProps } = opts;
 	if (signal?.aborted) return null;
 	return new Promise(resolve => {
@@ -594,13 +609,12 @@ export async function selectUser(opts: SelectUserOptions & { signal?: AbortSigna
 			closed: () => { finish(null); dispose(); },
 		});
 
-		function finish(user: Misskey.entities.UserDetailed | null) {
+		function finish(user: Misskey.entities.UserLite | null) {
 			if (settled) return;
 			settled = true;
 			signal?.removeEventListener('abort', abort);
 			const result = user != null && dialogProps.candidates != null && !dialogProps.candidates.some(candidate => candidate.id === user.id) ? null : user;
-			// 旧调用只处理选中用户；聊天通过 signal 接收取消结果并释放操作锁。
-			if (result != null || signal) resolve(result);
+			resolve(result);
 		}
 
 		function abort() { finish(null); dispose(); }
@@ -772,6 +786,14 @@ export function contextMenu(items: MenuItem[], ev: PointerEvent): Promise<void> 
 	});
 }
 
+type PostFormSession = {
+	key: string;
+	ready: Promise<PostFormDialogController>;
+	closed: Promise<void>;
+};
+let postFormSession: PostFormSession | undefined;
+let openingPostForm = Promise.resolve();
+
 export async function post(props: PostFormProps = {}): Promise<void> {
 	const isLoggedIn = await pleaseLogin({
 		openOnRemote: (props.initialText || props.initialNote ? {
@@ -786,19 +808,46 @@ export async function post(props: PostFormProps = {}): Promise<void> {
 	if (!isLoggedIn) return;
 
 	showMovedDialog();
-	return new Promise(resolve => {
-		// NOTE: MkPostFormDialogをdynamic importするとiOSでテキストエリアに自動フォーカスできない
-		// NOTE: ただ、dynamic importしない場合、MkPostFormDialogインスタンスが使いまわされ、
-		//       Vueが渡されたコンポーネントに内部的に__propsというプロパティを生やす影響で、
-		//       複数のpost formを開いたときに場合によってはエラーになる
-		//       もちろん複数のpost formを開けること自体Misskeyサイドのバグなのだが
+	let session: PostFormSession | undefined;
+	const opening = openingPostForm.then(async () => {
+		const { resumeDraft: _draft, initialMinimized: _minimized, ...context } = props;
+		const key = JSON.stringify(Object.entries(context)
+			.filter(([name, value]) => value != null && name !== 'autofocus' && name !== 'fixed' && !(name === 'instant' && value === false))
+			.sort(([left], [right]) => left.localeCompare(right)));
+		if (postFormSession) {
+			const existing = postFormSession;
+			const controller = await existing.ready;
+			controller.restore();
+			if (existing.key === key || Object.values(props).every(value => value == null)) {
+				session = existing;
+				return;
+			}
+			if (!await controller.close()) {
+				session = existing;
+				return;
+			}
+			await existing.closed;
+		}
+		let resolveReady!: (controller: PostFormDialogController) => void;
+		let resolveClosed!: () => void;
+		const current: PostFormSession = {
+			key,
+			ready: new Promise(resolve => { resolveReady = resolve; }),
+			closed: new Promise(resolve => { resolveClosed = resolve; }),
+		};
+		postFormSession = session = current;
 		const { dispose } = popup(MkPostFormDialog, props, {
+			ready: resolveReady,
 			closed: () => {
-				resolve();
+				if (postFormSession === current) postFormSession = undefined;
 				dispose();
+				resolveClosed();
 			},
 		});
 	});
+	openingPostForm = opening.catch(() => {});
+	await opening;
+	return session?.closed;
 }
 
 /*
@@ -826,14 +875,16 @@ export function chooseFileFromPc(
 		input.type = 'file';
 		input.accept = options.accept ?? '';
 		input.multiple = options.multiple ?? false;
-		input.onchange = () => {
-			if (!input.files) return res([]);
-
-			res(Array.from(input.files));
-
-			// 一応廃棄
-			(window as any).__misskey_input_ref__ = null;
+		const finish = (files: File[]) => {
+			input.onchange = null;
+			input.oncancel = null;
+			if ((window as any).__misskey_input_ref__ === input) {
+				(window as any).__misskey_input_ref__ = null;
+			}
+			res(files);
 		};
+		input.onchange = () => finish(Array.from(input.files ?? []));
+		input.oncancel = () => finish([]);
 
 		// https://qiita.com/fukasawah/items/b9dc732d95d99551013d
 		// iOS Safari で正常に動かす為のおまじない
@@ -852,8 +903,9 @@ export async function launchUploader(
 	},
 ): Promise<Misskey.entities.DriveFile[]> {
 	return new Promise((res, rej) => {
-		if (files.length === 0) return rej();
-		let dispose: () => void;
+		if (files.length === 0) return res([]);
+		let dispose: (() => void) | undefined;
+		let closed = false;
 		popupAsyncWithDialog(import('@/components/MkUploaderDialog.vue').then(x => x.default), {
 			files: markRaw(files),
 			folderId: options?.folderId,
@@ -861,11 +913,19 @@ export async function launchUploader(
 			features: options?.features,
 		}, {
 			done: driveFiles => {
-				if (driveFiles.length === 0) return rej();
 				res(driveFiles);
 			},
-			closed: () => dispose(),
-		}).then(d => dispose = d.dispose, rej);
+			canceled: () => res([]),
+			closed: () => {
+				if (closed) return;
+				closed = true;
+				res([]);
+				dispose?.();
+			},
+		}).then(d => {
+			dispose = d.dispose;
+			if (closed) dispose();
+		}, rej);
 	});
 }
 

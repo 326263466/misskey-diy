@@ -20,7 +20,9 @@ vi.mock('@/store.js', () => ({ store: { s: { realtimeMode: false } } }));
 vi.mock('@/stream.js', () => ({ useStream: vi.fn() }));
 vi.mock('@/utility/sound.js', () => ({ playMisskeySfx: vi.fn() }));
 vi.mock('@/utility/unison-reload.js', () => ({ unisonReload: vi.fn() }));
-vi.mock('@/utility/misskey-api.js', () => ({ pendingApiRequestsCount: 0 }));
+vi.mock('@/utility/misskey-api.js', () => ({ pendingApiRequestsCount: 0, misskeyApi: vi.fn().mockResolvedValue([]) }));
+vi.mock('@/preferences.js', () => ({ prefer: { s: { animation: false, notificationPosition: 'rightTop', notificationStackAxis: 'vertical' } } }));
+vi.mock('@/router.js', () => ({ mainRouter: { pushByPath: vi.fn(), push: vi.fn() } }));
 vi.mock('@/ui/_common_/sw-inject.js', () => ({ swInject: vi.fn() }));
 vi.mock('@/ui/_common_/navbar.vue', () => ({ default: { template: '<div/>' } }));
 vi.mock('@/ui/_common_/stream-indicator.vue', () => ({ __esModule: true, default: { template: '<div/>' } }));
@@ -168,7 +170,6 @@ describe('notification toast dismissal', () => {
 		await showNotification('third', 'Third notification');
 		await showNotification('fourth', 'Fourth notification');
 		await showNotification('fifth', 'Fifth notification');
-		await vi.advanceTimersByTimeAsync(500);
 		expect(view.getAllByRole('button', { name: i18n.ts.close })).toHaveLength(3);
 		expect(view.queryByRole('link', { name: 'Hovered notification' })).not.toBeNull();
 		expect(view.queryByRole('link', { name: 'Focused notification' })).not.toBeNull();
@@ -218,7 +219,7 @@ describe('suspicious sign-in alert', () => {
 		vi.restoreAllMocks();
 	});
 
-	test('shows a dialog instead of a toast, and only once for the same sign-in across tabs', async () => {
+	test('shows a dialog instead of a toast, and only once for repeated events from the same sign-in', async () => {
 		const view = render(Common);
 		emitSigninAlert('alert-once');
 		emitSigninAlert('alert-once');

@@ -16,8 +16,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span v-if="job.opts.attempts != null && job.opts.attempts > 0 && job.attempts > 1" style="margin-left: 1em; color: var(--MI_THEME-warn); font-variant-numeric: diagonal-fractions;">{{ job.attempts }}/{{ job.opts.attempts }}</span>
 		<span v-if="job.finishedOn != null && job.isFailed" style="margin-left: 1em; color: var(--MI_THEME-error)"><i class="ti ti-circle-x"></i></span>
 		<span v-else-if="job.finishedOn != null" style="margin-left: 1em; color: var(--MI_THEME-success)"><i class="ti ti-check"></i></span>
-		<span v-else-if="job.delay > 0" style="margin-left: 1em;"><i class="ti ti-clock"></i></span>
-		<span v-else-if="job.processedOn != null" style="margin-left: 1em; color: var(--MI_THEME-success)"><i class="ti ti-player-play"></i></span>
+		<span v-else-if="job.delay > 0" style="margin-left: 1em; color: var(--MI_THEME-warn)"><i class="ti ti-clock"></i></span>
+		<span v-else-if="job.processedOn != null" style="margin-left: 1em; color: var(--MI_THEME-accent)"><i class="ti ti-player-play"></i></span>
 	</template>
 	<XJobDetails
 		:job="job"

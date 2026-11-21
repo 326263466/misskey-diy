@@ -5,9 +5,15 @@
 
 import { beforeEach, expect, test, vi } from 'vitest';
 
+type SearchPolicies = { canSearchNotes: boolean; canSearchArticles: boolean; canSearchUsers: boolean };
+
 const mocks = vi.hoisted(() => ({
-	user: null as null | { policies: { canSearchNotes: boolean; canSearchUsers: boolean } },
-	instance: { ugcVisibilityForVisitor: 'local', clientOptions: { openGuestAccess: true as boolean | undefined }, policies: { canSearchNotes: false, canSearchUsers: false } },
+	user: null as null | { policies: SearchPolicies },
+	instance: {
+		loginRequired: false,
+		noteSearchableScope: 'local',
+		policies: { canSearchNotes: false, canSearchArticles: false, canSearchUsers: false } as SearchPolicies | null | undefined,
+	},
 }));
 vi.mock('@/i.js', () => ({ get $i() { return mocks.user; } }));
 vi.mock('@/instance.js', () => ({ instance: mocks.instance }));
@@ -15,29 +21,40 @@ vi.mock('@/instance.js', () => ({ instance: mocks.instance }));
 beforeEach(() => {
 	vi.resetModules();
 	mocks.user = null;
-	mocks.instance.ugcVisibilityForVisitor = 'local';
-	mocks.instance.clientOptions.openGuestAccess = true;
+	mocks.instance.loginRequired = false;
+	mocks.instance.policies = { canSearchNotes: false, canSearchArticles: false, canSearchUsers: false };
 });
 
-test.each(['local', 'all', 'none'])('open-mode search ignores saved %s legacy scope', async visibility => {
-	mocks.instance.ugcVisibilityForVisitor = visibility;
+test.each([false, true])('anonymous search respects role policies with loginRequired=%s', async loginRequired => {
+	mocks.instance.loginRequired = loginRequired;
 	const permissions = await import('@/utility/check-permissions.js');
-	expect(permissions.notesSearchAvailable.value).toBe(true);
-	expect(permissions.usersSearchAvailable.value).toBe(true);
+	expect(permissions.notesSearchAvailable.value).toBe(false);
+	expect(permissions.articlesSearchAvailable.value).toBe(false);
+	expect(permissions.usersSearchAvailable.value).toBe(false);
+});
+
+test.each(['canSearchNotes', 'canSearchArticles', 'canSearchUsers'] as const)('anonymous search uses each independent %s policy', async policy => {
+	mocks.instance.policies = { canSearchNotes: false, canSearchArticles: false, canSearchUsers: false, [policy]: true };
+	const permissions = await import('@/utility/check-permissions.js');
+	expect(permissions.notesSearchAvailable.value).toBe(policy === 'canSearchNotes');
+	expect(permissions.articlesSearchAvailable.value).toBe(policy === 'canSearchArticles');
+	expect(permissions.usersSearchAvailable.value).toBe(policy === 'canSearchUsers');
+});
+
+test.each([null, undefined])('anonymous search is unavailable without instance policies (%s)', async policies => {
+	mocks.instance.policies = policies;
+	const permissions = await import('@/utility/check-permissions.js');
+	expect(permissions.notesSearchAvailable.value).toBe(false);
+	expect(permissions.articlesSearchAvailable.value).toBe(false);
+	expect(permissions.usersSearchAvailable.value).toBe(false);
 });
 
 test.each([true, false])('signed-in search retains role permissions (%s)', async allowed => {
-	mocks.instance.ugcVisibilityForVisitor = 'none';
-	mocks.user = { policies: { canSearchNotes: allowed, canSearchUsers: allowed } };
+	mocks.instance.loginRequired = true;
+	mocks.instance.policies = { canSearchNotes: !allowed, canSearchArticles: !allowed, canSearchUsers: !allowed };
+	mocks.user = { policies: { canSearchNotes: allowed, canSearchArticles: allowed, canSearchUsers: allowed } };
 	const permissions = await import('@/utility/check-permissions.js');
 	expect(permissions.notesSearchAvailable.value).toBe(allowed);
+	expect(permissions.articlesSearchAvailable.value).toBe(allowed);
 	expect(permissions.usersSearchAvailable.value).toBe(allowed);
-});
-
-test.each([undefined, false])('legacy mode (%s) retains each original visitor search policy', async enabled => {
-	mocks.instance.clientOptions.openGuestAccess = enabled;
-	mocks.instance.policies = { canSearchNotes: true, canSearchUsers: false };
-	const permissions = await import('@/utility/check-permissions.js');
-	expect(permissions.notesSearchAvailable.value).toBe(true);
-	expect(permissions.usersSearchAvailable.value).toBe(false);
 });

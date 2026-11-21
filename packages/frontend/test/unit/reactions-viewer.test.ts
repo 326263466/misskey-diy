@@ -80,7 +80,7 @@ describe('emoji reactions', () => {
 		expect(order()).toEqual(['🎉', '😀', '👍', '🔥']);
 	});
 
-	test('displays only emoji reactions and excludes invalid records from the display limit', () => {
+	test('displays only emoji reactions and excludes invalid records', () => {
 		const view = renderViewer({ 'old text 😀': 5, '😀': 1 }, 'old text 😀');
 		expect(view.getAllByRole('button')).toHaveLength(1);
 		expect(view.getByRole('button', { name: reactionLabel('😀', 1) })).toBeTruthy();
@@ -130,7 +130,7 @@ describe('emoji reactions', () => {
 		expect(view.getByRole('button', { name: reactionLabel('🎉', 1), pressed: true })).toBeTruthy();
 	});
 
-	test('retains my reaction when the display limit is reached', () => {
+	test('keeps multiple own reactions selected alongside other users reactions', () => {
 		const view = renderViewer({ '😀': 10, '🎉': 1, '👍': 2 }, ['🎉', '👍']);
 		expect(view.getAllByRole('button')).toHaveLength(3);
 		expect(view.getByRole('button', { name: reactionLabel('🎉', 1), pressed: true })).toBeTruthy();

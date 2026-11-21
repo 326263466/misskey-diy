@@ -4,7 +4,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { In } from 'typeorm';
+import { In, LessThanOrEqual } from 'typeorm';
 import type { MutingsRepository, MiMuting } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import type { MiUser } from '@/models/User.js';
@@ -27,6 +27,14 @@ export class UserMutingService {
 
 	@bindThis
 	public async mute(user: MiUser, target: MiUser, expiresAt: Date | null = null): Promise<void> {
+		// An expired row still participates in the unique (muterId, muteeId) index
+		// until the periodic cleanup job runs. Remove it before creating a new mute.
+		await this.mutingsRepository.delete({
+			muterId: user.id,
+			muteeId: target.id,
+			expiresAt: LessThanOrEqual(new Date()),
+		});
+
 		await this.mutingsRepository.insert({
 			id: this.idService.gen(),
 			expiresAt: expiresAt ?? null,

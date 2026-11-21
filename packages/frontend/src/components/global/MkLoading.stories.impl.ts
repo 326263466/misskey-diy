@@ -73,3 +73,17 @@ export const Page = {
 		layout: 'padded',
 	},
 } satisfies StoryObj<typeof MkLoading>;
+export const FullPage = {
+	...Page,
+	render(args) {
+		return {
+			components: { MkLoading },
+			setup: () => ({ args }),
+			template: '<div style="height: 60vh; container-type: size;"><MkLoading v-bind="args" /></div>',
+		};
+	},
+	args: {
+		...Page.args,
+		fillHeight: true,
+	},
+} satisfies StoryObj<typeof MkLoading>;

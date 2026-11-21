@@ -25,11 +25,6 @@ export const Away = {
 	args: { status: 'away' },
 } satisfies StoryObj<typeof MkStatusIcon>;
 
-export const Active = {
-	...Online,
-	args: { status: 'active' },
-} satisfies StoryObj<typeof MkStatusIcon>;
-
 export const Busy = {
 	...Online,
 	args: { status: 'busy' },
@@ -65,7 +60,7 @@ export const BuiltInStatuses = {
 	render() {
 		return {
 			components: { MkStatusIcon },
-			setup() { return { statuses: ['online', 'active', 'away', 'busy', 'doNotDisturb', 'invisible', 'offline', 'unknown'] }; },
+			setup() { return { statuses: ['online', 'away', 'busy', 'doNotDisturb', 'invisible', 'offline', 'unknown'] }; },
 			template: '<div style="display: flex; gap: 16px"><MkStatusIcon v-for="status in statuses" :key="status" :status="status" style="font-size: 32px" /></div>',
 		};
 	},

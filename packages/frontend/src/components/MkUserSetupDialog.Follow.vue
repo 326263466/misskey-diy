@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkFolder :defaultOpen="true">
 		<template #label>{{ i18n.ts.recommended }}</template>
 
-		<MkPagination :paginator="pinnedUsersPaginator">
+		<MkPagination :paginator="pinnedUsersPaginator" :paged="false" compactLoadMore>
 			<template #default="{ items }">
 				<div :class="$style.users">
 					<XUser v-for="item in items" :key="item.id" :user="item"/>
@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkFolder :defaultOpen="true">
 		<template #label>{{ i18n.ts.popularUsers }}</template>
 
-		<MkPagination :paginator="popularUsersPaginator">
+		<MkPagination :paginator="popularUsersPaginator" :paged="false" compactLoadMore>
 			<template #default="{ items }">
 				<div :class="$style.users">
 					<XUser v-for="item in items" :key="item.id" :user="item"/>
@@ -40,15 +40,15 @@ import MkFolder from '@/components/MkFolder.vue';
 import XUser from '@/components/MkUserSetupDialog.User.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 
 const pinnedUsersPaginator = markRaw(new Paginator('pinned-users', {
 	noPaging: true,
 	limit: 10,
 }));
 
-const popularUsersPaginator = markRaw(new Paginator('users', {
-	limit: 10,
-	noPaging: true,
+const popularUsersPaginator = markRaw(new PagedPaginator('users', {
+	pageSize: 10,
 	params: {
 		state: 'alive',
 		origin: 'local',

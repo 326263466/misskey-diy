@@ -50,12 +50,14 @@ export const Default = {
 			handlers: [
 				...commonHandlers,
 				http.post('/api/drive/files', async ({ request }) => {
-					action('POST /api/drive/files')(await request.json());
-					return HttpResponse.json([file()]);
+					const req = await request.json() as Misskey.entities.DriveFilesRequest;
+					action('POST /api/drive/files')(req);
+					return HttpResponse.json({ items: [file()], total: 1, page: 1, pageSize: req.pageSize ?? 20 });
 				}),
 				http.post('/api/drive/folders', async ({ request }) => {
-					action('POST /api/drive/folders')(await request.json());
-					return HttpResponse.json([folder(crypto.randomUUID())]);
+					const req = await request.json() as Misskey.entities.DriveFoldersRequest;
+					action('POST /api/drive/folders')(req);
+					return HttpResponse.json({ items: [folder(crypto.randomUUID())], total: 1, page: 1, pageSize: req.pageSize ?? 20 });
 				}),
 				http.post('/api/drive/folders/create', async ({ request }) => {
 					const req = await request.json() as Misskey.entities.DriveFoldersCreateRequest;

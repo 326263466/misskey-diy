@@ -6,11 +6,165 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
-import { describe, beforeAll, beforeEach, test, vi } from 'vitest';
-import { UserToken, api, failedApiCall, post, signup } from '../utils.js';
+import { describe, beforeAll, beforeEach, afterAll, test, vi } from 'vitest';
+import { IdService } from '@/core/IdService.js';
+import { QueryService } from '@/core/QueryService.js';
+import { MiNote } from '@/models/Note.js';
+import { MiPage } from '@/models/Page.js';
+import { MiUser } from '@/models/User.js';
+import type { MiLocalUser } from '@/models/User.js';
+import { MiBlocking } from '@/models/Blocking.js';
+import { MiMuting } from '@/models/Muting.js';
+import { DELETED_REPLY_THREAD_PREFIX } from '@/misc/is-reply.js';
+import ArticlesStats from '@/server/api/endpoints/articles/stats.js';
+import HashtagsStats from '@/server/api/endpoints/hashtags/stats.js';
+import { UserToken, api, failedApiCall, initTestDb, post, signup } from '../utils.js';
+import type { DataSource } from 'typeorm';
 import type * as misskey from 'misskey-js';
 
 const waitForPushToTlOptions = { timeout: 3000, interval: 25 };
+
+describe('公共内容统计的数据库访问范围', () => {
+	let db: DataSource;
+	const ids = new IdService({ id: 'aidx' } as never);
+	const settings = { loginRequired: false, blockedHosts: ['blocked.test'] };
+	let queries: QueryService;
+	const day = 24 * 60 * 60 * 1000;
+	const now = Date.UTC(2025, 11, 5, 3, 30, 0);
+
+	beforeAll(async () => {
+		db = await initTestDb(true);
+		queries = new QueryService(
+			{} as never, {} as never, db.getRepository(MiBlocking) as never,
+			{} as never, db.getRepository(MiMuting) as never, {} as never, settings as never, ids,
+		);
+	});
+	afterAll(async () => { if (db?.isInitialized) await db.destroy(); });
+
+	async function author(username: string, properties: Partial<MiUser> = {}): Promise<MiLocalUser> {
+		const user = new MiUser({ id: ids.gen(now), username, usernameLower: username, host: null, ...properties });
+		await db.getRepository(MiUser).insert(user);
+		return user as MiLocalUser;
+	}
+
+	async function note(user: MiUser, tag: string, date: number, properties: Partial<MiNote> = {}): Promise<void> {
+		await db.getRepository(MiNote).insert(new MiNote({
+			id: ids.gen(date), userId: user.id, userHost: user.host, visibility: 'public', tags: [tag], text: 'content', ...properties,
+		}));
+	}
+
+	test.each(['aid', 'aidx', 'meid', 'meidg', 'ulid', 'objectid'])('%s 的数据库时间解析与既有 parse 一致', async method => {
+		const service = new IdService({ id: method } as never);
+		for (const time of [now, now - day + 999]) {
+			const id = service.gen(time);
+			const [row] = await db.query<{ time: string }[]>(`SELECT ${service.getTimeFromIdSql('$1::text')} AS time`, [id]);
+			assert.strictEqual(Number(row.time), service.parse(id).date.getTime());
+		}
+		const user = await author(`id_time_${method}`, { makeNotesHiddenBefore: -3600 });
+		const tag = `id_time_${method}`;
+		for (const time of [now - 3_600_001, now - 3_600_000, now - 3_599_000]) {
+			await db.getRepository(MiNote).insert(new MiNote({ id: service.gen(time), userId: user.id, visibility: 'public', tags: [tag] }));
+		}
+		const methodQueries = new QueryService({} as never, {} as never, {} as never, {} as never, {} as never, {} as never, settings as never, service);
+		const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+		try {
+			const stats = new HashtagsStats(db.getRepository(MiNote) as never, methodQueries, service);
+			assert.deepStrictEqual(await stats.exec({ tag }, null, null), { notesCount: 1, weekNotesCount: 1, todayNotesCount: 1 });
+		} finally {
+			clock.mockRestore();
+		}
+	});
+
+	test('匿名文章统计排除要求登录的作者，登录后的拉黑和静音规则仍生效', async () => {
+		const user = await author('article_stat_author');
+		const viewer = await author('article_stat_viewer');
+		const pages = db.getRepository(MiPage);
+		for (const [name, content, visibility, articleViews] of [
+			['public_article', [{ type: 'markdown', text: 'article' }], 'public', 37],
+			['ordinary_page', [{ type: 'text', text: 'page' }], 'public', 100],
+			['private_article', [{ type: 'markdown', text: 'private' }], 'followers', 999],
+		] as const) {
+			await pages.insert(new MiPage({ id: ids.gen(now), userId: user.id, name, title: name, updatedAt: new Date(now),
+				alignCenter: false, font: 'sans-serif', content: [...content], visibility, articleViews }));
+		}
+		const stats = new ArticlesStats(pages as never, queries);
+		assert.deepStrictEqual(await stats.exec({ userId: user.id }, null, null), { articlesCount: 1, articleViewsCount: 37 });
+		await db.getRepository(MiUser).update(user.id, { requireSigninToViewContents: true });
+		assert.deepStrictEqual(await stats.exec({ userId: user.id }, null, null), { articlesCount: 0, articleViewsCount: 0 });
+		assert.deepStrictEqual(await stats.exec({ userId: user.id }, viewer, null), { articlesCount: 1, articleViewsCount: 37 });
+		const blocking = { id: ids.gen(now), blockerId: viewer.id, blockeeId: user.id };
+		await db.getRepository(MiBlocking).insert(blocking);
+		assert.deepStrictEqual(await stats.exec({ userId: user.id }, viewer, null), { articlesCount: 0, articleViewsCount: 0 });
+		await db.getRepository(MiBlocking).update(blocking.id, { blockerId: user.id, blockeeId: viewer.id });
+		assert.deepStrictEqual(await stats.exec({ userId: user.id }, viewer, null), { articlesCount: 0, articleViewsCount: 0 });
+		await db.getRepository(MiBlocking).delete(blocking.id);
+		await db.getRepository(MiMuting).insert({ id: ids.gen(now), muterId: viewer.id, muteeId: user.id });
+		assert.deepStrictEqual(await stats.exec({ userId: user.id }, viewer, null), { articlesCount: 0, articleViewsCount: 0 });
+	});
+
+	test('话题统计统一匿名门禁，作者两种历史设置保留新帖并排除边界旧帖', async () => {
+		const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+		try {
+			const tag = 'public_stat_visibility';
+			const open = await author('hashtag_stat_open');
+			await note(open, tag, now - 600_000);
+			await note(open, tag, now - 600_000, { visibility: 'home' });
+			await note(open, tag, now - 600_000, { visibility: 'followers' });
+			await note(open, tag, now - 600_000, { visibility: 'specified' });
+			await note(open, tag, now - 600_000, { threadId: `${DELETED_REPLY_THREAD_PREFIX}thread` });
+			const remote = await author('hashtag_stat_remote', { host: 'remote.test' });
+			await note(remote, tag, now - 600_000);
+			for (const [username, properties] of [
+				['hashtag_stat_signin', { requireSigninToViewContents: true }],
+				['hashtag_stat_suspend', { isSuspended: true }],
+				['hashtag_stat_deleted', { isDeleted: true }],
+				['hashtag_stat_blocked', { host: 'blocked.test' }],
+			] as const) await note(await author(username, properties), tag, now - 600_000);
+			for (const [username, properties] of [
+				['hashtag_hidden_abs', { makeNotesHiddenBefore: (now - 3_600_000) / 1000 }],
+				['hashtag_hidden_rel', { makeNotesHiddenBefore: -3600 }],
+				['hashtag_follower_abs', { makeNotesFollowersOnlyBefore: (now - 3_600_000) / 1000 }],
+				['hashtag_follower_rel', { makeNotesFollowersOnlyBefore: -3600 }],
+				['hashtag_both_limits', { makeNotesHiddenBefore: -7200, makeNotesFollowersOnlyBefore: -3600 }],
+			] as const) {
+				const user = await author(username, properties);
+				await note(user, tag, now - 3_600_001);
+				await note(user, tag, now - 3_600_000);
+				await note(user, tag, now - 600_000);
+			}
+			const hidden = await author('hashtag_hidden_zero', { makeNotesHiddenBefore: 0 });
+			await note(hidden, tag, now - 1);
+			const viewer = await author('hashtag_stat_viewer');
+			await db.getRepository(MiBlocking).insert({ id: ids.gen(now), blockerId: viewer.id, blockeeId: open.id });
+			await db.getRepository(MiMuting).insert({ id: ids.gen(now), muterId: viewer.id, muteeId: remote.id });
+			const stats = new HashtagsStats(db.getRepository(MiNote) as never, queries, ids);
+			for (const [loginRequired, count] of [[false, 8], [true, 0]] as const) {
+				settings.loginRequired = loginRequired;
+				for (const me of [null, viewer]) {
+					assert.deepStrictEqual(await stats.exec({ tag }, me, null), { notesCount: count, weekNotesCount: count, todayNotesCount: count });
+				}
+			}
+		} finally {
+			settings.loginRequired = false;
+			clock.mockRestore();
+		}
+	});
+
+	test('近7天和近24小时按滚动窗口计数，同毫秒多个帖子均包含边界', async () => {
+		const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+		try {
+			const user = await author('hashtag_stat_windows');
+			const tag = 'public_stat_windows';
+			for (const date of [now - day * 7 - 1, now - day * 7, now - day * 7, now - day - 1, now - day, now - day, now - 1]) {
+				await note(user, tag, date);
+			}
+			const stats = new HashtagsStats(db.getRepository(MiNote) as never, queries, ids);
+			assert.deepStrictEqual(await stats.exec({ tag }, null, null), { notesCount: 7, weekNotesCount: 6, todayNotesCount: 3 });
+		} finally {
+			clock.mockRestore();
+		}
+	});
+});
 
 describe('API visibility', () => {
 	describe('Note visibility', () => {
@@ -415,7 +569,8 @@ describe('API visibility', () => {
 			const noSuchNote = '263fff3d-d0e1-4af4-bea7-8408059b451a';
 
 			const reactions = async (noteId: misskey.entities.Note['id'], by?: UserToken) => {
-				return await api('notes/reactions', { noteId }, by);
+				const response = await api('notes/reactions', { noteId }, by);
+				return { ...response, body: response.body.items };
 			};
 
 			const cannotSeeReactions = async (noteId: misskey.entities.Note['id'], by?: UserToken) => {
@@ -522,23 +677,23 @@ describe('API visibility', () => {
 
 		//#region RTL
 		test('[replies] followers-reply が フォロワーから見れる', async () => {
-			const res = await api('notes/replies', { noteId: tgt.id, limit: 100 }, follower);
+			const res = await api('notes/replies', { noteId: tgt.id, pageSize: 100 }, follower);
 			assert.strictEqual(res.status, 200);
-			const notes = res.body.filter(n => n.id === folR.id);
+			const notes = res.body.items.filter(n => n.id === folR.id);
 			assert.strictEqual(notes[0].text, 'x');
 		});
 
 		test('[replies] followers-reply が 非フォロワー (リプライ先ではない) から見れない', async () => {
-			const res = await api('notes/replies', { noteId: tgt.id, limit: 100 }, other);
+			const res = await api('notes/replies', { noteId: tgt.id, pageSize: 100 }, other);
 			assert.strictEqual(res.status, 200);
-			const notes = res.body.filter(n => n.id === folR.id);
+			const notes = res.body.items.filter(n => n.id === folR.id);
 			assert.strictEqual(notes.length, 0);
 		});
 
 		test('[replies] followers-reply が 非フォロワー (リプライ先である) から見れる', async () => {
-			const res = await api('notes/replies', { noteId: tgt.id, limit: 100 }, target);
+			const res = await api('notes/replies', { noteId: tgt.id, pageSize: 100 }, target);
 			assert.strictEqual(res.status, 200);
-			const notes = res.body.filter(n => n.id === folR.id);
+			const notes = res.body.items.filter(n => n.id === folR.id);
 			assert.strictEqual(notes[0].text, 'x');
 		});
 		//#endregion

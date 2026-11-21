@@ -52,9 +52,9 @@ describe('rolling number', () => {
 		vi.useRealTimers();
 	});
 
-	test('keeps zero visually blank and exposes one complete accessible value', async () => {
+	test('shows zero and exposes one complete accessible value', async () => {
 		const view = renderNumber(0);
-		expect(view.labels().map(element => element.textContent)).toEqual(['']);
+		expect(view.labels().map(element => element.textContent)).toEqual(['0']);
 		expect(view.accessible.textContent).toBe('0');
 		expect(view.accessible.getAttribute('aria-atomic')).toBe('true');
 		await view.rerender({ value: 1 });
@@ -62,7 +62,7 @@ describe('rolling number', () => {
 		await vi.advanceTimersByTimeAsync(400);
 		await view.rerender({ value: 0 });
 		await vi.advanceTimersByTimeAsync(400);
-		expect(view.labels().map(element => element.textContent)).toEqual(['']);
+		expect(view.labels().map(element => element.textContent)).toEqual(['0']);
 		expect(view.root.style.minWidth).toBe('1ch');
 	});
 

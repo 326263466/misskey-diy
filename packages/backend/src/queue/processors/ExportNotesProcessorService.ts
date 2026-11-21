@@ -53,7 +53,6 @@ class NoteStream extends ReadableStream<Record<string, unknown>> {
 				replyId: note.replyId,
 				renoteId: note.renoteId,
 				poll: poll,
-				cw: note.cw,
 				visibility: note.visibility,
 				visibleUserIds: note.visibleUserIds,
 				localOnly: note.localOnly,

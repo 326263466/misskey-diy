@@ -90,7 +90,6 @@ export async function signIn(page: Page, baseUrl: string, username: string, pass
 export async function acceptSignupRules(page: Page): Promise<void> {
 	await page.getByTestId('signup-rules-continue').waitFor({ state: 'visible' });
 	await locateMkSwitch(page, 'signup-rules-notes-agree').click();
-	await page.getByTestId('modal-dialog-ok').click();
 	await page.getByTestId('signup-rules-continue').click();
 }
 
@@ -130,7 +129,7 @@ export async function closeUserSetupDialogIfVisible(page: Page): Promise<void> {
 export async function postNote(page: Page, noteText: string, timeout = 15_000): Promise<void> {
 	await page.getByTestId('open-publish-menu').waitFor({ state: 'visible' });
 	await page.getByTestId('open-publish-menu').click();
-	await page.getByRole('menu').getByRole('menuitem').first().click();
+	await page.getByRole('menu').getByRole('menuitem', { name: 'Post', exact: true }).click();
 	await page.getByTestId('post-form-text').fill(noteText);
 	await page.getByTestId('post-form-submit').click();
 	await page.getByText(noteText).waitFor({ timeout });

@@ -77,6 +77,24 @@ describe('Webリソース', () => {
 		return res.body.querySelector('meta[' + superkey + '="' + key + '"]')?.attributes.content;
 	};
 
+	test('uses the same site suffix in the first HTML response for standalone tools and embeds', async () => {
+		const home = await ok({ path: '/', accept: PREFER_HTML });
+		const site = metaTag(home, 'og:site_name', 'property');
+		assert.ok(site);
+		const cases = [
+			['/api-doc', 'API'],
+			['/_info_card_', '服务器信息'],
+			['/bios', '修复工具'],
+			['/cli', '命令行工具'],
+			['/flush', '清除缓存'],
+			['/embed/notes/' + alicesPost.id, '帖子详情'],
+		];
+		for (const [path, title] of cases) {
+			const res = await simpleGet(path, PREFER_HTML);
+			assert.strictEqual(res.body.querySelector('title')?.text, `${title} - ${site}`, path);
+		}
+	});
+
 	beforeAll(async () => {
 		alice = await signup({ username: 'alice' });
 		await api('admin/update-meta', { federation: 'all' }, alice as misskey.entities.SignupResponse);
@@ -366,15 +384,49 @@ describe('Webリソース', () => {
 				assert.strictEqual(metaTag(res, 'misskey:user-username'), alice.username);
 				assert.strictEqual(metaTag(res, 'misskey:user-id'), alice.id);
 				assert.strictEqual(metaTag(res, 'misskey:note-id'), alicesPost.id);
+				assert.strictEqual(res.body.querySelector('title').text, `帖子详情 - ${metaTag(res, 'og:site_name', 'property')}`);
+				assert.ok(metaTag(res, 'og:title', 'property').includes(`@${alice.username}`));
 
 				// TODO ogタグの検証
 				// TODO profile.noCrawleの検証
 				// TODO twitter:creatorの検証
 			});
 
-			test('はHTMLとしてGETできる。(存在しないIDでも。)', async () => await ok({
-				path: path('xxxxxxxxxx'),
-			}));
+			test('不存在的帖子地址返回 HTML 404', async () => {
+				const res = await notFound({ path: path('xxxxxxxxxx'), accept });
+				assert.strictEqual(res.type, HTML);
+				assert.strictEqual(res.body.querySelector('title').text, `404 - ${metaTag(res, 'og:site_name', 'property')}`);
+				assert.strictEqual(metaTag(res, 'robots'), 'noindex');
+			});
+
+			test('已删除的帖子地址返回 HTML 404', async () => {
+				const note = await post(alice, { text: 'deleted resource' });
+				assert.strictEqual((await api('notes/delete', { noteId: note.id }, alice)).status, 204);
+				const res = await notFound({ path: path(note.id), accept });
+				assert.strictEqual(res.type, HTML);
+				assert.strictEqual(metaTag(res, 'robots'), 'noindex');
+				assert.strictEqual(metaTag(res, 'misskey:note-id'), undefined);
+			});
+
+			test.each(['followers', 'specified'] as const)('现存 %s 帖子保留应用入口且不输出匿名预览', async visibility => {
+				const note = await post(alice, { text: 'private resource', visibility, visibleUserIds: [bob.id] });
+				const res = await ok({ path: path(note.id), accept });
+				assert.strictEqual(res.body.querySelector('title').text, `帖子详情 - ${metaTag(res, 'og:site_name', 'property')}`);
+				assert.strictEqual(metaTag(res, 'misskey:note-id'), undefined);
+				assert.strictEqual(res.body.textContent.includes(note.text), false);
+			});
+		});
+
+		test('需登录查看的现存帖子保留应用入口且不输出匿名预览', async () => {
+			const note = await post(bob, { text: 'signin resource' });
+			assert.strictEqual((await api('i/update', { requireSigninToViewContents: true }, bob)).status, 200);
+			try {
+				const res = await ok({ path: path(note.id), accept: PREFER_HTML });
+				assert.strictEqual(metaTag(res, 'misskey:note-id'), undefined);
+				assert.strictEqual(res.body.textContent.includes(note.text), false);
+			} finally {
+				assert.strictEqual((await api('i/update', { requireSigninToViewContents: false }, bob)).status, 200);
+			}
 		});
 
 		describe.each([
@@ -394,6 +446,32 @@ describe('Webリソース', () => {
 				path: path('xxxxxxxxxx'),
 				accept,
 			}));
+		});
+	});
+
+	describe('/articles/:id', () => {
+		test('returns the public article title on refresh and keeps restricted titles out of the HTML', async () => {
+			const title = '三餐 & 四季';
+			const article = await page(bob, {
+				name: 'article-with-title',
+				title,
+				content: [{ type: 'markdown', text: 'Reading notes' }],
+			});
+			const articlePath = `/articles/${article.id}`;
+			const res = await ok({ path: articlePath, accept: PREFER_HTML });
+			const site = metaTag(res, 'og:site_name', 'property');
+			assert.strictEqual(res.body.querySelector('title').text, `${title} - ${site}`);
+			assert.deepEqual(JSON.parse(res.body.querySelector('#misskey_clientCtx').text).articleTitle, { id: article.id, title });
+
+			assert.strictEqual((await api('i/update', { requireSigninToViewContents: true }, bob)).status, 200);
+			try {
+				const restricted = await ok({ path: articlePath, accept: PREFER_HTML });
+				assert.strictEqual(restricted.body.querySelector('title').text, `文章 - ${site}`);
+				assert.strictEqual(restricted.body.querySelector('#misskey_clientCtx'), null);
+				assert.notStrictEqual(metaTag(restricted, 'og:title', 'property'), title);
+			} finally {
+				assert.strictEqual((await api('i/update', { requireSigninToViewContents: false }, bob)).status, 200);
+			}
 		});
 	});
 

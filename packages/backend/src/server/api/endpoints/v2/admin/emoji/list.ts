@@ -7,7 +7,7 @@ import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { EmojiEntityService } from '@/core/entities/EmojiEntityService.js';
 import { CustomEmojiService, fetchEmojisHostTypes, fetchEmojisSortKeys } from '@/core/CustomEmojiService.js';
-import { IdService } from '@/core/IdService.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -16,21 +16,10 @@ export const meta = {
 	requiredRolePolicy: 'canManageCustomEmojis',
 	kind: 'read:admin:emoji',
 
-	res: {
-		type: 'object',
-		properties: {
-			emojis: {
-				type: 'array',
-				items: {
-					type: 'object',
-					ref: 'EmojiDetailedAdmin',
-				},
-			},
-			count: { type: 'integer' },
-			allCount: { type: 'integer' },
-			allPages: { type: 'integer' },
-		},
-	},
+	res: paginationResponse({
+		type: 'array',
+		items: { type: 'object', ref: 'EmojiDetailedAdmin' },
+	}),
 } as const;
 
 export const paramDef = {
@@ -64,12 +53,7 @@ export const paramDef = {
 				},
 			},
 		},
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		page: { type: 'integer' },
+		...paginationParams,
 		sortKeys: {
 			type: 'array',
 			default: ['-id'],
@@ -87,12 +71,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		private customEmojiService: CustomEmojiService,
 		private emojiEntityService: EmojiEntityService,
-		private idService: IdService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
-			const untilId = ps.untilId ?? (ps.untilDate ? this.idService.gen(ps.untilDate!) : undefined);
-			const sinceId = ps.sinceId ?? (ps.sinceDate ? this.idService.gen(ps.sinceDate!) : undefined);
-
+		super(meta, paramDef, async (ps) => {
 			const q = ps.query;
 			const result = await this.customEmojiService.fetchEmojis(
 				{
@@ -112,21 +92,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						hostType: q?.hostType,
 						roleIds: q?.roleIds,
 					},
-					sinceId: sinceId,
-					untilId: untilId,
 				},
 				{
-					limit: ps.limit,
+					pageSize: ps.pageSize,
 					page: ps.page,
 					sortKeys: ps.sortKeys,
 				},
 			);
 
 			return {
-				emojis: await this.emojiEntityService.packDetailedAdminMany(result.emojis),
-				count: result.count,
-				allCount: result.allCount,
-				allPages: result.allPages,
+				...result,
+				items: await this.emojiEntityService.packDetailedAdminMany(result.items),
 			};
 		});
 	}

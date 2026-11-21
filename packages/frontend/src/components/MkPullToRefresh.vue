@@ -4,11 +4,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="rootEl" :class="isPulling ? $style.isPulling : null">
+<div ref="rootEl" :class="{ [$style.animated]: prefer.s.animation }">
 	<div v-if="isPulling" :class="$style.frame" :style="`--frame-min-height: ${Math.round(pullDistance / (PULL_BRAKE_BASE + (pullDistance / PULL_BRAKE_FACTOR)))}px;`">
 		<div :class="$style.frameContent">
-			<MkLoading v-if="isRefreshing" :class="$style.loader" :em="true"/>
-			<i v-else class="ti ti-arrow-bar-to-down" :class="[$style.icon, { [$style.refresh]: isPulledEnough }]"></i>
+			<span :class="$style.indicator">
+				<MkLoading v-if="isRefreshing" em/>
+				<i v-else class="ti ti-arrow-bar-to-down" :class="[$style.icon, { [$style.refresh]: isPulledEnough }]"></i>
+			</span>
 			<div :class="$style.text">
 				<template v-if="isPulledEnough">{{ i18n.ts.releaseToRefresh }}</template>
 				<template v-else-if="isRefreshing">{{ i18n.ts.refreshing }}</template>
@@ -22,14 +24,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
+import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import { getScrollContainer } from '@@/js/scroll.js';
 import { i18n } from '@/i18n.js';
 import { isHorizontalSwipeSwiping } from '@/utility/touch.js';
 import { haptic } from '@/utility/haptic.js';
+import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
+import { prefer } from '@/preferences.js';
+import * as os from '@/os.js';
 
 const SCROLL_STOP = 10;
-const MAX_PULL_DISTANCE = Infinity;
 const FIRE_THRESHOLD = 200;
 const RELEASE_TRANSITION_DURATION = 200;
 const PULL_BRAKE_BASE = 1.5;
@@ -41,6 +45,10 @@ const isRefreshing = ref(false);
 const pullDistance = ref(0);
 
 let startScreenY: number | null = null;
+let disposed = false;
+let cancelAnimation: (() => void) | null = null;
+let finishFeedback: (() => void) | null = null;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const rootEl = useTemplateRef('rootEl');
 let scrollEl: HTMLElement | null = null;
@@ -55,16 +63,6 @@ const emit = defineEmits<{
 	(ev: 'refresh'): void;
 }>();
 
-function getScreenY(event: TouchEvent | MouseEvent | PointerEvent): number {
-	if (('touches' in event) && event.touches[0] && event.touches[0].screenY != null) {
-		return event.touches[0].screenY;
-	} else if ('screenY' in event) {
-		return event.screenY;
-	} else {
-		return 0; // TSを黙らせるため
-	}
-}
-
 // When at the top of the page, disable vertical overscroll so passive touch listeners can take over.
 function lockDownScroll() {
 	if (scrollEl == null) return;
@@ -78,107 +76,136 @@ function unlockDownScroll() {
 	scrollEl.style.overscrollBehavior = 'auto contain';
 }
 
-function moveStartByMouse(event: MouseEvent) {
-	if (event.button !== 1) return;
-	if (isRefreshing.value) return;
-
-	const scrollPos = scrollEl!.scrollTop;
-	if (scrollPos !== 0) {
+function startPull(screenY: number): boolean {
+	// 回弹结束前也保持锁定，避免旧收尾覆盖下一次手势。
+	if (disposed || isPulling.value) return false;
+	if ((scrollEl?.scrollTop ?? window.scrollY) !== 0) {
 		unlockDownScroll();
-		return;
+		return false;
 	}
 
 	lockDownScroll();
-
-	event.preventDefault(); // 中クリックによるスクロール、テキスト選択などを防ぐ
-
 	isPulling.value = true;
-	startScreenY = getScreenY(event);
+	startScreenY = screenY;
 	pullDistance.value = 0;
+	isPulledEnough.value = false;
+	return true;
+}
 
+function moveStartByMouse(event: MouseEvent) {
+	if (event.button !== 1 || event.defaultPrevented || !startPull(event.screenY)) return;
+	event.preventDefault();
 	window.addEventListener('mousemove', moving, { passive: true });
-	window.addEventListener('mouseup', () => {
-		window.removeEventListener('mousemove', moving);
-		onPullRelease();
-	}, { passive: true, once: true });
+	window.addEventListener('mouseup', onPullEnd, { passive: true });
+	window.addEventListener('blur', onPullCancel);
 }
 
 function moveStartByTouch(event: TouchEvent) {
-	if (isRefreshing.value) return;
-
-	const scrollPos = scrollEl!.scrollTop;
-	if (scrollPos !== 0) {
-		unlockDownScroll();
+	if (event.touches.length !== 1) {
+		onPullCancel();
 		return;
 	}
-
-	lockDownScroll();
-
-	isPulling.value = true;
-	startScreenY = getScreenY(event);
-	pullDistance.value = 0;
-
+	if (!startPull(event.touches[0].screenY)) return;
+	window.addEventListener('touchstart', onAdditionalTouchStart, { capture: true, passive: true });
 	window.addEventListener('touchmove', moving, { passive: true });
-	window.addEventListener('touchend', () => {
-		window.removeEventListener('touchmove', moving);
-		onPullRelease();
-	}, { passive: true, once: true });
+	window.addEventListener('touchend', onPullEnd, { passive: true });
+	window.addEventListener('touchcancel', onPullEnd, { passive: true });
+	window.addEventListener('blur', onPullCancel);
+}
+
+function onAdditionalTouchStart(event: TouchEvent) {
+	if (event.touches.length > 1) onPullCancel();
+}
+
+function stopTracking() {
+	window.removeEventListener('mousemove', moving);
+	window.removeEventListener('mouseup', onPullEnd);
+	window.removeEventListener('touchstart', onAdditionalTouchStart, true);
+	window.removeEventListener('touchmove', moving);
+	window.removeEventListener('touchend', onPullEnd);
+	window.removeEventListener('touchcancel', onPullEnd);
+	window.removeEventListener('blur', onPullCancel);
 }
 
 function moveBySystem(to: number): Promise<void> {
-	return new Promise(r => {
-		const startHeight = pullDistance.value;
-		const overHeight = pullDistance.value - to;
-		if (overHeight < 1) {
-			r();
-			return;
-		}
-		const startTime = Date.now();
-		let intervalId = window.setInterval(() => {
-			const time = Date.now() - startTime;
-			if (time > RELEASE_TRANSITION_DURATION) {
-				pullDistance.value = to;
-				window.clearInterval(intervalId);
-				r();
+	cancelAnimation?.();
+	if (disposed) return Promise.resolve();
+	const from = pullDistance.value;
+	if (from - to < 1 || !prefer.s.animation || reducedMotion.matches) {
+		pullDistance.value = to;
+		return Promise.resolve();
+	}
+
+	return new Promise(resolve => {
+		const startTime = performance.now();
+		let frame: number;
+		const finish = () => {
+			window.cancelAnimationFrame(frame);
+			cancelAnimation = null;
+			resolve();
+		};
+		const update = (now: number) => {
+			if (disposed) {
+				finish();
 				return;
 			}
-			const nextHeight = startHeight - (overHeight / RELEASE_TRANSITION_DURATION) * time;
-			if (pullDistance.value < nextHeight) return;
-			pullDistance.value = nextHeight;
-		}, 1);
+			const progress = !prefer.s.animation || reducedMotion.matches ? 1 : Math.min((now - startTime) / RELEASE_TRANSITION_DURATION, 1);
+			pullDistance.value = to + (from - to) * (1 - progress) ** 3;
+			if (progress < 1) frame = window.requestAnimationFrame(update);
+			else finish();
+		};
+		cancelAnimation = finish;
+		frame = window.requestAnimationFrame(update);
 	});
 }
 
-async function fixOverContent() {
-	if (pullDistance.value > FIRE_THRESHOLD) {
-		await moveBySystem(FIRE_THRESHOLD);
-	}
+function onPullEnd(event: MouseEvent | TouchEvent) {
+	if ('button' in event && event.button !== 1) return;
+	const canceled = event.type === 'touchcancel' || ('touches' in event && event.touches.length > 0);
+	void onPullRelease(!canceled && isPulledEnough.value);
 }
 
-async function closeContent() {
-	if (pullDistance.value > 0) {
-		await moveBySystem(0);
-	}
+function onPullCancel() {
+	void onPullRelease(false);
 }
 
-function onPullRelease() {
+async function onPullRelease(refresh: boolean) {
+	if (disposed || startScreenY === null) return;
+	stopTracking();
 	startScreenY = null;
-	if (isPulledEnough.value) {
-		isPulledEnough.value = false;
-		isRefreshing.value = true;
-		fixOverContent().then(() => {
+	isPulledEnough.value = false;
+	isRefreshing.value = refresh;
+	const feedback = refresh ? new Promise<void>(resolve => {
+		const timer = window.setTimeout(() => {
+			finishFeedback = null;
+			resolve();
+		}, 400);
+		finishFeedback = () => { window.clearTimeout(timer); resolve(); };
+	}) : Promise.resolve();
+	try {
+		if (refresh) {
+			void moveBySystem(FIRE_THRESHOLD);
 			emit('refresh');
-			props.refresher().then(() => {
-				refreshFinished();
-			});
-		});
-	} else {
-		closeContent().then(() => isPulling.value = false);
+			if (disposed) return;
+			await props.refresher();
+		}
+	} catch (error) {
+		if (!disposed && !isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
+	} finally {
+		await feedback;
+		if (!disposed) {
+			await moveBySystem(0);
+			if (!disposed) {
+				isPulling.value = false;
+				isRefreshing.value = false;
+			}
+		}
 	}
 }
 
 function toggleScrollLockOnTouchEnd() {
-	const scrollPos = scrollEl!.scrollTop;
+	if (disposed) return;
+	const scrollPos = scrollEl?.scrollTop ?? window.scrollY;
 	if (scrollPos === 0) {
 		lockDownScroll();
 	} else {
@@ -187,36 +214,18 @@ function toggleScrollLockOnTouchEnd() {
 }
 
 function moving(event: MouseEvent | TouchEvent) {
-	if ((scrollEl?.scrollTop ?? 0) > SCROLL_STOP + pullDistance.value || isHorizontalSwipeSwiping.value) {
+	if (disposed || startScreenY === null) return;
+	if ((scrollEl?.scrollTop ?? window.scrollY) > SCROLL_STOP + pullDistance.value || isHorizontalSwipeSwiping.value || ('touches' in event && event.touches.length !== 1)) {
 		pullDistance.value = 0;
-		isPulledEnough.value = false;
-		onPullRelease();
+		void onPullRelease(false);
 		return;
 	}
 
-	if (startScreenY === null) {
-		startScreenY = getScreenY(event);
-	}
-	const moveScreenY = getScreenY(event);
-
-	const moveHeight = moveScreenY - startScreenY!;
-	pullDistance.value = Math.min(Math.max(moveHeight, 0), MAX_PULL_DISTANCE);
-
-	isPulledEnough.value = pullDistance.value >= FIRE_THRESHOLD;
-
-	if (isPulledEnough.value) haptic();
-}
-
-/**
- * emit(refresh)が完了したことを知らせる関数
- *
- * タイムアウトがないのでこれを最終的に実行しないと出たままになる
- */
-function refreshFinished() {
-	closeContent().then(() => {
-		isPulling.value = false;
-		isRefreshing.value = false;
-	});
+	const screenY = 'touches' in event ? event.touches[0].screenY : event.screenY;
+	pullDistance.value = Math.max(screenY - startScreenY, 0);
+	const pulledEnough = pullDistance.value >= FIRE_THRESHOLD;
+	if (pulledEnough && !isPulledEnough.value) haptic();
+	isPulledEnough.value = pulledEnough;
 }
 
 onMounted(() => {
@@ -228,7 +237,11 @@ onMounted(() => {
 	rootEl.value.addEventListener('touchend', toggleScrollLockOnTouchEnd, { passive: true });
 });
 
-onUnmounted(() => {
+onBeforeUnmount(() => {
+	disposed = true;
+	finishFeedback?.();
+	stopTracking();
+	cancelAnimation?.();
 	unlockDownScroll();
 	if (rootEl.value) rootEl.value.removeEventListener('mousedown', moveStartByMouse);
 	if (rootEl.value) rootEl.value.removeEventListener('touchstart', moveStartByTouch);
@@ -237,10 +250,6 @@ onUnmounted(() => {
 </script>
 
 <style lang="scss" module>
-.isPulling {
-	will-change: contents;
-}
-
 .frame {
 	position: relative;
 	overflow: clip;
@@ -263,21 +272,25 @@ onUnmounted(() => {
 	flex-direction: column;
 	align-items: center;
 
-	> .icon, > .loader {
-		margin: 6px 0;
-	}
-
-	> .icon {
-		transition: transform .25s;
-
-		&.refresh {
-			transform: rotate(180deg);
-		}
-	}
-
 	> .text {
 		margin: 5px 0;
 		font-size: 90%;
+	}
+}
+
+.indicator {
+	display: grid;
+	place-items: center;
+	width: 1em;
+	height: 1em;
+	margin: 6px 0;
+}
+
+.icon.refresh { transform: rotate(180deg); }
+
+.animated .icon {
+	@media (prefers-reduced-motion: no-preference) {
+		transition: transform .15s ease;
 	}
 }
 </style>

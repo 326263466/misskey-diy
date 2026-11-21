@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<p v-if="failed" role="alert" :class="$style.error">{{ i18n.ts._dashboard.refreshFailed }}</p>
 		<ul :class="$style.keys" aria-hidden="true">
 			<li><span :class="$style.key" :style="{ background: colors.accent }"></span>{{ i18n.ts._dashboard.read }}</li>
-			<li><span :class="$style.key" :style="{ background: colors.series(1) }"></span>{{ i18n.ts._dashboard.write }}</li>
+			<li><span :class="$style.key" :style="{ background: colors.series(5) }"></span>{{ i18n.ts._dashboard.write }}</li>
 		</ul>
 		<div :class="$style.chart">
 			<MkEChart :option="option" :ariaLabel="i18n.ts._charts.activeUsers"/>
@@ -42,7 +42,7 @@ const option = computed(() => {
 	// 接口按天倒序返回，图表从早到晚画。
 	const line = (name: string, values: number[], color: string, area: boolean) => ({
 		type: 'line', name, data: values.slice(0, chartLimit).reverse(),
-		smooth: 0.3, smoothMonotone: 'x', showSymbol: false, symbolSize: 6,
+		showSymbol: false, symbolSize: 6,
 		lineStyle: { width: 2, color }, itemStyle: { color },
 		areaStyle: area ? { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: c.fade(color, 0.25) }, { offset: 1, color: c.fade(color, 0) }]) } : undefined,
 	});
@@ -53,8 +53,8 @@ const option = computed(() => {
 		yAxis: { type: 'value', minInterval: 1 },
 		series: raw.value == null ? [] : [
 			line(i18n.ts._dashboard.read, raw.value.read, c.accent, true),
-			// 有些主题的成功色就是主题色，第二条线用分类配色才能区分。
-			line(i18n.ts._dashboard.write, raw.value.write, c.series(1), false),
+			// 正常统计使用蓝青分类色，避免与异常提示的红色混淆。
+			line(i18n.ts._dashboard.write, raw.value.write, c.series(5), false),
 		],
 	};
 });
@@ -63,9 +63,12 @@ async function load() {
 	controller?.abort();
 	const current = new AbortController();
 	controller = current;
-	const days = recentDays(chartLimit).map(date => formatChartDate(date.getTime()));
+	const now = new Date();
+	const offset = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - 1;
+	// 日期基准固定在请求发起时；跨 UTC 午夜也不会把数据配到下一天。
+	const days = recentDays(chartLimit, new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).map(date => formatChartDate(date.getTime()));
 	try {
-		const result = await misskeyApi('charts/active-users', { limit: chartLimit, span: 'day' }, undefined, AbortSignal.any([current.signal, AbortSignal.timeout(20_000)]));
+		const result = await misskeyApi('charts/active-users', { limit: chartLimit, span: 'day', offset }, undefined, AbortSignal.any([current.signal, AbortSignal.timeout(20_000)]));
 		if (current.signal.aborted) return;
 		raw.value = result;
 		dates.value = days;
@@ -97,7 +100,7 @@ onBeforeUnmount(() => controller?.abort());
 	padding: 0;
 	list-style: none;
 	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: 0.85em;
+	font-size: 0.875em;
 
 	> li {
 		display: flex;
@@ -117,6 +120,6 @@ onBeforeUnmount(() => controller?.abort());
 // 高度预先固定，图表绘制前后不改变布局。
 .chart {
 	flex: 1;
-	min-height: 220px;
+	min-height: 180px;
 }
 </style>

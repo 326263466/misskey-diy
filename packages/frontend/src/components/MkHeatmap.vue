@@ -91,8 +91,9 @@ const cells = computed(() => {
 	const list = values.value ?? [];
 	const count = weeks.value * 7;
 	if (count === 0) return [];
-	// 最后一列结束于今天，往前铺满整周。
-	const days = recentDays(count, asOf.value);
+	// 接口按 UTC 日分桶；重建同名的本地日历日期，仅供日历和标签格式化。
+	const now = asOf.value;
+	const days = recentDays(count, new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 	// 取最大的 3 个值的平均作为上限，个别峰值不会让其他格子都变浅。
 	const top = list.slice(0, count).sort((a, b) => b - a).slice(0, 3);
 	const max = top.length > 0 ? top.reduce((a, b) => a + b, 0) / top.length : 0;
@@ -167,15 +168,15 @@ const option = computed(() => {
 	};
 });
 
-async function fetchValues(limit: number, signal: AbortSignal): Promise<number[]> {
+async function fetchValues(limit: number, offset: number, signal: AbortSignal): Promise<number[]> {
 	switch (props.src) {
-		case 'active-users': return (await misskeyApi('charts/active-users', { limit, span: 'day' }, undefined, signal)).readWrite;
+		case 'active-users': return (await misskeyApi('charts/active-users', { limit, span: 'day', offset }, undefined, signal)).readWrite;
 		case 'notes': return props.user
-			? (await misskeyApi('charts/user/notes', { userId: props.user.id, limit, span: 'day' }, undefined, signal)).inc
-			: (await misskeyApi('charts/notes', { limit, span: 'day' }, undefined, signal)).local.inc;
-		case 'ap-requests-inbox-received': return (await misskeyApi('charts/ap-request', { limit, span: 'day' }, undefined, signal)).inboxReceived;
-		case 'ap-requests-deliver-succeeded': return (await misskeyApi('charts/ap-request', { limit, span: 'day' }, undefined, signal)).deliverSucceeded;
-		case 'ap-requests-deliver-failed': return (await misskeyApi('charts/ap-request', { limit, span: 'day' }, undefined, signal)).deliverFailed;
+			? (await misskeyApi('charts/user/notes', { userId: props.user.id, limit, span: 'day', offset }, undefined, signal)).inc
+			: (await misskeyApi('charts/notes', { limit, span: 'day', offset }, undefined, signal)).local.inc;
+		case 'ap-requests-inbox-received': return (await misskeyApi('charts/ap-request', { limit, span: 'day', offset }, undefined, signal)).inboxReceived;
+		case 'ap-requests-deliver-succeeded': return (await misskeyApi('charts/ap-request', { limit, span: 'day', offset }, undefined, signal)).deliverSucceeded;
+		case 'ap-requests-deliver-failed': return (await misskeyApi('charts/ap-request', { limit, span: 'day', offset }, undefined, signal)).deliverFailed;
 		default: return [];
 	}
 }
@@ -185,9 +186,10 @@ async function load() {
 	controller?.abort();
 	controller = new AbortController();
 	const now = new Date();
+	const offset = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - 1;
 	try {
 		// 一次取足一年，容器变宽时只重排，不重复请求或把旧日期补成零。
-		const result = await fetchValues(dayCount, AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]));
+		const result = await fetchValues(dayCount, offset, AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]));
 		if (disposed || current !== request) return;
 		values.value = result;
 		asOf.value = now;

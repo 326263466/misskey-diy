@@ -1,25 +1,25 @@
 # Third-Party Licenses (`.claude/`)
 
-`.claude/` 配下に取り込まれているサードパーティ由来コンポーネントのライセンス・出典情報をまとめる。Misskey 本体は AGPL-3.0-only だが、本ディレクトリ内には MIT ライセンスのファイルが含まれている。各ファイル冒頭にも `SPDX-License-Identifier` と出典コメントを併記している。
+本文汇总 `.claude/` 中第三方组件的许可证和来源。Misskey 主体使用 AGPL-3.0-only，但本目录包含 MIT 许可文件。各文件开头也注明了 `SPDX-License-Identifier` 和来源。
 
-最終更新: 2026-05-11
+最后更新：2026-05-11
 
 ---
 
 ## 1. everything-claude-code (ECC)
 
-- 上流リポジトリ: <https://github.com/affaan-m/everything-claude-code>
-- 取り込んだバージョン: v2.0.0-rc.1
-- ライセンス: **MIT**
+- 上游仓库：<https://github.com/affaan-m/everything-claude-code>
+- 引入版本：v2.0.0-rc.1
+- 许可证：**MIT**
 - Copyright: Copyright (c) 2026 Affaan Mustafa
 
-### 取り込んだファイル
+### 引入的文件
 
-| `.claude/` 内のパス | 上流パス | 上流由来 | Misskey での改変 |
+| `.claude/` 内路径 | 上游路径 | 来源 | Misskey 中的修改 |
 |---|---|---|---|
-| `skills/context-budget/SKILL.md` | `skills/context-budget/SKILL.md` | ECC | description を日本語化、Misskey 固有メモを追記 |
-| `commands/harness-audit.md` | `commands/harness-audit.md` | ECC | scripts 依存の自動採点を、repository-native command と SPDX checker で採点する版に書き換え。Misskey 固有の評価軸 (SPDX / endpoint-list / migration / locales) を組み込み |
-| `commands/quality-gate.md` | `commands/quality-gate.md` | ECC | 言語自動判定を排除し Misskey 固定 pipeline (`pnpm` + tsc + ESLint + Vitest) に。Prettier/Biome フェーズを削除 |
+| `skills/context-budget/SKILL.md` | `skills/context-budget/SKILL.md` | ECC | 将 description 译为日文，并追加 Misskey 专用说明 |
+| `commands/harness-audit.md` | `commands/harness-audit.md` | ECC | 将依赖 scripts 的自动评分改写为通过 repository-native command 和 SPDX checker 评分的版本。纳入 Misskey 专用评价维度 (SPDX / endpoint-list / migration / locales) |
+| `commands/quality-gate.md` | `commands/quality-gate.md` | ECC | 移除语言自动判断，改为 Misskey 固定 pipeline（`pnpm` + tsc + ESLint + Vitest）。删除 Prettier/Biome 阶段 |
 
 ### MIT License (full text)
 
@@ -47,30 +47,30 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 上流 LICENSE ファイル
+### 上游 LICENSE 文件
 
 <https://github.com/affaan-m/everything-claude-code/blob/main/LICENSE>
 
 ---
 
-## 2. AGPL コードベースとの互換性
+## 2. 与 AGPL 代码库的兼容性
 
-Misskey 本体は **AGPL-3.0-only** で配布されているが、`.claude/` 配下の MIT ライセンスファイルはそのまま MIT として残している。
+Misskey 主体以 **AGPL-3.0-only** 发布，`.claude/` 中的 MIT 许可文件继续保留 MIT 许可。
 
-- MIT は permissive ライセンスで、AGPL を含む copyleft ライセンスのプロジェクトに **取り込み・再配布が許される**
-- MIT が要求する条件 (copyright notice + license text の保持) を本ファイル + 各ファイル冒頭の SPDX/出典コメントで満たしている
-- Misskey 全体の配布物としては AGPL-3.0-only で扱われるが、`.claude/` 配下の MIT ファイルは個別に MIT として識別可能
+- MIT 是 permissive 许可证，**允许纳入和再分发于**包括 AGPL 在内的 copyleft 许可证项目
+- MIT 要求的条件（保留 copyright notice + license text），已通过本文件 + 各文件开头的 SPDX/来源注释满足
+- Misskey 整体发行物按 AGPL-3.0-only 处理，但 `.claude/` 中的 MIT 文件仍可单独识别为 MIT 许可文件
 
-`.ts` / `.js` / `.vue` / `.scss` の SPDX 義務化 ([AGENTS.md](../AGENTS.md) の「絶対にやってはいけない事」§コード・データ関連) は Misskey 本体コード向けで、`.claude/` 配下の `.md` / `.sh` には適用されない。
+`.ts` / `.js` / `.vue` / `.scss` 的 SPDX 强制要求（[AGENTS.md](../AGENTS.md) 的“绝对禁止的事项”§代码与数据）面向 Misskey 主体代码，不适用于 `.claude/` 下的 `.md` / `.sh`。
 
 ---
 
-## 3. 新規追加時の手順
+## 3. 引入新文件的步骤
 
-`.claude/` に新たにサードパーティ由来のファイルを取り込む際は:
+向 `.claude/` 引入第三方文件时：
 
-1. ライセンスを確認 (互換性: MIT / Apache-2.0 / BSD は OK、GPL/AGPL は要相談)
-2. 各ファイル冒頭に SPDX ヘッダ + 出典コメントを追加
-3. 本ファイル §1 のテーブルに 1 行追記
-4. 必要なら新しいセクションでライセンス全文を同梱
-5. 本ファイルへの導線を確認 (`.claude/skills/README.md` / `.claude/commands/README.md` 等の各 README から本ファイルへリンクされている)。なお [CLAUDE.md](../CLAUDE.md) が `.claude/` 配下全体を「Claude Code 固有の補助」として案内しており本ファイルもそこに含まれる。CLAUDE.md は `@AGENTS.md` を取り込むだけなので AGENTS.md への個別追記は不要
+1. 核对许可证（兼容性：MIT / Apache-2.0 / BSD 为 OK，GPL/AGPL 需要讨论）
+2. 在文件开头添加 SPDX 头和来源注释。
+3. 在本文件 §1 的表格中添加 1 行
+4. 如有需要，新建章节收录许可证全文。
+5. 确认能到达本文件的链接（`.claude/skills/README.md` / `.claude/commands/README.md` 等各份 README 均链接到本文件）。此外，[CLAUDE.md](../CLAUDE.md) 已将 `.claude/` 下的全部内容介绍为“Claude Code 专用的辅助内容”，本文件也包含在内。CLAUDE.md 只负责引入 `@AGENTS.md`，因此无需单独向 AGENTS.md 追加说明

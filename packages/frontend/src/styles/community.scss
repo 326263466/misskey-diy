@@ -17,7 +17,7 @@
 	}
 }
 
-// 帖子列表和详情共用内容间距及操作栏，头像排列由组件自身决定。
+// 帖子列表和详情共用内容间距，头像排列由组件自身决定。
 @mixin noteBody {
 	// 相邻内容块之间统一 4px，块首不叠加自身上边距
 	.content {
@@ -48,19 +48,22 @@
 		overflow: clip;
 	}
 
-	// 话题标签属于正文，沿用内容块的 4px 间距；行高与标签同为 20px，点赞出现/消失不改变卡片高度
+	// 话题标签与点赞摘要整行留出 8px 上间距，与下方操作栏一致。
 	.tagsAndLikeRow {
 		display: flex;
 		align-items: center;
 		gap: 8px;
 		min-height: 20px;
-		margin-top: 4px;
+		margin-top: 8px;
 
 		&:empty {
 			display: none;
 		}
 	}
 
+}
+
+@mixin noteActions {
 	.footer {
 		display: flex;
 		flex-wrap: wrap;
@@ -68,7 +71,7 @@
 		gap: 12px;
 		align-items: center;
 		min-height: 20px;
-		// 内容块间距 4px 再加 2px，操作行与上方内容稍作区分
+		// 与上方话题标签、点赞摘要行的间距统一为 8px。
 		margin-top: 8px;
 		container-type: inline-size;
 	}
@@ -91,11 +94,12 @@
 		display: flex;
 		align-items: center;
 		justify-content: flex-start;
-		gap: 10px;
+		gap: var(--MI-iconTextGap);
 		width: max-content;
 		min-width: max-content;
 		box-sizing: border-box;
 		min-height: 20px;
+		line-height: 20px;
 		margin: 0;
 		padding: 0;
 		color: var(--MI_THEME-fgTransparentWeak);
@@ -107,52 +111,27 @@
 
 		> i {
 			flex: 0 0 auto;
-			position: relative;
-			isolation: isolate;
 			width: 1.28em;
 			height: 1.28em;
 			line-height: 1.28em;
 			text-align: center;
-
-			&::after {
-				content: '';
-				position: absolute;
-				top: 50%;
-				left: 50%;
-				width: calc(100% + 16px);
-				height: calc(100% + 16px);
-				transform: translate(-50%, -50%);
-				z-index: -1;
-				border-radius: 9999px;
-				background: transparent;
-			}
 		}
 
 		// 所有操作悬停统一用主题色；已转发、已点赞保持各自状态色
 		&:is(:hover, :focus-visible) {
 			color: var(--MI_THEME-accent);
-
-			> i::after {
-				background: var(--MI_THEME-accentedBg);
-			}
 		}
 
 		&:focus-visible {
-			outline: none;
-
-			> i::after {
-				box-shadow: 0 0 0 2px var(--MI_THEME-focus);
-			}
+			border-radius: 2px;
+			outline: 2px solid var(--MI_THEME-focus);
+			outline-offset: 2px;
 		}
 	}
 
 	.footerAnimated {
 		.footerButton {
 			transition: color 200ms ease;
-
-			> i::after {
-				transition: background-color 200ms ease, box-shadow 200ms ease;
-			}
 		}
 	}
 
@@ -166,8 +145,11 @@
 
 	.footerButtonCount,
 	.footerButtonLabel {
+		display: inline-flex;
+		align-items: center;
 		margin: 0;
 		font-size: 12px;
+		line-height: 20px;
 		white-space: nowrap;
 		pointer-events: none;
 	}

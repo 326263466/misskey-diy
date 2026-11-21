@@ -5,6 +5,7 @@
 
 import type { notificationTypes } from 'misskey-js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 
 export type NotificationType = typeof notificationTypes[number];
 
@@ -47,7 +48,7 @@ export function getNotificationCategoryLabel(category: NotificationCategory): st
 export function getNotificationCategoryIcon(category: NotificationCategory): string {
 	switch (category) {
 		case 'mentions': return 'ti ti-at';
-		case 'reactions': return 'ti ti-heart';
+		case 'reactions': return 'ti ti-mood-happy';
 		case 'follows': return 'ti ti-users';
 		case 'chat': return 'ti ti-users-group';
 		case 'system': return 'ti ti-shield-check';
@@ -74,8 +75,8 @@ export function getNotificationTypeIcon(type: NotificationType): string {
 		case 'reply': return 'ti ti-message-circle';
 		case 'renote': return 'ti ti-repeat';
 		case 'quote': return 'ti ti-quote';
-		case 'reaction': return 'ti ti-heart';
-		case 'pollEnded': return 'ti ti-chart-arrows';
+		case 'reaction': return 'ti ti-mood-happy';
+		case 'pollEnded': return navigationIcons.poll;
 		case 'scheduledNotePosted': return 'ti ti-send';
 		case 'scheduledNotePostFailed': return 'ti ti-alert-triangle';
 		case 'receiveFollowRequest': return 'ti ti-clock';

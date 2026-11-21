@@ -34,9 +34,9 @@ describe('FF visibility', () => {
 		}, bob);
 
 		assert.strictEqual(followingRes.status, 200);
-		assert.strictEqual(Array.isArray(followingRes.body), true);
+		assert.strictEqual(Array.isArray(followingRes.body.items), true);
 		assert.strictEqual(followersRes.status, 200);
-		assert.strictEqual(Array.isArray(followersRes.body), true);
+		assert.strictEqual(Array.isArray(followersRes.body.items), true);
 	});
 
 	test('followingVisibility が public であれば followersVisibility の設定に関わらずユーザーのフォローを誰でも見れる', async () => {
@@ -50,7 +50,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, bob);
 			assert.strictEqual(followingRes.status, 200);
-			assert.strictEqual(Array.isArray(followingRes.body), true);
+			assert.strictEqual(Array.isArray(followingRes.body.items), true);
 		}
 		{
 			await api('i/update', {
@@ -62,7 +62,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, bob);
 			assert.strictEqual(followingRes.status, 200);
-			assert.strictEqual(Array.isArray(followingRes.body), true);
+			assert.strictEqual(Array.isArray(followingRes.body.items), true);
 		}
 		{
 			await api('i/update', {
@@ -74,7 +74,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, bob);
 			assert.strictEqual(followingRes.status, 200);
-			assert.strictEqual(Array.isArray(followingRes.body), true);
+			assert.strictEqual(Array.isArray(followingRes.body.items), true);
 		}
 	});
 
@@ -89,7 +89,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, bob);
 			assert.strictEqual(followersRes.status, 200);
-			assert.strictEqual(Array.isArray(followersRes.body), true);
+			assert.strictEqual(Array.isArray(followersRes.body.items), true);
 		}
 		{
 			await api('i/update', {
@@ -101,7 +101,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, bob);
 			assert.strictEqual(followersRes.status, 200);
-			assert.strictEqual(Array.isArray(followersRes.body), true);
+			assert.strictEqual(Array.isArray(followersRes.body.items), true);
 		}
 		{
 			await api('i/update', {
@@ -113,7 +113,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, bob);
 			assert.strictEqual(followersRes.status, 200);
-			assert.strictEqual(Array.isArray(followersRes.body), true);
+			assert.strictEqual(Array.isArray(followersRes.body.items), true);
 		}
 	});
 
@@ -131,9 +131,9 @@ describe('FF visibility', () => {
 		}, alice);
 
 		assert.strictEqual(followingRes.status, 200);
-		assert.strictEqual(Array.isArray(followingRes.body), true);
+		assert.strictEqual(Array.isArray(followingRes.body.items), true);
 		assert.strictEqual(followersRes.status, 200);
-		assert.strictEqual(Array.isArray(followersRes.body), true);
+		assert.strictEqual(Array.isArray(followersRes.body.items), true);
 	});
 
 	test('followingVisibility が followers なユーザーのフォローを followersVisibility の設定に関わらず自分で見れる', async () => {
@@ -147,7 +147,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, alice);
 			assert.strictEqual(followingRes.status, 200);
-			assert.strictEqual(Array.isArray(followingRes.body), true);
+			assert.strictEqual(Array.isArray(followingRes.body.items), true);
 		}
 		{
 			await api('i/update', {
@@ -159,7 +159,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, alice);
 			assert.strictEqual(followingRes.status, 200);
-			assert.strictEqual(Array.isArray(followingRes.body), true);
+			assert.strictEqual(Array.isArray(followingRes.body.items), true);
 		}
 		{
 			await api('i/update', {
@@ -171,7 +171,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, alice);
 			assert.strictEqual(followingRes.status, 200);
-			assert.strictEqual(Array.isArray(followingRes.body), true);
+			assert.strictEqual(Array.isArray(followingRes.body.items), true);
 		}
 	});
 
@@ -186,7 +186,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, alice);
 			assert.strictEqual(followersRes.status, 200);
-			assert.strictEqual(Array.isArray(followersRes.body), true);
+			assert.strictEqual(Array.isArray(followersRes.body.items), true);
 		}
 		{
 			await api('i/update', {
@@ -198,7 +198,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, alice);
 			assert.strictEqual(followersRes.status, 200);
-			assert.strictEqual(Array.isArray(followersRes.body), true);
+			assert.strictEqual(Array.isArray(followersRes.body.items), true);
 		}
 		{
 			await api('i/update', {
@@ -210,7 +210,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, alice);
 			assert.strictEqual(followersRes.status, 200);
-			assert.strictEqual(Array.isArray(followersRes.body), true);
+			assert.strictEqual(Array.isArray(followersRes.body.items), true);
 		}
 	});
 
@@ -321,9 +321,9 @@ describe('FF visibility', () => {
 		}, bob);
 
 		assert.strictEqual(followingRes.status, 200);
-		assert.strictEqual(Array.isArray(followingRes.body), true);
+		assert.strictEqual(Array.isArray(followingRes.body.items), true);
 		assert.strictEqual(followersRes.status, 200);
-		assert.strictEqual(Array.isArray(followersRes.body), true);
+		assert.strictEqual(Array.isArray(followersRes.body.items), true);
 	});
 
 	test('followingVisibility が followers なユーザーのフォローを followersVisibility の設定に関わらずフォロワーが見れる', async () => {
@@ -340,7 +340,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, bob);
 			assert.strictEqual(followingRes.status, 200);
-			assert.strictEqual(Array.isArray(followingRes.body), true);
+			assert.strictEqual(Array.isArray(followingRes.body.items), true);
 		}
 		{
 			await api('i/update', {
@@ -355,7 +355,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, bob);
 			assert.strictEqual(followingRes.status, 200);
-			assert.strictEqual(Array.isArray(followingRes.body), true);
+			assert.strictEqual(Array.isArray(followingRes.body.items), true);
 		}
 		{
 			await api('i/update', {
@@ -370,7 +370,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, bob);
 			assert.strictEqual(followingRes.status, 200);
-			assert.strictEqual(Array.isArray(followingRes.body), true);
+			assert.strictEqual(Array.isArray(followingRes.body.items), true);
 		}
 	});
 
@@ -388,7 +388,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, bob);
 			assert.strictEqual(followersRes.status, 200);
-			assert.strictEqual(Array.isArray(followersRes.body), true);
+			assert.strictEqual(Array.isArray(followersRes.body.items), true);
 		}
 		{
 			await api('i/update', {
@@ -403,7 +403,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, bob);
 			assert.strictEqual(followersRes.status, 200);
-			assert.strictEqual(Array.isArray(followersRes.body), true);
+			assert.strictEqual(Array.isArray(followersRes.body.items), true);
 		}
 		{
 			await api('i/update', {
@@ -418,7 +418,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, bob);
 			assert.strictEqual(followersRes.status, 200);
-			assert.strictEqual(Array.isArray(followersRes.body), true);
+			assert.strictEqual(Array.isArray(followersRes.body.items), true);
 		}
 	});
 
@@ -436,9 +436,9 @@ describe('FF visibility', () => {
 		}, alice);
 
 		assert.strictEqual(followingRes.status, 200);
-		assert.strictEqual(Array.isArray(followingRes.body), true);
+		assert.strictEqual(Array.isArray(followingRes.body.items), true);
 		assert.strictEqual(followersRes.status, 200);
-		assert.strictEqual(Array.isArray(followersRes.body), true);
+		assert.strictEqual(Array.isArray(followersRes.body.items), true);
 	});
 
 	test('followingVisibility が private なユーザーのフォローを followersVisibility の設定に関わらず自分で見れる', async () => {
@@ -452,7 +452,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, alice);
 			assert.strictEqual(followingRes.status, 200);
-			assert.strictEqual(Array.isArray(followingRes.body), true);
+			assert.strictEqual(Array.isArray(followingRes.body.items), true);
 		}
 		{
 			await api('i/update', {
@@ -464,7 +464,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, alice);
 			assert.strictEqual(followingRes.status, 200);
-			assert.strictEqual(Array.isArray(followingRes.body), true);
+			assert.strictEqual(Array.isArray(followingRes.body.items), true);
 		}
 		{
 			await api('i/update', {
@@ -476,7 +476,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, alice);
 			assert.strictEqual(followingRes.status, 200);
-			assert.strictEqual(Array.isArray(followingRes.body), true);
+			assert.strictEqual(Array.isArray(followingRes.body.items), true);
 		}
 	});
 
@@ -491,7 +491,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, alice);
 			assert.strictEqual(followersRes.status, 200);
-			assert.strictEqual(Array.isArray(followersRes.body), true);
+			assert.strictEqual(Array.isArray(followersRes.body.items), true);
 		}
 		{
 			await api('i/update', {
@@ -503,7 +503,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, alice);
 			assert.strictEqual(followersRes.status, 200);
-			assert.strictEqual(Array.isArray(followersRes.body), true);
+			assert.strictEqual(Array.isArray(followersRes.body.items), true);
 		}
 		{
 			await api('i/update', {
@@ -515,7 +515,7 @@ describe('FF visibility', () => {
 				userId: alice.id,
 			}, alice);
 			assert.strictEqual(followersRes.status, 200);
-			assert.strictEqual(Array.isArray(followersRes.body), true);
+			assert.strictEqual(Array.isArray(followersRes.body.items), true);
 		}
 	});
 

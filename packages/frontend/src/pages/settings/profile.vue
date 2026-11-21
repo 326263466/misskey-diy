@@ -88,8 +88,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template v-else-if="websiteError === 'length'">{{ i18n.tsx.inputTooLong({ limit: Misskey.CONTENT_LIMITS.profileFieldValue }) }}</template>
 					<template v-else>{{ i18n.tsx._profile.websiteFieldLimit({ max: fieldLimit }) }}</template>
 				</div>
-				<MkButton v-if="websiteChanged" primary :disabled="!canSaveWebsite" :wait="websiteSaving" @click="saveWebsite">
+				<MkButton v-if="websiteChanged || websiteSavePending || websiteSaved" primary :disabled="!canSaveWebsite || websiteSavePending" :wait="websiteSavePending" :success="websiteSaved" @click="saveWebsite">
 					<i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts._profile.saveWebsite }}
+					<template #success><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts.saved }}</template>
 				</MkButton>
 				<button type="button" class="_textButton" :class="$style.verificationHelp" aria-haspopup="dialog" @click="showWebsiteVerification">{{ i18n.ts._profile.websiteVerification }}</button>
 			</div>
@@ -121,7 +122,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 						<div :class="$style.metadataActions">
 							<MkButton :disabled="!canAddField" @click="addField"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</MkButton>
-							<MkButton primary :disabled="!validFields || fieldsSaving" :wait="fieldsSaving" @click="saveFields"><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts.save }}</MkButton>
+							<MkButton primary :disabled="!validFields || fieldsSaving" :wait="fieldsSaving" :success="fieldsSaved" @click="saveFields">
+								<i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts.save }}
+								<template #success><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts.saved }}</template>
+							</MkButton>
 						</div>
 					</div>
 				</MkFolder>
@@ -157,14 +161,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<div class="_gaps_m">
 					<SearchMarker :keywords="['cat']">
-						<MkSwitch v-model="profile.isCat">
+						<MkSwitch v-model="profile.isCat" :disabled="booleanSaving.isCat">
 							<template #label><SearchLabel>{{ i18n.ts.flagAsCat }}</SearchLabel></template>
 							<template #caption>{{ i18n.ts.flagAsCatDescription }}</template>
 						</MkSwitch>
 					</SearchMarker>
 
 					<SearchMarker :keywords="['bot']">
-						<MkSwitch v-model="profile.isBot">
+						<MkSwitch v-model="profile.isBot" :disabled="booleanSaving.isBot">
 							<template #label><SearchLabel>{{ i18n.ts.flagAsBot }}</SearchLabel></template>
 							<template #caption>{{ i18n.ts.flagAsBotDescription }}</template>
 						</MkSwitch>
@@ -186,7 +190,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, reactive, watch } from 'vue';
+import { computed, defineAsyncComponent, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useLowresTime } from '@@/js/use-lowres-time.js';
 import { userPage } from '@@/js/user.js';
@@ -200,7 +204,8 @@ import FormLink from '@/components/form/link.vue';
 import { chooseDriveFile } from '@/utility/drive.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
-import { ensureSignin } from '@/i.js';
+import { navigationIcons } from '@/navigation-icons.js';
+import { $i as currentAccount, ensureSignin } from '@/i.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import { langmap } from '@/utility/langmap.js';
 import { definePage } from '@/page.js';
@@ -249,14 +254,15 @@ const profile = reactive({
 	isBot: $i.isBot ?? false,
 	isCat: $i.isCat ?? false,
 });
+const booleanSaving = reactive({ isCat: false, isBot: false });
 
 async function updateProfile(patch: Misskey.entities.IUpdateRequest, showFeedback = true) {
 	try {
-		const user = await misskeyApi('i/update', patch);
+		const user = await misskeyApi('i/update', patch, $i.token);
 		if (showFeedback) os.toast(i18n.ts.saved, 'success');
 		return user;
 	} catch (error) {
-		if (showFeedback && !isAccountSessionErrorHandled(error)) {
+		if (!isAccountSessionErrorHandled(error)) {
 			const messages: Record<string, string> = {
 				'0b3f9f6a-2f4d-4b1f-9fb4-49d3a2fd7191': i18n.ts.yourNameContainsProhibitedWordsDescription,
 				'75aedb19-2afd-4e6d-87fc-67941256fa60': i18n.ts._profile.bannerImageOnly,
@@ -277,6 +283,7 @@ const profileTextLimits: Partial<Record<keyof typeof profile, number>> = {
 	jobTitle: 128,
 };
 for (const field of Object.keys(profile) as (keyof typeof profile)[]) {
+	if (field === 'isCat' || field === 'isBot') continue;
 	watch(() => profile[field], value => {
 		const limit = profileTextLimits[field];
 		if (typeof value === 'string' && limit != null && Array.from(value).length > limit) {
@@ -289,34 +296,134 @@ for (const field of Object.keys(profile) as (keyof typeof profile)[]) {
 	});
 }
 
+for (const field of ['isCat', 'isBot'] as const) {
+	let restoring = false;
+	let requested = profile[field];
+	const restore = (value: boolean) => {
+		restoring = true;
+		profile[field] = value;
+		restoring = false;
+	};
+	watch(() => profile[field], value => {
+		if (restoring) return;
+		if (booleanSaving[field]) {
+			restore(requested);
+			return;
+		}
+		requested = value;
+		booleanSaving[field] = true;
+		enqueueProfileSave(async () => {
+			const user = await updateProfile({ [field]: value }, false);
+			updateCurrentAccount({ id: user.id, [field]: user[field] });
+			restore(user[field] ?? false);
+			claimAchievement('profileFilled');
+			if (field === 'isCat' && user.isCat) claimAchievement('markedAsCat');
+		}).catch(() => {
+			restore($i[field] ?? false);
+		}).finally(() => {
+			booleanSaving[field] = false;
+		});
+	}, { flush: 'sync' });
+}
+
 const {
 	website, websiteChanged, websiteError, websiteSaving, canSaveWebsite,
 	fields, validFields, fieldsSaving, canAddField, fieldLimit,
-	addField, deleteField, moveField, saveWebsite, saveFields,
+	addField, deleteField, moveField, saveWebsite: submitWebsite, saveFields: submitFields,
 } = useProfileFields({
 	websiteLabel: i18n.ts._profile.website,
 	getFields: () => $i.fields,
 	save: async update => {
-		const user = await updateProfile({ fields: update });
-		updateCurrentAccount({ fields: user.fields, verifiedLinks: user.verifiedLinks });
+		const user = await updateProfile({ fields: update }, false);
+		updateCurrentAccount({ id: user.id, fields: user.fields, verifiedLinks: user.verifiedLinks });
 	},
 });
 while (fields.value.length < 2) {
 	addField();
 }
 
+const websiteSaved = ref(false);
+const websiteSavePending = ref(false);
+const fieldsSaved = ref(false);
+let websiteFeedbackVersion = 0;
+let fieldsFeedbackVersion = 0;
+let websiteSuccessTimer: number | undefined;
+let fieldsSuccessTimer: number | undefined;
+let feedbackActive = true;
+
+function clearWebsiteSuccess() {
+	websiteSaved.value = false;
+	window.clearTimeout(websiteSuccessTimer);
+	websiteSuccessTimer = undefined;
+}
+
+function clearFieldsSuccess() {
+	fieldsSaved.value = false;
+	window.clearTimeout(fieldsSuccessTimer);
+	fieldsSuccessTimer = undefined;
+}
+
+function clearSaveFeedback() {
+	websiteFeedbackVersion++;
+	fieldsFeedbackVersion++;
+	clearWebsiteSuccess();
+	clearFieldsSuccess();
+}
+
+watch(website, (value, previous) => {
+	// 保存会规范化首尾空白，相同网址不视为请求期间的新修改。
+	if (value.trim() !== previous.trim()) websiteFeedbackVersion++;
+	clearWebsiteSuccess();
+}, { flush: 'sync' });
+watch(fields, () => {
+	fieldsFeedbackVersion++;
+	clearFieldsSuccess();
+}, { deep: true, flush: 'sync' });
+watch(() => [currentAccount?.id, currentAccount?.token], clearSaveFeedback, { flush: 'sync' });
+
+function stopSaveFeedback() {
+	feedbackActive = false;
+	clearSaveFeedback();
+}
+
+onActivated(() => { feedbackActive = true; });
+onDeactivated(stopSaveFeedback);
+onBeforeUnmount(stopSaveFeedback);
+
+async function saveWebsite(): Promise<void> {
+	if (!feedbackActive || websiteSavePending.value || !canSaveWebsite.value) return;
+	clearWebsiteSuccess();
+	const version = ++websiteFeedbackVersion;
+	const { id: accountId, token } = $i;
+	websiteSavePending.value = true;
+	try {
+		const saved = await submitWebsite();
+		if (!saved || !feedbackActive || version !== websiteFeedbackVersion || websiteChanged.value || currentAccount?.id !== accountId || currentAccount.token !== token) return;
+		websiteSaved.value = true;
+		websiteSuccessTimer = window.setTimeout(clearWebsiteSuccess, 1500);
+	} finally {
+		websiteSavePending.value = false;
+	}
+}
+
+async function saveFields(): Promise<void> {
+	if (!feedbackActive || fieldsSaving.value || !validFields.value) return;
+	clearFieldsSuccess();
+	const version = ++fieldsFeedbackVersion;
+	const { id: accountId, token } = $i;
+	const saved = await submitFields();
+	if (!saved || !feedbackActive || version !== fieldsFeedbackVersion || currentAccount?.id !== accountId || currentAccount.token !== token) return;
+	fieldsSaved.value = true;
+	fieldsSuccessTimer = window.setTimeout(clearFieldsSuccess, 1500);
+}
+
 function save(patch: Misskey.entities.IUpdateRequest) {
 	enqueueProfileSave(async () => {
-		const user = await updateProfile(patch, !('isBot' in patch || 'isCat' in patch));
-		updateCurrentAccount(Object.fromEntries(Object.keys(patch).map(field => [field, user[field as keyof typeof user]])));
+		const user = await updateProfile(patch);
+		updateCurrentAccount({ id: user.id, ...Object.fromEntries(Object.keys(patch).map(field => [field, user[field as keyof typeof user]])) });
+		claimAchievement('profileFilled');
+		if (user.name === 'syuilo' || user.name === 'しゅいろ') claimAchievement('setNameToSyuilo');
 	}).catch(() => {});
-	claimAchievement('profileFilled');
-	if (profile.name === 'syuilo' || profile.name === 'しゅいろ') {
-		claimAchievement('setNameToSyuilo');
-	}
-	if (profile.isCat) {
-		claimAchievement('markedAsCat');
-	}
 }
 
 function changeAvatar(ev: PointerEvent) {
@@ -326,6 +433,7 @@ function changeAvatar(ev: PointerEvent) {
 				avatarId: driveFile?.id ?? null,
 			});
 			updateCurrentAccount({
+				id: i.id,
 				avatarId: i.avatarId,
 				avatarUrl: i.avatarUrl,
 				avatarBlurhash: i.avatarBlurhash,
@@ -343,6 +451,7 @@ function changeAvatar(ev: PointerEvent) {
 		action: async () => {
 			const files = await os.chooseFileFromPc({ multiple: false });
 			const file = files[0];
+			if (!file) return;
 
 			let originalOrCropped = file;
 
@@ -360,21 +469,21 @@ function changeAvatar(ev: PointerEvent) {
 			}
 
 			const driveFile = (await os.launchUploader([originalOrCropped], { multiple: false }))[0];
-			done(driveFile);
+			if (driveFile) await done(driveFile).catch(() => {});
 		},
 	}, {
 		text: i18n.ts.fromDrive,
-		icon: 'ti ti-cloud',
+		icon: navigationIcons.drive,
 		action: () => {
-			chooseDriveFile({ multiple: false }).then(files => {
-				done(files[0]);
-			});
+			chooseDriveFile({ multiple: false }).then(async files => {
+				if (files[0]) await done(files[0]);
+			}).catch(() => {});
 		},
 	}, {
 		text: i18n.ts.resetToDefaultValue,
 		icon: 'ti ti-restore',
 		disabled: $i.avatarId == null,
-		action: () => done(null),
+		action: () => done(null).catch(() => {}),
 	}], ev.currentTarget ?? ev.target);
 }
 
@@ -392,6 +501,7 @@ function changeBanner(ev: PointerEvent) {
 				bannerId: driveFile === null ? null : driveFile.id,
 			});
 			updateCurrentAccount({
+				id: i.id,
 				bannerId: i.bannerId,
 				bannerUrl: i.bannerUrl,
 				bannerBlurhash: i.bannerBlurhash,
@@ -430,7 +540,7 @@ function changeBanner(ev: PointerEvent) {
 		},
 	}, {
 		text: i18n.ts.fromDrive,
-		icon: 'ti ti-cloud',
+		icon: navigationIcons.drive,
 		action: () => chooseDriveFile({ multiple: false }).then(async files => {
 			if (files[0]) await done(files[0]);
 		}).catch(() => {}),

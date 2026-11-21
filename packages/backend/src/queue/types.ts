@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import type { Antenna } from '@/server/api/endpoints/i/import-antennas.js';
+import type { ExportedAntenna } from '@/misc/antenna-import.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import type { MiAnnouncement } from '@/models/Announcement.js';
 import type { MiNote } from '@/models/Note.js';
@@ -93,7 +93,7 @@ export type DbUserImportJobData = {
 
 export type DBAntennaImportJobData = {
 	user: ThinUser,
-	antenna: Antenna
+	antenna: ExportedAntenna[]
 };
 
 export type DbUserImportToDbJobData = {

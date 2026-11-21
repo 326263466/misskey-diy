@@ -15,32 +15,40 @@ function endpoint() {
 	];
 	const query = {
 		conditions: [] as Record<string, unknown>[],
-		untilId: undefined as string | undefined,
-		count: 5,
+		count: 20,
+		offset: 0,
 		andWhere(condition: Record<string, unknown>) { this.conditions.push(condition); return this; },
-		limit(count: number) { this.count = count; return this; },
+		orderBy() { return this; },
+		clone() { return this; },
+		skip(offset: number) { this.offset = offset; return this; },
+		take(count: number) { this.count = count; return this; },
+		matching() { return channels.filter(channel => this.conditions.every(condition => Object.entries(condition).every(([key, value]) => channel[key as keyof typeof channel] === value))); },
+		async getCount() { return this.matching().length; },
 		async getMany() {
-			return channels.filter(channel => this.conditions.every(condition => Object.entries(condition).every(([key, value]) => channel[key as keyof typeof channel] === value)) && (!this.untilId || channel.id < this.untilId)).slice(0, this.count);
+			return this.matching().slice(this.offset, this.offset + this.count);
 		},
 	};
 	const instance = new OwnedChannels(
 		{ createQueryBuilder: () => query } as never,
-		{ pack: vi.fn(async value => value) } as never,
-		{ makePaginationQuery: (_: unknown, _sinceId: string | undefined, untilId: string | undefined) => { query.untilId = untilId; return query; } } as never,
+		{ packMany: vi.fn(async values => values) } as never,
+		{} as never,
 	);
 	return instance;
 }
 
 test('owned channels defaults to unarchived and only returns the current owner', async () => {
 	const result = await endpoint().exec({}, { id: 'alice' } as never, null);
-	expect(result.map((item: { id: string }) => item.id)).toEqual(['c1']);
+	expect(result.items.map((item: { id: string }) => item.id)).toEqual(['c1']);
+	expect(result).toMatchObject({ total: 1, page: 1, pageSize: 20 });
 });
 
 test('archived owned channels remain discoverable with owner-scoped pagination', async () => {
-	const first = await endpoint().exec({ isArchived: true, limit: 1 }, { id: 'alice' } as never, null);
-	expect(first.map((item: { id: string }) => item.id)).toEqual(['c4']);
-	const second = await endpoint().exec({ isArchived: true, limit: 1, untilId: first[0].id }, { id: 'alice' } as never, null);
-	expect(second.map((item: { id: string }) => item.id)).toEqual(['c2']);
+	const first = await endpoint().exec({ isArchived: true, page: 1, pageSize: 1 }, { id: 'alice' } as never, null);
+	expect(first.items.map((item: { id: string }) => item.id)).toEqual(['c4']);
+	expect(first).toMatchObject({ total: 2, page: 1, pageSize: 1 });
+	const second = await endpoint().exec({ isArchived: true, page: 2, pageSize: 1 }, { id: 'alice' } as never, null);
+	expect(second.items.map((item: { id: string }) => item.id)).toEqual(['c2']);
+	expect(second).toMatchObject({ total: 2, page: 2, pageSize: 1 });
 });
 
 test('rejects non-boolean archive filters', async () => {

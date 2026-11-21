@@ -5,11 +5,25 @@
 
 import type { StoryObj } from '@storybook/vue3';
 import { HttpResponse, http } from 'msw';
+import type * as Misskey from 'misskey-js';
 import search_ from './search.vue';
 import { userDetailed } from '@/../.storybook/fakes.js';
 import { commonHandlers } from '@/../.storybook/mocks.js';
 
 const localUser = userDetailed('someuserid', 'miskist', null, 'Local Misskey User');
+
+const usersSearchHandler = http.post('/api/users/search', async ({ request }) => {
+	const req = await request.json() as Misskey.entities.UsersSearchRequest;
+	const users = [userDetailed(), localUser];
+	const pageSize = req.pageSize ?? 20;
+	const page = Math.min(req.page ?? 1, Math.max(1, Math.ceil(users.length / pageSize)));
+	return HttpResponse.json({
+		items: users.slice((page - 1) * pageSize, page * pageSize),
+		total: users.length,
+		page,
+		pageSize,
+	});
+});
 
 export const Default = {
 	render(args) {
@@ -43,9 +57,7 @@ export const Default = {
 				http.post('/api/users/show', () => {
 					return HttpResponse.json(userDetailed());
 				}),
-				http.post('/api/users/search', () => {
-					return HttpResponse.json([userDetailed(), localUser]);
-				}),
+				usersSearchHandler,
 			],
 		},
 	},
@@ -58,13 +70,12 @@ export const NoteSearchDisabled = {
 	},
 } satisfies StoryObj<typeof search_>;
 
-export const WithUsernameLocal = {
+export const WithNoteType = {
 	...Default,
 
 	args: {
 		...Default.args,
-		username: localUser.username,
-		host: localUser.host,
+		type: 'note',
 	},
 	parameters: {
 		layout: 'fullscreen',
@@ -74,9 +85,7 @@ export const WithUsernameLocal = {
 				http.post('/api/users/show', () => {
 					return HttpResponse.json(localUser);
 				}),
-				http.post('/api/users/search', () => {
-					return HttpResponse.json([userDetailed(), localUser]);
-				}),
+				usersSearchHandler,
 			],
 		},
 	},

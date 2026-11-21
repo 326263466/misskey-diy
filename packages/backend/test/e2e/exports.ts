@@ -19,7 +19,7 @@ describe('export-clips', () => {
 	// XXX: Any better way to get the result?
 	async function pollFirstDriveFile(): Promise<any> {
 		while (true) {
-			const files = (await api('drive/files', {}, alice)).body;
+			const files = (await api('drive/files', {}, alice)).body.items;
 			if (!files.length) {
 				await new Promise(r => setTimeout(r, 100));
 				continue;
@@ -45,14 +45,14 @@ describe('export-clips', () => {
 
 	beforeEach(async () => {
 		// Clean all clips and files of alice
-		const clips = (await api('clips/list', {}, alice)).body;
+		const clips = (await api('clips/list', {}, alice)).body.items;
 		for (const clip of clips) {
 			const res = await api('clips/delete', { clipId: clip.id }, alice);
 			if (res.status !== 204) {
 				throw new Error('Failed to delete clip');
 			}
 		}
-		const files = (await api('drive/files', {}, alice)).body;
+		const files = (await api('drive/files', {}, alice)).body.items;
 		for (const file of files) {
 			const res = await api('drive/files/delete', { fileId: file.id }, alice);
 			if (res.status !== 204) {

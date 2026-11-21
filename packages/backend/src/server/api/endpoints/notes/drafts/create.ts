@@ -165,7 +165,6 @@ export const paramDef = {
 		visibleUserIds: { type: 'array', uniqueItems: true, items: {
 			type: 'string', format: 'misskey:id',
 		} },
-		cw: { type: 'string', nullable: true, minLength: 1, maxLength: CONTENT_LIMITS.noteCw },
 		hashtag: { type: 'string', nullable: true, maxLength: 200 },
 		localOnly: { type: 'boolean', default: false },
 		reactionAcceptance: { type: 'string', nullable: true, enum: [null, 'likeOnly', 'likeOnlyForRemote', 'nonSensitiveOnly', 'nonSensitiveOnlyForLocalLikeOnlyForRemote'], default: null },
@@ -228,7 +227,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				text: ps.text ?? null,
 				replyId: ps.replyId ?? null,
 				renoteId: ps.renoteId ?? null,
-				cw: ps.cw ?? null,
 				hashtag: ps.hashtag ?? null,
 				localOnly: ps.localOnly,
 				reactionAcceptance: ps.reactionAcceptance,

@@ -47,6 +47,15 @@ test('error-only requests return quietly on success and notify once on failure',
 	expect(mocks.toast).toHaveBeenCalledExactlyOnceWith(i18n.ts.somethingHappened, 'error');
 });
 
+test('排队调用显式传入凭证时，两层提示包装器都保留该凭证', async () => {
+	mocks.api.mockResolvedValue({});
+	await misskeyApiWithToast('i/update', { name: 'Updated' }, null, 'saved-token');
+	expect(mocks.api).toHaveBeenLastCalledWith('i/update', { name: 'Updated' }, 'saved-token');
+	await misskeyApiWithErrorToast('chat/conversations/update', { userId: 'peer', hidden: true }, 'saved-token');
+	expect(mocks.api).toHaveBeenLastCalledWith('chat/conversations/update', { userId: 'peer', hidden: true }, 'saved-token');
+	expect(mocks.toast).not.toHaveBeenCalled();
+});
+
 test.each([
 	['chat/rooms/create', () => i18n.ts._chat.roomCreated],
 	['chat/rooms/update', () => i18n.ts.saved],

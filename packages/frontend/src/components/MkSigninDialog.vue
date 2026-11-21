@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@esc="onClose"
 	@closed="emit('closed')"
 >
-	<div :class="$style.root">
+	<div class="_dialogSurface" :class="$style.root">
 		<div :class="$style.header">
 			<div :class="$style.headerText">
 				<i class="ti ti-login-2" :class="$style.headerIcon" aria-hidden="true"></i>
@@ -68,18 +68,17 @@ function onLogin(res: Misskey.entities.SigninFlowResponse & { finished: true }) 
 
 <style lang="scss" module>
 @use '@/styles/window-header.scss' as window-header;
+@use '@/styles/dialog.scss' as dialog;
 
 .root {
+	@include dialog.surface;
 	overflow: auto;
 	margin: auto;
 	position: relative;
 	width: 100%;
 	max-width: 400px;
-	height: 100%;
-	max-height: 450px;
+	max-height: min(450px, 100%);
 	box-sizing: border-box;
-	background: var(--MI_THEME-panel);
-	border-radius: var(--MI-radius);
 }
 
 .header {

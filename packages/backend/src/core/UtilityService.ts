@@ -68,16 +68,14 @@ export class UtilityService {
 
 	@bindThis
 	public concatNoteContentsForKeyWordCheck(content: {
-		cw?: string | null;
 		text?: string | null;
 		pollChoices?: string[] | null;
 		others?: string[] | null;
 	}): string {
 		/**
 		 * ノートの内容を結合してキーワードチェック用の文字列を生成する
-		 * cwとtextは内容が繋がっているかもしれないので間に何も入れずにチェックする
 		 */
-		return `${content.cw ?? ''}${content.text ?? ''}\n${(content.pollChoices ?? []).join('\n')}\n${(content.others ?? []).join('\n')}`;
+		return `${content.text ?? ''}\n${(content.pollChoices ?? []).join('\n')}\n${(content.others ?? []).join('\n')}`;
 	}
 
 	@bindThis

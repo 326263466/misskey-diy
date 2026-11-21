@@ -47,7 +47,7 @@ export const paramDef = {
 		messageId: { type: 'string', format: 'misskey:id' },
 		text: { type: 'string', minLength: 0, maxLength: CONTENT_LIMITS.chatMessage, nullable: true },
 	},
-	required: ['messageId'],
+	required: ['messageId', 'text'],
 } as const;
 
 @Injectable()

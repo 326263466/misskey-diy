@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/vue';
 import { defineComponent } from 'vue';
 import MkLikesDialog from '@/components/MkLikesDialog.vue';
-import type { Paginator } from '@/utility/paginator.js';
+import type { PagedPaginator } from '@/utility/paged-paginator.js';
 
 const mocks = vi.hoisted(() => ({ api: vi.fn() }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: mocks.api }));
@@ -21,7 +21,7 @@ vi.mock('@/i18n.js', () => ({
 
 let modalProps: Record<string, unknown> = {};
 
-function renderDialog(props: Record<string, unknown>, onPaginator?: (paginator: Paginator<'notes/likes'>) => void) {
+function renderDialog(props: Record<string, unknown>, onPaginator?: (paginator: PagedPaginator<'notes/likes'>) => void) {
 	return render(MkLikesDialog, {
 		props: { noteId: 'selected-note', ...props },
 		global: {
@@ -36,7 +36,7 @@ function renderDialog(props: Record<string, unknown>, onPaginator?: (paginator: 
 				MkPagination: defineComponent({
 					props: ['paginator'],
 					setup(props) {
-						onPaginator?.(props.paginator as Paginator<'notes/likes'>);
+						onPaginator?.(props.paginator as PagedPaginator<'notes/likes'>);
 					},
 					template: '<div/>',
 				}),
@@ -48,7 +48,7 @@ function renderDialog(props: Record<string, unknown>, onPaginator?: (paginator: 
 describe('content likes dialog', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		mocks.api.mockResolvedValue([]);
+		mocks.api.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20 });
 	});
 	afterEach(() => cleanup());
 
@@ -67,13 +67,14 @@ describe('content likes dialog', () => {
 	});
 
 	test('loads the selected content target and retains it while paging', async () => {
-		let paginator!: Paginator<'notes/likes'>;
+		let paginator!: PagedPaginator<'notes/likes'>;
 		renderDialog({}, value => { paginator = value; });
 		const like = { id: 'like-id', createdAt: '2026-09-08T00:00:00.000Z', user: { id: 'user-id' } };
-		mocks.api.mockResolvedValueOnce([like]).mockResolvedValueOnce([{ ...like, id: 'older-like' }]);
-		await paginator.init();
-		expect(mocks.api).toHaveBeenNthCalledWith(1, 'notes/likes', { noteId: 'selected-note', limit: 20, allowPartial: true });
-		await paginator.fetchOlder();
-		expect(mocks.api).toHaveBeenLastCalledWith('notes/likes', { noteId: 'selected-note', limit: 30, untilId: 'like-id' });
+		mocks.api.mockResolvedValueOnce({ items: [like], total: 21, page: 1, pageSize: 20 }).mockResolvedValueOnce({ items: [{ ...like, id: 'older-like' }], total: 21, page: 2, pageSize: 20 });
+		await paginator.reload();
+		expect(mocks.api).toHaveBeenNthCalledWith(1, 'notes/likes', { noteId: 'selected-note', page: 1, pageSize: 20 }, undefined, expect.any(AbortSignal));
+		await paginator.setPage(2);
+		expect(mocks.api).toHaveBeenLastCalledWith('notes/likes', { noteId: 'selected-note', page: 2, pageSize: 20 }, undefined, expect.any(AbortSignal));
+		expect(paginator.items.value.map(item => item.id)).toEqual(['older-like']);
 	});
 });

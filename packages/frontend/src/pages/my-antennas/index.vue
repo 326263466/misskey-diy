@@ -5,21 +5,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader contentCard :actions="headerActions">
-	<div class="_pageBody">
-		<MkTip k="antennas" style="margin-bottom: var(--MI-margin);">{{ i18n.ts._antennas.tip }}</MkTip>
-		<MkResult v-if="!error && antennas.length === 0" type="empty" page :loading="fetching">
-			<MkButton type="routerLink" to="/my/antennas/create" primary :class="$style.add"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
-		</MkResult>
-		<MkLoading v-else-if="fetching" page>
-			<MkButton type="routerLink" to="/my/antennas/create" primary :class="$style.add"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
-		</MkLoading>
-		<MkError v-else-if="error" page @retry="_fetch_">
-			<MkButton type="routerLink" to="/my/antennas/create" primary :class="$style.add"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
-		</MkError>
+	<div class="_pageBody _gaps">
+		<MkTip k="antennas">{{ i18n.ts._antennas.tip }}</MkTip>
+		<MkButton type="routerLink" to="/my/antennas/create" primary :class="$style.add"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
+		<MkLoading v-if="fetching && antennas.length === 0" page data-content-loading/>
+		<MkResult v-else-if="!error && antennas.length === 0" type="empty" page/>
+		<MkError v-else-if="error && antennas.length === 0" page @retry="_fetch_"/>
 		<div v-else class="_gaps">
-			<MkButton type="routerLink" to="/my/antennas/create" primary :class="$style.add"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
+			<MkError v-if="error" @retry="_fetch_"/>
 
-			<div class="_gaps">
+			<div :class="$style.antennas">
 				<MkA v-for="antenna in antennas" :key="antenna.id" :class="$style.antenna" :to="`/timeline/antenna/${antenna.id}`">
 					<div class="name"><Mfm :text="antenna.name" :plain="true" :nowrap="true"/></div>
 				</MkA>
@@ -63,6 +58,7 @@ const headerActions = computed(() => [{
 	asFullButton: true,
 	icon: 'ti ti-refresh',
 	text: i18n.ts.reload,
+	loading: fetching.value,
 	handler: () => {
 		antennasCache.delete();
 		_fetch_();
@@ -85,16 +81,24 @@ onActivated(() => {
 	margin: 0 auto;
 }
 
+.antennas {
+	min-width: 0;
+}
+
 .antenna {
 	display: block;
-	padding: var(--MI-cardPadding);
-	border: var(--MI-divider);
-	border-radius: 6px;
+	padding-block: var(--MI-margin);
+
+	& + .antenna { border-top: var(--MI-divider); }
+	&:first-child { padding-top: 0; }
+	&:last-child { padding-bottom: 0; }
 
 	&:hover {
-		border: solid 1px var(--MI_THEME-accent);
+		color: var(--MI_THEME-accent);
 		text-decoration: none;
 	}
+
+	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
 }
 
 .name {

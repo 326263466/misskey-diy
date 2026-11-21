@@ -28,6 +28,7 @@ export const getNoteSummary = (note?: Misskey.entities.Note | Misskey.entities.N
 	 * Renoteの有無を表示するかどうか
 	 */
 	showRenote?: boolean;
+	quoteText?: boolean;
 }): string => {
 	const _opts = Object.assign({
 		showFiles: true,
@@ -51,11 +52,8 @@ export const getNoteSummary = (note?: Misskey.entities.Note | Misskey.entities.N
 	let summary = '';
 
 	// 本文
-	if (note.cw != null) {
-		summary += note.cw;
-	} else {
-		summary += note.text ? note.text : '';
-	}
+	const text = note.text ?? '';
+	summary += opts?.quoteText && text.trim() ? `“${text}”` : text;
 
 	// ファイルが添付されているとき
 	if (_opts.showFiles && (note.files || []).length !== 0) {

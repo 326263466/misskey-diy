@@ -181,8 +181,6 @@ export class ApNoteService {
 		const apMentions = await this.apMentionService.extractApMentions(note.tag, resolver);
 		const apHashtags = extractApHashtags(note.tag);
 
-		const cw = note.summary === '' ? null : note.summary;
-
 		// テキストのパース
 		let text: string | null = null;
 		if (note.source?.mediaType === 'text/x.misskeymarkdown' && typeof note.source.content === 'string') {
@@ -193,6 +191,13 @@ export class ApNoteService {
 			text = this.apMfmService.htmlToMfm(note.content, { tag: note.tag, hasQuote: !!(note._misskey_quote ?? note.quoteUrl) });
 		}
 
+		// A remote summary is ordinary visible content after removing the warning feature.
+		if (typeof note.summary === 'string' && note.summary.trim()) {
+			// Preserve the same raw text previously stored in the warning field, including
+			// literal angle brackets and entities from peers without a source extension.
+			text = [note.summary, text].filter(part => part != null && part !== '').join('\n\n');
+		}
+
 		const poll = await this.apQuestionService.extractPollFromQuestion(note, resolver).catch(() => undefined);
 
 		//#region Contents Check
@@ -200,7 +205,7 @@ export class ApNoteService {
 		/**
 		 * 禁止ワードチェック
 		 */
-		const hasProhibitedWords = this.noteCreateService.checkProhibitedWordsContain({ cw, text, pollChoices: poll?.choices });
+		const hasProhibitedWords = this.noteCreateService.checkProhibitedWordsContain({ text, pollChoices: poll?.choices });
 		if (hasProhibitedWords) {
 			throw new IdentifiableError('689ee33f-f97c-479a-ac49-1b9f8140af99', 'Note contains prohibited words');
 		}
@@ -319,7 +324,6 @@ export class ApNoteService {
 				reply,
 				renote: quote,
 				name: note.name,
-				cw,
 				text,
 				localOnly: false,
 				visibility,

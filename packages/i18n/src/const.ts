@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+export { getPageTitle } from './page-titles.js';
+
 export const languages = [
 	'ar-SA',
 	'ca-ES',
@@ -39,3 +41,8 @@ export const primaries = {
 	'ja': 'JP',
 	'zh': 'CN',
 } as const satisfies Record<string, string>;
+
+export function formatPageTitle(pageTitle: string | null | undefined, siteName: string): string {
+	const title = pageTitle?.trim();
+	return title && title !== siteName ? `${title} - ${siteName}` : siteName;
+}

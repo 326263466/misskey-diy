@@ -8,19 +8,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.primaryLine">
 		<div :class="$style.authorLine">
 			<slot name="avatar"></slot>
-			<div v-if="mock" :class="$style.name">
-				<MkUserName :user="user"/>
-			</div>
-			<MkA v-else v-user-preview="user.id" :class="$style.name" :to="userPage(user)">
-				<MkUserName :user="user"/>
-			</MkA>
-			<div v-if="showAuthorBadge || user.isBot" :class="$style.badges">
-				<div v-if="showAuthorBadge" :class="$style.badge">{{ i18n.ts.author }}</div>
-				<i v-if="user.isBot" v-tooltip="'bot'" class="ti ti-robot" :class="$style.badge" role="img" aria-label="bot"></i>
-			</div>
-			<div v-if="user.badgeRoles && user.badgeRoles.length > 0" :class="$style.badgeRoles">
-				<img v-for="(role, i) in user.badgeRoles" :key="i" v-tooltip="role.name" :class="$style.badgeRole" :src="role.iconUrl!"/>
-			</div>
+			<MkUserNameGroup :user="user">
+				<span v-if="mock" :class="$style.name">
+					<MkUserName :user="user"/>
+				</span>
+				<MkA v-else v-user-preview="user.id" :class="$style.name" :to="userPage(user)">
+					<MkUserName :user="user"/>
+				</MkA>
+			</MkUserNameGroup>
+			<MkUserRoles :user="user" compact/>
+			<span v-if="showAuthorBadge" :class="$style.badge">{{ i18n.ts.author }}</span>
 		</div>
 		<div v-if="!mini && !detailLayout && (showVisibility || note.visibility !== 'public')" :class="$style.meta">
 			<span v-if="!detailLayout && (showVisibility || note.visibility !== 'public')" :title="i18n.ts._visibility[note.visibility]">
@@ -32,9 +29,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<template v-if="detailLayout">
 			<MkTime v-if="showTime" :time="note.createdAt" mode="date" :class="$style.time"/>
-			<span v-if="viewsCount != null" :class="$style.views" :title="i18n.ts.viewsCount"><i class="ti ti-eye" role="img" :aria-label="i18n.ts.viewsCount"></i> {{ viewsCount.toLocaleString() }}</span>
+			<span v-if="viewsCount != null" :class="$style.views" :title="i18n.ts.viewsCount"><i class="ti ti-eye" role="img" :aria-label="i18n.ts.viewsCount"></i><span>{{ viewsCount.toLocaleString() }}</span></span>
 		</template>
-		<div v-else-if="mini && showTime" :class="$style.time"><MkTime :time="note.createdAt" colored/></div>
+		<component :is="mock ? 'span' : 'MkA'" v-else-if="mini && showTime" :class="$style.time" :to="mock ? undefined : `/notes/${note.id}`"><MkTime :time="note.createdAt" colored/></component>
 		<MkA
 			v-if="channel"
 			:class="$style.channelLink"
@@ -44,17 +41,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 			@click.stop
 			@keydown.enter.stop
 		>
-			<i class="ti ti-broadcast" aria-hidden="true"></i>
-			<span :class="$style.channelLabel">{{ i18n.ts.channel }}</span>
+			<i :class="navigationIcons.channels" aria-hidden="true"></i>
 			<span :class="$style.channelName"><Mfm :text="channel.name" :plain="true" :nowrap="true"/></span>
 		</MkA>
 	</div>
 	<div v-if="!mini && !detailLayout && (hasWork || showTime)" :class="$style.secondaryLine">
 		<MkUserWork :user="user" :class="$style.work"/>
 		<span v-if="hasWork && showTime" :class="$style.separator" aria-hidden="true">·</span>
-		<div v-if="showTime" :class="$style.time">
+		<component :is="mock ? 'span' : 'MkA'" v-if="showTime" :class="$style.time" :to="mock ? undefined : `/notes/${note.id}`">
 			<MkTime :time="note.createdAt" colored/>
-		</div>
+		</component>
 	</div>
 </header>
 </template>
@@ -63,9 +59,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, inject } from 'vue';
 import type * as Misskey from 'misskey-js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { userPage } from '@@/js/user.js';
 import { DI } from '@/di.js';
 import MkUserWork from '@/components/MkUserWork.vue';
+import MkUserNameGroup from '@/components/MkUserNameGroup.vue';
+import MkUserRoles from '@/components/MkUserRoles.vue';
 import { useUserProfile } from '@/composables/use-user-profile.js';
 
 const props = withDefaults(defineProps<{
@@ -99,7 +98,7 @@ const channel = computed(() => props.note.channel != null && inChannel?.value !=
 .primaryLine {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--MI-userIdentityGap);
 	min-width: 0;
 	max-width: 100%;
 	white-space: nowrap;
@@ -109,7 +108,7 @@ const channel = computed(() => props.note.channel != null && inChannel?.value !=
 	display: flex;
 	flex: 0 1 auto;
 	align-items: center;
-	gap: 6px;
+	gap: var(--MI-userIdentityGap);
 	min-width: 0;
 	max-width: 100%;
 	overflow: hidden;
@@ -139,19 +138,11 @@ const channel = computed(() => props.note.channel != null && inChannel?.value !=
 	}
 }
 
-.badges {
+.badge {
 	flex-shrink: 0;
-	display: inline-grid;
-	align-items: center;
-	grid-auto-flow: column;
-	grid-auto-columns: 1fr;
-	gap: .5em;
+	display: block;
 	margin: 0;
 	font-size: calc(1em - 2px);
-}
-
-.badge {
-	display: block;
 	line-height: 1.3;
 }
 
@@ -159,7 +150,7 @@ const channel = computed(() => props.note.channel != null && inChannel?.value !=
 	display: flex;
 	flex: 0 1 auto;
 	align-items: center;
-	gap: 4px;
+	gap: var(--MI-userIdentityGap);
 	min-width: 0;
 	max-width: 100%;
 	overflow: hidden;
@@ -170,7 +161,7 @@ const channel = computed(() => props.note.channel != null && inChannel?.value !=
 .secondaryLine {
 	display: flex;
 	align-items: center;
-	gap: 0.18em;
+	gap: var(--MI-userIdentityGap);
 	min-width: 0;
 	margin-top: 1px;
 	color: var(--MI_THEME-fgTransparentWeak);
@@ -210,8 +201,8 @@ const channel = computed(() => props.note.channel != null && inChannel?.value !=
 	display: flex;
 	align-items: center;
 	justify-content: flex-end;
-	gap: 4px;
-	min-width: 0;
+	gap: var(--MI-iconTextGap);
+	min-width: auto;
 	max-width: 50%;
 	margin-left: auto;
 	color: var(--MI_THEME-fgTransparentWeak);
@@ -235,18 +226,10 @@ const channel = computed(() => props.note.channel != null && inChannel?.value !=
 	}
 }
 
-.channelLabel {
-	flex: none;
-
-	&::after {
-		content: "·";
-		margin-left: 4px;
-		opacity: .65;
-	}
-}
-
 .channelName {
 	min-width: 0;
+	width: 0;
+	flex-basis: content;
 	overflow: hidden;
 	color: inherit;
 	text-overflow: ellipsis;
@@ -264,16 +247,20 @@ const channel = computed(() => props.note.channel != null && inChannel?.value !=
 }
 
 .detailLayout .primaryLine {
-	flex-wrap: wrap;
-	gap: 8px 14px;
 	font-size: .9em;
 	line-height: 1.6;
-	white-space: normal;
 }
 
 .detailLayout .name {
 	font-weight: normal;
 	white-space: nowrap;
+}
+
+.detailLayout .time {
+	flex-shrink: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .detailLayout .channelLink {
@@ -284,27 +271,15 @@ const channel = computed(() => props.note.channel != null && inChannel?.value !=
 .views {
 	display: inline-flex;
 	align-items: center;
-	gap: 5px;
+	gap: var(--MI-iconTextGap);
 	white-space: nowrap;
 	font-variant-numeric: tabular-nums;
-}
 
-.badgeRoles {
-	display: flex;
-	align-items: center;
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	margin: 0;
-	font-size: calc(1em - 1px);
-}
-
-.badgeRole {
-	flex-shrink: 0;
-	height: 1.3em;
-
-	& + .badgeRole {
-		margin-left: 0.2em;
+	> span {
+		// 按数字字形居中，避免字体上下留白使数字看起来偏上。
+		text-box-trim: trim-both;
+		text-box-edge: cap alphabetic;
 	}
 }
+
 </style>

@@ -5,23 +5,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <component :is="prefer.s.enablePullToRefresh ? MkPullToRefresh : 'div'" :refresher="() => reloadTimeline()">
-	<MkLoading v-if="paginator.items.value.length === 0 && fetching" :page="pageEmpty"/>
+	<MkLoading v-if="paginator.items.value.length === 0 && fetching" :page="pageEmpty" :data-content-loading="pageEmpty ? '' : undefined"/>
 
 	<MkError v-else-if="paginator.error.value && paginator.items.value.length === 0" :page="pageEmpty" @retry="paginator.init()"/>
 
-	<div v-else-if="paginator.items.value.length === 0" key="_empty_">
+	<div v-else-if="paginator.items.value.length === 0 && !paginator.canFetchOlder.value && !recommendations?.loadError.value" key="_empty_">
 		<slot name="empty" :fetching="fetching"><MkResult type="empty" :text="i18n.ts.noNotes" :page="pageEmpty"/></slot>
 	</div>
 
 	<div v-else ref="rootEl">
-		<div v-if="paginator.queuedAheadItemsCount.value > 0" :class="$style.new">
-			<div :class="$style.newBg1"></div>
-			<div :class="$style.newBg2"></div>
-			<button class="_button" :class="$style.newButton" @click="releaseQueue()"><i class="ti ti-circle-arrow-up"></i> {{ i18n.ts.newNote }}</button>
+		<MkError v-if="paginator.refreshError?.value" @retry="reloadTimeline"/>
+		<div v-if="paginator.queuedAheadItemsCount.value > 0" data-timeline-new-notes :class="$style.new">
+			<button type="button" class="_button" :class="$style.newButton" @click="releaseQueue()"><i class="ti ti-arrow-up" aria-hidden="true"></i> <span aria-live="polite" aria-atomic="true">{{ i18n.tsx.showNNewNotes({ n: paginator.queuedAheadItemsCount.value }) }}</span></button>
 		</div>
 		<component
 			:is="prefer.s.animation ? TransitionGroup : 'div'"
-			:class="[$style.notes, '_card']"
+			:class="[$style.notes, { [$style.plain]: plain, '_card': !plain }]"
 			:enterActiveClass="$style.transition_x_enterActive"
 			:leaveActiveClass="$style.transition_x_leaveActive"
 			:enterFromClass="$style.transition_x_enterFrom"
@@ -29,30 +28,32 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:moveClass="$style.transition_x_move"
 			tag="div"
 		>
-			<template v-for="(note, i) in paginator.items.value" :key="note.id">
-				<div v-if="i > 0 && isSeparatorNeeded(paginator.items.value[i -1].createdAt, note.createdAt)" :class="{ [$style.lastNoteItem]: i === paginator.items.value.length - 1 }" :data-scroll-anchor="note.id">
-					<MkNote :class="[$style.note, { [$style.lastNote]: i === paginator.items.value.length - 1 }]" :note="note" :withHardMute="true"/>
+			<template v-for="(note, i) in paginator.items.value" :key="noteRenderKey(note)">
+				<div v-if="note._shouldInsertAd_" :data-scroll-anchor="note.id">
+					<MkNote :class="[$style.note, { [$style.lastNote]: i === paginator.items.value.length - 1 }]" :note="note" :withHardMute="true" :plain="plain"/>
+					<MkAd/>
 				</div>
-				<div v-else-if="note._shouldInsertAd_" :class="{ [$style.lastNoteItem]: i === paginator.items.value.length - 1 }" :data-scroll-anchor="note.id">
-					<MkNote :class="[$style.note, { [$style.lastNote]: i === paginator.items.value.length - 1 }]" :note="note" :withHardMute="true"/>
-					<div :class="$style.ad">
-						<MkAd edgeToEdge :preferForms="['horizontal', 'horizontal-big']"/>
-					</div>
-				</div>
-				<MkNote v-else :class="[$style.note, { [$style.lastNote]: i === paginator.items.value.length - 1 }]" :note="note" :withHardMute="true" :data-scroll-anchor="note.id"/>
+				<MkNote v-else :class="[$style.note, { [$style.lastNote]: i === paginator.items.value.length - 1 }]" :note="note" :withHardMute="true" :plain="plain" :data-scroll-anchor="note.id"/>
 			</template>
 		</component>
-		<div v-if="paginator.canFetchOlder.value">
-			<MkLoading v-if="paginator.fetchingOlder.value"/>
-			<MkButton v-else-if="paginator.olderError.value" small @click="paginator.fetchOlder">{{ i18n.ts.retry }}</MkButton>
-			<div v-else-if="liveActive && !fetching" v-appear="paginator.fetchOlder" :class="$style.sentinel" aria-hidden="true"></div>
+		<MkResult v-if="recommendations?.loadError.value" type="error" :text="recommendations.loadError.value === 'expired' ? i18n.ts.recommendationExpired : undefined">
+			<MkButton @click="recommendations.retry()">{{ recommendations.loadError.value === 'expired' ? i18n.ts.reload : i18n.ts.retry }}</MkButton>
+		</MkResult>
+		<div :class="$style.loadMore">
+			<template v-if="paginator.canFetchOlder.value">
+				<MkLoading v-if="paginator.fetchingOlder.value" inline showLabel/>
+				<template v-else>
+					<div v-if="liveActive && !fetching && !paginator.olderError.value" v-appear.scroll="fetchOlder" :class="$style.sentinel" aria-hidden="true"></div>
+					<MkButton small :disabled="!liveActive || fetching" @click="fetchOlder">{{ paginator.olderError.value ? i18n.ts.retry : i18n.ts.loadMore }}</MkButton>
+				</template>
+			</template>
 		</div>
 	</div>
 </component>
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, watch, onActivated, onDeactivated, onUnmounted, provide, useTemplateRef, TransitionGroup, onMounted, ref, markRaw } from 'vue';
+import { computed, inject, watch, onActivated, onDeactivated, onUnmounted, provide, useTemplateRef, TransitionGroup, onMounted, ref, markRaw, nextTick } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
 import { useDocumentVisibility } from '@@/js/use-document-visibility.js';
@@ -72,11 +73,14 @@ import MkNote from '@/components/MkNote.vue';
 import { i18n } from '@/i18n.js';
 import { DI } from '@/di.js';
 import { useGlobalEvent } from '@/events.js';
-import { isSeparatorNeeded } from '@/utility/timeline-date-separate.js';
 import { Paginator } from '@/utility/paginator.js';
+import { RecommendationPaginator } from '@/utility/recommendation-paginator.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
+import { flushNoteViews } from '@/composables/use-note-views.js';
 
 const props = withDefaults(defineProps<{
-	src: BasicTimelineType | 'mentions' | 'directs' | 'list' | 'antenna' | 'channel' | 'role';
+	src: BasicTimelineType | 'recommended' | 'mentions' | 'directs' | 'list' | 'antenna' | 'channel' | 'role';
+	recommendationScope?: 'global' | 'local';
 	list?: string;
 	antenna?: string;
 	channel?: string;
@@ -88,12 +92,15 @@ const props = withDefaults(defineProps<{
 	withSensitive?: boolean;
 	onlyFiles?: boolean;
 	pageEmpty?: boolean;
+	plain?: boolean;
 }>(), {
+	recommendationScope: 'global',
 	withRenotes: true,
 	withReplies: false,
 	withSensitive: true,
 	onlyFiles: false,
 	pageEmpty: false,
+	plain: false,
 	sound: false,
 	customSound: null,
 });
@@ -110,7 +117,19 @@ onDeactivated(() => { activated.value = false; });
 
 let paginator: IPaginator<Misskey.entities.Note>;
 
-if (props.src === 'antenna') {
+if (props.src === 'recommended') {
+	paginator = markRaw(new RecommendationPaginator('notes/recommended', {
+		params: () => ({
+			scope: props.recommendationScope,
+			withRenotes: props.withRenotes,
+			withFiles: props.onlyFiles,
+			withSensitive: props.withSensitive,
+		}),
+		limit: 15,
+		useShallowRef: true,
+		beforeFetch: flushNoteViews,
+	}));
+} else if (props.src === 'antenna') {
 	paginator = markRaw(new Paginator('antennas/notes', {
 		computedParams: computed(() => ({
 			antennaId: props.antenna!,
@@ -190,6 +209,28 @@ if (props.src === 'antenna') {
 }
 
 const fetching = computed(() => paginator.fetching.value || paginator.fetchingOlder.value || paginator.fetchingNewer.value);
+const recommendations = paginator instanceof RecommendationPaginator ? paginator : null;
+
+function fetchOlder() {
+	if (!liveActive.value || fetching.value) return;
+	return paginator.fetchOlder();
+}
+
+const noteRenderKeys = new WeakMap<Misskey.entities.Note, number>();
+let nextNoteRenderKey = 0;
+
+function noteRenderKey(note: Misskey.entities.Note) {
+	// 帖子内部保留自己的互动状态；只有接口内容变化才重建该条，未变条目继续复用。
+	if (!noteRenderKeys.has(note)) noteRenderKeys.set(note, ++nextNoteRenderKey);
+	return `${note.id}:${noteRenderKeys.get(note)}`;
+}
+
+let publicationRequest: AbortController | null = null;
+
+// 回到缓存页时保留当前列表，主动刷新或筛选变化再开启推荐会话。
+watch(liveActive, active => {
+	if (!active) publicationRequest?.abort();
+}, { flush: 'sync' });
 
 onMounted(() => {
 	paginator.init();
@@ -204,9 +245,8 @@ onMounted(() => {
 function isTop() {
 	if (scrollContainer == null) return true;
 	if (rootEl.value == null) return true;
-	const scrollTop = scrollContainer.scrollTop;
-	const tlTop = rootEl.value.offsetTop - scrollContainer.offsetTop;
-	return scrollTop <= tlTop;
+	// 两者可能有不同的 offsetParent，按视口位置判断列表顶部。
+	return rootEl.value.getBoundingClientRect().top >= scrollContainer.getBoundingClientRect().top + scrollContainer.clientTop - 1;
 }
 
 let scrollContainer: HTMLElement | null = null;
@@ -226,7 +266,41 @@ watch(rootEl, (el) => {
 	}
 }, { immediate: true });
 
+useGlobalEvent('notePosted', async note => {
+	if (!recommendations || !liveActive.value || paginator.error.value || note.userId !== $i?.id) return;
+	publicationRequest?.abort();
+	if (note.visibility !== 'public' || note.isHidden || note.isDeleted) return;
+	if (note.replyId != null && note.renoteId == null && !note.isPublishedReply) return;
+	if (props.onlyFiles && !note.fileIds?.length) return;
+	if (!props.withRenotes && Misskey.note.isPureRenote(note)) return;
+	if (!props.withSensitive && [...(note.files ?? []), ...(note.renote?.files ?? [])].some(file => file.isSensitive)) return;
+
+	const channelIds = [note.channelId, note.renote?.channelId].filter((id): id is string => id != null);
+	const relatedAuthors = [...new Set([note.reply?.userId, note.renote?.userId].filter((id): id is string => id != null && id !== note.userId))];
+	const request = publicationRequest = new AbortController();
+	if (channelIds.length > 0 || relatedAuthors.length > 0) {
+		try {
+			// 发表成功不代表应在推荐中显示被屏蔽的频道或关联作者。
+			const [mutedChannels, relationships] = await Promise.all([
+				channelIds.length > 0 ? misskeyApi('channels/mute/list', {}, undefined, request.signal) : [],
+				relatedAuthors.length > 0 ? misskeyApi('users/relation', { userId: relatedAuthors }, undefined, request.signal) : [],
+			]);
+			if (request.signal.aborted || !liveActive.value || note.userId !== $i?.id) return;
+			if (mutedChannels.some(channel => channelIds.includes(channel.id))) return;
+			if ((Array.isArray(relationships) ? relationships : [relationships]).some(relation => relation.isMuted || relation.isBlocking || relation.isBlocked)) return;
+		} catch {
+			return;
+		}
+	}
+
+	recommendations.prepend(note);
+	void nextTick(() => {
+		if (liveActive.value && rootEl.value) scrollToTop(rootEl.value);
+	});
+});
+
 onUnmounted(() => {
+	publicationRequest?.abort();
 	if (scrollContainer) {
 		scrollContainer.removeEventListener('scroll', onScrollContainerScroll);
 	}
@@ -260,7 +334,7 @@ const POLLING_INTERVAL =
 	prefer.s.pollingInterval === 3 ? MIN_POLLING_INTERVAL :
 	MIN_POLLING_INTERVAL;
 
-if (!store.s.realtimeMode) {
+if (props.src !== 'recommended' && !store.s.realtimeMode) {
 	// TODO: 先頭のノートの作成日時が1日以上前であれば流速が遅いTLと見做してインターバルを通常より延ばす
 	useInterval(async () => {
 		if (!liveActive.value) return;
@@ -284,6 +358,17 @@ useGlobalEvent('noteDeleted', (noteId) => {
 	paginator.removeItem(noteId);
 });
 
+useGlobalEvent('noteEdited', (noteId, content) => {
+	if (content.channelId === undefined) return;
+	if (props.src === 'channel' && content.channelId !== props.channel) {
+		paginator.removeItem(noteId);
+		return;
+	}
+	// 同步尚未显示的队列条目；保留现有对象，避免重建帖子而丢掉实时互动状态。
+	const fields = Object.fromEntries(Object.entries(content).filter(([, value]) => value !== undefined));
+	paginator.updateItem(noteId, note => Object.assign(note, fields));
+});
+
 useGlobalEvent('noteRemovedFromAntenna', (antennaId, noteId) => {
 	if (props.src === 'antenna' && props.antenna === antennaId) {
 		paginator.removeItem(noteId);
@@ -297,6 +382,10 @@ function releaseQueue() {
 }
 
 function prepend(note: Misskey.entities.Note & MisskeyEntity) {
+	if (paginator.fetching.value) {
+		paginator.enqueue(note);
+		return;
+	}
 	adInsertionCounter++;
 
 	if (instance.notesPerOneAd > 0 && adInsertionCounter % instance.notesPerOneAd === 0) {
@@ -319,7 +408,11 @@ function prepend(note: Misskey.entities.Note & MisskeyEntity) {
 	}
 }
 
-const stream = store.s.realtimeMode ? useStream() : null;
+const stream = props.src !== 'recommended' && store.s.realtimeMode ? useStream() : null;
+
+watch(() => paginator.fetching.value, loading => {
+	if (!loading && liveActive.value && isTop() && !isPausingUpdate) paginator.releaseQueue();
+});
 
 const connections = {
 	antenna: null as Misskey.IChannelConnection<Misskey.Channels['antenna']> | null,
@@ -421,34 +514,31 @@ watch(() => [props.list, props.antenna, props.channel, props.role, props.withRen
 		connectChannel();
 	}
 });
-watch(() => props.withSensitive, reloadTimeline);
+watch(() => [props.withSensitive, ...(props.src === 'recommended' ? [props.recommendationScope, props.withRenotes, props.onlyFiles] : [])], reloadTimeline);
 
 onUnmounted(() => {
 	disconnectChannel();
 });
 
 function reloadTimeline() {
-	return new Promise<void>((res) => {
-		adInsertionCounter = 0;
-
-		paginator.reload().then(() => {
-			res();
-		});
-	});
+	adInsertionCounter = 0;
+	publicationRequest?.abort();
+	return paginator.reload();
 }
 
 defineExpose({
 	reloadTimeline,
+	refreshing: paginator.fetching,
 });
 </script>
 
 <style lang="scss" module>
 .transition_x_move {
-	transition: transform 0.7s cubic-bezier(0.23, 1, 0.32, 1);
+	transition: transform 200ms cubic-bezier(.2, 0, 0, 1);
 }
 
 .transition_x_enterActive {
-	transition: transform 0.7s cubic-bezier(0.23, 1, 0.32, 1), opacity 0.7s cubic-bezier(0.23, 1, 0.32, 1);
+	transition: transform 200ms cubic-bezier(.2, 0, 0, 1), opacity 200ms ease;
 
 	&.note,
 	.note {
@@ -458,12 +548,12 @@ defineExpose({
 }
 
 .transition_x_leaveActive {
-	transition: height 0.2s cubic-bezier(0,.5,.5,1), opacity 0.2s cubic-bezier(0,.5,.5,1);
+	transition: height 120ms ease, opacity 120ms ease;
 }
 
 .transition_x_enterFrom {
 	opacity: 0;
-	transform: translateY(max(-64px, -100%));
+	transform: translateY(-8px);
 }
 
 @supports (interpolate-size: allow-keywords) {
@@ -477,6 +567,19 @@ defineExpose({
 	opacity: 0;
 }
 
+@media (prefers-reduced-motion: reduce) {
+	.transition_x_move,
+	.transition_x_enterActive,
+	.transition_x_leaveActive {
+		transition: none;
+	}
+
+	.transition_x_enterFrom {
+		opacity: 1;
+		transform: none;
+	}
+}
+
 .notes {
 	container-type: inline-size;
 	background: var(--MI_THEME-panel);
@@ -484,89 +587,52 @@ defineExpose({
 	overflow: clip;
 }
 
+.notes.plain {
+	background: transparent;
+	border-radius: 0;
+	overflow: visible;
+
+	.note {
+		padding-block: var(--MI-cardPadding);
+	}
+
+	> .note:first-child,
+	> div:first-child > .note {
+		padding-top: 0;
+	}
+
+}
+
 .note {
 	position: relative;
 	border-radius: 0;
-
-	&:hover {
-		z-index: 1;
-		background: var(--MI_THEME-panelHighlight);
-		box-shadow: 0 4px 16px color-mix(in srgb, var(--MI_THEME-shadow) 35%, transparent);
-	}
 
 	&:active {
 		background: color-mix(in srgb, var(--MI_THEME-panelHighlight) 72%, var(--MI_THEME-panel));
 	}
 }
 
-.note:not(:empty):not(.lastNote) {
+.note:not(:empty) {
 	border-bottom: var(--MI-divider);
 }
 
-.lastNote {
-	border-bottom: none;
-}
-
-.lastNoteItem > .ad {
-	border-bottom: none;
+.note.lastNote {
+	border-bottom-color: transparent;
 }
 
 .new {
-	--gapFill: 0.5px; // 上位ヘッダーの高さにフォントの関係などで少数が含まれると、レンダリングエンジンによっては隙間が表示されてしまうため、隙間を隠すために少しずらす
-
+	--gapFill: 0.5px;
 	position: sticky;
 	top: calc(var(--MI-stickyTop, 0px) - var(--gapFill));
 	z-index: 1000;
-	width: 100%;
-	box-sizing: border-box;
-	padding: calc(10px + var(--gapFill)) 0 10px 0;
-}
-
-// 疑似progressive blur
-.newBg1, .newBg2 {
-	position: absolute;
-	top: 0;
-	left: 0;
-	right: 0;
-	bottom: 0;
-}
-
-.newBg1 {
-	height: 100%;
-	-webkit-backdrop-filter: var(--MI-blur, blur(2px));
-	backdrop-filter: var(--MI-blur, blur(2px));
-	mask-image: linear-gradient( // 疑似Easing Linear Gradients
-		to top,
-		rgb(0 0 0 / 0%) 0%,
-		rgb(0 0 0 / 4.9%) 7.75%,
-		rgb(0 0 0 / 10.4%) 11.25%,
-		rgb(0 0 0 / 45%) 23.55%,
-		rgb(0 0 0 / 55%) 26.45%,
-		rgb(0 0 0 / 89.6%) 38.75%,
-		rgb(0 0 0 / 95.1%) 42.25%,
-		rgb(0 0 0 / 100%) 50%
-	);
-}
-
-.newBg2 {
-	height: 75%;
-	-webkit-backdrop-filter: var(--MI-blur, blur(4px));
-	backdrop-filter: var(--MI-blur, blur(4px));
-	mask-image: linear-gradient( // 疑似Easing Linear Gradients
-		to top,
-		rgb(0 0 0 / 0%) 0%,
-		rgb(0 0 0 / 4.9%) 15.5%,
-		rgb(0 0 0 / 10.4%) 22.5%,
-		rgb(0 0 0 / 45%) 47.1%,
-		rgb(0 0 0 / 55%) 52.9%,
-		rgb(0 0 0 / 89.6%) 77.5%,
-		rgb(0 0 0 / 95.1%) 91.9%,
-		rgb(0 0 0 / 100%) 100%
-	);
+	height: 0;
+	pointer-events: none;
 }
 
 .newButton {
 	position: relative;
+	top: calc(10px + var(--gapFill));
+	pointer-events: auto;
 	display: block;
 	padding: 6px 12px;
 	border-radius: 999px;
@@ -585,15 +651,21 @@ defineExpose({
 	}
 }
 
-.ad {
-	border-bottom: var(--MI-divider);
-
-	&:empty {
-		display: none;
-	}
+.loadMore {
+	// 末页保留占位，避免贴底时因容器缩短而跳动。
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 64px;
+	padding-block: 4px;
+	box-sizing: border-box;
 }
 
 .sentinel {
+	position: absolute;
+	inset-inline: 0;
+	bottom: 0;
 	height: 1px;
 }
 

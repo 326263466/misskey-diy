@@ -10,7 +10,7 @@ import Connection from '@/server/api/stream/Connection.js';
 async function createConnection() {
 	const subscriber = new EventEmitter();
 	const ws = Object.assign(new EventEmitter(), { send: vi.fn(), readyState: 1 });
-	const connection = new Connection({} as never, {} as never, {} as never, {} as never, {} as never, { ugcVisibilityForVisitor: 'public' } as never, { user: null, token: null });
+	const connection = new Connection({} as never, {} as never, {} as never, {} as never, {} as never, { loginRequired: false } as never, { user: null, token: null });
 	await connection.listen(subscriber, ws as never);
 	return {
 		connection,

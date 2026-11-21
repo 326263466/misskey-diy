@@ -4,18 +4,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<!-- 已关注、已申请时悬停切换为撤销文案，提示再次点击的结果；全站关注按钮统一这一形式，不另加提示框。 -->
 <button
 	ref="rootEl"
+	type="button"
 	class="_button"
 	:class="[$style.root, { [$style.large]: large }]"
 	:data-state="state"
 	:aria-label="buttonLabel"
 	:aria-busy="wait"
 	:disabled="wait"
-	@click="onClick"
+	@click.stop="onClick"
 >
-	<span :class="$style.labels" :data-hover-label="hoverLabel"><span :class="$style.label">{{ label }}</span></span>
+	<span :class="$style.labels">
+		<span :class="[$style.label, { [$style.hidden]: state !== 'follow' }]" :aria-hidden="state !== 'follow'"><i class="ti ti-plus" aria-hidden="true"></i>{{ i18n.ts.follow }}</span>
+		<span :class="[$style.label, { [$style.hidden]: state !== 'following' }]" :aria-hidden="state !== 'following'">{{ i18n.ts.youFollowing }}</span>
+		<span v-if="state === 'pending'" :class="$style.label">{{ i18n.ts.followRequestSent }}</span>
+	</span>
 </button>
 </template>
 
@@ -51,11 +55,6 @@ const isFollowing = ref(props.user.isFollowing);
 const hasPendingFollowRequestFromYou = ref(props.user.hasPendingFollowRequestFromYou);
 const wait = ref(false);
 const state = computed(() => hasPendingFollowRequestFromYou.value ? 'pending' : isFollowing.value ? 'following' : 'follow');
-const label = computed(() => hasPendingFollowRequestFromYou.value ? i18n.ts.followRequestSent
-	: isFollowing.value ? i18n.ts.youFollowing
-	: props.user.isLocked ? i18n.ts.followRequest : i18n.ts.follow);
-const hoverLabel = computed(() => hasPendingFollowRequestFromYou.value ? i18n.ts.cancelFollowRequest
-	: isFollowing.value ? i18n.ts.unfollow : undefined);
 const buttonLabel = computed(() => hasPendingFollowRequestFromYou.value ? i18n.ts.followRequestPending
 	: isFollowing.value ? i18n.ts.unfollow
 	: props.user.isLocked ? i18n.ts.followRequest : i18n.ts.follow);
@@ -181,10 +180,11 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" module>
-// 关注为主题色实心按钮；关注中、已申请为灰底，悬停变为警示色并显示撤销文案。
+// 使用淡色区分关注状态，悬停时保持状态文案。
 .root {
 	position: relative;
 	display: inline-flex;
+	flex-shrink: 0;
 	align-items: center;
 	justify-content: center;
 	min-width: 64px;
@@ -194,12 +194,12 @@ onBeforeUnmount(() => {
 	border-radius: 999px;
 	font-size: 13px;
 	white-space: nowrap;
-	color: var(--MI_THEME-fgOnAccent);
-	background: var(--MI_THEME-accent);
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-accentedBg);
 	transition: background-color .15s ease, color .15s ease;
 
 	&:not(:disabled):hover {
-		background: hsl(from var(--MI_THEME-accent) h s calc(l + 6));
+		background: color-mix(in srgb, var(--MI_THEME-accent) 16%, var(--MI_THEME-panel));
 	}
 
 	&:focus-visible {
@@ -223,33 +223,24 @@ onBeforeUnmount(() => {
 		color: var(--MI_THEME-fg);
 		background: var(--MI_THEME-buttonBg);
 
-		&:not(:disabled):is(:hover, :focus-visible) {
-			color: var(--MI_THEME-error);
-			background: color-mix(in srgb, var(--MI_THEME-error) 10%, var(--MI_THEME-buttonBg));
+		&:not(:disabled):hover {
+			background: var(--MI_THEME-buttonHoverBg);
 		}
 	}
-
-	&:not(:disabled):is(:hover, :focus-visible) > .labels[data-hover-label] {
-		> .label { visibility: hidden; }
-		&::after { visibility: visible; }
-	}
 }
 
-// 两种文案叠在同一格内，按钮宽度取较宽者，悬停切换时不跳动。
-.labels {
-	display: inline-grid;
-	place-items: center;
+.labels { display: grid; }
 
-	> .label,
-	&::after {
-		grid-area: 1 / 1;
-	}
-
-	&::after {
-		content: attr(data-hover-label);
-		visibility: hidden;
-	}
+.label {
+	grid-area: 1 / 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
 }
+
+// 两种状态共同决定列宽，切换关注状态不改变按钮尺寸。
+.hidden { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
 	.root { transition: none; }

@@ -37,16 +37,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkStickyContainer>
 				<template #header>
 					<div :class="$style.tabBar">
-						<MkTab
-							v-model="tab"
+						<MkTabs
+							v-model:tab="tab"
 							:tabs="[
-								{ key: 'users', label: i18n.ts.users },
-								{ key: 'notes', label: i18n.ts.notes },
-								{ key: 'all', label: i18n.ts.all },
+								{ key: 'users', title: i18n.ts.users },
+								{ key: 'notes', title: i18n.ts.notes },
+								{ key: 'all', title: i18n.ts.all },
 							]"
 							:class="$style.tabCard"
-						>
-						</MkTab>
+						/>
 					</div>
 				</template>
 				<div v-if="tab === 'users'" :class="[$style.users, '_margin']" style="padding-bottom: var(--MI-margin);">
@@ -75,7 +74,7 @@ import { i18n } from '@/i18n.js';
 import MkUserInfo from '@/components/MkUserInfo.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import MkNote from '@/components/MkNote.vue';
-import MkTab from '@/components/MkTab.vue';
+import MkTabs from '@/components/MkTabs.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkQrReadRawViewer from '@/pages/qr.read.raw-viewer.vue';
 

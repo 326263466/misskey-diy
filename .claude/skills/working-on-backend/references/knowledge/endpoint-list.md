@@ -1,50 +1,50 @@
-# `endpoint-list.ts` への登録
+# 注册到 `endpoint-list.ts`
 
-新規 API endpoint を追加する際の **最大の落とし穴**。エンドポイントは glob 自動収集されないため、ここへの 1 行追加を忘れると 404 になる。
+新增 API endpoint 时的 **最大陷阱**。端点不会通过 glob 自动收集，因此遗漏在此新增 1 行会导致 404。
 
-## なぜ必要か
+## 为什么需要
 
-[`packages/backend/src/server/api/EndpointsModule.ts`](../../../../../packages/backend/src/server/api/EndpointsModule.ts) が [`endpoint-list.ts`](../../../../../packages/backend/src/server/api/endpoint-list.ts) の全エクスポートを `Object.entries()` で反復し、NestJS provider (`provide: 'ep:<path>'`) を生成している。**このリストが API ルーティングの単一の真実** で、ここに無いものは存在しないものとして扱われる。
+[`packages/backend/src/server/api/EndpointsModule.ts`](../../../../../packages/backend/src/server/api/EndpointsModule.ts) 对 [`endpoint-list.ts`](../../../../../packages/backend/src/server/api/endpoint-list.ts) 的全部导出通过 `Object.entries()` 进行遍历，生成 NestJS provider (`provide: 'ep:<path>'`)。**这个列表是 API 路由的唯一事实来源**，不在列表中的内容会被视为不存在。
 
-## 登録方法
+## 注册方法
 
-[endpoint-list.ts](../../../../../packages/backend/src/server/api/endpoint-list.ts) の **同カテゴリ内** に 1 行追加する:
+在 [endpoint-list.ts](../../../../../packages/backend/src/server/api/endpoint-list.ts) 的 **同一类别内** 新增 1 行:
 
 ```ts
 export * as '<category>/<name>' from './endpoints/<category>/<name>.js';
 ```
 
-`<category>` は機能領域 (`notes`, `users`, `admin/announcements` 等)、`<name>` はエンドポイント名 (`create`, `show`, `delete` 等)。両方ともケバブケース / スラッシュ区切りで、ファイルシステムのパス構造と一致する。
+`<category>` 是功能领域 (`notes`, `users`, `admin/announcements` 等)，`<name>` 是端点名称 (`create`, `show`, `delete` 等)。两者都使用短横线命名 / 斜杠分隔，与文件系统的路径结构一致。
 
-例: `endpoints/notes/create.ts` を追加するなら:
+例: 新增 `endpoints/notes/create.ts` 时:
 
 ```ts
 export * as 'notes/create' from './endpoints/notes/create.js';
 ```
 
-## 並び順
+## 排序
 
-**並び順は厳密ではない**。同じディレクトリ (例: `admin/queue/*`) の中でも、アルファベット順ではなく追加された経緯どおりの順になっている箇所が多い。
+**排序并不严格**。即使同一目录内 (例: `admin/queue/*`)，也有许多地方按历史新增顺序排列，而非字母顺序。
 
-- **新規追加**: 同カテゴリ内の末尾に追加すれば OK
-- **既存近傍**: 同カテゴリ内の関連エンドポイントの近くに置く判断もあり
-- **過度に整理しない**: 既存の並びを全部 sort し直すような PR は不要 (review コストだけ増える)
+- **新增**: 添加到同一类别的末尾就 OK
+- **既有邻近位置**: 也可以选择放在同一类别中相关端点的附近
+- **不要过度整理**: 无需创建将既有顺序全部重新 sort 的 PR (只会增加 review 成本)
 
-## 登録確認
+## 确认注册
 
-ファイルを追加した後、grep で 1 行存在することを確認する:
+新增文件后，使用 grep 确认该 1 行存在:
 
 ```bash
 grep -F "'<category>/<name>'" packages/backend/src/server/api/endpoint-list.ts
 ```
 
-ヒットしなければ登録漏れ。
+没有匹配结果时，说明遗漏注册。
 
-## 既存例 (登録漏れに気づくための grep 例)
+## 既有示例 (用于发现注册遗漏的 grep 示例)
 
-`endpoint-list.ts` の冒頭コメントに「このリストが API ルーティングの単一の真実」という旨が記載されている。新規開発時はこのファイルを開いてカテゴリ単位の構造を把握してから新規 endpoint ファイルを書くのが効率的。
+`endpoint-list.ts` 的开头注释说明了“这个列表是 API 路由的唯一事实来源”。新开发时，先打开此文件了解类别结构，再编写新 endpoint 文件更高效。
 
-## 関連
+## 相关
 
-- 新規 endpoint 追加の全手順 → [tasks/adding-api-endpoint.md](../tasks/adding-api-endpoint.md)
-- NestJS DI / module 構造 → [nestjs-di.md](nestjs-di.md)
+- 新增 endpoint 的完整步骤 → [tasks/adding-api-endpoint.md](../tasks/adding-api-endpoint.md)
+- NestJS DI / module 结构 → [nestjs-di.md](nestjs-di.md)

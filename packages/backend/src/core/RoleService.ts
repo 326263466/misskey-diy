@@ -344,35 +344,53 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	}
 
 	@bindThis
-	public async getUserRoles(userId: MiUser['id']) {
-		const roles = await this.rolesCache.fetch(() => this.rolesRepository.findBy({}));
-		const assigns = await this.getUserAssigns(userId);
-		const assignedRoles = roles.filter(r => assigns.map(x => x.roleId).includes(r.id));
-		const user = roles.some(r => r.target === 'conditional') ? await this.cacheService.findUserById(userId) : null;
+	public async getUserRoles(userId: MiUser['id'], options?: { fresh?: boolean; user?: MiUser }) {
+		const roles = options?.fresh ? await this.rolesRepository.findBy({}) : await this.getRoles();
+		const assigns = options?.fresh ? await this.roleAssignmentsRepository.findBy({ userId }) : await this.getUserAssigns(userId);
+		const user = roles.some(r => r.target === 'conditional')
+			? options?.user ?? (options?.fresh ? await this.usersRepository.findOneByOrFail({ id: userId }) : await this.cacheService.findUserById(userId))
+			: null;
+		return this.resolveUserRoles(roles, assigns, user);
+	}
+
+	private resolveUserRoles(roles: MiRole[], assigns: MiRoleAssignment[], user: MiUser | null): MiRole[] {
+		const now = Date.now();
+		const roleIds = new Set(assigns.filter(a => a.expiresAt == null || a.expiresAt.getTime() > now).map(a => a.roleId));
+		const assignedRoles = roles.filter(r => roleIds.has(r.id));
 		const matchedCondRoles = roles.filter(r => r.target === 'conditional' && this.evalCond(user!, assignedRoles, r.condFormula));
 		return [...assignedRoles, ...matchedCondRoles];
+	}
+
+	/** Resolve a packing batch without a query for every uncached user's assignments. */
+	@bindThis
+	public async getUserRolesMany(users: MiUser[]): Promise<Map<MiUser['id'], MiRole[]>> {
+		const uniqueUsers = [...new Map(users.map(user => [user.id, user])).values()];
+		if (uniqueUsers.length === 0) return new Map();
+		const roles = await this.getRoles();
+		const assignsByUserId = new Map<MiUser['id'], MiRoleAssignment[]>();
+		const missingUserIds: MiUser['id'][] = [];
+		for (const user of uniqueUsers) {
+			const cached = this.roleAssignmentByUserIdCache.get(user.id);
+			if (cached !== undefined) assignsByUserId.set(user.id, cached);
+			else missingUserIds.push(user.id);
+		}
+		if (missingUserIds.length > 0) {
+			for (const userId of missingUserIds) assignsByUserId.set(userId, []);
+			const assigns = await this.roleAssignmentsRepository.findBy({ userId: In(missingUserIds) });
+			for (const assign of assigns) assignsByUserId.get(assign.userId)!.push(assign);
+			for (const userId of missingUserIds) this.roleAssignmentByUserIdCache.set(userId, assignsByUserId.get(userId)!);
+		}
+		return new Map(uniqueUsers.map(user => [user.id, this.resolveUserRoles(roles, assignsByUserId.get(user.id)!, user)]));
 	}
 
 	/**
 	 * 指定ユーザーのバッジロール一覧取得
 	 */
 	@bindThis
-	public async getUserBadgeRoles(userId: MiUser['id']) {
-		const now = Date.now();
-		let assigns = await this.roleAssignmentByUserIdCache.fetch(userId, () => this.roleAssignmentsRepository.findBy({ userId }));
-		// 期限切れのロールを除外
-		assigns = assigns.filter(a => a.expiresAt == null || (a.expiresAt.getTime() > now));
-		const roles = await this.rolesCache.fetch(() => this.rolesRepository.findBy({}));
-		const assignedRoles = roles.filter(r => assigns.map(x => x.roleId).includes(r.id));
-		const assignedBadgeRoles = assignedRoles.filter(r => r.asBadge);
-		const badgeCondRoles = roles.filter(r => r.asBadge && (r.target === 'conditional'));
-		if (badgeCondRoles.length > 0) {
-			const user = roles.some(r => r.target === 'conditional') ? await this.cacheService.findUserById(userId) : null;
-			const matchedBadgeCondRoles = badgeCondRoles.filter(r => this.evalCond(user!, assignedRoles, r.condFormula));
-			return [...assignedBadgeRoles, ...matchedBadgeCondRoles];
-		} else {
-			return assignedBadgeRoles;
-		}
+	public async getUserBadgeRoles(userId: MiUser['id'], options?: { fresh?: boolean; user?: MiUser }) {
+		// 佩戴写入直接核对数据库，避免已撤销的角色仍被缓存允许。
+		const roles = await this.getUserRoles(userId, options);
+		return [...new Map(roles.filter(role => role.asBadge).map(role => [role.id, role])).values()];
 	}
 
 	@bindThis

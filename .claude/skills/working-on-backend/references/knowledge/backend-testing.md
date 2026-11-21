@@ -1,86 +1,77 @@
-# 后端测试前提和写法
+# Backend 测试的前提与写法
 
-代理在交接和验证记录中统一使用简体中文。命令、路径、代码和已有测试名称保持原样。
+本文将 Misskey backend 的测试结构、`.config/test.yml` 的前提，以及 e2e 测试辅助函数汇总为 1 个页面。
 
-Misskey backend のテスト構成、`.config/test.yml` の前提、e2e テストのヘルパー関数集を 1 つにまとめたページ。
-
-## 目次
+## 目录
 
 - [前提: `.config/test.yml`](#前提-configtestyml)
-- [テスト種別と実行コマンド](#テスト種別と実行コマンド)
-- [e2e テストの配置](#e2e-テストの配置)
-- [共通 setup](#共通-setup)
-- [`api()` ヘルパー](#api-ヘルパー)
+- [测试类型与运行命令](#测试类型与运行命令)
+- [e2e 测试位置](#e2e-测试位置)
+- [公共 setup](#公共-setup)
+- [`api()` 辅助函数](#api-辅助函数)
 - [`signup()` / `post()` / `uploadFile()` 等](#signup--post--uploadfile-等)
-- [ローカル DB / Redis](#ローカル-db--redis)
+- [本地 DB / Redis](#本地-db--redis)
 
 ## 前提: `.config/test.yml`
 
-backend のテストスクリプト (`test` / `test:e2e` / `test:fed`) はすべて内部で `cross-env NODE_ENV=test pnpm compile-config` を実行し、`.config/test.yml` を読み込む ([packages/backend/package.json](../../../../../packages/backend/package.json), [packages/backend/scripts/compile_config.js](../../../../../packages/backend/scripts/compile_config.js))。**未作成だとテスト自体が起動しない**。
+backend 的测试脚本 (`test` / `test:e2e` / `test:fed`) 都会读取 `.config/test.yml`。**未创建时，测试本身无法启动。**
 
-未作成なら以下を 1 回だけ手動コピーする (どちらでも可):
+尚未创建时，手动复制 1 次即可 (以下任选其一):
 
 ```bash
 ncp .github/misskey/test.yml .config/test.yml
-# または
+# 或者
 cp .github/misskey/test.yml .config/test.yml
 ```
 
-補足:
+补充:
 
-- ルートの `pnpm start:test` (Playwright 用にテストサーバーを起動するコマンド) を使う経路では実行時に `ncp` で自動コピーされる ([package.json](../../../../../package.json))。それ以外で backend テストを直接走らせる時は上記の手動コピーが必要
-- すでに `.config/test.yml` があれば各テストスクリプトの内部 `compile-config` で十分なので、追加で `pnpm --filter backend compile-config` を叩く必要はない
-- `pnpm start:test` は backend e2e テスト (`pnpm --filter backend test:e2e`) の前提ではない (ポート競合の元になるため使わないこと)
+- 使用根目录 `pnpm start:test` (为 Playwright 启动测试服务器的命令) 的流程，会在运行时通过 `ncp` 自动复制配置 ([package.json](../../../../../package.json))。通过其他方式直接运行 backend 测试时，需要先进行上述手动复制
+- `pnpm start:test` 不是 backend e2e 测试 (`pnpm --filter backend test:e2e`) 的前提 (可能造成端口冲突，请勿使用)
 
-## テスト種別と実行コマンド
+## 测试类型与运行命令
 
-先按 [AGENTS.md](../../../../../AGENTS.md#测试与执行效率) 判断风险，再选择相关文件。已有覆盖充分时不新增测试；必要检查通过后停止，不例行追加全包测试、覆盖率或构建。
-
-| 種別 | 設定ファイル | 実行コマンド |
+| 类型 | 配置文件 | 运行命令 |
 | --- | --- | --- |
-| Unit | `packages/backend/vitest.config.unit.ts` | `pnpm --filter backend test --run test/unit/<file>.ts` |
-| E2E (HTTP / DB，按需) | `packages/backend/vitest.config.e2e.ts` | `pnpm --filter backend test:e2e --run test/e2e/<file>.ts` |
-| Federation（按需） | `packages/backend/vitest.config.fed.ts` | `pnpm --filter backend test:fed --run test-federation/test/<file>.test.ts` |
+| Unit | `packages/backend/vitest.config.unit.ts` | `pnpm --filter backend test` |
+| E2E (HTTP / DB) | `packages/backend/vitest.config.e2e.ts` | `pnpm --filter backend test:e2e` |
+| Federation | `packages/backend/vitest.config.fed.ts` | `pnpm --filter backend test:fed` |
 
-将 `<file>` 换成实际文件，可一次传入多个路径或用 `-t` 筛选用例。省略路径会运行整套测试。`test` 和 `test:e2e` 会先构建，因此将同类相关文件合并到一次调用中。
+- 位置: `packages/backend/test/` 下
+- 覆盖率: `pnpm --filter backend test-and-coverage`
 
-只改测试且本次会话已确认对应构建产物和测试配置是最新的，才可直接运行 runner，避免重复构建。例如 unit：`pnpm --filter backend exec cross-env NODE_ENV=test vitest --run --config vitest.config.unit.ts test/unit/<file>.ts`。源码、依赖、构建模式或配置变动后仍须使用正常脚本，不能用陈旧产物验证。不要省略 `NODE_ENV=test` 或使用开发数据库。
+## e2e 测试位置
 
-- 配置: `packages/backend/test/` 配下
-- カバレッジ: `pnpm --filter backend test-and-coverage`
-
-## e2e テストの配置
-
-`packages/backend/test/e2e/` の現状ファイル例:
+`packages/backend/test/e2e/` 的当前文件示例:
 
 ```
-note.ts            ノート関連 (作成・renote・visibility・添付ファイル等)
-users.ts           ユーザー関連
-timelines.ts       タイムライン
-drive.ts           ドライブ (アップロード/ダウンロード)
-clips.ts           クリップ
-oauth.ts           OAuth フロー
+note.ts            帖子相关 (创建・renote・visibility・附件等)
+users.ts           用户相关
+timelines.ts       时间线
+drive.ts           网盘 (上传/下载)
+clips.ts           收藏夹
+oauth.ts           OAuth 流程
 streaming.ts       WebSocket
-api.ts             API レイヤ全般 (認証・レート制限など)
-api-visibility.ts  公開範囲チェック
-endpoints.ts       上記カテゴリに収まらない雑多なもの
+api.ts             API 层整体 (认证・速率限制等)
+api-visibility.ts  可见范围检查
+endpoints.ts       不属于上述类别的其他内容
 2fa.ts             2FA
 block.ts / mute.ts / antennas.ts / clips.ts / move.ts / nodeinfo.ts / ...
 ```
 
-**`admin.ts` は存在しない**。admin 系エンドポイントの e2e は `api.ts` (API レイヤ挙動として) または `endpoints.ts` (雑多枠) に置くのが現実的。
+**`admin.ts` 不存在**。admin 类端点的 e2e 放在 `api.ts` (作为 API 层行为) 或 `endpoints.ts` (其他类别) 更现实。
 
-### 判断ルール
+### 判断规则
 
-1. 先检查现有覆盖。仅在权限、资金、持久化、并发或错误分支等关键行为缺少覆盖时补最小用例；不因新增 endpoint 就机械新增 e2e。
-2. 需要补用例时优先放入既有分类文件（如 `note.ts`、`users.ts`）；没有合适分类再考虑 `endpoints.ts`。
-3. 只有独立行为需要单独组织时才新建文件，不以行数作为新增目标。临时诊断测试放在发现范围之外，交付前清理。
+1. 新增端点属于既有类别文件 (`note.ts`, `users.ts` 等) 时，在其中添加 `describe('...', () => { test(...) })`
+2. 不属于任何类别时，添加到 `endpoints.ts`
+3. 只有测试用例较多 (>200 行) 且独立性较高时，才创建新文件
 
-`describe` のラベル名は **人間可読** で OK (`describe('Note', ...)`, `describe('管理者操作', ...)` のような形式)。`<category>/<name>` 形式である必要はない。
+`describe` 的标签名称 **可读** 就 OK (`describe('Note', ...)`, `describe('管理者操作', ...)` 这样的格式)。无需采用 `<category>/<name>` 格式。
 
-## 共通 setup
+## 公共 setup
 
-`packages/backend/test/setup.e2e.ts` (vitest の `setupFiles`) が各テストファイル共通の `beforeAll` (テスト DB 初期化 + 環境リセット) を登録する。テストサーバーの起動/停止は別途 vitest の `globalSetup` (`test-server/entry.ts` の `setup()` / `teardown()`) が担う。各テストファイルでは自前の `beforeAll` でユーザーを用意する:
+`packages/backend/test/setup.e2e.ts` (vitest 的 `setupFiles`) 为各测试文件注册公共 `beforeAll` (初始化测试 DB + 重置环境)。测试服务器的启动/停止由独立的 vitest `globalSetup` (`test-server/entry.ts` 的 `setup()` / `teardown()`) 负责。各测试文件通过自身 `beforeAll` 准备用户:
 
 ```ts
 import { describe, test, beforeAll, afterAll } from 'vitest';
@@ -102,20 +93,20 @@ describe('機能名', () => {
 });
 ```
 
-## `api()` ヘルパー
+## `api()` 辅助函数
 
-[test/utils.ts](../../../../../packages/backend/test/utils.ts) の `api()`:
+[test/utils.ts](../../../../../packages/backend/test/utils.ts) 中的 `api()`:
 
 ```ts
 const res = await api('<category>/<name>', params, me?);
-// res.status   : HTTP ステータス (200 / 400 / 401 / 403 / 500 等)
+// res.status   : HTTP 状态码 (200 / 400 / 401 / 403 / 500 等)
 // res.headers  : Headers
-// res.body     : レスポンス JSON (型は misskey.Endpoints から自動推論)
+// res.body     : 响应 JSON (类型从 misskey.Endpoints 自动推断)
 ```
 
-`me?` を省略すると未認証リクエスト。`me` を渡すとそのユーザーの token で叩く。
+省略 `me?` 时为未认证请求。传入 `me` 时，使用该用户的 token 调用。
 
-### エラーレスポンスの検証
+### 验证错误响应
 
 ```ts
 test('存在しないノートで怒られる', async () => {
@@ -125,93 +116,93 @@ test('存在しないノートで怒られる', async () => {
 });
 ```
 
-`castAsError(...).error.code` で `meta.errors.<key>.code` を検証できる ([test/utils.ts](../../../../../packages/backend/test/utils.ts) の `castAsError`)。
+使用 `castAsError(...).error.code` 可验证 `meta.errors.<key>.code` ([test/utils.ts](../../../../../packages/backend/test/utils.ts) 的 `castAsError`)。
 
 ## `signup()` / `post()` / `uploadFile()` 等
 
-### `signup()` — テストユーザー作成
+### `signup()` — 创建测试用户
 
 ```ts
-const alice = await signup({ username: 'alice' });        // 既定パスワード 'test'
+const alice = await signup({ username: 'alice' });        // 默认密码 'test'
 const bob = await signup({ username: 'bob', password: 'secret123' });
 ```
 
-戻り値はサインアップレスポンス (token を含む) で、`api()` の第 3 引数にそのまま渡せる。
+返回值为注册响应 (包含 token)，可直接作为 `api()` 的第 3 个参数传入。
 
-### `post()` — ノート投稿
+### `post()` — 发布帖子
 
 ```ts
 const note = await post(alice, { text: 'hello' });
-// 戻り値は misskey.entities.Note
+// 返回值为 misskey.entities.Note
 ```
 
-複雑な公開範囲・添付ファイル付きでも `post(alice, { text: ..., visibility: 'specified', visibleUserIds: [...], fileIds: [...] })` のように渡せる。
+也可以传入复杂可见范围・附件，例如 `post(alice, { text: ..., visibility: 'specified', visibleUserIds: [...], fileIds: [...] })`。
 
-### `uploadFile()` — ドライブにファイルアップロード
+### `uploadFile()` — 上传文件到网盘
 
 ```ts
-const file = await uploadFile(alice);                                       // resources/192.jpg をアップロード
+const file = await uploadFile(alice);                                       // 上传 resources/192.jpg
 const file2 = await uploadFile(alice, { path: '192.png' });                 // resources/192.png
 const file3 = await uploadFile(alice, { blob: new Blob([...]) });           // 任意 Blob
-// file.body.id を fileIds に渡せる
+// 可以把 file.body.id 传入 fileIds
 ```
 
-### `role()` — ロール作成 + アサイン
+### `role()` — 创建角色 + 分配
 
-[test/utils.ts](../../../../../packages/backend/test/utils.ts) の `role()`:
+[test/utils.ts](../../../../../packages/backend/test/utils.ts) 中的 `role()`:
 
 ```ts
 const myRole = await role(adminUser, { name: 'tester' }, { canCreateChannel: { useDefault: false, priority: 0, value: true } });
-// admin/roles/create を叩く。policies 引数で個別ポリシーを上書き可能
+// 调用 admin/roles/create。可通过 policies 参数覆盖各项策略
 ```
 
-モデレーター・管理者ロールが要るテストは事前に `signup({ ... })` + `role(...)` で作る。
+测试需要版主・管理员角色时，事先通过 `signup({ ... })` + `role(...)` 创建。
 
-### `createAppToken()` — アプリ scope 付きトークン
+### `createAppToken()` — 带应用 scope 的令牌
 
 ```ts
 const token = await createAppToken(alice, ['write:notes', 'read:account']);
-// token は文字列。api() の me.token として使うか、{ token, bearer: true } で渡せば Bearer Auth で叩く
+// token 是字符串。可作为 api() 的 me.token 使用，或通过 { token, bearer: true } 传入并使用 Bearer Auth 调用
 ```
 
-OAuth scope (`kind`) のテストに使う。
+用于测试 OAuth scope (`kind`)。
 
-### その他のヘルパー
+### 其他辅助函数
 
-[test/utils.ts](../../../../../packages/backend/test/utils.ts) には以下も用意されている:
+[test/utils.ts](../../../../../packages/backend/test/utils.ts) 还提供:
 
-- `userList()` — ユーザーリスト作成
-- `page()` / `play()` — Page / Flash 作成
-- `clip()` / `galleryPost()` / `channel()` — 各種リソース作成
-- `react()` — リアクション
-- `simpleGet()` — fetch ラッパ (raw HTTP)
-- `testPaginationConsistency()` — ページネーション挙動の網羅検証
-- `sendEnvUpdateRequest()` / `sendEnvResetRequest()` — テスト用環境変数の更新
+- `userList()` — 创建用户列表
+- `page()` / `play()` — 创建 Page / Flash
+- `clip()` / `galleryPost()` / `channel()` — 创建各类资源
+- `react()` — 回应
+- `simpleGet()` — fetch 封装 (raw HTTP)
+- `testPaginationConsistency()` — 全面验证分页行为
+- `sendEnvUpdateRequest()` / `sendEnvResetRequest()` — 更新测试环境变量
 - `connectStream()` / `waitFire()` — WebSocket (Streaming API)
 
-詳細はソースを直接参照。
+详情直接参阅源码。
 
-### 既存テスト例
+### 既有测试示例
 
-- [test/e2e/note.ts](../../../../../packages/backend/test/e2e/note.ts) — `describe('Note', ...)` で多数の `test(...)` を並べる伝統的なスタイル
-- [test/e2e/endpoints.ts](../../../../../packages/backend/test/e2e/endpoints.ts) — カテゴリ不問の雑多なエンドポイント
-- [test/e2e/api.ts](../../../../../packages/backend/test/e2e/api.ts) — API レイヤ (認証・レート制限) の挙動
+- [test/e2e/note.ts](../../../../../packages/backend/test/e2e/note.ts) — 在 `describe('Note', ...)` 中排列多个 `test(...)` 的传统风格
+- [test/e2e/endpoints.ts](../../../../../packages/backend/test/e2e/endpoints.ts) — 不限类别的其他端点
+- [test/e2e/api.ts](../../../../../packages/backend/test/e2e/api.ts) — API 层 (认证・速率限制) 行为
 
-## ローカル DB / Redis
+## 本地 DB / Redis
 
-backend の **テスト** と **開発** では用途別に別の compose ファイルを使う。ポートが異なるので混同すると接続できない。
+backend 的 **测试** 和 **开发** 按用途使用不同的 compose 文件。端口不同，混淆后无法连接。
 
-| 用途 | compose ファイル | host ポート (db / redis) |
+| 用途 | compose 文件 | host 端口 (db / redis) |
 | --- | --- | --- |
-| テスト (`test` / `test:e2e` / `test:fed`) | [packages/backend/test/compose.yml](../../../../../packages/backend/test/compose.yml) | `54312` / `56312` ([.github/misskey/test.yml](../../../../../.github/misskey/test.yml) のポート設定と一致) |
-| 開発 (`pnpm dev` 等) | `compose.local-db.yml` (リポジトリルート) | `5432` / `6379` |
+| 测试 (`test` / `test:e2e` / `test:fed`) | [packages/backend/test/compose.yml](../../../../../packages/backend/test/compose.yml) | `54312` / `56312` (与 [.github/misskey/test.yml](../../../../../.github/misskey/test.yml) 的端口设置一致) |
+| 开发 (`pnpm dev` 等) | `compose.local-db.yml` (仓库根目录) | `5432` / `6379` |
 
 ```bash
-# テスト用 DB / Redis (テスト時はこちら)
+# 测试用 DB / Redis (测试时使用此配置)
 docker compose -f packages/backend/test/compose.yml up -d
 
-# 開発用 DB / Redis (Misskey 本体は起動せず postgres / redis / meilisearch だけ立てる)
+# 开发用 DB / Redis (不启动 Misskey 本体，只启动 postgres / redis / meilisearch)
 docker compose -f compose.local-db.yml up -d
 ```
 
-`compose.local-db.yml` は開発向け (標準ポート `5432` / `6379`) で、テスト用 DB (`test-misskey` / ポート `54312` / `56312`) とは別物。CI (`.github/workflows/test-backend.yml`) は docker compose ではなく GitHub Actions の `services:` で同じテスト用ポートの postgres / redis コンテナを立ててから走る。
+`compose.local-db.yml` 面向开发 (标准端口 `5432` / `6379`)，与测试 DB (`test-misskey` / 端口 `54312` / `56312`) 不同。CI (`.github/workflows/test-backend.yml`) 不使用 docker compose，而是通过 GitHub Actions 的 `services:` 在相同测试端口启动 postgres / redis 容器后运行。

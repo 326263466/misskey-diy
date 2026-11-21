@@ -17,6 +17,8 @@ import { isCoinAmount } from '@/misc/coins.js';
 
 @Injectable()
 export class TipService {
+	public static TippingDisabledError = class extends Error {};
+
 	constructor(
 		@Inject(DI.db) private db: DataSource,
 		private idService: IdService,
@@ -48,6 +50,7 @@ export class TipService {
 				await manager.existsBy(MiBlocking, [{ blockerId: senderId, blockeeId: recipientId }, { blockerId: recipientId, blockeeId: senderId }])) {
 				throw new WalletService.NotAllowedError();
 			}
+			if (users.find(user => user.id === recipientId)?.enableTipping === false) throw new TipService.TippingDisabledError();
 			const tipId = this.idService.gen();
 			const balance = await this.walletService.changeBalanceInTransaction(manager, senderId, -amount, {
 				type: 'tipSend', description, relatedId: tipId, requestId: normalizedRequestId,

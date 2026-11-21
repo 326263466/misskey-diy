@@ -38,9 +38,7 @@ export function getUserStatusDisplay(user: {
 		case 'away': return { status: 'away', text: i18n.ts._onlineStatus._display.away };
 		case 'busy': return { status: 'busy', text: i18n.ts._onlineStatus._display.busy };
 		case 'doNotDisturb': return { status: 'doNotDisturb', text: i18n.ts._onlineStatus._display.doNotDisturb };
-		// active 来自旧版本缓存，按离线处理。
-		case 'offline':
-		case 'active': return { status: 'offline', text: i18n.ts._onlineStatus._display.offline };
+		case 'offline': return { status: 'offline', text: i18n.ts._onlineStatus._display.offline };
 		// 远程用户或数据尚未加载，没有可信的在线信息，不显示。
 		default: return null;
 	}

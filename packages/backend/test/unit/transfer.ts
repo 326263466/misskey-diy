@@ -104,7 +104,7 @@ describe('transfer persistence and concurrency', () => {
 			await expect(new RefundEndpoint(service).exec({ transferId: transfer.id }, viewer as never, null)).rejects.toMatchObject({ code: 'TRANSFER_ACCESS_DENIED' });
 		}
 		expect(await service.show(transfer.id, sender.id)).toMatchObject({ status: 'pending' });
-		expect(await service.list(stranger.id, 20)).toEqual([]);
+		expect(await service.list(stranger.id, 1, 20)).toEqual({ items: [], total: 0, page: 1, pageSize: 20 });
 	});
 
 	test('accept and refund racing across workers settle only one destination', async () => {
@@ -189,16 +189,18 @@ describe('transfer persistence and concurrency', () => {
 		expect(await db.getRepository(MiTransfer).count()).toBe(0);
 	});
 
-	test('lists are private and support direction and ID pagination', async () => {
+	test('lists are private and support direction and page pagination', async () => {
 		const a = await user(10);
 		const b = await user(10);
 		const ab = await send(a, b);
 		const ba = await send(b, a);
 		const endpoint = new ListEndpoint(service);
-		expect(await endpoint.exec({ direction: 'sent' }, a as never, null)).toEqual([ab]);
-		expect(await endpoint.exec({ direction: 'received' }, a as never, null)).toEqual([ba]);
-		const newest = await service.list(a.id, 1);
-		const older = await service.list(a.id, 1, newest[0].id);
-		expect(new Set([...newest, ...older].map(row => row.id))).toEqual(new Set([ab.id, ba.id]));
+		expect(await endpoint.exec({ direction: 'sent' }, a as never, null)).toEqual({ items: [ab], total: 1, page: 1, pageSize: 20 });
+		expect(await endpoint.exec({ direction: 'received' }, a as never, null)).toEqual({ items: [ba], total: 1, page: 1, pageSize: 20 });
+		const newest = await service.list(a.id, 1, 1);
+		const older = await service.list(a.id, 2, 1);
+		expect(newest).toMatchObject({ total: 2, page: 1, pageSize: 1 });
+		expect(older).toMatchObject({ total: 2, page: 2, pageSize: 1 });
+		expect(new Set([...newest.items, ...older.items].map(row => row.id))).toEqual(new Set([ab.id, ba.id]));
 	});
 });

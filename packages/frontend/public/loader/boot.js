@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+/* global window, document, localStorage, console, URL, URLSearchParams, LANGS, CLIENT_ENTRY */
+
 'use strict';
 
 (async () => {
@@ -33,7 +35,7 @@
 	}
 
 	localStorage.setItem('lang', lang);
-	document.documentElement.lang = 'zh-CN';
+	document.documentElement.lang = lang;
 
 	async function importAppScript() {
 		await import(CLIENT_ENTRY ? `/vite/${CLIENT_ENTRY.replace('scripts', lang)}` : '/vite/src/_boot_.ts')
@@ -227,11 +229,17 @@
 			height: auto;
 			min-height: 100%;
 			overflow: visible;
+			scrollbar-width: none;
 			background-color: #222;
 			color: #dfddcc;
 			margin: 0;
 			padding: 10px;
 			text-align: center;
+		}
+
+		body::-webkit-scrollbar,
+		html::-webkit-scrollbar {
+			display: none;
 		}
 
 		button {

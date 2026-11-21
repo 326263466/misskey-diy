@@ -11,7 +11,6 @@ import type { MiUser } from '@/models/User.js';
 type NoteLike = {
 	userId: MiNote['userId'];
 	text: MiNote['text'];
-	cw?: MiNote['cw'];
 };
 
 type UserLike = {
@@ -25,7 +24,7 @@ export async function checkWordMute(note: NoteLike, me: UserLike | null | undefi
 	if (me && (note.userId === me.id)) return false;
 
 	if (mutedWords.length > 0) {
-		const text = ((note.cw ?? '') + '\n' + (note.text ?? '')).trim();
+		const text = (note.text ?? '').trim();
 
 		if (text === '') return false;
 

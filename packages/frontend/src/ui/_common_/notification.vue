@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div
+	class="_acrylic"
 	:class="$style.root"
 	@mouseenter="setHovered(true)"
 	@mouseleave="setHovered(false)"
@@ -12,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@focusout="onFocusOut"
 >
 	<slot>
-		<XNotification v-if="notification" :notification="notification" class="notification _acrylic" :class="$style.content" :contentVisibilityAuto="false" :full="false"/>
+		<XNotification v-if="notification" :notification="notification" class="notification" :class="$style.content" :contentVisibilityAuto="false" :full="false" compact/>
 	</slot>
 	<button type="button" class="_button" :class="$style.close" :aria-label="i18n.ts.close" @click.stop="dismiss">
 		<i class="ti ti-x" aria-hidden="true"></i>
@@ -98,27 +99,35 @@ onBeforeUnmount(clearTimer);
 
 <style lang="scss" module>
 .root {
+	--notificationPadding: 12px 14px;
+
 	position: relative;
-	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
-	border-radius: 8px;
+	box-sizing: border-box;
+	width: var(--MI-notificationWidth, 320px);
+	max-width: calc(100dvw - 2 * var(--MI-margin));
+	height: 88px;
+	box-shadow: 0 4px 16px var(--MI_THEME-shadow);
+	border-radius: var(--MI-cardRadius);
 	overflow: clip;
 	contain: content;
 	pointer-events: auto;
 
 	> .content {
-		padding-right: 40px;
+		height: 100%;
+		padding: var(--notificationPadding);
 	}
 }
 
 .close {
 	position: absolute;
-	top: 4px;
-	right: 4px;
+	top: 8px;
+	right: 8px;
+	z-index: 3;
 	display: grid;
 	place-items: center;
-	width: 28px;
-	height: 28px;
-	border-radius: 50%;
+	width: 24px;
+	height: 24px;
+	border-radius: var(--MI-radius);
 	color: var(--MI_THEME-fg);
 	font-size: 0.8em;
 	line-height: 1;

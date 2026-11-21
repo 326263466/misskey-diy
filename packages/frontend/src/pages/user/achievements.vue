@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_pageBody">
-	<MkAchievements :user="user" card :withLocked="false" :withDescription="$i != null && (props.user.id === $i.id)"/>
+	<MkAchievements :user="user" :card="!hideTitle" :hideTitle="hideTitle" :toolbarTarget="toolbarTarget" :withLocked="false"/>
 </div>
 </template>
 
@@ -16,9 +16,14 @@ import MkAchievements from '@/components/MkAchievements.vue';
 import { claimAchievement } from '@/utility/achievements.js';
 import { $i } from '@/i.js';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	user: Misskey.entities.User;
-}>();
+	hideTitle?: boolean;
+	toolbarTarget?: HTMLElement | null;
+}>(), {
+	hideTitle: false,
+	toolbarTarget: null,
+});
 
 let timer: number | null;
 

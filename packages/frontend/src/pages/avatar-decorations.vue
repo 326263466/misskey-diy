@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkLoading v-if="loading" :page="!adminTableMode"/>
 			<MkError v-else-if="error" :page="!adminTableMode" @retry="load"/>
 			<MkResult v-else-if="Object.keys(groupedDecorations).length === 0" type="empty" :page="!adminTableMode"/>
-			<MkPaginationBar v-else v-slot="{ items }" v-model:page="page" :items="orderedDecorations" :disabled="loading" :class="{ _adminPanelInset: adminTableMode }">
+			<MkPaginationBar v-else v-slot="{ items }" v-model:page="page" :items="orderedDecorations" :disabled="loading">
 				<MkFoldableSection v-for="(decorations, category) in groupAvatarDecorations(items)" :key="category" :expanded="true">
 					<template #header>{{ category || i18n.ts.uncategorized }}</template>
 					<div :class="$style.decorations">

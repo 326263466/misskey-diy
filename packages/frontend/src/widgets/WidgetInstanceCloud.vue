@@ -6,19 +6,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkContainer :naked="widgetProps.transparent" :showHeader="false" class="mkw-instance-cloud">
 	<div class="">
-		<MkTagCloud v-if="activeInstances" ref="cloud">
+		<MkTagCloud v-if="activeInstances && activeInstances.length > 0" ref="cloud">
 			<li v-for="instance in activeInstances" :key="instance.id">
 				<a @click.prevent="onInstanceClick(instance)">
 					<img style="width: 32px;" :src="getInstanceIcon(instance)">
 				</a>
 			</li>
 		</MkTagCloud>
+		<MkLoading v-else-if="fetching"/>
+		<MkError v-else-if="loadFailed" @retry="fetchInstances"/>
+		<MkResult v-else type="empty"/>
 	</div>
 </MkContainer>
 </template>
 
 <script lang="ts" setup>
-import { shallowRef, useTemplateRef } from 'vue';
+import { nextTick, ref, shallowRef, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
 import { useWidgetPropsManager } from './widget.js';
@@ -54,20 +57,36 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 
 const cloud = useTemplateRef('cloud');
 const activeInstances = shallowRef<Misskey.entities.FederationInstance[] | null>(null);
+const fetching = ref(true);
+const loadFailed = ref(false);
+let requestInProgress = false;
 
 function onInstanceClick(i: Misskey.entities.FederationInstance) {
 	os.pageWindow(`/instance-info/${i.host}`);
 }
 
-useInterval(() => {
-	misskeyApi('federation/instances', {
-		sort: '+latestRequestReceivedAt',
-		limit: 25,
-	}).then(res => {
-		activeInstances.value = res;
-		if (cloud.value) cloud.value.update();
-	});
-}, 1000 * 60 * 3, {
+async function fetchInstances() {
+	if (requestInProgress) return;
+	requestInProgress = true;
+	fetching.value = !activeInstances.value?.length;
+	loadFailed.value = false;
+	try {
+		const res = await misskeyApi('federation/instances', {
+			sort: '+latestRequestReceivedAt',
+			pageSize: 25,
+		});
+		activeInstances.value = res.items;
+		await nextTick();
+		cloud.value?.update();
+	} catch {
+		loadFailed.value = true;
+	} finally {
+		fetching.value = false;
+		requestInProgress = false;
+	}
+}
+
+useInterval(fetchInstances, 1000 * 60 * 3, {
 	immediate: true,
 	afterMounted: true,
 });

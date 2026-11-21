@@ -56,7 +56,7 @@ export function PagePage(props: CommonProps<{
 	return (
 		<Layout
 			{...props}
-			title={`${props.page.title} - ${props.instanceName}`}
+			title={props.page.title}
 			desc={props.page.summary ?? ''}
 			metaSlot={metaBlock()}
 			ogSlot={ogBlock()}

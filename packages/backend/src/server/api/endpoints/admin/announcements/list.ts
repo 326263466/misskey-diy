@@ -6,9 +6,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Brackets } from 'typeorm';
 import type { AnnouncementsRepository, AnnouncementReadsRepository } from '@/models/_.js';
-import type { MiAnnouncement } from '@/models/Announcement.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { QueryService } from '@/core/QueryService.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 import { DI } from '@/di-symbols.js';
 import { IdService } from '@/core/IdService.js';
 
@@ -19,7 +18,7 @@ export const meta = {
 	requireModerator: true,
 	kind: 'read:admin:announcements',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -95,17 +94,13 @@ export const meta = {
 				},
 			},
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
+		...paginationParams,
 		userId: { type: 'string', format: 'misskey:id', nullable: true },
 		status: { type: 'string', enum: ['all', 'active', 'archived'], default: 'active' },
 	},
@@ -121,12 +116,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.announcementReadsRepository)
 		private announcementReadsRepository: AnnouncementReadsRepository,
 
-		private queryService: QueryService,
 		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const now = new Date();
-			const query = this.queryService.makePaginationQuery(this.announcementsRepository.createQueryBuilder('announcement'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate);
+			const query = this.announcementsRepository.createQueryBuilder('announcement');
 
 			if (ps.status === 'archived') {
 				query.andWhere(new Brackets(qb => {
@@ -147,17 +141,21 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				query.andWhere('announcement.userId IS NULL');
 			}
 
-			const announcements = await query.limit(ps.limit).getMany();
+			const total = await query.clone().getCount();
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
+			const announcements = await query.orderBy('announcement.id', 'DESC').offset((page - 1) * ps.pageSize).limit(ps.pageSize).getMany();
 
-			const reads = new Map<MiAnnouncement, number>();
+			const readCounts = announcements.length > 0
+				? await this.announcementReadsRepository.createQueryBuilder('read')
+					.select('read.announcementId', 'announcementId')
+					.addSelect('COUNT(*)', 'count')
+					.where('read.announcementId IN (:...announcementIds)', { announcementIds: announcements.map(announcement => announcement.id) })
+					.groupBy('read.announcementId')
+					.getRawMany<{ announcementId: string; count: string }>()
+				: [];
+			const reads = new Map(readCounts.map(read => [read.announcementId, Number(read.count)]));
 
-			for (const announcement of announcements) {
-				reads.set(announcement, await this.announcementReadsRepository.countBy({
-					announcementId: announcement.id,
-				}));
-			}
-
-			return announcements.map(announcement => ({
+			const items = announcements.map(announcement => ({
 				id: announcement.id,
 				createdAt: this.idService.parse(announcement.id).date.toISOString(),
 				updatedAt: announcement.updatedAt?.toISOString() ?? null,
@@ -172,8 +170,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				silence: announcement.silence,
 				needConfirmationToRead: announcement.needConfirmationToRead,
 				userId: announcement.userId,
-				reads: reads.get(announcement)!,
+				reads: reads.get(announcement.id) ?? 0,
 			}));
+			return { total, items, page, pageSize: ps.pageSize };
 		});
 	}
 }

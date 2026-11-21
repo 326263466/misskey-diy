@@ -21,6 +21,7 @@ import {
 import type { Provider } from '@nestjs/common';
 
 export type SystemQueue = Bull.Queue<Record<string, unknown>>;
+export type SearchIndexQueue = Bull.Queue<Record<string, unknown>>;
 export type EndedPollNotificationQueue = Bull.Queue<EndedPollNotificationJobData>;
 export type PostScheduledNoteQueue = Bull.Queue<PostScheduledNoteJobData>;
 export type DeliverQueue = Bull.Queue<DeliverJobData>;
@@ -38,6 +39,14 @@ function createQueue<T extends object>(queueName: string, config: Config): Bull.
 const $system: Provider = {
 	provide: 'queue:system',
 	useFactory: (config: Config) => createQueue<Record<string, unknown>>(QUEUE.SYSTEM, config),
+	inject: [DI.config],
+};
+
+const $searchIndex: Provider = {
+	provide: 'queue:searchIndex',
+	useFactory: (config: Config) => config.fulltextSearch.provider === 'meilisearch'
+		? createQueue<Record<string, unknown>>(QUEUE.SEARCH_INDEX, config)
+		: null,
 	inject: [DI.config],
 };
 
@@ -100,6 +109,7 @@ const $systemWebhookDeliver: Provider = {
 	],
 	providers: [
 		$system,
+		$searchIndex,
 		$endedPollNotification,
 		$postScheduledNote,
 		$deliver,
@@ -112,6 +122,7 @@ const $systemWebhookDeliver: Provider = {
 	],
 	exports: [
 		$system,
+		$searchIndex,
 		$endedPollNotification,
 		$postScheduledNote,
 		$deliver,
@@ -135,6 +146,7 @@ export class QueueModule implements OnApplicationShutdown {
 		@Inject('queue:objectStorage') public objectStorageQueue: ObjectStorageQueue,
 		@Inject('queue:userWebhookDeliver') public userWebhookDeliverQueue: UserWebhookDeliverQueue,
 		@Inject('queue:systemWebhookDeliver') public systemWebhookDeliverQueue: SystemWebhookDeliverQueue,
+		@Inject('queue:searchIndex') public searchIndexQueue: SearchIndexQueue | null,
 	) {}
 
 	public async dispose(): Promise<void> {
@@ -143,6 +155,7 @@ export class QueueModule implements OnApplicationShutdown {
 		// And then close all queues
 		await Promise.all([
 			this.systemQueue.close(),
+			this.searchIndexQueue?.close(),
 			this.endedPollNotificationQueue.close(),
 			this.postScheduledNoteQueue.close(),
 			this.deliverQueue.close(),

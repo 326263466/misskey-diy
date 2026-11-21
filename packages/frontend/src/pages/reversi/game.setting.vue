@@ -4,20 +4,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkStickyContainer>
-	<div class="_pageBody">
-		<div style="text-align: center;"><b><MkUserName :user="game.user1"/></b> vs <b><MkUserName :user="game.user2"/></b></div>
-
+<div :class="$style.root">
+	<div :class="$style.layout">
 		<div :class="{ [$style.disallow]: isReady }">
 			<div class="_gaps" :class="{ [$style.disallowInner]: isReady }">
 				<div style="font-size: 1.5em; text-align: center;">{{ i18n.ts._reversi.gameSettings }}</div>
-
-				<template v-if="game.noIrregularRules">
-					<div>{{ i18n.ts._reversi.disallowIrregularRules }}</div>
-				</template>
+				<div v-if="game.noIrregularRules">{{ i18n.ts._reversi.disallowIrregularRules }}</div>
 				<template v-else>
-					<div class="_panel">
-						<div style="display: flex; align-items: center; padding: 16px; border-bottom: var(--MI-divider);">
+					<div class="_panel" :class="$style.mapPanel">
+						<div style="display: flex; align-items: center; padding: 16px; border-bottom: solid 1px var(--MI_THEME-divider);">
 							<div>{{ mapName }}</div>
 							<MkButton style="margin-left: auto;" @click="chooseMap">{{ i18n.ts._reversi.chooseBoard }}</MkButton>
 						</div>
@@ -31,7 +26,34 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</div>
 						</div>
 					</div>
-
+				</template>
+			</div>
+		</div>
+		<div :class="$style.sidebar">
+			<div style="text-align: center;"><b><MkUserName :user="game.user1"/></b> vs <b><MkUserName :user="game.user2"/></b></div>
+			<div :class="$style.footer">
+				<div class="_spacer" style="--MI_SPACER-w: 700px; --MI_SPACER-min: 16px; --MI_SPACER-max: 16px;">
+					<div style="text-align: center;" class="_gaps_s">
+						<div v-if="opponentHasSettingsChanged" style="color: var(--MI_THEME-warn);">{{ i18n.ts._reversi.opponentHasSettingsChanged }}</div>
+						<div>
+							<template v-if="isReady && isOpReady">{{ i18n.ts._reversi.thisGameIsStartedSoon }}<MkEllipsis/></template>
+							<template v-if="isReady && !isOpReady">{{ i18n.ts._reversi.waitingForOther }}<MkEllipsis/></template>
+							<template v-if="!isReady && isOpReady">{{ i18n.ts._reversi.waitingForMe }}</template>
+							<template v-if="!isReady && !isOpReady">{{ i18n.ts._reversi.waitingBoth }}<MkEllipsis/></template>
+						</div>
+						<div class="_buttonsCenter">
+							<MkButton rounded danger @click="cancel">{{ i18n.ts.cancel }}</MkButton>
+							<MkButton v-if="!isReady" rounded primary @click="ready">{{ i18n.ts._reversi.ready }}</MkButton>
+							<MkButton v-if="isReady" rounded @click="unready">{{ i18n.ts._reversi.cancelReady }}</MkButton>
+						</div>
+						<div>
+							<MkSwitch v-model="shareWhenStart">{{ i18n.ts._reversi.shareToTlTheGameWhenStart }}</MkSwitch>
+						</div>
+					</div>
+				</div>
+			</div>
+			<div v-if="!game.noIrregularRules" :class="{ [$style.disallow]: isReady }">
+				<div class="_gaps" :class="{ [$style.disallowInner]: isReady }">
 					<MkFolder :defaultOpen="true">
 						<template #label>{{ i18n.ts._reversi.blackOrWhite }}</template>
 
@@ -80,38 +102,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkSwitch v-model="game.canPutEverywhere" @update:modelValue="updateSettings('canPutEverywhere')">{{ i18n.ts._reversi.canPutEverywhere }}</MkSwitch>
 						</div>
 					</MkFolder>
-				</template>
-			</div>
-		</div>
-	</div>
-	<template #footer>
-		<div :class="$style.footer">
-			<div class="_pageFooter">
-				<div style="text-align: center;" class="_gaps_s">
-					<div v-if="opponentHasSettingsChanged" style="color: var(--MI_THEME-warn);">{{ i18n.ts._reversi.opponentHasSettingsChanged }}</div>
-					<div>
-						<template v-if="isReady && isOpReady">{{ i18n.ts._reversi.thisGameIsStartedSoon }}<MkEllipsis/></template>
-						<template v-if="isReady && !isOpReady">{{ i18n.ts._reversi.waitingForOther }}<MkEllipsis/></template>
-						<template v-if="!isReady && isOpReady">{{ i18n.ts._reversi.waitingForMe }}</template>
-						<template v-if="!isReady && !isOpReady">{{ i18n.ts._reversi.waitingBoth }}<MkEllipsis/></template>
-					</div>
-					<div class="_buttonsCenter">
-						<MkButton rounded danger @click="cancel">{{ i18n.ts.cancel }}</MkButton>
-						<MkButton v-if="!isReady" rounded primary @click="ready">{{ i18n.ts._reversi.ready }}</MkButton>
-						<MkButton v-if="isReady" rounded @click="unready">{{ i18n.ts._reversi.cancelReady }}</MkButton>
-					</div>
-					<div>
-						<MkSwitch v-model="shareWhenStart">{{ i18n.ts._reversi.shareToTlTheGameWhenStart }}</MkSwitch>
-					</div>
 				</div>
 			</div>
 		</div>
-	</template>
-</MkStickyContainer>
+	</div>
+</div>
 </template>
 
 <script lang="ts" setup>
-import { computed, watch, ref, onUnmounted } from 'vue';
+import { computed, watch, ref, onDeactivated, onUnmounted } from 'vue';
 import * as Misskey from 'misskey-js';
 import * as Reversi from 'misskey-reversi';
 import type { MenuItem } from '@/types/menu.js';
@@ -125,54 +124,13 @@ import MkFolder from '@/components/MkFolder.vue';
 import * as os from '@/os.js';
 import type { MkRadiosOption } from '@/components/MkRadios.vue';
 import { useRouter } from '@/router.js';
+import { confirmRound } from '@/pages/games/confirm-round.js';
 
 const router = useRouter();
+let cancelConfirmation: AbortController | null = null;
+let cancelPending = false;
 
-const builtinMaps = (Object.keys(Reversi.maps) as (keyof typeof Reversi.maps)[]).map(id => ({ id, ...Reversi.maps[id] }));
-const mapCategories = Array.from(new Set(builtinMaps.map(x => x.category)));
-const builtinMapNames = computed<Record<keyof typeof Reversi.maps, string>>(() => ({
-	fourfour: '4x4',
-	sixsix: '6x6',
-	roundedSixsix: i18n.tsx._reversi._maps.rounded({ size: '6x6' }),
-	roundedSixsix2: i18n.tsx._reversi._maps.roundedVariant({ size: '6x6', variant: 2 }),
-	eighteight: '8x8',
-	eighteightH28: i18n.tsx._reversi._maps.handicap({ size: '8x8', stones: 28 }),
-	roundedEighteight: i18n.tsx._reversi._maps.rounded({ size: '8x8' }),
-	roundedEighteight2: i18n.tsx._reversi._maps.roundedVariant({ size: '8x8', variant: 2 }),
-	roundedEighteight3: i18n.tsx._reversi._maps.roundedVariant({ size: '8x8', variant: 3 }),
-	eighteightWithNotch: i18n.ts._reversi._maps.withNotch,
-	eighteightWithSomeHoles: i18n.ts._reversi._maps.withHoles,
-	circle: i18n.ts._reversi._maps.circle,
-	smile: i18n.ts._reversi._maps.smile,
-	window: i18n.ts._reversi._maps.window,
-	reserved: i18n.ts._reversi._maps.reserved,
-	x: 'X',
-	parallel: i18n.ts._reversi._maps.parallel,
-	lackOfBlack: i18n.ts._reversi._maps.lackOfBlack,
-	squareParty: i18n.ts._reversi._maps.squareParty,
-	minesweeper: i18n.ts._reversi._maps.minesweeper,
-	tenthtenth: '10x10',
-	hole: i18n.ts._reversi._maps.hole,
-	grid: i18n.ts._reversi._maps.grid,
-	cross: i18n.ts._reversi._maps.cross,
-	charX: i18n.tsx._reversi._maps.letter({ letter: 'X' }),
-	charY: i18n.tsx._reversi._maps.letter({ letter: 'Y' }),
-	walls: i18n.ts._reversi._maps.walls,
-	cpu: 'CPU',
-	checker: i18n.ts._reversi._maps.checker,
-	japaneseCurry: i18n.ts._reversi._maps.japaneseCurry,
-	mosaic: i18n.ts._reversi._maps.mosaic,
-	arena: i18n.ts._reversi._maps.arena,
-	reactor: i18n.ts._reversi._maps.reactor,
-	sixeight: '6x8',
-	spark: i18n.ts._reversi._maps.spark,
-	islands: i18n.ts._reversi._maps.islands,
-	galaxy: i18n.ts._reversi._maps.galaxy,
-	triangle: i18n.ts._reversi._maps.triangle,
-	iphonex: 'iPhone X',
-	dealWithIt: 'Deal with it!',
-	twoBoard: i18n.ts._reversi._maps.twoBoard,
-}));
+const mapCategories = Array.from(new Set(Object.values(Reversi.maps).map(x => x.category)));
 
 const props = defineProps<{
 	game: Misskey.entities.ReversiGameDetailed;
@@ -195,9 +153,9 @@ const gameTurnOptionsDef = [
 ] as MkRadiosOption<number>[];
 
 const mapName = computed(() => {
-	if (game.value.map == null) return i18n.ts.random;
-	const found = builtinMaps.find(x => x.data.join('') === game.value.map.join(''));
-	return found ? builtinMapNames.value[found.id] : i18n.ts.custom;
+	if (game.value.map == null) return 'Random';
+	const found = Object.values(Reversi.maps).find(x => x.data.join('') === game.value.map.join(''));
+	return found ? found.name! : '-Custom-';
 });
 const isReady = computed(() => {
 	if (game.value.user1Id === $i?.id && game.value.user1Ready) return true;
@@ -224,17 +182,17 @@ function chooseMap(ev: PointerEvent) {
 	const menu: MenuItem[] = [];
 
 	for (const c of mapCategories) {
-		const maps = builtinMaps.filter(x => x.category === c);
+		const maps = Object.values(Reversi.maps).filter(x => x.category === c);
 		if (maps.length === 0) continue;
 		if (c != null) {
 			menu.push({
 				type: 'label',
-				text: c === 'Special' ? i18n.ts._reversi.specialMaps : c,
+				text: c,
 			});
 		}
 		for (const m of maps) {
 			menu.push({
-				text: builtinMapNames.value[m.id],
+				text: m.name!,
 				action: () => {
 					game.value.map = m.data;
 					updateSettings('map');
@@ -247,15 +205,26 @@ function chooseMap(ev: PointerEvent) {
 }
 
 async function cancel() {
-	const { canceled } = await os.confirm({
-		type: 'warning',
-		text: i18n.ts.areYouSure,
-	});
-	if (canceled) return;
-
-	props.connection.send('cancel', {});
-
-	router.push('/reversi');
+	if (cancelPending || props.game.isStarted || props.game.isEnded) return;
+	cancelPending = true;
+	const controller = new AbortController();
+	cancelConfirmation = controller;
+	try {
+		const confirmed = await confirmRound({
+			title: i18n.ts._gameExit.cancelMatchTitle,
+			description: i18n.ts._gameExit.cancelMatchDescription,
+			confirmText: i18n.ts._gameExit.cancelMatch,
+			cancelText: i18n.ts._gameExit.continuePlaying,
+			accent: 'reversi',
+			signal: controller.signal,
+		});
+		if (!confirmed || controller.signal.aborted || props.game.isStarted || props.game.isEnded) return;
+		props.connection.send('cancel', {});
+		router.push('/reversi');
+	} finally {
+		if (cancelConfirmation === controller) cancelConfirmation = null;
+		cancelPending = false;
+	}
 }
 
 function ready() {
@@ -309,13 +278,41 @@ function onMapCellClick(pos: number, pixel: string) {
 props.connection.on('changeReadyStates', onChangeReadyStates);
 props.connection.on('updateSettings', onUpdateSettings);
 
+onDeactivated(() => {
+	cancelConfirmation?.abort();
+});
+
 onUnmounted(() => {
+	cancelConfirmation?.abort();
 	props.connection.off('changeReadyStates', onChangeReadyStates);
 	props.connection.off('updateSettings', onUpdateSettings);
 });
 </script>
 
 <style lang="scss" module>
+@use '../../styles/game-play.scss' as gamePlay;
+
+.root {
+	@include gamePlay.page;
+	--MI-gameBoardWidth: 332px;
+}
+
+.layout {
+	@include gamePlay.layout;
+}
+
+.mapPanel {
+	width: 100%;
+	max-width: var(--MI-gameBoardWidth);
+	margin: 0 auto;
+}
+
+.sidebar {
+	display: grid;
+	gap: var(--MI-marginHalf);
+	min-width: 0;
+}
+
 .disallow {
 	cursor: not-allowed;
 }
@@ -329,7 +326,8 @@ onUnmounted(() => {
 	display: grid;
 	grid-gap: 4px;
 	width: 300px;
-	height: 300px;
+	max-width: 100%;
+	aspect-ratio: 1;
 	margin: 0 auto;
 	color: var(--MI_THEME-fg);
 }
@@ -338,7 +336,7 @@ onUnmounted(() => {
 	display: grid;
 	place-items: center;
 	background: transparent;
-	border: solid 2px var(--MI_THEME-divider); // divider-exempt: game board cell
+	border: solid 2px var(--MI_THEME-divider);
 	border-radius: 6px;
 	overflow: clip;
 	cursor: pointer;
@@ -351,6 +349,6 @@ onUnmounted(() => {
 	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
 	backdrop-filter: var(--MI-blur, blur(15px));
 	background: color(from var(--MI_THEME-bg) srgb r g b / 0.5);
-	border-top: var(--MI-divider);
+	border-top: solid 0.5px var(--MI_THEME-divider);
 }
 </style>

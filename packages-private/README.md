@@ -1,21 +1,21 @@
 # packages-private
 
-`packages-private` は、CIなどで使用するためのユーティリティなどを格納する場所です。この配下にあるものは**プロダクションの `/packages`**の依存となるものではありません。
+`packages-private` 存放 CI 等场景使用的工具等内容。此目录下的内容不会成为**生产环境 `/packages`**的依赖。
 
-## パッケージ一覧
+## 包列表
 
-| パッケージ | 用途 |
+| 包 | 用途 |
 | --- | --- |
-| [`diagnostics-shared`](./diagnostics-shared) | 計測系パッケージが共有する統計・書式整形・V8 heap snapshot解析のユーティリティ |
-| [`diagnostics-backend`](./diagnostics-backend) | バックエンドのメモリ使用量をbase/headで比較し、PRコメント用のMarkdownを生成する |
-| [`diagnostics-frontend`](./diagnostics-frontend) | フロントエンドをブラウザで起動した際のメトリクスと生成されたchunk情報等をbase/headで比較する |
-| [`changelog-checker`](./changelog-checker) | `CHANGELOG.md` の追記内容を検証する |
+| [`diagnostics-shared`](./diagnostics-shared) | 测量类包共用的统计、格式化和 V8 heap snapshot 分析工具 |
+| [`diagnostics-backend`](./diagnostics-backend) | 比较 base/head 后端内存占用，并生成用于 PR 评论的 Markdown |
+| [`diagnostics-frontend`](./diagnostics-frontend) | 比较 base/head 在浏览器中启动前端时的指标，以及生成的 chunk 信息等 |
+| [`changelog-checker`](./changelog-checker) | 检查 `CHANGELOG.md` 中的新增内容 |
 
-## GitHub Actionsからの呼び出し方
+## 从 GitHub Actions 调用
 
-ワークフロー側にロジックを持たせず、各パッケージのnpm scriptを呼ぶだけにしている。
-CLIに渡すパスはすべて呼び出し側のカレントディレクトリ基準で解決されるため、
-ワークフローからは `$GITHUB_WORKSPACE` / `$RUNNER_TEMP` を使った絶対パスを渡すこと。
+工作流本身不包含逻辑，只调用各包的 npm script。
+CLI 接收的路径均相对于调用方的当前目录解析，
+因此工作流应使用 `$GITHUB_WORKSPACE` / `$RUNNER_TEMP` 传入绝对路径。
 
 ```yaml
 - name: Generate report
@@ -28,5 +28,5 @@ CLIに渡すパスはすべて呼び出し側のカレントディレクトリ�
     "$REPORT_DIR/report.md"
 ```
 
-base/head を比較する計測では、**head側のチェックアウトにあるハーネスで両方を計測する**
-(計測コードの差分ではなくビルド成果物の差分だけが結果に出るようにするため)。
+比较 base/head 的测量中，**使用 head 检出目录中的测试工具测量两边**
+（为了让结果只反映构建产物的差异，而非测量代码的差异）。

@@ -30,7 +30,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			key="password"
 			ref="passwordPageEl"
 
-			:user="userInfo!"
+			:user="userInfo"
+			:username="username"
 			:needCaptcha="needCaptcha"
 
 			@passwordSubmitted="onPasswordSubmitted"
@@ -77,6 +78,7 @@ import XPassword from '@/components/MkSignin.password.vue';
 import XTotp from '@/components/MkSignin.totp.vue';
 import XPasskey from '@/components/MkSignin.passkey.vue';
 import { login } from '@/accounts.js';
+import { instance } from '@/instance.js';
 
 const emit = defineEmits<{
 	(ev: 'login', v: Misskey.entities.SigninFlowResponse & { finished: true }): void;
@@ -101,6 +103,7 @@ const passwordPageEl = useTemplateRef('passwordPageEl');
 const needCaptcha = ref(false);
 
 const userInfo = ref<null | Misskey.entities.UserDetailed>(null);
+const username = ref('');
 const password = ref('');
 
 //#region Passkey Passwordless
@@ -139,9 +142,9 @@ function onPasskeyDone(credential: AuthenticationResponseJSON): void {
 			emit('login', res.signinResponse);
 			onLoginSucceeded(res.signinResponse);
 		}).catch(onSigninApiError);
-	} else if (userInfo.value != null) {
+	} else if (username.value) {
 		tryLogin({
-			username: userInfo.value.username,
+			username: username.value,
 			password: password.value,
 			credential: credential,
 		});
@@ -153,15 +156,16 @@ function onUseTotp(): void {
 }
 //#endregion
 
-async function onUsernameSubmitted(username: string) {
+async function onUsernameSubmitted(value: string) {
 	waiting.value = true;
+	username.value = value;
 
-	userInfo.value = await misskeyApi('users/show', {
-		username,
+	userInfo.value = instance.loginRequired ? null : await misskeyApi('users/show', {
+		username: value,
 	}).catch(() => null);
 
 	await tryLogin({
-		username,
+		username: value,
 	});
 }
 
@@ -169,7 +173,7 @@ async function onPasswordSubmitted(pw: PwResponse) {
 	waiting.value = true;
 	password.value = pw.password;
 
-	if (userInfo.value == null) {
+	if (!username.value) {
 		await os.alert({
 			type: 'error',
 			title: i18n.ts.noSuchUser,
@@ -179,7 +183,7 @@ async function onPasswordSubmitted(pw: PwResponse) {
 		return;
 	} else {
 		await tryLogin({
-			username: userInfo.value.username,
+			username: username.value,
 			password: pw.password,
 			'hcaptcha-response': pw.captcha.hCaptchaResponse,
 			'm-captcha-response': pw.captcha.mCaptchaResponse,
@@ -193,7 +197,7 @@ async function onPasswordSubmitted(pw: PwResponse) {
 async function onTotpSubmitted(token: string) {
 	waiting.value = true;
 
-	if (userInfo.value == null) {
+	if (!username.value) {
 		await os.alert({
 			type: 'error',
 			title: i18n.ts.noSuchUser,
@@ -203,7 +207,7 @@ async function onTotpSubmitted(token: string) {
 		return;
 	} else {
 		await tryLogin({
-			username: userInfo.value.username,
+			username: username.value,
 			password: password.value,
 			token,
 		});
@@ -212,7 +216,7 @@ async function onTotpSubmitted(token: string) {
 
 async function tryLogin(req: Partial<Misskey.entities.SigninFlowRequest>): Promise<Misskey.entities.SigninFlowResponse> {
 	const _req = {
-		username: req.username ?? userInfo.value?.username,
+		username: req.username ?? username.value,
 		...req,
 	};
 
@@ -372,6 +376,7 @@ function onSigninApiError(err?: any): void {
 }
 
 onBeforeUnmount(() => {
+	username.value = '';
 	password.value = '';
 	needCaptcha.value = false;
 	userInfo.value = null;

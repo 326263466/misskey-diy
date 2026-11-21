@@ -1,5 +1,16 @@
 _lang_: "日本語"
 
+_gameExit:
+  continuePlaying: "ゲームを続ける"
+  endRound: "このゲームを終了"
+  endRoundTitle: "このゲームを終了しますか？"
+  endRoundDescription: "現在のスコアを記録して終了します。終了後は新しいゲームを始められます。"
+  giveUpTitle: "この対局を終了しますか？"
+  giveUpDescription: "投了すると、この対局は負けになります。この操作は取り消せません。"
+  cancelMatch: "対局をキャンセル"
+  cancelMatchTitle: "この対局をキャンセルしますか？"
+  cancelMatchDescription: "まだ開始していない対局を閉じます。ロビーに戻って再び招待できます。"
+
 _datePicker:
   previous: "前へ"
   next: "次へ"
@@ -179,7 +190,7 @@ import: "インポート"
 export: "エクスポート"
 files: "ファイル"
 download: "ダウンロード"
-driveFileDeleteConfirm: "ファイル「{name}」を削除しますか？このファイルを使用しているコンテンツで表示できなくなります。"
+driveFileDeleteConfirm: "ファイル「{name}」を削除しますか？"
 unfollowConfirm: "{name}のフォローを解除しますか？"
 cancelFollowRequestConfirm: "{name}へのフォロー申請をキャンセルしますか？"
 rejectFollowRequestConfirm: "{name}からのフォロー申請を拒否しますか？"
@@ -188,6 +199,7 @@ importRequested: "インポートをリクエストしました。これには�
 lists: "リスト"
 noLists: "リストはありません"
 note: "ノート"
+noteDetails: "ノートの詳細"
 notes: "ノート"
 following: "フォロー"
 followers: "フォロワー"
@@ -762,8 +774,8 @@ deletedCommentByCommunity: "コミュニティ管理によって削除された�
 invisibleNote: "非公開のノート"
 visibility: "公開範囲"
 poll: "アンケート"
-useCw: "内容を隠す"
 enablePlayer: "プレイヤーを開く"
+playInWindow: "別ウィンドウで再生"
 disablePlayer: "プレイヤーを閉じる"
 expandTweet: "ポストを展開する"
 themeEditor: "テーマエディター"
@@ -1089,7 +1101,6 @@ accountDeletionInProgress: "アカウントの削除が進行中です"
 usernameInfo: "サーバー内でアカウントを識別する名前です。英字、数字、アンダースコア（_）を使えます。後から変更できません。"
 aiChanMode: "藍モード"
 devMode: "開発者モード"
-keepCw: "返信時に元のノートのCWを引き継ぐ"
 pubSub: "Pub/Subのアカウント"
 lastCommunication: "直近の通信"
 resolved: "解決済み"
@@ -1541,6 +1552,27 @@ decorate: "デコる"
 addMfmFunction: "装飾を追加"
 enableQuickAddMfmFunction: "高度なMFMのピッカーを表示する"
 games: "ゲーム"
+_games:
+  play: "ゲームを始める"
+  bubbleGameDescription: "同じ絵文字を落として合体させ、ハイスコアを目指しましょう。"
+  reversiDescription: "友だちを招待したり、ランダムマッチでリバーシを楽しめます。"
+  singlePlayer: "シングルプレイ"
+  multiplayer: "オンライン対戦"
+_gameDetail:
+  backToGames: "ゲーム一覧に戻る"
+  startPlaying: "ゲームを始める"
+  gameMode: "ゲームモード"
+  rules: "ゲームのルール"
+  replayStart: "最初の局面へ"
+  replayPrevious: "前の手"
+  replayNext: "次の手"
+  replayEnd: "最後の局面へ"
+  matches: "対局"
+  rankingEmpty: "このモードにはまだスコアがありません。"
+  rankingFailed: "ランキングを読み込めませんでした。"
+  reversiRule1: "相手の石を自分の石で挟むと、挟んだ石を自分の色に変えられます。"
+  reversiRule2: "交互に石を置きます。置ける場所がなければ、相手の手番になります。"
+  reversiRule3: "通常は石の多い方が勝ちです。開始前に盤面や特殊ルールを選ぶこともできます。"
 bubbleGame: "バブルゲーム"
 sfx: "効果音"
 soundWillBePlayed: "サウンドが再生されます"
@@ -1844,6 +1876,7 @@ _settings:
   settingsPersistence_title: "設定の永続化"
   settingsPersistence_description1: "設定の永続化を有効にすると、設定情報が失われるのを防止できます。"
   settingsPersistence_description2: "環境によっては有効化できない場合があります。"
+  autoplayEmbededPlayerOfUrlPreview: "URLプレビューの埋め込みプレイヤーを自動再生"
 
   _chat:
     showSenderName: "送信者の名前を表示"
@@ -2041,13 +2074,6 @@ _initialTutorial:
       doNotSendConfidencialOnDirect1: "機密情報を送信する際は注意してください。"
       doNotSendConfidencialOnDirect2: "送信先のサーバーの管理者は投稿内容を見ることが可能なので、信頼できないサーバーのユーザーが含まれる限定公開のノートを作成する際は、機密情報の扱いに注意が必要です。"
       localOnly: "他のサーバーに投稿を連合しません。上記の公開範囲に関わらず、他のサーバーのユーザーは、この設定がついたノートを直接閲覧することができなくなります。"
-    _cw:
-      title: "内容を隠す（CW）"
-      description: "本文のかわりに「注釈」に書いた内容が表示されます。「もっと見る」を押すと本文が表示されます。"
-      _exampleNote:
-        cw: "飯テロ注意"
-        note: "チョコのかかったドーナツを食べました🍩😋"
-      useCases: "サーバーのガイドラインにより必要とされるノートに指定したり、ネタバレ投稿やセンシティブな文章を自主規制したりするときに使います。"
   _howToMakeAttachmentsSensitive:
     title: "添付ファイルをセンシティブにするには？"
     description: "サーバーのガイドラインにより必要とされる際や、そのまま見れる状態にしておくべきではない添付ファイルには、「センシティブ」設定を付けます。"
@@ -2686,6 +2712,11 @@ _channel:
   setBanner: "バナーを設定"
   removeBanner: "バナーを削除"
   featured: "トレンド"
+  recentlyUpdated: "最近更新"
+  recentDiscussions: "最近の会話"
+  noDiscussions: "表示できる会話はありません"
+  discussionsLoadFailed: "会話を読み込めませんでした"
+  viewChannel: "チャンネルへ"
   owned: "管理中"
   following: "フォロー中"
   usersCount: "{n}人が参加中"
@@ -3091,16 +3122,6 @@ _widgetOptions:
   _birthdayFollowings:
     period: "期間"
 
-_cw:
-  contentHidden: "内容は折りたたまれています"
-  contentShown: "内容を表示中"
-  showContent: "内容を表示"
-  hideContent: "内容を隠す"
-  hide: "隠す"
-  show: "もっと見る"
-  chars: "{count}文字"
-  files: "{count}ファイル"
-
 _poll:
   noOnlyOneChoice: "選択肢は最低2つ必要です"
   choiceN: "選択肢{n}"
@@ -3457,6 +3478,8 @@ _deck:
     chat: "ダイレクトメッセージ"
 
 _dialog:
+  deleteFileDescription: "ファイルはドライブから削除され、このファイルを使用しているノートなどで表示できなくなる場合があります。この操作は取り消せません。"
+  deleteFolderDescription: "空のフォルダーのみ削除できます。中にファイルやフォルダーがある場合は、先に移動または削除してください。"
   charactersExceeded: "最大文字数を超えています！ 現在 {current} / 制限 {max}"
   charactersBelow: "最小文字数を下回っています！ 現在 {current} / 制限 {min}"
 
@@ -4711,3 +4734,11 @@ _wallet:
     redPacketSend: "お年玉の送信"
     redPacketClaim: "お年玉の受け取り"
     redPacketRefund: "お年玉の返却"
+
+_userIdentity:
+  onlyYou: "自分にだけ表示"
+  addRemarkName: "自分用の呼び名を設定"
+  editRemarkName: "自分用の呼び名を編集"
+  retryRemarkName: "自分用の呼び名を再読み込み"
+  invalidRemarkName: "备注名最多12字，不能包含换行或控制字符。"
+  staffBadgeDescription: "このサーバーでの実際の権限を示します。個人のバッジを変更したり外したりしても、管理者・モデレーターの表示は残ります。"

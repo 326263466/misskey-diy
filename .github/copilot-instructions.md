@@ -1,40 +1,85 @@
-# Misskey Copilot 规则
+# Copilot Instructions for Misskey
 
-本文件供 GitHub Copilot code review 使用；Codex 和其他代理以根目录 `AGENTS.md` 为正本。所有审查意见和交接信息使用简体中文，命令、路径、代码和已有测试名称保持原样。
+本文件用作 GitHub Copilot 的 repository-wide instructions。部分 Copilot code review 环境不会读取 `AGENTS.md`，因此本文件须独立包含 review 和轻量实现决策所需规范。
 
-## 必须遵守
+本仓库是 Misskey 的 pnpm workspace monorepo。主要实现在 `packages/backend` (NestJS / TypeORM) 和 `packages/frontend` (Vue 3) 中。可以参考仓库根目录的 `AGENTS.md` 获取详细指南，但不要省略本文件的要求而只引用该文件。
 
-- 向 AGPL 管辖目录新增 `.ts` / `.js` / `.cjs` / `.mjs` / `.scss` / `.vue` / `.html` 文件时添加 SPDX 头；`packages/misskey-js` 遵循自身 MIT 规则。使用 `node scripts/check-spdx.mjs` 验证，不重复目视检查。
-- 只能手动编辑 `locales/zh-CN.yml`；其他 locale YAML 由 Crowdin 管理。
-- 不得修改已合并 migration；schema 变化新建带时间戳的 migration，并实现 `up()` 和 `down()`。
-- 不向 `main`、`develop`、`master` 强制推送，不跳过 hook，不改写已合并或已推送 commit，不删除他人分支，不擅自修改 git config。
-- 未经用户明确指示，不合并或关闭 PR，不向 GitHub、Slack、邮件等外部服务发送内容。
-- 不提交 secrets、token、私钥、生产配置或 `.env`。
+## 绝对禁止事项
 
-## 测试和效率
+违反这些要求会导致 CI 失败 / 生产事故。
 
-- 普通小功能（复用已有逻辑的展示、交互或接线，且不改变关键行为）默认不新增测试用例或文件。先运行相关已有测试；没有合适覆盖时做定向功能验证，确认正常流程和受影响边界。
-- 权限、资金、数据写入、并发、复杂状态和已知逻辑故障必须有能发现对应风险的覆盖；现有覆盖不足才补最小回归用例。
-- 新增或建议补测试前说明具体回归风险和现有验证缺口。优先复用已有文件，独立行为才新建文件；不为凑数量拆分生产代码或搭建复杂 mock。
-- 文档、文案、纯样式和机械重构默认不新增测试；固定像素、类名或源码文字断言不能替代行为验证。
-- 按文件或用例定向运行一次相关集合，必要检查通过后停止。同一版本、同一范围的结果在实施、审查和交付间复用；browser、e2e、federation 和全量 build 按风险选择。
-- 共享工作区的无关改动不触发本任务重复 lint / test；SPDX 和语言文件安全仍检查完整变更集合。
+### 代码与数据
 
-## 交付前最低检查
+- **必须有 SPDX 头**：在 AGPL-3.0-only 管辖且属于 SPDX CI 范围的目录中新增 `.ts` / `.js` / `.cjs` / `.mjs` / `.scss` / `.vue` / `.html` 文件时，务必在开头添加。
+  范围判断见 `scripts/check-spdx.mjs`。
 
-1. 从 package root 对本任务仍存在的 ESLint 适用文件最后运行一次 `eslint --quiet`。仅文档变更且无适用文件时跳过。
-2. backend API 的 `meta` / `paramDef` / `res` 变化运行 `pnpm build-misskey-js-with-types`，并保留 `packages/misskey-js/src/autogen/` 差异。
-3. entity 或 migration 变化运行 `pnpm --filter backend check-migrations`；新 migration 同时实现 `up()` / `down()`。
-4. 运行 `node scripts/check-spdx.mjs`，结果必须为 `SPDX: OK`。
-5. 检查已提交、未提交和未跟踪变更中不存在 `locales/zh-CN.yml` 以外的 locale YAML。
-6. 除用户明确要求外不编辑 CHANGELOG；有用户影响时在交接中提供一行候选内容。
+  ```text
+  /*
+   * SPDX-FileCopyrightText: syuilo and misskey-project
+   * SPDX-License-Identifier: AGPL-3.0-only
+   */
+  ```
 
-## 常用命令
+  新 `.vue` / `.html` 文件采用 HTML 注释：
 
-- Backend unit：`pnpm --filter backend test --run test/unit/<file>.ts`
-- Backend e2e（按需）：`pnpm --filter backend test:e2e --run test/e2e/<file>.ts`
-- Backend federation（按需）：`pnpm --filter backend test:fed --run <file>`
-- Frontend unit：`pnpm --filter frontend test test/unit/<file>.test.ts`
-- 全量检查只有明确需要时运行：`pnpm lint` 或 `pnpm build`
+  ```text
+  <!--
+  SPDX-FileCopyrightText: syuilo and misskey-project
+  SPDX-License-Identifier: AGPL-3.0-only
+  -->
+  ```
 
-运行 backend 测试前确认 `.config/test.yml` 存在；可从 `.github/misskey/test.yml` 复制。完整风险分级和交付流程见 [AGENTS.md](../AGENTS.md) 与 [shipping-misskey-change](../.claude/skills/shipping-misskey-change/SKILL.md)。
+  `packages/misskey-js` 是 MIT 许可的子包，不统一添加此 AGPL 头 (遵循子包自己的 `package.json` / `LICENSE` / 既有文件头)。
+  CI 与 skill 通过同一个 `scripts/check-spdx.mjs` 判断 SPDX 是否合格，因此 code review 中不要重复进行目视检查。
+  CI 使用 `--ci` 检查 SPDX 行是否存在，默认模式还会检查 `.vue` / `.html` 的注释形式。
+
+- **不要编辑 `locales/ja-JP.yml` 以外的 locale YAML**。其他语言文件 (`en-US.yml` 等所有 `ja-JP.yml` 以外的文件) 是 Crowdin 自动分发目标，手动编辑会在下次同步时被覆盖丢失。
+- **不要编辑已合并 migration**。绝对不要修改 `packages/backend/migration/{timestamp}-*.js` 中已进入 `develop` / `master` 的文件。需要修改 schema 时，用新 timestamp 创建新文件，并实现 `up()` 和 `down()`。
+- **不要将 secrets / 认证信息提交到仓库** (`.config/*.yml` 的生产值、`.env` 文件、API token、private key 等)。
+
+### Git / 仓库操作
+
+- 不将 `git push --force` / `--force-with-lease` 用于 `main` / `develop` / `master`
+- 不通过 `git commit --no-verify` 跳过 hook
+- 不通过 `git commit --amend` 改写已合并 / 已推送 commit
+- 不通过 `git reset --hard` / `git branch -D` 破坏他人分支
+- 未经用户同意，不修改 `git config` (尤其 `user.name` / `user.email` / `commit.gpgsign`)
+
+### Issue / PR / 外部发送
+
+- 未经用户明确指示，不 merge / close / force-push PR
+- 未经用户明确指示，不向 external service (GitHub comments / Slack / 邮件等) 发送内容
+
+## 交付变更前的最低检查
+
+1. 最后从 package root 对 ESLint 适用的变更文件运行 1 次 `eslint --quiet`，实现变更选择最相关的 test 运行。
+   package / repo 全量 lint 和广域 test 按需执行
+2. backend 中修改了 `meta` / `paramDef` / `res` → 运行 `pnpm build-misskey-js-with-types`，并将 `packages/misskey-js/src/autogen/` 的 diff 一并纳入 commit
+3. 修改了 entity / migration → `pnpm --filter backend check-migrations` 通过，pending DDL 为 0 / 新 migration 已实现 `up()` 和 `down()`
+4. `node scripts/check-spdx.mjs` 返回 `SPDX: OK`
+5. 除非用户明确要求，不编辑 `CHANGELOG.md`。
+   影响用户的变更只在交接信息中提供一行候选内容
+6. 检查已 commit、未 commit 和 untracked 变更的集合，确认没有 `locales/ja-JP.yml` 以外的 locale YAML
+
+## Validation 命令
+
+- 全量构建：`pnpm build`
+- 全量 lint / typecheck (按需)：`pnpm lint`
+- Backend unit test: `pnpm --filter backend test`
+- Backend e2e test: `pnpm --filter backend test:e2e`
+- Backend federation test: `pnpm --filter backend test:fed`
+- Frontend test: `pnpm --filter frontend test`
+- Migration diff 检查：`pnpm --filter backend check-migrations`
+- 重新生成 `misskey-js` (API 变更后必需)：`pnpm build-misskey-js-with-types`
+
+**注意：** 运行 backend 测试 (`test` / `test:e2e` / `test:fed`) 前需要 `.config/test.yml`。尚未创建时，先运行 `ncp .github/misskey/test.yml .config/test.yml` (或 `cp .github/misskey/test.yml .config/test.yml`)，再运行测试。
+
+根据变更范围，优先从最相关的命令开始验证，必要时扩大到全量命令。
+
+## Editing hints
+
+- Backend 的 API / migration / TypeORM 变更看 `packages/backend`
+- Frontend 的 Vue 组件或页面变更看 `packages/frontend`
+- `AGENTS.md` 中的相对链接按仓库根目录解析
+
+**补充：** `AGENTS.md` 是更详细的权威指南 (Codex / Claude Code 会读取)。Copilot code review 以本文件为主要入口。环境中两者都会读取时，可以将 `AGENTS.md` 用作补充信息。

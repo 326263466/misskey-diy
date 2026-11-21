@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import type { CommonPropsMinimum } from '@/server/web/views/_.js';
+import { locales } from 'i18n';
+import { formatPageTitle } from 'i18n/const';
 
 export function ErrorPage(props: {
-	title?: string;
+	instanceName: string;
 	code: string;
 	id: string;
 }) {
@@ -18,7 +19,7 @@ export function ErrorPage(props: {
 					<meta charset="UTF-8" />
 					<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 					<meta name="referrer" content="origin" />
-					<title safe>{props.title ?? 'An error has occurred...'}</title>
+					<title safe>{formatPageTitle(locales['zh-CN'].internalServerError, props.instanceName)}</title>
 					<link rel="stylesheet" href="/static-assets/misc/error.css" />
 					<script src="/static-assets/misc/error.js"></script>
 				</head>

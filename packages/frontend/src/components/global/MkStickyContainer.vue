@@ -11,11 +11,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div
 		:class="$style.body"
 		:data-sticky-container-header-height="headerHeight"
-		:data-sticky-container-footer-height="footerHeight"
+		:data-sticky-container-footer-height="stickyFooter ? footerHeight : 0"
 	>
 		<slot></slot>
 	</div>
-	<div ref="footerEl" :class="$style.footer">
+	<div ref="footerEl" :class="{ [$style.footer]: stickyFooter }">
 		<slot name="footer"></slot>
 	</div>
 </div>
@@ -24,6 +24,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, onMounted, onUnmounted, provide, inject, ref, useTemplateRef } from 'vue';
 import { DI } from '@/di.js';
+
+const props = withDefaults(defineProps<{
+	stickyFooter?: boolean;
+}>(), {
+	stickyFooter: true,
+});
 
 const rootEl = useTemplateRef('rootEl');
 const headerEl = useTemplateRef('headerEl');
@@ -36,7 +42,7 @@ provide(DI.currentStickyTop, childStickyTop);
 
 const footerHeight = ref(0);
 const parentStickyBottom = inject(DI.currentStickyBottom, ref(0));
-const childStickyBottom = computed(() => parentStickyBottom.value + footerHeight.value);
+const childStickyBottom = computed(() => parentStickyBottom.value + (props.stickyFooter ? footerHeight.value : 0));
 provide(DI.currentStickyBottom, childStickyBottom);
 
 const calc = () => {
@@ -88,7 +94,7 @@ defineExpose({
 
 .header {
 	position: sticky;
-	top: var(--MI-stickyTop, 0);
+	top: calc(var(--MI-stickyTop, 0px) - var(--MI-pageStickyOffset, 0px));
 	z-index: 1;
 }
 

@@ -10,6 +10,7 @@ import { DI } from '@/di-symbols.js';
 import { MiUser } from '@/models/User.js';
 import { MiProduct } from '@/models/Product.js';
 import { MiProductImage } from '@/models/ProductImage.js';
+import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
 import {
 	COMMERCE_MAX_PRODUCTS, COMMERCE_MAX_QUANTITY, COMMERCE_REQUEST_ID_PATTERN,
 	InvalidProductError, NoSuchProductError, NotAllowedError,
@@ -17,6 +18,15 @@ import {
 	canTrade, purchaseAvailability,
 	type ProductInput,
 } from '@/core/commerce/types.js';
+
+export type ProductListOptions = {
+	page: number;
+	pageSize: number;
+	query?: string;
+	type?: 'physical' | 'virtual';
+	category?: string;
+	sort: 'latest' | 'priceAsc' | 'priceDesc';
+};
 
 @Injectable()
 export class ProductService {
@@ -27,7 +37,7 @@ export class ProductService {
 		const availability = purchaseAvailability(product, purchasedQuantity);
 		return {
 			id: product.id, name: product.name, description: product.description, price: product.price,
-			type: product.type, category: product.category, imageUrl: product.imageUrl, unit: product.unit,
+			type: product.type, category: product.category, imageUrl: product.imageUrl,
 			perUserLimit: product.perUserLimit, version: product.version,
 			enabled: product.enabled, stockLimit: product.stockLimit, sellerId: product.sellerId, isOwner,
 			// 发布人的编辑页可以读取交付说明，目录始终排除私密内容。
@@ -38,19 +48,26 @@ export class ProductService {
 		};
 	}
 
-	public async list(manager: EntityManager, limit: number, untilId?: string) {
+	public async list(manager: EntityManager, options: ProductListOptions) {
 		const query = manager.createQueryBuilder(MiProduct, 'product')
 			.innerJoin(MiUser, 'seller', 'seller.id = product.sellerId')
 			.where('product.enabled = true AND seller.host IS NULL AND seller.isSuspended = false AND seller.isDeleted = false AND seller.movedToUri IS NULL')
 			.andWhere('seller.username NOT LIKE :systemName', { systemName: '%.%' });
-		if (untilId) {
-			const cursor = await manager.findOneBy(MiProduct, { id: untilId });
-			if (!cursor) return { products: [], nextId: null };
-			query.andWhere('(product.createdAt, product.id) < (:createdAt, :id)', { createdAt: cursor.createdAt, id: cursor.id });
+		const categories = await query.clone().select('DISTINCT product.category', 'category')
+			.andWhere("product.category <> ''").orderBy('product.category', 'ASC').getRawMany<{ category: string }>();
+		if (options.query?.trim()) {
+			query.andWhere('(product.name ILIKE :query OR product.description ILIKE :query OR product.category ILIKE :query)', {
+				query: `%${sqlLikeEscape(options.query.trim())}%`,
+			});
 		}
-		const rows = await query.orderBy('product.createdAt', 'DESC').addOrderBy('product.id', 'DESC').take(limit + 1).getMany();
-		const products = rows.slice(0, limit);
-		return { products, nextId: rows.length > limit ? products.at(-1)!.id : null };
+		if (options.type) query.andWhere('product.type = :type', { type: options.type });
+		if (options.category) query.andWhere('product.category = :category', { category: options.category });
+		const total = await query.clone().getCount();
+		const page = Math.min(options.page, Math.max(1, Math.ceil(total / options.pageSize)));
+		if (options.sort !== 'latest') query.orderBy('product.price', options.sort === 'priceAsc' ? 'ASC' : 'DESC');
+		const items = await query.addOrderBy('product.createdAt', 'DESC').addOrderBy('product.id', 'DESC')
+			.skip((page - 1) * options.pageSize).take(options.pageSize).getMany();
+		return { items, total, page, pageSize: options.pageSize, categories: categories.map(row => row.category) };
 	}
 
 	public async mine(userId: string) {
@@ -79,7 +96,7 @@ export class ProductService {
 		if (imageUrl && !/^https?:\/\/[^\s]+$/.test(imageUrl)) throw new InvalidProductError();
 		return {
 			name: text(input.name, 40, true), description: text(input.description, 200), type: input.type,
-			category: text(input.category, 20), imageUrl, unit: text(input.unit, 8, true), price: input.price,
+			category: text(input.category, 20), imageUrl, price: input.price,
 			perUserLimit: input.perUserLimit, stockLimit: input.stockLimit,
 			deliveryText: text(input.deliveryText, 2000, input.enabled), enabled: input.enabled,
 		};

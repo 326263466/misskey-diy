@@ -11,23 +11,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton v-for="preset in presetAmounts" :key="preset" type="button" :class="[$style.presetButton, { [$style.selected]: amount === preset }]" :aria-label="i18n.tsx._tip.presetAmount({ coins: preset })" :aria-pressed="amount === preset" :disabled="presetDisabled(preset)" @click="selectAmount(preset)">{{ preset }}</MkButton>
 		</div>
 		<div :class="$style.fields">
-			<label :class="$style.field"><span>{{ i18n.ts._tip.amount }}</span><input v-model.number="amount" type="number" inputmode="decimal" min="1" max="1000" step="0.01" :title="i18n.ts._tip.amountRule" :disabled="closing || pending != null" required></label>
+			<label :class="$style.field"><span>{{ i18n.ts._tip.amount }}</span><input v-model.number="amount" type="number" inputmode="decimal" min="1" max="1000" step="0.01" :title="i18n.ts._tip.amountRule" :disabled="closing || storageError || pending != null" required></label>
 			<div :class="[$style.field, $style.messageField]">
 				<label :for="messageInputId">{{ i18n.ts._tip.message }}</label>
-				<input :id="messageInputId" v-model="message" type="text" :placeholder="i18n.ts._tip.messageHint" :disabled="closing || pending != null" :aria-describedby="messageHintId" :aria-invalid="messageLength > TIP_MESSAGE_LIMIT">
+				<input :id="messageInputId" v-model="message" type="text" :placeholder="i18n.ts._tip.messageHint" :disabled="closing || storageError || pending != null" :aria-describedby="messageHintId" :aria-invalid="!pending && messageLength > TIP_MESSAGE_LIMIT">
 				<!-- 按字符计数，不用原生 maxlength（表情会按两个单位计）；只在超出时提示。 -->
-				<span v-if="messageLength > TIP_MESSAGE_LIMIT" class="_inputCounter _inputCounterOver">{{ messageLength }}/{{ TIP_MESSAGE_LIMIT }}</span>
+				<span v-if="!pending && messageLength > TIP_MESSAGE_LIMIT" class="_inputCounter _inputCounterOver">{{ messageLength }}/{{ TIP_MESSAGE_LIMIT }}</span>
 			</div>
 			<span :id="messageHintId" hidden>{{ i18n.ts._tip.messageHint }}</span>
 		</div>
 		<p v-if="pending" :id="pendingHintId" :class="$style.srOnly">{{ i18n.ts._tip.pending }}</p>
-		<MkButton type="submit" primary full :class="$style.submit" :disabled="closing" :aria-describedby="pending ? pendingHintId : undefined" :title="pending ? i18n.ts._tip.pending : undefined">{{ pending ? i18n.ts.retry : i18n.ts._tip.send }}</MkButton>
+		<div v-if="storageError" role="alert" class="_gaps_s"><p>{{ i18n.ts._wallet.loadFailed }}</p><MkButton type="button" small :disabled="closing" @click="restorePending">{{ i18n.ts.retry }}</MkButton></div>
+		<MkButton type="submit" primary full :class="$style.submit" :disabled="closing || storageError" :aria-describedby="pending ? pendingHintId : undefined" :title="pending ? i18n.ts._tip.pending : undefined">{{ pending ? i18n.ts.retry : i18n.ts._tip.send }}</MkButton>
 	</form>
 </MkModalWindow>
 </template>
 
 <script lang="ts" setup>
 import { computed, onBeforeUnmount, ref, useId, useTemplateRef } from 'vue';
+import { CONTENT_LIMITS } from 'misskey-js';
 import type { entities } from 'misskey-js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -46,8 +48,8 @@ const dialogEl = useTemplateRef('dialogEl');
 const messageHintId = useId();
 const messageInputId = useId();
 const pendingHintId = useId();
-const account = ensureSignin();
-const storageKey = `wallet-tip:${account.id}:${props.recipient.id}${props.target ? `:${props.target.type}:${props.target.id}` : ''}` as const;
+const { id: accountId, token: accountToken } = ensureSignin();
+const storageKey = `wallet-tip:${accountId}:${props.recipient.id}${props.target ? `:${props.target.type}:${props.target.id}` : ''}` as const;
 const presetAmounts = [5, 10, 20, 50, 100] as const;
 const defaultAmount = 10;
 const TIP_MESSAGE_LIMIT = 18;
@@ -56,12 +58,15 @@ const message = ref('');
 const messageLength = computed(() => Array.from(message.value).length);
 const balance = ref<number | null>(null);
 const pending = ref<entities.IWalletTipRequest | null>(null);
+const storageError = ref(false);
 const closing = ref(false);
 let active = true;
+let processing = false;
 const validAmount = (value: number) => isCoinAmount(value) && value >= 1 && value <= 1000;
 const validationError = computed(() => {
 	if (pending.value) return null;
-	if (props.recipient.id === account.id || props.recipient.host != null) return i18n.ts._tip.notAllowed;
+	if (props.recipient.id === accountId || props.recipient.host != null) return i18n.ts._tip.notAllowed;
+	if (!props.recipient.enableTipping) return i18n.ts._wallet.tippingDisabled;
 	if (!validAmount(amount.value)) return i18n.ts._tip.invalidAmount;
 	if (balance.value != null && amount.value > balance.value) return i18n.ts._wallet.insufficientBalance;
 	if (messageLength.value > TIP_MESSAGE_LIMIT) return i18n.tsx._dialog.charactersExceeded({ current: messageLength.value, max: TIP_MESSAGE_LIMIT });
@@ -69,27 +74,30 @@ const validationError = computed(() => {
 });
 
 function readPending(): entities.IWalletTipRequest | null {
-	try {
-		const saved = JSON.parse(miLocalStorage.getItem(storageKey) ?? 'null');
-		if (saved?.userId !== props.recipient.id || saved.targetType !== props.target?.type || saved.targetId !== props.target?.id || !validAmount(saved.amount) || typeof saved.message !== 'string' || Array.from(saved.message).length > TIP_MESSAGE_LIMIT || typeof saved.requestId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(saved.requestId)) return null;
-		return { userId: saved.userId, amount: saved.amount, message: saved.message, requestId: saved.requestId, ...(props.target ? { targetType: props.target.type, targetId: props.target.id } : {}) };
-	} catch {
-		// 损坏的本地记录不影响填写打赏。
-		return null;
-	}
+	const raw = miLocalStorage.getItem(storageKey);
+	if (raw == null) return null;
+	const saved = JSON.parse(raw) as entities.IWalletTipRequest | null;
+	// 按 API 契约恢复已经发送的请求，不用新输入的短留言上限拒绝历史凭证。
+	if (!saved || saved.userId !== props.recipient.id || saved.targetType !== props.target?.type || saved.targetId !== props.target?.id
+		|| typeof saved.amount !== 'number' || !validAmount(saved.amount)
+		|| (saved.message !== undefined && (typeof saved.message !== 'string' || Array.from(saved.message).length > CONTENT_LIMITS.tipMessage))
+		|| typeof saved.requestId !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(saved.requestId)) throw new Error('Invalid pending tip');
+	return { userId: saved.userId, amount: saved.amount, requestId: saved.requestId, ...(saved.message !== undefined ? { message: saved.message } : {}), ...(props.target ? { targetType: props.target.type, targetId: props.target.id } : {}) };
 }
 
-function restorePending() {
-	const saved = readPending();
-	// 其他标签页已确认的请求不能留在表单中变成一次新打赏。
-	if (!saved && pending.value) {
-		amount.value = defaultAmount;
-		message.value = '';
-	}
-	pending.value = saved;
-	if (saved) {
-		amount.value = saved.amount;
-		message.value = saved.message ?? '';
+function restorePending(): boolean {
+	try {
+		const saved = readPending();
+		// 其他标签页已确认的请求不能留在表单中变成一次新打赏。
+		if (!saved && pending.value) { amount.value = defaultAmount; message.value = ''; }
+		pending.value = saved;
+		if (saved) { amount.value = saved.amount; message.value = saved.message ?? ''; }
+		storageError.value = false;
+		return true;
+	} catch {
+		// 无法核准的记录可能已经扣款，保留原值并阻止新请求覆盖。
+		storageError.value = true;
+		return false;
 	}
 }
 
@@ -99,14 +107,17 @@ const pendingChannel = createPendingRequestChannel(storageKey, () => {
 let deferredRequest: { request: entities.IWalletTipRequest; retrying: boolean } | null = null;
 
 function clearStoredPending(requestId: string) {
-	if (readPending()?.requestId !== requestId) return;
-	miLocalStorage.removeItem(storageKey);
+	try {
+		if (readPending()?.requestId !== requestId) return;
+		miLocalStorage.removeItem(storageKey);
+		pendingChannel.notify();
+	} catch { storageError.value = true; }
 }
 
 restorePending();
 
 function presetDisabled(preset: number): boolean {
-	return closing.value || pending.value != null || (balance.value != null && preset > balance.value);
+	return closing.value || storageError.value || pending.value != null || (balance.value != null && preset > balance.value);
 }
 
 function selectAmount(preset: typeof presetAmounts[number]) {
@@ -115,11 +126,12 @@ function selectAmount(preset: typeof presetAmounts[number]) {
 }
 
 async function send() {
-	if (closing.value || !active) return;
+	if (closing.value || !active || storageError.value) return;
 	if (validationError.value) {
 		os.toast(validationError.value, 'error');
 		return;
 	}
+	if (!navigator.locks || (!pending.value && !crypto.randomUUID)) { os.toast(i18n.ts._marketplace.securePurchaseUnavailable, 'error'); return; }
 	const retrying = pending.value != null;
 	const request = pending.value ?? {
 		userId: props.recipient.id,
@@ -137,33 +149,41 @@ async function send() {
 function onClosed() {
 	const job = deferredRequest;
 	deferredRequest = null;
+	processing = job != null;
 	emit('closed');
-	if (job != null) queueMicrotask(() => { void processTipAfterClose(job.request, job.retrying); });
+	if (job != null) queueMicrotask(() => {
+		void processTipAfterClose(job.request, job.retrying).finally(() => { processing = false; pendingChannel.close(); });
+	});
 }
 
 async function processTipAfterClose(request: entities.IWalletTipRequest, retrying: boolean): Promise<void> {
 	const process = async () => {
-		const existing = readPending();
-		if ((!retrying && existing != null) || (retrying && existing?.requestId != null && existing.requestId !== request.requestId)) return;
+		let existing: entities.IWalletTipRequest | null;
 		try {
-			miLocalStorage.setItem(storageKey, JSON.stringify(request));
+			existing = readPending();
 		} catch {
-			os.toast(i18n.ts._tip.saveFailed, 'error');
+			os.toast(i18n.ts._wallet.loadFailed, 'error');
 			return;
 		}
+		// 原请求已被其他标签页确认或替换时，不重新落盘或换用另一笔请求。
+		if (retrying ? existing?.requestId !== request.requestId : existing != null) return;
+		if (!retrying) {
+			try { miLocalStorage.setItem(storageKey, JSON.stringify(request)); } catch { os.toast(i18n.ts._tip.saveFailed, 'error'); return; }
+			pendingChannel.notify();
+		}
 		try {
-			await misskeyApi('i/wallet/tip', { ...request });
+			await misskeyApi('i/wallet/tip', { ...request }, accountToken);
 		} catch (cause) {
 			// 重试被拒绝不能证明先前的未知请求未扣款，必须保留同一请求。
 			const code = (cause as { code?: string } | null)?.code;
-			if (!retrying && (walletRequestRejected(cause) || ['NO_SUCH_TIP_TARGET', 'RATE_LIMIT_EXCEEDED', 'CREDENTIAL_REQUIRED', 'AUTHENTICATION_FAILED', 'YOUR_ACCOUNT_SUSPENDED', 'USER_IS_DELETED', 'YOUR_ACCOUNT_MOVED', 'ACCESS_DENIED', 'PERMISSION_DENIED', 'ROLE_PERMISSION_DENIED'].includes(code ?? ''))) {
+			if (!retrying && (walletRequestRejected(cause) || ['TIPPING_DISABLED', 'NO_SUCH_TIP_TARGET', 'RATE_LIMIT_EXCEEDED', 'CREDENTIAL_REQUIRED', 'AUTHENTICATION_FAILED', 'YOUR_ACCOUNT_SUSPENDED', 'USER_IS_DELETED', 'YOUR_ACCOUNT_MOVED', 'ACCESS_DENIED', 'PERMISSION_DENIED', 'ROLE_PERMISSION_DENIED'].includes(code ?? ''))) {
 				clearStoredPending(request.requestId);
 			}
 			os.toast(tipError(cause), 'error');
 			return;
 		}
 		// 清理失败不改报打赏失败，保留记录供幂等确认。
-		try { clearStoredPending(request.requestId); } catch { /* 下次打开仍可按原 requestId 确认。 */ }
+		clearStoredPending(request.requestId);
 		if (request.targetType && request.targetId) {
 			globalEvents.emit('contentTipSent', { targetType: request.targetType, targetId: request.targetId });
 		}
@@ -182,6 +202,7 @@ function tipError(cause: unknown): string {
 		case 'INVALID_AMOUNT':
 		case 'INVALID_PARAM': return i18n.ts._tip.invalidInput;
 		case 'NO_SUCH_USER': return i18n.ts._tip.userUnavailable;
+		case 'TIPPING_DISABLED': return i18n.ts._wallet.tippingDisabled;
 		case 'REMOTE_USER':
 		case 'WALLET_NOT_ALLOWED': return i18n.ts._tip.notAllowed;
 		case 'NO_SUCH_TIP_TARGET': return i18n.ts._tip.targetUnavailable;
@@ -211,17 +232,18 @@ function dismiss() {
 	dialogEl.value?.close();
 }
 
-void misskeyApi('i/wallet').then(wallet => { if (active && !closing.value) balance.value = wallet.balance; }).catch(() => { /* 余额由服务端在打赏时再次验证。 */ });
+void misskeyApi('i/wallet', {}, accountToken).then(wallet => { if (active && !closing.value) balance.value = wallet.balance; }).catch(() => { /* 余额由服务端在打赏时再次验证。 */ });
 onBeforeUnmount(() => {
 	active = false;
-	pendingChannel.close();
+	// 窗口先关闭，资金请求核准后再通知其他标签页。
+	if (!processing) pendingChannel.close();
 });
 </script>
 
 <style lang="scss" module>
 @use '../styles/input.scss' as input;
 
-.body { padding: var(--MI-marginHalf) var(--MI-cardPadding) var(--MI-cardPadding); }
+.body { padding: var(--MI-cardPadding); }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .presets { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .presets > .presetButton { width: 100%; min-width: 0; min-height: 36px; padding: 4px; font-size: .95em; font-weight: 400; color: var(--MI_THEME-fg); background: var(--MI_THEME-panel); border: var(--MI-divider); border-radius: var(--MI-radius); }

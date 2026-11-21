@@ -8,6 +8,7 @@ import { computed, reactive, ref } from 'vue';
 import type { MenuItem, MenuParent } from '@/types/menu.js';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import * as os from '@/os.js';
 import { userPage } from '@@/js/user.js';
 import { misskeyApiWithErrorToast } from '@/utility/misskey-api-with-toast.js';
@@ -172,7 +173,7 @@ export function getChatMemberMenu(room: Misskey.entities.ChatRoom, member: ChatM
 			updatingTargets.delete(selectionKey);
 		}
 	};
-	const items: MenuItem[] = [{ type: 'link', text: i18n.ts.sendMessage, icon: 'ti ti-message-circle', to: `/chat/user/${member.user.id}` }];
+	const items: MenuItem[] = [{ type: 'link', text: i18n.ts.sendMessage, icon: navigationIcons.chat, to: `/chat/user/${member.user.id}` }];
 	const mention = actions.mention;
 	const poke = actions.poke;
 	if (!self && actions.canCompose && mention) items.push({ text: i18n.ts._chat.mentionMember, icon: 'ti ti-at', action: () => mention(member.user) });

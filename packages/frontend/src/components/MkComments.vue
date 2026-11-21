@@ -4,10 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkArticleComments v-if="source.type === 'article'" :key="source.articleId" ref="articleComments" :articleId="source.articleId" :authorId="source.authorId" :count="source.count" :showHeading="showHeading" :panel="panel" :showThreads="showThreads" :autofocus="autofocus" :composerDocked="composerDocked" @countChange="difference => emit('countChange', difference)">
+<MkArticleComments v-if="source.type === 'article'" :key="source.articleId" ref="articleComments" :articleId="source.articleId" :authorId="source.authorId" :count="source.count" :showHeading="showHeading" :panel="panel" :showThreads="showThreads" :autofocus="autofocus" :composerDocked="composerDocked" @countChange="count => emit('countChange', count)">
 	<template v-if="$slots.composerActions" #composerActions><slot name="composerActions"></slot></template>
 </MkArticleComments>
-<MkNoteComments v-else :key="source.note.id" ref="noteComments" :note="source.note" :threadAuthor="source.threadAuthor" :initialCount="source.initialCount" :showHeading="showHeading" :panel="panel" :showThreads="showThreads" :autofocus="autofocus" @countChange="difference => emit('countChange', difference)" @sourceDeleted="emit('sourceDeleted')"/>
+<MkNoteComments v-else :key="source.note.id" ref="noteComments" :note="source.note" :threadAuthor="source.threadAuthor" :initialCount="source.initialCount" :showHeading="showHeading" :panel="panel" :showThreads="showThreads" :autofocus="autofocus" @countChange="count => emit('countChange', count)" @sourceDeleted="emit('sourceDeleted')"/>
 </template>
 
 <script lang="ts" setup>
@@ -28,7 +28,7 @@ withDefaults(defineProps<{
 }>(), { showHeading: true, panel: true, showThreads: true });
 
 const emit = defineEmits<{
-	(event: 'countChange', difference: number): void;
+	(event: 'countChange', count: number): void;
 	(event: 'sourceDeleted'): void;
 }>();
 const articleComments = useTemplateRef('articleComments');
@@ -39,7 +39,7 @@ function focus() {
 }
 
 async function reload() {
-	await articleComments.value?.reload();
+	await (articleComments.value ?? noteComments.value)?.reload();
 }
 
 defineExpose({ focus, reload });

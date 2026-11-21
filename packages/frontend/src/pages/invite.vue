@@ -39,14 +39,14 @@ import MkInviteCode from '@/components/MkInviteCode.vue';
 import { definePage } from '@/page.js';
 import { instance } from '@/instance.js';
 import { $i } from '@/i.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 
 const currentInviteLimit = ref<null | number>(null);
 const inviteLimit = (($i != null && $i.policies.inviteLimit) || (($i == null && instance.policies.inviteLimit))) as number;
 const inviteLimitCycle = (($i != null && $i.policies.inviteLimitCycle) || ($i == null && instance.policies.inviteLimitCycle)) as number;
 
-const paginator = markRaw(new Paginator('invite/list', {
-	limit: 10,
+const paginator = markRaw(new PagedPaginator('invite/list', {
+	pageSize: 10,
 }));
 
 const resetCycle = computed<null | string>(() => {
@@ -68,12 +68,12 @@ async function create() {
 		text: ticket.code,
 	});
 
-	paginator.prepend(ticket);
+	await paginator.reset();
 	update();
 }
 
-function deleted(id: string) {
-	paginator.removeItem(id);
+function deleted() {
+	void paginator.reload();
 	update();
 }
 

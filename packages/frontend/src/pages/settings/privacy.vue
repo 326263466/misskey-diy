@@ -105,7 +105,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkSwitch>
 		</SearchMarker>
 
-		<SearchMarker :keywords="['explore']">
+		<SearchMarker :keywords="['recommendation', 'ranking']">
 			<MkSwitch v-model="isExplorable" @update:modelValue="save(false)">
 				<template #label><SearchLabel>{{ i18n.ts.makeExplorable }}</SearchLabel></template>
 				<template #caption><SearchText>{{ i18n.ts.makeExplorableDescription }}</SearchText></template>
@@ -362,7 +362,7 @@ const {
 } = useMkSelect({
 	items: [
 		{ label: i18n.ts.public, value: 'public' },
-		{ label: i18n.ts.followers, value: 'followers' },
+		{ label: i18n.ts._ffVisibility.followers, value: 'followers' },
 		{ label: i18n.ts.private, value: 'private' },
 	],
 	initialValue: $i.followingVisibility,
@@ -373,7 +373,7 @@ const {
 } = useMkSelect({
 	items: [
 		{ label: i18n.ts.public, value: 'public' },
-		{ label: i18n.ts.followers, value: 'followers' },
+		{ label: i18n.ts._ffVisibility.followers, value: 'followers' },
 		{ label: i18n.ts.private, value: 'private' },
 	],
 	initialValue: $i.followersVisibility,

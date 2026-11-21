@@ -9,7 +9,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
 import * as WebSocket from 'ws';
 import { DI } from '@/di-symbols.js';
-import type { MiAccessToken } from '@/models/_.js';
+import type { MiAccessToken, MiMeta } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { UserService } from '@/core/UserService.js';
@@ -32,6 +32,8 @@ export class StreamingApiServerService {
 		private moduleRef: ModuleRef,
 		private authenticateService: AuthenticateService,
 		private usersService: UserService,
+		@Inject(DI.meta)
+		private meta: MiMeta,
 	) {
 	}
 
@@ -81,8 +83,13 @@ export class StreamingApiServerService {
 				return;
 			}
 
-			if (user?.isSuspended) {
+			if (user?.isSuspended || (this.meta.loginRequired && user?.isDeleted)) {
 				socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+				socket.destroy();
+				return;
+			}
+			if (this.meta.loginRequired && !user) {
+				socket.write('HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer realm="Misskey"\r\nCache-Control: private, no-store\r\n\r\n');
 				socket.destroy();
 				return;
 			}
@@ -95,6 +102,12 @@ export class StreamingApiServerService {
 			const stream = await this.moduleRef.create(MainStreamConnection, contextId);
 
 			await stream.init();
+			if (this.meta.loginRequired && !user) {
+				stream.dispose();
+				socket.write('HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer realm="Misskey"\r\nCache-Control: private, no-store\r\n\r\n');
+				socket.destroy();
+				return;
+			}
 
 			this.#wss.handleUpgrade(request, socket, head, (ws) => {
 				this.#wss.emit('connection', ws, request, {
@@ -125,8 +138,6 @@ export class StreamingApiServerService {
 
 			globalEv.on('message', onRedisMessage);
 
-			await stream.listen(ev, connection);
-
 			this.#connections.set(connection, Date.now());
 
 			if (user) this.onUserConnected(user);
@@ -142,6 +153,8 @@ export class StreamingApiServerService {
 			connection.on('pong', () => {
 				this.#connections.set(connection, Date.now());
 			});
+
+			await stream.listen(ev, connection);
 		});
 
 		// 一定期間通信が無いコネクションは実際には切断されている可能性があるため定期的にterminateする

@@ -15,9 +15,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<Mfm v-if="note.text" :text="note.text" :parsedNodes="displayNodes" :author="note.user" :nyaize="'respect'" :emojiUrls="note.emojis"/>
 		<span v-if="note.renoteId && note.renoteId !== note.replyId" :class="$style.rp">RN: ...</span>
 	</div>
-	<details v-if="note.files && note.files.length > 0">
+	<details v-if="note.files && note.files.length > 0" :class="$style.attachments">
 		<summary>({{ i18n.tsx.withNFiles({ n: note.files.length }) }})</summary>
-		<MkMediaList :mediaList="note.files" :user="note.user"/>
+		<MkMediaList :mediaList="note.files" :user="note.user" :variant="compactMedia ? 'comment' : 'default'"/>
 	</details>
 	<details v-if="note.poll">
 		<summary>{{ i18n.ts.poll }}</summary>
@@ -32,10 +32,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</details>
 	<span v-if="note.hasPoll && note.poll == null">({{ i18n.ts.poll }})</span>
 	<button v-if="isLong && collapsed" :class="$style.fade" class="_button" @click="collapsed = false">
-		<span class="_textAction" :class="$style.fadeLabel">{{ i18n.ts.showMore }}</span>
+		<span class="_textAction" :class="$style.fadeLabel">{{ i18n.ts.showMore }}<i class="ti ti-arrow-right" aria-hidden="true"></i></span>
 	</button>
 	<button v-else-if="isLong && !collapsed" :class="$style.showLess" class="_button" @click="collapsed = true">
-		<span class="_textAction" :class="$style.showLessLabel">{{ i18n.ts.showLess }}</span>
+		<span class="_textAction" :class="$style.showLessLabel">{{ i18n.ts.showLess }}<i class="ti ti-arrow-right" aria-hidden="true"></i></span>
 	</button>
 </div>
 </template>
@@ -54,6 +54,7 @@ import { getDeletedText } from '@/utility/deleted-note.js';
 const props = defineProps<{
 	note: Misskey.entities.Note;
 	relocateTags?: boolean;
+	compactMedia?: boolean;
 
 	// Undefined infers the thread author; null preserves all mentions.
 	omitMentionOf?: Misskey.entities.UserLite | null;
@@ -107,6 +108,8 @@ watch(isLong, long => {
 		}
 	}
 }
+
+.attachments { margin-top: 4px; }
 
 .hiddenContent {
 	display: flex;

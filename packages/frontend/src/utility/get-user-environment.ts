@@ -3,9 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { parseClientHints, parseUserAgent } from '@@/js/parse-user-agent.js';
+import type { UserAgentClientHints } from '@@/js/parse-user-agent.js';
+
 export type UserEnvironment = {
-	os: string;
-	browser: string;
+	os: string | null;
+	browser: string | null;
 	userAgent: string;
 	screenWidth: number;
 	screenHeight: number;
@@ -17,43 +20,48 @@ export type UserEnvironment = {
 	viaGetHighEntropyValues: false;
 };
 
-export async function getUserEnvironment(): Promise<UserEnvironment> {
-	if ('userAgentData' in navigator && navigator.userAgentData != null) {
-		try {
-			const uaData: any = await navigator.userAgentData.getHighEntropyValues([
-				'fullVersionList',
-				'platformVersion',
-			]);
+export async function getUserAgentClientHints(signal?: AbortSignal): Promise<UserAgentClientHints | null> {
+	signal?.throwIfAborted();
+	const uaData = (navigator as Navigator & {
+		userAgentData?: { getHighEntropyValues: (hints: string[]) => Promise<unknown>; };
+	}).userAgentData;
+	if (uaData == null) return null;
 
-			let osVersion = 'v' + uaData.platformVersion;
-
-			if (uaData.platform === 'Windows' && uaData.platformVersion != null) {
-				// https://learn.microsoft.com/ja-jp/microsoft-edge/web-platform/how-to-detect-win11
-				const majorPlatformVersion = parseInt(uaData.platformVersion.split('.')[0]);
-				if (majorPlatformVersion >= 13) {
-					osVersion = '11 or later';
-				} else if (majorPlatformVersion > 0) {
-					osVersion = '10';
-				} else {
-					osVersion = '8.1 or earlier';
-				}
-			}
-
-			const browserData = uaData.fullVersionList.find((item: any) => !/^\s*not.+a.+brand\s*$/i.test(item.brand));
-			return {
-				os: `${uaData.platform} ${osVersion}`,
-				browser: browserData ? `${browserData.brand} v${browserData.version}` : 'Unknown',
-				userAgent: navigator.userAgent,
-				screenWidth: window.innerWidth,
-				screenHeight: window.innerHeight,
-				viaGetHighEntropyValues: true,
-			};
-		} catch {
-			return getViaUa();
+	const hintsPromise = Promise.resolve()
+		.then(() => uaData.getHighEntropyValues(['fullVersionList', 'platformVersion']))
+		.then(parseClientHints)
+		.catch(() => null);
+	if (signal == null) return hintsPromise;
+	// 高熵查询本身不能取消；取消登录时仍需立即结束请求，并移除监听。
+	return new Promise((resolve, reject) => {
+		const onAbort = () => reject(signal.reason);
+		signal.addEventListener('abort', onAbort, { once: true });
+		if (signal.aborted) {
+			signal.removeEventListener('abort', onAbort);
+			onAbort();
+			return;
 		}
-	} else {
-		return getViaUa();
+		void hintsPromise.then(hints => {
+			signal.removeEventListener('abort', onAbort);
+			resolve(hints);
+		});
+	});
+}
+
+export async function getUserEnvironment(): Promise<UserEnvironment> {
+	const hints = await getUserAgentClientHints();
+	if (hints != null) {
+		const { os, browser } = parseUserAgent(navigator.userAgent, hints);
+		return {
+			os,
+			browser,
+			userAgent: navigator.userAgent,
+			screenWidth: window.innerWidth,
+			screenHeight: window.innerHeight,
+			viaGetHighEntropyValues: true,
+		};
 	}
+	return getViaUa();
 }
 
 function getViaUa(): UserEnvironment {

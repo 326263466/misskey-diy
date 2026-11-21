@@ -6,13 +6,16 @@
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { UserSearchService } from '@/core/UserSearchService.js';
+import { searchTimeoutError } from '@/misc/search-query.js';
 
 export const meta = {
 	tags: ['users'],
 
 	requireCredential: false,
+	limit: { duration: 60 * 1000, max: 120 },
 
 	description: 'Search for a user by username and/or host.',
+	errors: { searchTimeout: searchTimeoutError },
 
 	res: {
 		type: 'array',
@@ -49,6 +52,7 @@ export const paramDef = {
 			type: 'object',
 			properties: {
 				limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
+				offset: { type: 'integer', minimum: 0, maximum: 1_000_000, default: 0 },
 				detail: { type: 'boolean', default: true },
 			},
 		},
@@ -66,6 +70,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				host: 'host' in ps ? ps.host : undefined,
 			}, {
 				limit: ps.limit,
+				offset: ps.offset,
 				detail: ps.detail,
 			}, me);
 		});

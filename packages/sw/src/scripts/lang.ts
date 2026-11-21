@@ -11,18 +11,24 @@ import { I18n } from '@@/js/i18n.js';
 import { FETCH_TIMEOUT_MS } from '@/const.js';
 import type { Locale } from 'i18n';
 
+function resolveNotificationLang(value: unknown): string {
+	return typeof value === 'string' && _LANGS_.some(([code]) => code === value) ? value : 'zh-CN';
+}
+
 class SwLang {
 	public cacheName = `mk-cache-${_VERSION_}`;
 
-	public lang: Promise<string> = get('lang').then(async prelang => {
-		if (typeof prelang !== 'string' || !_LANGS_.some(([code]) => code === prelang)) return 'en-US';
-		return prelang;
-	});
+	public lang: Promise<string> = get('lang').then(resolveNotificationLang, () => 'zh-CN');
 
-	public setLang(newLang: string): Promise<I18n<Locale>> {
-		this.lang = Promise.resolve(newLang);
-		set('lang', newLang);
-		return this.fetchLocale();
+	public async setLang(newLang: unknown): Promise<I18n<Locale>> {
+		const lang = resolveNotificationLang(newLang);
+		this.lang = Promise.resolve(lang);
+		const [locale] = await Promise.all([
+			this.fetchLocale(),
+			// Private browsing may disable IndexedDB. This worker can still use the language in memory.
+			set('lang', lang).catch(() => {}),
+		]);
+		return locale;
 	}
 
 	public i18n: Promise<I18n<Locale>> | null = null;

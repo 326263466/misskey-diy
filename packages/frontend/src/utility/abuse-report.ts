@@ -85,8 +85,8 @@ export async function openAbuseReport(target: AbuseReportTarget): Promise<void> 
 	});
 }
 
-// 菜单项和页面按钮共用同一个图标；不用感叹号圆圈，避免和右下角“关于”的 info-circle 相像。
-export const ABUSE_REPORT_ICON = 'ti ti-flag';
+// 菜单项、页面按钮和举报管理入口共用同一个图标；盾牌上的感叹号表达举报与安全警示。
+export const ABUSE_REPORT_ICON = 'ti ti-shield-exclamation';
 
 /** 菜单里的举报项。`canReport` 在点击时再确认一次，内容已失效时不打开举报窗口。 */
 export function getAbuseReportMenu(target: AbuseReportTarget, canReport?: () => boolean): MenuButton {

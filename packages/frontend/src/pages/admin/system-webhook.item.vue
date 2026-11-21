@@ -5,10 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <tr>
-	<td class="_adminTableMain">
-		<div>{{ entity.name || entity.url }}</div>
-		<div v-if="entity.name" class="_adminTableSecondary _selectable">{{ entity.url }}</div>
-	</td>
+	<td class="_adminTableMain"><span class="_adminTableText" :title="entity.name">{{ entity.name || '-' }}</span></td>
+	<td><span class="_adminTableText _selectable" :title="entity.url">{{ entity.url }}</span></td>
 	<td>
 		<span class="_adminTableStatus" :style="!entity.isActive ? { '--admin-statusColor': 'var(--MI_THEME-fgTransparentWeak)' } : undefined">{{ entity.isActive ? i18n.ts.enabled : i18n.ts.disabled }}</span>
 	</td>
@@ -31,10 +29,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<td class="_adminTableActions">
 		<div class="_adminTableTools">
 			<button type="button" class="_textButton" @click="onEditClick">
-				<i class="ti ti-settings" aria-hidden="true"></i> {{ i18n.ts.edit }}
+				 {{ i18n.ts.edit }}
 			</button>
 			<button type="button" class="_textButton" :style="{ color: 'var(--MI_THEME-error)' }" @click="onDeleteClick">
-				<i class="ti ti-trash" aria-hidden="true"></i> {{ i18n.ts.delete }}
+				 {{ i18n.ts.delete }}
 			</button>
 		</div>
 	</td>

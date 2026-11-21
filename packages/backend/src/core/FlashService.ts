@@ -9,6 +9,8 @@ import { DI } from '@/di-symbols.js';
 import { type FlashLikesRepository, MiUser, type FlashsRepository } from '@/models/_.js';
 import { QueryService } from '@/core/QueryService.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
+import { IdService } from '@/core/IdService.js';
+import { applyPaginationControls, paginateQuery } from '@/server/api/pagination-query.js';
 
 /**
  * MisskeyPlay関係のService
@@ -23,7 +25,30 @@ export class FlashService {
 		private flashLikesRepository: FlashLikesRepository,
 
 		private queryService: QueryService,
+		private idService: IdService,
 	) {
+	}
+
+	public async list(opts: { page: number; pageSize: number; sort?: 'popular' | 'latest'; query?: string }) {
+		const query = this.flashRepository.createQueryBuilder('flash')
+			.where('flash.visibility = :visibility', { visibility: 'public' });
+
+		const words = opts.query?.trim().split(/\s+/u).filter(Boolean) ?? [];
+		for (const [index, word] of words.entries()) {
+			const parameter = `word${index}`;
+			query.andWhere(new Brackets(qb => {
+				qb.orWhere(`flash.title ILIKE :${parameter}`, { [parameter]: `%${sqlLikeEscape(word)}%` });
+				qb.orWhere(`flash.summary ILIKE :${parameter}`, { [parameter]: `%${sqlLikeEscape(word)}%` });
+			}));
+		}
+
+		if (opts.sort !== 'latest') {
+			query.orderBy('flash.likedCount', 'DESC')
+				.addOrderBy('flash.updatedAt', 'DESC');
+		}
+		query.addOrderBy('flash.id', 'DESC');
+
+		return await paginateQuery(query, opts);
 	}
 
 	/**
@@ -46,35 +71,33 @@ export class FlashService {
 		return await builder.getMany();
 	}
 
-	public async myLikes(meId: MiUser['id'], opts: { sinceId?: string, untilId?: string, sinceDate?: number, untilDate?: number, limit?: number, search?: string | null }) {
-		const query = this.queryService.makePaginationQuery(this.flashLikesRepository.createQueryBuilder('like'), opts.sinceId, opts.untilId, opts.sinceDate, opts.untilDate)
+	public async myLikes(meId: MiUser['id'], opts: { page: number; pageSize: number; sort: 'newest' | 'oldest'; date?: number; search?: string | null }) {
+		const query = applyPaginationControls(this.flashLikesRepository.createQueryBuilder('like'), opts, this.idService)
 			.andWhere('like.userId = :meId', { meId })
 			.leftJoinAndSelect('like.flash', 'flash');
 
 		if (opts.search != null) {
-			for (const word of opts.search.trim().split(' ')) {
+			for (const [index, word] of opts.search.trim().split(' ').entries()) {
+				const parameter = `likedFlashSearch${index}`;
 				query.andWhere(new Brackets(qb => {
-					qb.orWhere('flash.title ILIKE :search', { search: `%${sqlLikeEscape(word)}%` });
-					qb.orWhere('flash.summary ILIKE :search', { search: `%${sqlLikeEscape(word)}%` });
+					qb.orWhere(`flash.title ILIKE :${parameter}`, { [parameter]: `%${sqlLikeEscape(word)}%` });
+					qb.orWhere(`flash.summary ILIKE :${parameter}`, { [parameter]: `%${sqlLikeEscape(word)}%` });
 				}));
 			}
 		}
 
-		const likes = await query
-			.limit(opts.limit)
-			.getMany();
-
-		return likes;
+		return await paginateQuery(query, opts);
 	}
 
 	public async search(searchQuery: string, opts: { sinceId?: string, untilId?: string, sinceDate?: number, untilDate?: number, limit?: number }) {
 		const query = this.queryService.makePaginationQuery(this.flashRepository.createQueryBuilder('flash'), opts.sinceId, opts.untilId, opts.sinceDate, opts.untilDate)
 			.andWhere('flash.visibility = \'public\'');
 
-		for (const word of searchQuery.trim().split(' ')) {
+		for (const [index, word] of searchQuery.trim().split(/\s+/u).entries()) {
+			const parameter = `flashSearch${index}`;
 			query.andWhere(new Brackets(qb => {
-				qb.orWhere('flash.title ILIKE :search', { search: `%${sqlLikeEscape(word)}%` });
-				qb.orWhere('flash.summary ILIKE :search', { search: `%${sqlLikeEscape(word)}%` });
+				qb.orWhere(`flash.title ILIKE :${parameter}`, { [parameter]: `%${sqlLikeEscape(word)}%` });
+				qb.orWhere(`flash.summary ILIKE :${parameter}`, { [parameter]: `%${sqlLikeEscape(word)}%` });
 			}));
 		}
 

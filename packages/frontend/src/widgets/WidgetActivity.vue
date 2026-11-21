@@ -10,11 +10,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #func="{ buttonStyleClass }"><button class="_button _iconButton" :class="buttonStyleClass" @click="toggleView()"><i class="ti ti-selector"></i></button></template>
 
 	<div>
-		<MkLoading v-if="fetching"/>
-		<template v-else>
-			<XCalendar v-show="widgetProps.view === 0" :activity="activity ?? []"/>
-			<XChart v-show="widgetProps.view === 1" :activity="activity ?? []"/>
+		<template v-if="activity && activity.length > 0">
+			<XCalendar v-show="widgetProps.view === 0" :activity="activity"/>
+			<XChart v-show="widgetProps.view === 1" :activity="activity"/>
 		</template>
+		<MkLoading v-else-if="fetching"/>
+		<MkError v-else-if="loadFailed" @retry="fetchActivity"/>
+		<MkResult v-else type="empty"/>
 	</div>
 </MkContainer>
 </template>
@@ -71,6 +73,8 @@ const activity = ref<{
 	renotes: number;
 }[] | null>(null);
 const fetching = ref(true);
+const loadFailed = ref(false);
+let requestInProgress = false;
 
 const toggleView = () => {
 	if (widgetProps.view === 1) {
@@ -81,19 +85,32 @@ const toggleView = () => {
 	save();
 };
 
-misskeyApiGet('charts/user/notes', {
-	userId: $i.id,
-	span: 'day',
-	limit: 7 * 21,
-}).then(res => {
-	activity.value = res.diffs.normal.map((_, i) => ({
-		total: res.diffs.normal[i] + res.diffs.reply[i] + res.diffs.renote[i],
-		notes: res.diffs.normal[i],
-		replies: res.diffs.reply[i],
-		renotes: res.diffs.renote[i],
-	}));
-	fetching.value = false;
-});
+async function fetchActivity() {
+	if (requestInProgress) return;
+	requestInProgress = true;
+	fetching.value = !activity.value?.length;
+	loadFailed.value = false;
+	try {
+		const res = await misskeyApiGet('charts/user/notes', {
+			userId: $i.id,
+			span: 'day',
+			limit: 7 * 21,
+		});
+		activity.value = res.diffs.normal.map((_, i) => ({
+			total: res.diffs.normal[i] + res.diffs.reply[i] + res.diffs.renote[i],
+			notes: res.diffs.normal[i],
+			replies: res.diffs.reply[i],
+			renotes: res.diffs.renote[i],
+		}));
+	} catch {
+		loadFailed.value = true;
+	} finally {
+		fetching.value = false;
+		requestInProgress = false;
+	}
+}
+
+void fetchActivity();
 
 defineExpose<WidgetComponentExpose>({
 	name,

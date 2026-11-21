@@ -5,22 +5,11 @@
 
 import { WALLET_TRANSACTION_TYPES } from '@/models/WalletTransaction.js';
 
-export const walletSettingsSchema = {
-	type: 'object', optional: false, nullable: false,
-	properties: {
-		exchangeEnabled: { type: 'boolean', optional: false, nullable: false },
-		exchangeRate: { type: 'number', optional: false, nullable: false, description: 'Legacy field. Point exchange is disabled.' },
-		pointsPerCoin: { type: 'integer', optional: false, nullable: true, description: 'Legacy field. Point exchange is disabled.' },
-	},
-} as const;
-
 export const walletSchema = {
 	type: 'object', optional: false, nullable: false,
 	properties: {
 		balance: { type: 'number', optional: false, nullable: false },
 		reservedBalance: { type: 'number', optional: false, nullable: false },
-		points: { type: 'number', optional: false, nullable: false },
-		...walletSettingsSchema.properties,
 	},
 } as const;
 

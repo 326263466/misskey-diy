@@ -10,6 +10,8 @@ export class Cache<T> {
 	public value = ref<T | undefined>();
 	private lifetime: number;
 	private fetcher: () => Promise<T>;
+	private generation = 0;
+	private pending: Promise<T> | null = null;
 
 	constructor(lifetime: Cache<never>['lifetime'], fetcher: () => Promise<T>) {
 		this.lifetime = lifetime;
@@ -17,6 +19,8 @@ export class Cache<T> {
 	}
 
 	public set(value: T): void {
+		this.generation++;
+		this.pending = null;
 		this.cachedAt = Date.now();
 		this.value.value = value;
 	}
@@ -24,30 +28,43 @@ export class Cache<T> {
 	private get(): T | undefined {
 		if (this.cachedAt == null) return undefined;
 		if ((Date.now() - this.cachedAt) > this.lifetime) {
+			this.delete();
 			this.value.value = undefined;
-			this.cachedAt = null;
 			return undefined;
 		}
 		return this.value.value;
 	}
 
 	public delete() {
+		this.generation++;
+		this.pending = null;
 		this.cachedAt = null;
 	}
 
 	/**
 	 * キャッシュがあればそれを返し、無ければfetcherを呼び出して結果をキャッシュ&返します
 	 */
-	public async fetch(): Promise<T> {
+	public fetch(): Promise<T> {
 		const cachedValue = this.get();
 		if (cachedValue !== undefined) {
 			// Cache HIT
-			return cachedValue;
+			return Promise.resolve(cachedValue);
 		}
+		if (this.pending) return this.pending;
 
 		// Cache MISS
-		const value = await this.fetcher();
-		this.set(value);
-		return value;
+		const generation = this.generation;
+		const request = Promise.resolve().then(() => this.fetcher()).then(value => {
+			// 旧调用仍收到自己的结果，但不能覆盖 set/delete 后的新缓存。
+			if (this.generation === generation) {
+				this.cachedAt = Date.now();
+				this.value.value = value;
+			}
+			return value;
+		}).finally(() => {
+			if (this.pending === request) this.pending = null;
+		});
+		this.pending = request;
+		return request;
 	}
 }

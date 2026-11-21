@@ -6,10 +6,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Brackets, SelectQueryBuilder } from 'typeorm';
 import { DI } from '@/di-symbols.js';
-import { type FollowingsRepository, MiUser, type MutingsRepository, type UserProfilesRepository, type UsersRepository } from '@/models/_.js';
+import { type BlockingsRepository, type FollowingsRepository, MiUser, type UserProfilesRepository, type UsersRepository } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
-import { runSearchQuery } from '@/misc/search-query.js';
+import { runSearchPage, runSearchQuery } from '@/misc/search-query.js';
 import { SearchIndexService } from '@/core/SearchIndexService.js';
 import type { Config } from '@/config.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
@@ -34,8 +34,8 @@ export class UserSearchService {
 		@Inject(DI.followingsRepository)
 		private followingsRepository: FollowingsRepository,
 
-		@Inject(DI.mutingsRepository)
-		private mutingsRepository: MutingsRepository,
+		@Inject(DI.blockingsRepository)
+		private blockingsRepository: BlockingsRepository,
 
 		private userEntityService: UserEntityService,
 		private searchIndexService: SearchIndexService,
@@ -78,10 +78,25 @@ export class UserSearchService {
 		},
 		opts?: {
 			limit?: number,
+			offset?: number,
 			detail?: boolean,
 		},
 		me?: MiUser | null,
 	): Promise<Packed<'User'>[]> {
+		if (opts?.offset != null) {
+			const activeThreshold = params.activeThreshold ?? defaultActiveThreshold();
+			const query = this.generateUserQueryBuilder(params, me).select('user.id').setParameter('activeThreshold', activeThreshold);
+			if (me) {
+				const following = this.followingsRepository.createQueryBuilder('following').select('following.followeeId').where('following.followerId = :viewerId', { viewerId: me.id });
+				query.addSelect(`CASE WHEN user.id IN (${following.getQuery()}) THEN CASE WHEN user.updatedAt > :activeThreshold THEN 0 ELSE 1 END ELSE CASE WHEN user.updatedAt > :activeThreshold THEN 2 ELSE 3 END END`, 'priority')
+					.setParameters(following.getParameters());
+			} else {
+				query.addSelect('CASE WHEN user.updatedAt IS NULL OR user.updatedAt > :activeThreshold THEN 0 ELSE 1 END', 'priority');
+			}
+			const rows = await runSearchQuery<{ user_id: string }>(query.orderBy('priority', 'ASC').addOrderBy('user.usernameLower', 'ASC').addOrderBy('user.id', 'ASC')
+				.offset(opts.offset).limit(opts.limit ?? 10), { raw: true });
+			return this.userEntityService.packMany<'UserLite' | 'UserDetailed'>(rows.map(row => row.user_id), me, { schema: opts.detail ? 'UserDetailed' : 'UserLite' });
+		}
 		const queries = me ? this.buildSearchUserQueries(me, params) : this.buildSearchUserNoLoginQueries(params);
 
 		let resultSet = new Set<MiUser['id']>();
@@ -129,12 +144,12 @@ export class UserSearchService {
 			.select('following.followeeId')
 			.where('following.followerId = :followerId', { followerId: me.id });
 
-		const activeFollowingUsersQuery = this.generateUserQueryBuilder(params)
+		const activeFollowingUsersQuery = this.generateUserQueryBuilder(params, me)
 			.andWhere(`user.id IN (${followingUserQuery.getQuery()})`)
 			.andWhere('user.updatedAt > :activeThreshold', { activeThreshold });
 		activeFollowingUsersQuery.setParameters(followingUserQuery.getParameters());
 
-		const inactiveFollowingUsersQuery = this.generateUserQueryBuilder(params)
+		const inactiveFollowingUsersQuery = this.generateUserQueryBuilder(params, me)
 			.andWhere(`user.id IN (${followingUserQuery.getQuery()})`)
 			.andWhere(new Brackets(qb => {
 				qb
@@ -144,12 +159,12 @@ export class UserSearchService {
 		inactiveFollowingUsersQuery.setParameters(followingUserQuery.getParameters());
 
 		// 自分自身がヒットするとしたらここ
-		const activeUserQuery = this.generateUserQueryBuilder(params)
+		const activeUserQuery = this.generateUserQueryBuilder(params, me)
 			.andWhere(`user.id NOT IN (${followingUserQuery.getQuery()})`)
 			.andWhere('user.updatedAt > :activeThreshold', { activeThreshold });
 		activeUserQuery.setParameters(followingUserQuery.getParameters());
 
-		const inactiveUserQuery = this.generateUserQueryBuilder(params)
+		const inactiveUserQuery = this.generateUserQueryBuilder(params, me)
 			.andWhere(`user.id NOT IN (${followingUserQuery.getQuery()})`)
 			.andWhere(new Brackets(qb => {
 				qb
@@ -197,7 +212,7 @@ export class UserSearchService {
 	private generateUserQueryBuilder(params: {
 		username?: string | null,
 		host?: string | null,
-	}): SelectQueryBuilder<MiUser> {
+	}, me?: MiUser | null): SelectQueryBuilder<MiUser> {
 		const userQuery = this.usersRepository.createQueryBuilder('user');
 
 		if (params.username) {
@@ -215,25 +230,106 @@ export class UserSearchService {
 		}
 
 		userQuery.andWhere('user.isSuspended = FALSE');
+		if (me) {
+			this.generateBlockQueryForUsers(userQuery, me);
+		}
 
 		return userQuery;
 	}
 
 	@bindThis
+	public async searchSuggestions(query: string, meId: MiUser['id'] | null, options: { limit: number; offset: number; host?: string }) {
+		query = query.trim();
+		const host = options.host?.trim().toLowerCase();
+		if (!query && !host) return { items: [], hasMore: false, nextOffset: null };
+		const username = query.toLowerCase();
+		const qualified = host != null;
+		const local = host === '.' || host === this.config.hostname;
+		const activeThreshold = defaultActiveThreshold();
+		const userQuery = this.usersRepository.createQueryBuilder('user')
+			.setParameters({
+				searchText: query,
+				exactUsername: username,
+				prefix: `${sqlLikeEscape(username)}%`,
+				contains: `%${sqlLikeEscape(username)}%`,
+			})
+			.andWhere('user.isSuspended = FALSE')
+			.andWhere('user.isDeleted = FALSE');
+		if (meId != null) {
+			this.generateBlockQueryForUsers(userQuery, { id: meId });
+		}
+		if (qualified) {
+			if (query) userQuery.andWhere('user.usernameLower LIKE :prefix');
+			if (local) userQuery.andWhere('user.host IS NULL');
+			else if (host) userQuery.andWhere('user.host LIKE :host', { host: `${sqlLikeEscape(host)}%` });
+		} else {
+			userQuery.andWhere(new Brackets(qb => qb.where('user.updatedAt IS NULL').orWhere('user.updatedAt > :activeThreshold', { activeThreshold })));
+		}
+		const priority = `CASE WHEN user.usernameLower = :exactUsername THEN 0 WHEN lower(user.name) = :exactUsername THEN 1 WHEN user.usernameLower LIKE :prefix THEN 2 WHEN user.name ILIKE :prefix THEN 3 ELSE 4 END`;
+		const rankedQuery = userQuery.clone().addSelect(priority, 'suggestionPriority')
+			.orderBy('"suggestionPriority"', 'ASC').addOrderBy('user.updatedAt', 'DESC', 'NULLS LAST').addOrderBy('user.id', 'DESC');
+		if (qualified) {
+			// Username/host lookup is a structured prefix query, independent of the fulltext provider.
+			const rows = await runSearchQuery(rankedQuery.offset(options.offset).limit(options.limit + 1));
+			const hasMore = rows.length > options.limit;
+			return { items: rows.slice(0, options.limit), hasMore, nextOffset: hasMore ? options.offset + options.limit : null };
+		}
+		let exactItems: MiUser[] = [];
+		const meili = this.searchIndexService.provider === 'meilisearch';
+		let offset = options.offset;
+		if (meili) {
+			await this.searchIndexService.ensureSuggestionsAvailable();
+			// Even continuations page exact matches; odd continuations page the remaining index hits.
+			// This keeps exact usernames/names first across page boundaries, not just within a batch.
+			const indexPhase = options.offset % 2 === 1;
+			if (!indexPhase) {
+				exactItems = await runSearchQuery(rankedQuery
+					.andWhere('(user.usernameLower = :exactUsername OR lower(user.name) = :exactUsername)')
+					.offset(options.offset / 2).limit(options.limit + 1));
+				if (exactItems.length > options.limit) {
+					return { items: exactItems.slice(0, options.limit), hasMore: true, nextOffset: options.offset + options.limit * 2 };
+				}
+			}
+			offset = indexPhase ? (options.offset - 1) / 2 : 0;
+			userQuery.andWhere('user.usernameLower <> :exactUsername AND coalesce(lower(user.name), \'\') <> :exactUsername');
+		}
+		const requestLimit = options.limit - exactItems.length;
+		const result = await this.searchIndexService.searchSuggestions('users', query, userQuery, {
+			filter: [`(updatedAt = 0 OR updatedAt > ${activeThreshold.getTime()})`],
+			sort: ['updatedAt:desc', 'id:desc'],
+			attributesToSearchOn: ['name', 'username'],
+			limit: requestLimit,
+			offset,
+		}, provider => {
+			const matchedQuery = userQuery.clone();
+			if (!qualified) {
+				matchedQuery.andWhere(provider === 'sqlPgroonga'
+					? `(coalesce(user.name, '') || ' ' || user.usernameLower) &@~ :searchText`
+					: '(user.name ILIKE :contains OR user.usernameLower LIKE :contains)');
+			}
+			return runSearchQuery(matchedQuery
+				.addSelect(priority, 'suggestionPriority')
+				.orderBy('"suggestionPriority"', 'ASC')
+				.addOrderBy('user.updatedAt', 'DESC', 'NULLS LAST')
+				.addOrderBy('user.id', 'DESC')
+				.offset(offset).limit(requestLimit + 1));
+		});
+		return { items: [...exactItems, ...result.items], hasMore: result.hasMore, nextOffset: result.nextOffset == null ? null : meili ? result.nextOffset * 2 + 1 : result.nextOffset };
+	}
+
+	@bindThis
 	public async search(query: string, meId: MiUser['id'] | null, options: Partial<{
-		limit: number;
-		offset: number;
+		page: number;
+		pageSize: number;
 		origin: 'local' | 'remote' | 'combined';
 	}> = {}) {
 		query = query.trim();
-		if (!query) return [];
+		const requestedPage = options.page ?? 1;
+		const pageSize = options.pageSize ?? 20;
+		if (!query) return { items: [], total: 0, page: 1, pageSize };
 		const activeThreshold = new Date(Date.now() - (1000 * 60 * 60 * 24 * 30)); // 30日
 
 		const isUsername = query.startsWith('@') && !query.includes(' ') && query.indexOf('@', 1) === -1;
-
-		const mutingQuery = meId == null ? null : this.mutingsRepository.createQueryBuilder('muting')
-			.select('muting.muteeId')
-			.where('muting.muterId = :muterId', { muterId: meId });
 
 		const username = (isUsername ? query.slice(1) : query).toLowerCase();
 		const includeUsername = isUsername || this.userEntityService.validateLocalUsername(query);
@@ -254,10 +350,7 @@ export class UserSearchService {
 			.andWhere('user.isSuspended = FALSE')
 			.andWhere('user.isDeleted = FALSE');
 
-		if (mutingQuery) {
-			userQuery.andWhere(`user.id NOT IN (${mutingQuery.getQuery()})`);
-			userQuery.setParameters(mutingQuery.getParameters());
-		}
+		if (meId != null) this.generateBlockQueryForUsers(userQuery, { id: meId });
 
 		if (options.origin === 'local') {
 			userQuery.andWhere('user.host IS NULL');
@@ -265,12 +358,12 @@ export class UserSearchService {
 			userQuery.andWhere('user.host IS NOT NULL');
 		}
 
-		return this.searchIndexService.search('users', isUsername ? username : query, userQuery, {
+		return this.searchIndexService.searchPage('users', isUsername ? username : query, userQuery, {
 			filter: [`(updatedAt = 0 OR updatedAt > ${activeThreshold.getTime()})`, ...(options.origin === 'local' ? ['host IS NULL'] : options.origin === 'remote' ? ['host IS NOT NULL'] : [])],
 			sort: ['updatedAt:desc', 'id:desc'],
 			attributesToSearchOn: isUsername ? ['username'] : undefined,
-			limit: options.limit ?? 30,
-			offset: options.offset,
+			page: requestedPage,
+			pageSize,
 		}, provider => {
 			const nameIds = this.usersRepository.createQueryBuilder('user').select('user.id')
 				.where(provider === 'sqlPgroonga'
@@ -278,14 +371,24 @@ export class UserSearchService {
 					: `(${exactNameMatch})`);
 			const profileIds = this.userProfilesRepository.createQueryBuilder('prof').select('prof.userId')
 				.where(provider === 'sqlPgroonga' ? 'prof.description::text &@~ :searchText' : 'prof.description ILIKE :query');
-			return runSearchQuery(userQuery.clone()
+			return runSearchPage(userQuery.clone()
 				.andWhere(`user.id IN (${nameIds.getQuery()} UNION ${profileIds.getQuery()})`)
 				.addSelect(`CASE WHEN (${exactNameMatch}) THEN 0 ELSE 1 END`, 'searchPriority')
 				.orderBy('"searchPriority"', 'ASC')
 				.addOrderBy('user.updatedAt', 'DESC', 'NULLS LAST')
-				.addOrderBy('user.id', 'DESC')
-				.limit(options.limit ?? 30)
-				.offset(options.offset ?? 0));
+				.addOrderBy('user.id', 'DESC'), requestedPage, pageSize);
 		});
+	}
+
+	private generateBlockQueryForUsers(q: SelectQueryBuilder<any>, me: { id: MiUser['id'] }): void {
+		const blockedQuery = this.blockingsRepository.createQueryBuilder('blocking')
+			.select('CASE WHEN blocking.blockerId = :blockingMeId THEN blocking.blockeeId ELSE blocking.blockerId END')
+			.where('blocking.blockerId = :blockingMeId OR blocking.blockeeId = :blockingMeId', { blockingMeId: me.id });
+
+		q.andWhere(new Brackets(qb => {
+			qb.where('user.id IS NULL')
+				.orWhere(`user.id NOT IN (${blockedQuery.getQuery()})`);
+		}));
+		q.setParameters(blockedQuery.getParameters());
 	}
 }

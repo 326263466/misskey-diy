@@ -19,6 +19,7 @@ import { getMyReactions, normalizeReaction } from '@/utility/normalize-reaction.
 
 export const noteEvents = new EventEmitter<{
 	[ev: `statsUpdated:${string}`]: () => void;
+	[ev: `repliesCountUpdated:${string}`]: (count: number) => void;
 	[ev: `reacted:${string}`]: (ctx: { userId: Misskey.entities.User['id']; reaction: string; emoji?: { name: string; url: string; } | null; }) => void;
 	[ev: `unreacted:${string}`]: (ctx: { userId: Misskey.entities.User['id']; reaction: string; emoji?: { name: string; url: string; } | null; }) => void;
 	[ev: `pollVoted:${string}`]: (ctx: { userId: Misskey.entities.User['id']; choice: number; }) => void;
@@ -32,92 +33,7 @@ type PartialNoteData = Pick<Misskey.entities.Note, 'reactions' | 'reactionEmojis
 type PartialNoteFetchData = { requestId: number; } & (
 	(PartialNoteData & { deleted: false; }) | { deleted: true; deletedBy?: Misskey.entities.Note['deletedBy']; }
 );
-type CaptureVisibilityListener = (isNearViewport: boolean) => void;
-
-const CAPTURE_ROOT_MARGIN = '200% 0px';
-const captureDocumentVisibility = ref(window.document.visibilityState);
-const captureVisibilityListeners = new Map<HTMLElement, Set<CaptureVisibilityListener>>();
-const captureVisibilityStates = new WeakMap<HTMLElement, boolean>();
-let captureVisibilityObserver: IntersectionObserver | null = null;
-
-window.document.addEventListener('visibilitychange', () => {
-	captureDocumentVisibility.value = window.document.visibilityState;
-});
-
-function getCaptureVisibilityObserver(): IntersectionObserver | null {
-	if (typeof window.IntersectionObserver !== 'function') return null;
-
-	if (captureVisibilityObserver == null) {
-		captureVisibilityObserver = new window.IntersectionObserver((entries) => {
-			for (const entry of entries) {
-				const element = entry.target as HTMLElement;
-				captureVisibilityStates.set(element, entry.isIntersecting);
-				for (const listener of captureVisibilityListeners.get(element) ?? []) {
-					listener(entry.isIntersecting);
-				}
-			}
-		}, {
-			rootMargin: CAPTURE_ROOT_MARGIN,
-		});
-	}
-
-	return captureVisibilityObserver;
-}
-
-function observeCaptureVisibility(element: HTMLElement, listener: CaptureVisibilityListener): () => void {
-	const observer = getCaptureVisibilityObserver();
-	if (observer == null) {
-		listener(true);
-		return () => {};
-	}
-
-	let listeners = captureVisibilityListeners.get(element);
-	if (listeners == null) {
-		listeners = new Set();
-		captureVisibilityListeners.set(element, listeners);
-		observer.observe(element);
-	}
-	listeners.add(listener);
-
-	const currentState = captureVisibilityStates.get(element);
-	if (currentState != null) listener(currentState);
-
-	return () => {
-		const currentListeners = captureVisibilityListeners.get(element);
-		if (currentListeners == null) return;
-		currentListeners.delete(listener);
-		if (currentListeners.size > 0) return;
-
-		captureVisibilityListeners.delete(element);
-		captureVisibilityStates.delete(element);
-		observer.unobserve(element);
-	};
-}
-
-export function useNoteCaptureVisibility(rootEl?: Ref<HTMLElement | null>): Readonly<Ref<boolean>> {
-	const isNearViewport = ref(rootEl == null);
-	let stopObserving: (() => void) | null = null;
-
-	if (rootEl != null) {
-		watch(rootEl, (element) => {
-			stopObserving?.();
-			stopObserving = null;
-			isNearViewport.value = false;
-
-			if (element != null) {
-				stopObserving = observeCaptureVisibility(element, (isVisible) => {
-					isNearViewport.value = isVisible;
-				});
-			}
-		}, { immediate: true });
-	}
-
-	onUnmounted(() => {
-		stopObserving?.();
-	});
-
-	return computed(() => captureDocumentVisibility.value === 'visible' && isNearViewport.value);
-}
+export { useContentCaptureVisibility as useNoteCaptureVisibility } from '@/composables/use-content-capture-visibility.js';
 
 const myRenoteIds = reactive(new Map<Misskey.entities.Note['id'], Misskey.entities.Note['id'][]>());
 
@@ -159,10 +75,10 @@ function getReplyAncestorIds(note: Pick<Misskey.entities.Note, 'id' | 'replyId' 
 	return ancestors;
 }
 
-// 本地回复先更新已加载父级，随后以服务端计数校准。
+// 评论变更通知已加载祖先刷新可见总数。
 globalEvents.on('notePosted', (note) => {
 	const ancestorIds = getReplyAncestorIds(note);
-	if (deletedNoteIds.has(note.id)) {
+	if (deletedNoteIds.has(note.id) || [...ancestorIds].some(id => deletedNoteIds.has(id))) {
 		globalEvents.emit('noteDeleted', note.id, note.replyId, undefined, note.deletedBy);
 		return;
 	}
@@ -179,7 +95,7 @@ globalEvents.on('notePosted', (note) => {
 	}
 });
 
-// 评论删除保留占位，帖子删除则清理已加载的后代。
+// 删除任意评论时同步移除已加载的整段讨论，迟到的发布事件也不能恢复它们。
 globalEvents.on('noteDeleted', (noteId, replyId, renoteId) => {
 	const alreadyDeleted = deletedNoteIds.has(noteId);
 	deletedNoteIds.add(noteId);
@@ -187,11 +103,9 @@ globalEvents.on('noteDeleted', (noteId, replyId, renoteId) => {
 		noteEvents.emit(`unreplied:${ancestorId}`, { noteId });
 	}
 	if (alreadyDeleted) return;
-	if ((replyId ?? capturedReplyParents.get(noteId)?.replyId) == null) {
-		for (const [id, parent] of capturedReplyParents) {
-			if (!deletedNoteIds.has(id) && getReplyAncestorIds({ id, replyId: parent.replyId }).has(noteId)) {
-				globalEvents.emit('noteDeleted', id, parent.replyId);
-			}
+	for (const [id, parent] of capturedReplyParents) {
+		if (!deletedNoteIds.has(id) && getReplyAncestorIds({ id, replyId: parent.replyId }).has(noteId)) {
+			globalEvents.emit('noteDeleted', id, parent.replyId);
 		}
 	}
 	if (renoteId != null) {
@@ -544,6 +458,12 @@ export function useNoteCapture(props: {
 		if (active.value && !mock) requestNoteRefresh(note.id);
 	}
 
+	function onRepliesCountUpdated(count: number): void {
+		if (isDeleted) return;
+		mutationVersion++;
+		$note.repliesCount = count;
+	}
+
 	useGlobalEvent('likesUpdated', (noteId, state) => {
 		if (noteId !== note.id || isDeleted) return;
 		mutationVersion++;
@@ -552,11 +472,12 @@ export function useNoteCapture(props: {
 	});
 
 	noteEvents.on(`statsUpdated:${note.id}`, onStatsUpdated);
+	noteEvents.on(`repliesCountUpdated:${note.id}`, onRepliesCountUpdated);
 	noteEvents.on(`reacted:${note.id}`, onReacted);
 	noteEvents.on(`unreacted:${note.id}`, onUnreacted);
 	noteEvents.on(`pollVoted:${note.id}`, onPollVoted);
-	noteEvents.on(`replied:${note.id}`, onReplied);
-	noteEvents.on(`unreplied:${note.id}`, onUnreplied);
+	noteEvents.on(`replied:${note.id}`, onStatsUpdated);
+	noteEvents.on(`unreplied:${note.id}`, onStatsUpdated);
 	noteEvents.on(`renoted:${note.id}`, onRenoted);
 	noteEvents.on(`unrenoted:${note.id}`, onUnrenoted);
 	fetchStartedEvent.on(note.id, onFetchStarted);
@@ -566,9 +487,6 @@ export function useNoteCapture(props: {
 	const reactionUserMap = new Map<Misskey.entities.User['id'], Map<string, boolean>>();
 	if ($i) reactionUserMap.set($i.id, new Map($note.myReactions.map(reaction => [reaction, true])));
 	let latestPollVotedKey: string | null = null;
-
-	// 同じ返信について重複した投稿/削除イベントを一度だけ反映する
-	const replyEventState = new Map<Misskey.entities.Note['id'], 'replied' | 'unreplied'>();
 
 	// 同じ転送について重複した投稿/削除イベントを一度だけ反映する
 	const renoteEventState = new Map<Misskey.entities.Note['id'], 'renoted' | 'unrenoted'>();
@@ -634,36 +552,6 @@ export function useNoteCapture(props: {
 		$note.pollChoices = choices;
 	}
 
-	function onReplied(ctx: { noteId: Misskey.entities.Note['id']; }): void {
-		if (isDeleted) return;
-		if (deletedNoteIds.has(ctx.noteId)) {
-			replyEventState.set(ctx.noteId, 'unreplied');
-			if (active.value && !mock) requestNoteRefresh(note.id);
-			return;
-		}
-		if (replyEventState.has(ctx.noteId)) {
-			if (replyEventState.get(ctx.noteId) === 'unreplied' && active.value && !mock) requestNoteRefresh(note.id);
-			return;
-		}
-		replyEventState.set(ctx.noteId, 'replied');
-		mutationVersion++;
-
-		$note.repliesCount += 1;
-		if (active.value && !mock) requestNoteRefresh(note.id);
-	}
-
-	function onUnreplied(ctx: { noteId: Misskey.entities.Note['id']; }): void {
-		if (isDeleted) return;
-		if (replyEventState.get(ctx.noteId) === 'unreplied') {
-			if (active.value && !mock) requestNoteRefresh(note.id);
-			return;
-		}
-		replyEventState.set(ctx.noteId, 'unreplied');
-		mutationVersion++;
-
-		if (active.value && !mock) requestNoteRefresh(note.id);
-	}
-
 	function onRenoted(ctx: { noteId: Misskey.entities.Note['id']; }): void {
 		if (renoteEventState.get(ctx.noteId) === 'renoted') return;
 		renoteEventState.set(ctx.noteId, 'renoted');
@@ -709,7 +597,6 @@ export function useNoteCapture(props: {
 	}
 
 	useGlobalEvent('noteDeleted', noteId => {
-		if (!replyEventState.has(noteId)) replyEventState.set(noteId, 'unreplied');
 		if (noteId !== note.id || isDeleted) return;
 		isDeleted = true;
 		stopCurrentCapture();
@@ -732,11 +619,12 @@ export function useNoteCapture(props: {
 		if (replyParent != null && --replyParent.references === 0) capturedReplyParents.delete(note.id);
 		if (capturedReplyParents.size === 0) deletedNoteIds.clear();
 		noteEvents.off(`statsUpdated:${note.id}`, onStatsUpdated);
+		noteEvents.off(`repliesCountUpdated:${note.id}`, onRepliesCountUpdated);
 		noteEvents.off(`reacted:${note.id}`, onReacted);
 		noteEvents.off(`unreacted:${note.id}`, onUnreacted);
 		noteEvents.off(`pollVoted:${note.id}`, onPollVoted);
-		noteEvents.off(`replied:${note.id}`, onReplied);
-		noteEvents.off(`unreplied:${note.id}`, onUnreplied);
+		noteEvents.off(`replied:${note.id}`, onStatsUpdated);
+		noteEvents.off(`unreplied:${note.id}`, onStatsUpdated);
 		noteEvents.off(`renoted:${note.id}`, onRenoted);
 		noteEvents.off(`unrenoted:${note.id}`, onUnrenoted);
 		fetchStartedEvent.off(note.id, onFetchStarted);

@@ -153,9 +153,8 @@ const balanceOption = computed(() => {
 		yAxis: { ...valueAxis, scale: true },
 		series: [{
 			type: 'line', name: i18n.ts._wallet.balance, data: days.value.map(day => day.balance),
-			smooth: 0.3, smoothMonotone: 'x', showSymbol: false, symbolSize: 6,
+			step: 'end', showSymbol: false, symbolSize: 6,
 			lineStyle: { width: 2, color: c.accent }, itemStyle: { color: c.accent },
-			areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: c.fade(c.accent, 0.28) }, { offset: 1, color: c.fade(c.accent, 0) }]) },
 		}],
 	};
 });
@@ -167,10 +166,7 @@ const pieOption = computed(() => {
 			formatter: (item: { marker: string; name: string; value: number; percent: number }) => `${item.marker}${echarts.format.encodeHTML(item.name)}<br><b>${formatAmount(item.value)}</b>&emsp;${breakdown.value.find(entry => entry.label === item.name)?.share ?? ''}`,
 		},
 		series: [{
-			// 占比很小的类型也至少画出一小段，否则会被扇区间隙吞掉；精确占比看右侧明细。
-			type: 'pie', radius: ['66%', '90%'], padAngle: 1, minAngle: 6, avoidLabelOverlap: false, label: { show: false }, labelLine: { show: false },
-			// 扇区之间靠 padAngle 留缝，不画描边，暗色主题下不会出现白边。
-			itemStyle: { borderRadius: 3 },
+			type: 'pie', radius: ['66%', '90%'], avoidLabelOverlap: false, label: { show: false }, labelLine: { show: false },
 			emphasis: { scale: true, scaleSize: 5 },
 			data: breakdown.value.map(item => ({ name: item.label, value: item.value, itemStyle: { color: item.color } })),
 		}],
@@ -183,9 +179,9 @@ function highlight(index: number, on: boolean) {
 </script>
 
 <style lang="scss" module>
-.root { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--MI-margin); }
+.root { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--MI-cardGap); }
 .wide { grid-column: 1 / -1; }
-.card { display: flex; flex-direction: column; min-width: 0; padding: var(--MI-margin); border: var(--MI-divider); border-radius: var(--MI-radius); }
+.card { display: flex; flex-direction: column; min-width: 0; padding: var(--MI-cardPadding); border: var(--MI-divider); border-radius: var(--MI-radius); }
 .cardHeading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px var(--MI-margin); margin-bottom: var(--MI-marginHalf); }
 .cardHeading h2 { margin: 0; font-size: 1em; }
 .keys { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; color: var(--MI_THEME-fgTransparentWeak); font-size: .85em; }
@@ -197,7 +193,7 @@ function highlight(index: number, on: boolean) {
 .chart { position: relative; flex: 1; min-height: 220px; }
 .flowChart { flex: none; height: 260px; }
 .switch { --MI-toolbarFontSize: .85em; }
-.switch button { padding: 4px 12px; }
+.switch button { padding-block: 4px; }
 // 构成卡片按自身宽度排布，不受页面宽度影响。
 .breakdownCard { container-type: inline-size; }
 .breakdown { display: flex; align-items: center; gap: var(--MI-margin); min-height: 220px; }

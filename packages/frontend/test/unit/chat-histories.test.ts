@@ -12,8 +12,9 @@ import MkChatHistories from '@/components/MkChatHistories.vue';
 import { globalEvents } from '@/events.js';
 import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
+import { chatConversationKey, getChatConversationSetting, updateChatConversation } from '@/utility/chat-conversation-settings.js';
 
-const mocks = vi.hoisted(() => ({ api: vi.fn(), me: { id: 'self', username: 'self', name: 'Self', host: null } }));
+const mocks = vi.hoisted(() => ({ api: vi.fn(), me: { id: 'self', token: 'self-token', username: 'self', name: 'Self', host: null } }));
 const mainConnection = Object.assign(new EventEmitter(), { dispose: () => mainConnection.removeAllListeners() });
 const stream = Object.assign(new EventEmitter(), { useChannel: () => mainConnection });
 
@@ -54,7 +55,7 @@ function membership(id: string, name = id): Misskey.entities.ChatRoomMembership 
 		id: `room-${id}`, name, createdAt: '2026-10-28T00:00:00.000Z', ownerId: owner.id, owner,
 		memberCount: 2, description: '', joinPolicy: 'public', joinQuestion: '', isMember: true, myRole: 'member',
 		announcement: '', ownerNickname: '', myNickname: '', myIsSilenced: false, mySilenceUntil: null,
-		isSilenced: false, silenceUntil: null, joinRequestPending: false,
+		isSilenced: false, silenceUntil: null, mutedUntil: null, joinRequestPending: false,
 	};
 	return {
 		id, roomId: room.id, room, userId: mocks.me.id, createdAt: room.createdAt,
@@ -70,6 +71,7 @@ let accountSequence = 0;
 
 beforeEach(() => {
 	mocks.me.id = `self-${++accountSequence}`;
+	mocks.me.token = `${mocks.me.id}-token`;
 	mocks.api.mockReset().mockResolvedValue([]);
 	window.localStorage.clear();
 	mainConnection.removeAllListeners();
@@ -191,5 +193,71 @@ describe('chat history first-page loading', () => {
 		expect(view.getByText('First preview')).toBeTruthy();
 		expect(view.getAllByRole('link')).toHaveLength(101);
 		expect(view.queryByRole('button', { name: i18n.ts.retry })).toBeNull();
+	});
+});
+
+describe('会话设置共享保存队列', () => {
+	function setting(patch: Partial<Misskey.entities.ChatConversationsUpdateResponse> = {}): Misskey.entities.ChatConversationsUpdateResponse {
+		return { userId: 'alice', roomId: null, notificationMode: 'all', mutedUntil: null, hidden: false, hiddenThroughId: null, markedUnread: false, ...patch };
+	}
+
+	test('不同组件写同一会话时，后一次请求等待前一次完整响应应用', async () => {
+		const first = Promise.withResolvers<Misskey.entities.ChatConversationsUpdateResponse>();
+		const second = Promise.withResolvers<Misskey.entities.ChatConversationsUpdateResponse>();
+		mocks.api.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+		const target = { userId: 'alice' };
+		const firstSave = updateChatConversation(target, { notificationMode: 'silent' });
+		const secondSave = updateChatConversation(target, { hidden: true });
+		await flushPromises();
+		expect(mocks.api).toHaveBeenCalledExactlyOnceWith('chat/conversations/update', { userId: 'alice', notificationMode: 'silent' }, mocks.me.token);
+		first.resolve(setting({ notificationMode: 'silent' }));
+		await firstSave;
+		await waitFor(() => expect(mocks.api).toHaveBeenCalledTimes(2));
+		expect(getChatConversationSetting(chatConversationKey(target))).toMatchObject({ notificationMode: 'silent', hidden: false });
+		expect(mocks.api).toHaveBeenLastCalledWith('chat/conversations/update', { userId: 'alice', hidden: true }, mocks.me.token);
+		second.resolve(setting({ notificationMode: 'silent', hidden: true }));
+		await secondSave;
+		expect(getChatConversationSetting(chatConversationKey(target))).toMatchObject({ notificationMode: 'silent', hidden: true });
+	});
+
+	test('某个会话请求失败仍释放队列，其他会话不等待它', async () => {
+		const first = Promise.withResolvers<Misskey.entities.ChatConversationsUpdateResponse>();
+		mocks.api.mockImplementation((_endpoint: string, params: { userId: string; hidden?: boolean }) => {
+			if (params.userId === 'alice' && !params.hidden) return first.promise;
+			return Promise.resolve(setting({ userId: params.userId, hidden: params.hidden ?? false }));
+		});
+		const failure = new Error('Offline');
+		const firstSave = updateChatConversation({ userId: 'alice' }, { notificationMode: 'silent' });
+		const rejected = expect(firstSave).rejects.toBe(failure);
+		const following = updateChatConversation({ userId: 'alice' }, { hidden: true });
+		await updateChatConversation({ userId: 'bob' }, { hidden: true });
+		expect(mocks.api).toHaveBeenCalledTimes(2);
+		expect(getChatConversationSetting('user:bob')).toMatchObject({ hidden: true });
+		first.reject(failure);
+		await rejected;
+		await following;
+		expect(mocks.api).toHaveBeenCalledTimes(3);
+		expect(getChatConversationSetting('user:alice')).toMatchObject({ notificationMode: 'all', hidden: true });
+	});
+
+	test.each(['account', 'token'] as const)('排队期间 %s 改变时，旧操作不借用新会话凭证发送', async change => {
+		const accountId = mocks.me.id;
+		const token = mocks.me.token;
+		const pending = Promise.withResolvers<Misskey.entities.ChatConversationsUpdateResponse>();
+		mocks.api.mockReturnValueOnce(pending.promise).mockResolvedValue(setting({ hidden: true }));
+		const first = updateChatConversation({ userId: 'alice' }, { notificationMode: 'silent' });
+		const queued = updateChatConversation({ userId: 'alice' }, { hidden: true });
+		const rejected = expect(queued).rejects.toMatchObject({ name: 'AbortError' });
+		await flushPromises();
+		expect(mocks.api).toHaveBeenCalledExactlyOnceWith('chat/conversations/update', { userId: 'alice', notificationMode: 'silent' }, token);
+		if (change === 'account') mocks.me.id = `${accountId}-other`;
+		mocks.me.token = `${token}-other`;
+		pending.resolve(setting({ notificationMode: 'silent' }));
+		await first;
+		await rejected;
+		expect(mocks.api).toHaveBeenCalledTimes(1);
+		await updateChatConversation({ userId: 'alice' }, { hidden: true });
+		expect(mocks.api).toHaveBeenCalledTimes(2);
+		expect(mocks.api).toHaveBeenLastCalledWith('chat/conversations/update', { userId: 'alice', hidden: true }, mocks.me.token);
 	});
 });

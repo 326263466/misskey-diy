@@ -4,6 +4,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
+import { IsNull, MoreThan } from 'typeorm';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { MutingsRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
@@ -71,9 +72,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			});
 
 			// Check not muting
-			const exist = await this.mutingsRepository.findOneBy({
-				muterId: muter.id,
-				muteeId: mutee.id,
+			const exist = await this.mutingsRepository.findOne({
+				where: [
+					{ muterId: muter.id, muteeId: mutee.id, expiresAt: IsNull() },
+					{ muterId: muter.id, muteeId: mutee.id, expiresAt: MoreThan(new Date()) },
+				],
 			});
 
 			if (exist == null) {

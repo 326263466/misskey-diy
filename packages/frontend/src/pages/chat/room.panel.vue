@@ -4,8 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="panel === 'search' ? 460 : panel === 'info' ? 520 : 480" :height="panel === 'info' ? 640 : 480" :autoHeight="panel !== 'search'" :headerIcon="panel === 'search' ? 'ti ti-search' : panel === 'members' ? 'ti ti-user-check' : 'ti ti-edit'" :closeOnBackdrop="panel !== 'info' || !canEditRoom" @closed="onClosed">
-	<template #header>{{ panel === 'search' ? i18n.ts.search : panel === 'members' ? i18n.ts._chat.joinRequests : i18n.ts._chat.modify }}</template>
+<MkModalWindow ref="dialogEl" :width="panel === 'search' ? 460 : panel === 'info' ? 520 : 480" :height="panel === 'info' ? 640 : 480" autoHeight :headerIcon="panel === 'search' ? 'ti ti-search' : panel === 'members' ? 'ti ti-user-check' : canEditRoom ? 'ti ti-edit' : 'ti ti-info-circle'" :closeOnBackdrop="panel !== 'info' || !canEditRoom" @closed="onClosed">
+	<template #header>{{ panel === 'search' ? i18n.ts.search : panel === 'members' ? i18n.ts._chat.joinRequests : canEditRoom ? i18n.ts._chat.modify : i18n.ts.info }}</template>
 	<XSearch v-if="panel === 'search'" :userId="userId" :roomId="roomId" @select="select"/>
 	<XMembers v-else-if="panel === 'members' && room" :room="room" @retry="emit('retry')"/>
 	<XInfo v-else-if="room" :room="room" @updated="emit('updated', $event)" @close="dialogEl?.close()"/>

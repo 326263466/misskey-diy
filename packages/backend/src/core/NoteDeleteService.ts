@@ -22,8 +22,9 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { isQuote, isRenote } from '@/misc/is-renote.js';
-import { DELETED_REPLY_THREAD_PREFIX, getNoteThreadId, isDeletedReply } from '@/misc/is-reply.js';
+import { isDeletedReply } from '@/misc/is-reply.js';
 import { lockNoteReplyAncestors } from '@/misc/note-comments.js';
+import { lockNoteChannels, refreshNoteChannelStats } from '@/misc/note-channel-stats.js';
 
 @Injectable()
 export class NoteDeleteService {
@@ -65,10 +66,6 @@ export class NoteDeleteService {
 	 */
 	async delete(user: { id: MiUser['id']; uri: MiUser['uri']; host: MiUser['host']; isBot: MiUser['isBot']; }, note: MiNote, quiet = false, deleter?: MiUser) {
 		const deletedBy = deleter != null && deleter.id !== note.userId ? 'community' : 'author';
-		if (note.replyId != null) {
-			await this.deleteComment(user, note, quiet, deleter, deletedBy);
-			return;
-		}
 		const deletedAt = new Date();
 		let deletedNotes: MiNote[] = [];
 		let ancestors: MiNote[] = [];
@@ -93,12 +90,6 @@ export class NoteDeleteService {
 				authors.set(author.id, author);
 			}
 
-			// 外键仅清理这些帖子的点赞、回应、投票及收藏等关联。
-			await transaction.delete(MiNote, { id: In([...deletedIds]) });
-			for (const ancestor of ancestors) {
-				await transaction.decrement(MiNote, { id: ancestor.id }, 'repliesCount', deletedNotes.length);
-			}
-
 			for (const target of deletedNotes) {
 				const author = authors.get(target.userId);
 				if (target.renoteId == null || deletedIds.has(target.renoteId) || target.renoteUserId === target.userId || author?.isBot) continue;
@@ -116,7 +107,16 @@ export class NoteDeleteService {
 					.set({ renoteCount: () => 'GREATEST("renoteCount" - :removed, 0)' })
 					.where('id = :id', { id: original.id }).setParameter('removed', removed.length).execute();
 			}
+			// 与创建事务共用作者锁，多作者子树按稳定顺序锁定，再回算幸存帖子数。
+			await transaction.query('SELECT id FROM "user" WHERE id = ANY($1::varchar[]) ORDER BY id FOR UPDATE', [[...authors.keys()]]);
+			const channelIds = await lockNoteChannels(transaction, deletedNotes.map(target => target.channelId));
+			// 外键清理整个子树的点赞、回应、投票及收藏，上传文件仍保留。
+			await transaction.delete(MiNote, { id: In([...deletedIds]) });
+			for (const ancestor of ancestors) {
+				await transaction.decrement(MiNote, { id: ancestor.id }, 'repliesCount', deletedNotes.length);
+			}
 			await transaction.query(`UPDATE "user" u SET "notesCount" = (SELECT COUNT(*) FROM note n WHERE n."userId" = u.id) WHERE u.id = ANY($1::varchar[])`, [[...authors.keys()]]);
+			await refreshNoteChannelStats(transaction, channelIds);
 		});
 
 		if (deletedNotes.length === 0) return;
@@ -128,9 +128,11 @@ export class NoteDeleteService {
 			}
 		}
 		for (const target of deletedNotes) {
-			const author = authors.get(target.userId);
 			const targetDeletedBy = target.id === note.id ? deletedBy : target.deletedBy ?? undefined;
 			if (!quiet) this.globalEventService.publishNoteStream(target, 'deleted', { deletedAt, deletedBy: targetDeletedBy });
+		}
+		for (const target of deletedNotes) {
+			const author = authors.get(target.userId);
 			if (!quiet && author != null && !isDeletedReply(target)) await this.postDelete(author, target);
 		}
 
@@ -142,36 +144,6 @@ export class NoteDeleteService {
 				noteUserUsername: user.username,
 				noteUserHost: user.host,
 				note: note,
-			});
-		}
-	}
-
-	private async deleteComment(user: { id: MiUser['id']; uri: MiUser['uri']; host: MiUser['host']; isBot: MiUser['isBot']; }, note: MiNote, quiet: boolean, deleter: MiUser | undefined, deletedBy: 'author' | 'community'): Promise<void> {
-		let deleted = false;
-		let ancestors: MiNote[] = [];
-		await this.db.transaction(async transaction => {
-			const locked = await lockNoteReplyAncestors(transaction, note.id);
-			const current = locked.find(target => target.id === note.id && target.userId === user.id);
-			if (current == null || isDeletedReply(current)) return;
-			ancestors = locked.filter(target => target.id !== note.id);
-			const result = await transaction.update(MiNote, { id: current.id }, {
-				threadId: `${DELETED_REPLY_THREAD_PREFIX}${getNoteThreadId(current)}`,
-				text: null, cw: null, name: null, fileIds: [], attachedFileTypes: [], tags: [], emojis: [],
-				redPacketId: null, hasRedPacket: false,
-				deletedBy,
-			});
-			deleted = result.affected === 1;
-		});
-		if (!deleted) return;
-		if (!quiet) {
-			for (const ancestor of ancestors) this.globalEventService.publishNoteStream(ancestor, 'unreplied', { noteId: note.id, deletedBy });
-			this.globalEventService.publishNoteStream(note, 'deleted', { deletedAt: new Date(), deletedBy });
-			await this.postDelete(user, note);
-		}
-		if (deleter && note.userId !== deleter.id) {
-			const author = await this.usersRepository.findOneByOrFail({ id: note.userId });
-			this.moderationLogService.log(deleter, 'deleteNote', {
-				noteId: note.id, noteUserId: note.userId, noteUserUsername: author.username, noteUserHost: author.host, note,
 			});
 		}
 	}

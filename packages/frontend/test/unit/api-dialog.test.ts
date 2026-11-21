@@ -5,7 +5,7 @@
 
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { nextTick } from 'vue';
-import { apiWithDialog, popups, promiseDialog, selectUser } from '@/os.js';
+import { apiWithDialog, chooseFileFromPc, launchUploader, popups, promiseDialog, selectUser, success, toast } from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { markAccountSessionErrorHandled } from '@/utility/account-session-error.js';
 
@@ -21,11 +21,60 @@ vi.mock('@/components/MkToast.vue', () => ({ default: { name: 'Toast' } }));
 vi.mock('@/components/MkDialog.vue', () => ({ default: { name: 'Dialog' } }));
 vi.mock('@/components/MkPopupMenu.vue', () => ({ default: { name: 'PopupMenu' } }));
 vi.mock('@/components/MkContextMenu.vue', () => ({ default: { name: 'ContextMenu' } }));
+vi.mock('@/components/MkUploaderDialog.vue', () => ({ default: { name: 'UploaderDialog' } }));
+vi.mock('@/router.js', () => ({ mainRouter: { pushByPath: vi.fn() } }));
 
 describe('API dialog feedback', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		popups.value = [];
+	});
+
+	test('native file cancellation settles and a new chooser can return a file', async () => {
+		const inputs: HTMLInputElement[] = [];
+		const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {
+			inputs.push(this);
+		});
+		const browser = window as typeof window & { __misskey_input_ref__: HTMLInputElement | null };
+		try {
+			const canceled = chooseFileFromPc({ multiple: false, accept: 'image/*' });
+			expect(inputs[0].accept).toBe('image/*');
+			inputs[0].dispatchEvent(new Event('cancel'));
+			await expect(canceled).resolves.toEqual([]);
+			expect(browser.__misskey_input_ref__).toBeNull();
+
+			const selected = chooseFileFromPc({ multiple: false });
+			const local = new File(['avatar'], 'avatar.png', { type: 'image/png' });
+			expect(inputs[1]).not.toBe(inputs[0]);
+			Object.defineProperty(inputs[1], 'files', { configurable: true, value: [local] });
+			inputs[1].dispatchEvent(new Event('change'));
+			await expect(selected).resolves.toEqual([local]);
+			expect(browser.__misskey_input_ref__).toBeNull();
+		} finally {
+			click.mockRestore();
+		}
+	});
+
+	test.each(['canceled', 'closed'] as const)('uploader %s releases the caller and permits a later successful upload', async cancelEvent => {
+		const local = new File(['avatar'], 'avatar.png', { type: 'image/png' });
+		const canceled = launchUploader([local], { multiple: false });
+		await vi.waitFor(() => expect(popups.value.some(item => item.component.name === 'UploaderDialog')).toBe(true));
+		const first = popups.value.find(item => item.component.name === 'UploaderDialog')!;
+		first.events[cancelEvent]();
+		await expect(canceled).resolves.toEqual([]);
+		first.events.closed();
+		await nextTick();
+		expect(popups.value).toEqual([]);
+
+		const completed = launchUploader([local], { multiple: false });
+		await vi.waitFor(() => expect(popups.value.some(item => item.component.name === 'UploaderDialog')).toBe(true));
+		const second = popups.value.find(item => item.component.name === 'UploaderDialog')!;
+		const uploaded = [{ id: 'avatar', type: 'image/png', url: 'https://example.com/avatar.png' }];
+		second.events.done(uploaded);
+		second.events.closed();
+		await expect(completed).resolves.toBe(uploaded);
+		await nextTick();
+		expect(popups.value).toEqual([]);
 	});
 
 	test('keeps the original single-user result and resolves cancelable selection without a user', async () => {
@@ -73,8 +122,8 @@ describe('API dialog feedback', () => {
 		expect(popups.value).toEqual([]);
 	});
 
-	test('closing a cancelable selection releases the pending caller', async () => {
-		const selected = selectUser({ signal: new AbortController().signal });
+	test('closing a selection releases the pending caller without requiring a signal', async () => {
+		const selected = selectUser();
 		popups.value[0].events.closed();
 		await expect(selected).resolves.toBeNull();
 		await nextTick();
@@ -157,6 +206,55 @@ describe('API dialog feedback', () => {
 		const request = Promise.resolve(7);
 		promiseDialog(request, null, null, '  ');
 		await request;
+		expect(popups.value).toEqual([]);
+	});
+
+	test('replaces repeated toasts immediately without closing the latest toast from an old callback', async () => {
+		toast('First message');
+		const previous = popups.value[0];
+		toast('Latest message', 'warning');
+		const replacement = popups.value[0];
+		toast('Latest message', 'warning');
+		const latest = popups.value[0];
+		expect(popups.value).toHaveLength(1);
+		expect(latest.id).not.toBe(replacement.id);
+		expect(latest.props).toMatchObject({ message: 'Latest message', status: 'warning' });
+		previous.events.closed();
+		replacement.events.closed();
+		await nextTick();
+		expect(popups.value.map(item => item.id)).toEqual([latest.id]);
+		latest.events.closed();
+		await nextTick();
+		expect(popups.value).toEqual([]);
+	});
+
+	test('finishes replaced success feedback while preserving other dialogs and the latest success', async () => {
+		const selected = selectUser();
+		const selection = popups.value[0];
+		const firstFinished = vi.fn();
+		const latestFinished = vi.fn();
+		const first = success('First saved').then(firstFinished);
+		const previous = popups.value[1];
+		const latest = success('Latest saved').then(latestFinished);
+		const current = popups.value[1];
+		await first;
+		expect(firstFinished).toHaveBeenCalledOnce();
+		expect(latestFinished).not.toHaveBeenCalled();
+		expect(popups.value).toHaveLength(2);
+		expect(current.props).toMatchObject({ message: 'Latest saved', status: 'success' });
+		previous.events.closed();
+		await nextTick();
+		expect(popups.value.map(item => item.id)).toEqual([selection.id, current.id]);
+		current.events.closed();
+		current.events.closed();
+		await latest;
+		expect(latestFinished).toHaveBeenCalledOnce();
+		expect(popups.value).toHaveLength(1);
+		const user = { id: 'selected' } as never;
+		popups.value[0].events.ok(user);
+		popups.value[0].events.closed();
+		await expect(selected).resolves.toBe(user);
+		await nextTick();
 		expect(popups.value).toEqual([]);
 	});
 });

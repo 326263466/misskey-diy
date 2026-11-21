@@ -18,6 +18,7 @@ import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { UserBlockingService } from '@/core/UserBlockingService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { QueryService } from '@/core/QueryService.js';
+import { paginateQuery } from '@/server/api/pagination-query.js';
 
 export function emptyLikeState(): Packed<'LikeState'> {
 	return { likeCount: 0, isLiked: false, likeUsers: [] };
@@ -88,16 +89,18 @@ export class NoteLikeService {
 		return result;
 	}
 
-	public async list(noteId: MiNote['id'], me: { id: MiUser['id'] } | null, params: { limit: number; sinceId?: string; untilId?: string }): Promise<Packed<'Like'>[]> {
+	public async list(noteId: MiNote['id'], me: { id: MiUser['id'] } | null, params: { page: number; pageSize: number }) {
 		await this.resolveNote(noteId, me);
-		const query = this.queryService.makePaginationQuery(this.noteLikesRepository.createQueryBuilder('noteLike'), params.sinceId, params.untilId)
+		const query = this.noteLikesRepository.createQueryBuilder('noteLike')
 			.andWhere('noteLike.noteId = :noteId', { noteId })
-			.innerJoinAndSelect('noteLike.user', 'user');
+			.innerJoinAndSelect('noteLike.user', 'user')
+			.orderBy('noteLike.id', 'DESC');
 		if (me) this.queryService.generateBlockQueryForUsers(query, me);
-		const likes = await query.limit(params.limit).getMany();
+		const result = await paginateQuery(query, params);
+		const likes = result.items;
 		// 列表要渲染关注按钮，需要 UserDetailed 携带的关注关系字段
 		const users = new Map((await this.userEntityService.packMany(likes.map(like => like.user!), me, { schema: 'UserDetailed' })).map(user => [user.id, user]));
-		return likes.map(like => ({ id: like.id, createdAt: this.idService.parse(like.id).date.toISOString(), user: users.get(like.userId)! }));
+		return { ...result, items: likes.map(like => ({ id: like.id, createdAt: this.idService.parse(like.id).date.toISOString(), user: users.get(like.userId)! })) };
 	}
 
 	private async resolveNote(noteId: MiNote['id'], me: { id: MiUser['id'] } | null, interact = false, allowInvisible = false): Promise<MiNote> {

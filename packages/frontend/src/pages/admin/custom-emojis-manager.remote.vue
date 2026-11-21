@@ -25,11 +25,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkButton small :disabled="requestLogs.length === 0" @click="logsOpen = true"><i class="ti ti-notes" aria-hidden="true"></i> {{ i18n.ts._customEmojisManager._gridCommon.registrationLogs }}</MkButton>
 			</div>
 		</Teleport>
-		<div class="_adminPanelInset _gaps">
-			<MkLoading v-if="!initialized && loading"/>
-			<MkError v-else-if="loadError" @retry="loadPage"/>
-			<MkResult v-else-if="customEmojis.length === 0" type="empty" :text="i18n.ts._customEmojisManager._local._list.emojisNothing"/>
-			<template v-else>
+		<MkPagination :paginator="paginator" :disabled="importing || !canLoad" :autoLoad="!importing" :pullToRefresh="false">
+			<template #empty><MkResult type="empty" :text="i18n.ts._customEmojisManager._local._list.emojisNothing"/></template>
+			<template #default><div class="_gaps">
 				<label :class="$style.selectAll"><input type="checkbox" :checked="allSelected" :indeterminate="someSelected && !allSelected" :disabled="loading || importing" @change="togglePageSelection">{{ i18n.ts._customEmojisManager.selectAll }}</label>
 				<div :class="$style.emojis" role="list" :aria-label="i18n.ts.remote" :aria-busy="loading">
 					<article v-for="emoji in customEmojis" :key="emoji.id" :class="[$style.emoji, { [$style.selected]: selectedEmojis.has(emoji.id) }]" class="_panel" role="listitem">
@@ -47,12 +45,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="$style.itemActions"><button type="button" class="_button _textButton" :disabled="loading || importing" @click="showDetails(emoji)">{{ i18n.ts.details }}</button><button type="button" class="_button _textButton" :disabled="loading || importing" @click="importEmojis([emoji])">{{ i18n.ts.import }}</button></div>
 					</article>
 				</div>
-			</template>
-		</div>
-		<div v-if="initialized" :class="$style.footer">
+			</div></template>
+		</MkPagination>
+		<div v-if="selectedEmojis.size > 0" :class="$style.footer">
 			<button v-if="selectedEmojis.size > 0" type="button" class="_button _textButton" :disabled="importing" @click="selectedEmojis.clear()">{{ i18n.ts.clear }} ({{ selectedEmojis.size }})</button>
-			<MkLoading v-if="loading" :class="$style.loading"/>
-			<MkPaginationBar v-model:page="page" v-model:pageSize="pageSize" :class="$style.pagination" :items="customEmojis" :total="totalCount" :disabled="loading || importing || !canLoad"/>
 		</div>
 	</div>
 	<Teleport to="#misskey-popups" defer>
@@ -74,14 +70,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkModalWindow>
 		<MkModalWindow v-if="logsOpen" :width="720" :height="560" autoHeight @closed="logsOpen = false">
 			<template #header>{{ i18n.ts._customEmojisManager._gridCommon.registrationLogs }}</template>
-			<div class="_spacer _spacerCard"><XRegisterLogs :logs="requestLogs"/></div>
+			<div class="_spacer _spacerCard"><XRegisterLogs :logs="requestLogs" inModal/></div>
 		</MkModalWindow>
 	</Teleport>
 </div>
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onActivated, onDeactivated, onMounted, onScopeDispose, ref, useTemplateRef, watch } from 'vue';
+import { computed, inject, markRaw, onActivated, onDeactivated, onScopeDispose, ref, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { GridSortOrderKey, RequestLogItem } from '@/pages/admin/custom-emojis-manager.impl.js';
 import type { SortOrder } from '@/components/MkSortOrderEditor.define.js';
@@ -91,7 +87,8 @@ import MkRemoteEmojiEditDialog from '@/components/MkRemoteEmojiEditDialog.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
-import MkPaginationBar, { DEFAULT_PAGE_SIZE } from '@/components/MkPaginationBar.vue';
+import MkPagination from '@/components/MkPagination.vue';
+import { DEFAULT_PAGE_SIZE } from '@/components/MkPaginationBar.vue';
 import MkSortOrderEditor from '@/components/MkSortOrderEditor.vue';
 import MkGrid from '@/components/grid/MkGrid.vue';
 import XRegisterLogs from '@/pages/admin/custom-emojis-manager.logs.vue';
@@ -100,9 +97,8 @@ import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { emptyStrToUndefined, gridSortOrderKeys } from '@/pages/admin/custom-emojis-manager.impl.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { copyGridDataToClipboard } from '@/components/grid/grid-utils.js';
-
-const toolbarTarget = inject('adminEmojisToolbarTarget', '');
 
 type SelectionItem = {
 	id: string;
@@ -115,26 +111,17 @@ type SelectionItem = {
 	publicUrl: string;
 };
 
-const initialized = ref(false);
-const loading = ref(false);
-const loadError = ref(false);
 const importing = ref(false);
-const page = ref(1);
-const totalCount = ref(0);
-const customEmojis = ref<Misskey.entities.EmojiDetailedAdmin[]>([]);
 const selectedEmojis = ref(new Map<string, Misskey.entities.EmojiDetailedAdmin>());
 const selectionOpen = ref(false);
 const selectionItems = ref<SelectionItem[]>([]);
 const selectionWindow = useTemplateRef('selectionWindow');
 const selectionClosing = ref(false);
-const allSelected = computed(() => customEmojis.value.length > 0 && customEmojis.value.every(emoji => selectedEmojis.value.has(emoji.id)));
-const someSelected = computed(() => customEmojis.value.some(emoji => selectedEmojis.value.has(emoji.id)));
 const queryName = ref<string | null>(null);
 const queryHost = ref<string | null>(null);
 const queryLicense = ref<string | null>(null);
 const queryUri = ref<string | null>(null);
 const queryPublicUrl = ref<string | null>(null);
-const pageSize = ref(DEFAULT_PAGE_SIZE);
 const sortOrders = ref<SortOrder<GridSortOrderKey>[]>([]);
 const filtersOpen = ref(false);
 const logsOpen = ref(false);
@@ -143,11 +130,21 @@ const active = ref(true);
 const pageActive = inject(DI.pageActive, ref(true));
 const canLoad = computed(() => active.value && pageActive.value);
 let disposed = false;
-let controller: AbortController | null = null;
-let requestRevision = 0;
-let interrupted = false;
-let appliedQuery: Misskey.entities.V2AdminEmojiListRequest['query'] = { hostType: 'remote' };
-let appliedSort: Misskey.entities.V2AdminEmojiListRequest['sortKeys'];
+const appliedParams = ref<Misskey.entities.V2AdminEmojiListRequest>({ query: { hostType: 'remote' } });
+const paginator = markRaw(new PagedPaginator('v2/admin/emoji/list', {
+	pageSize: DEFAULT_PAGE_SIZE,
+	computedParams: computed(() => appliedParams.value),
+}));
+const customEmojis = paginator.items;
+const toolbarTarget = inject('adminEmojisToolbarTarget', '');
+
+const loading = paginator.fetching;
+const allSelected = computed(() => customEmojis.value.length > 0 && customEmojis.value.every(emoji => selectedEmojis.value.has(emoji.id)));
+const someSelected = computed(() => customEmojis.value.some(emoji => selectedEmojis.value.has(emoji.id)));
+watch(customEmojis, items => {
+	// 切页不丢勾选，重载同一项时同步其最新数据。
+	for (const emoji of items) if (selectedEmojis.value.has(emoji.id)) selectedEmojis.value.set(emoji.id, emoji);
+});
 
 const selectionGridSettings: GridSetting = {
 	row: {
@@ -275,58 +272,25 @@ function resetQuery() {
 	queryPublicUrl.value = null;
 }
 
-async function onSearchRequest() {
+function onSearchRequest() {
 	if (importing.value) return;
-	appliedQuery = {
-		name: emptyStrToUndefined(queryName.value),
-		host: emptyStrToUndefined(queryHost.value),
-		license: emptyStrToUndefined(queryLicense.value),
-		uri: emptyStrToUndefined(queryUri.value),
-		publicUrl: emptyStrToUndefined(queryPublicUrl.value),
-		hostType: 'remote',
+	appliedParams.value = {
+		query: {
+			name: emptyStrToUndefined(queryName.value),
+			host: emptyStrToUndefined(queryHost.value),
+			license: emptyStrToUndefined(queryLicense.value),
+			uri: emptyStrToUndefined(queryUri.value),
+			publicUrl: emptyStrToUndefined(queryPublicUrl.value),
+			hostType: 'remote',
+		},
+		sortKeys: sortOrders.value.length > 0
+			? sortOrders.value.map(({ key, direction }) => `${direction}${key}`) as NonNullable<Misskey.entities.V2AdminEmojiListRequest['sortKeys']>
+			: undefined,
 	};
-	appliedSort = sortOrders.value.length > 0
-		? sortOrders.value.map(({ key, direction }) => `${direction}${key}`) as NonNullable<Misskey.entities.V2AdminEmojiListRequest['sortKeys']>
-		: undefined;
-	if (page.value !== 1) page.value = 1;
-	else await loadPage();
 }
 
-// 加载 page；页码和条数由分页组件双向绑定。
 async function loadPage() {
-	if (disposed) return;
-	const requestedPage = page.value;
-	if (!canLoad.value) {
-		interrupted = true;
-		return;
-	}
-	controller?.abort();
-	controller = new AbortController();
-	const signal = controller.signal;
-	const revision = ++requestRevision;
-	loading.value = true;
-	loadError.value = false;
-	try {
-		const result = await misskeyApi('v2/admin/emoji/list', { query: appliedQuery, limit: pageSize.value, page: requestedPage, sortKeys: appliedSort }, undefined, signal);
-		if (signal.aborted || revision !== requestRevision || disposed) return;
-		const lastPage = Math.max(1, result.allPages);
-		if (requestedPage > lastPage) {
-			// 改页码后由 watch 重新加载最后一页。
-			page.value = lastPage;
-			return;
-		}
-		customEmojis.value = result.emojis;
-		totalCount.value = result.allCount;
-		// 切页不丢勾选，重载同一项时同步其最新数据。
-		for (const emoji of result.emojis) if (selectedEmojis.value.has(emoji.id)) selectedEmojis.value.set(emoji.id, emoji);
-		initialized.value = true;
-	} catch {
-		if (signal.aborted || revision !== requestRevision || disposed) return;
-		initialized.value = true;
-		loadError.value = true;
-	} finally {
-		if (revision === requestRevision) loading.value = false;
-	}
+	if (!disposed && canLoad.value) await paginator.reload();
 }
 
 function showDetails(emoji: Misskey.entities.EmojiDetailedAdmin) {
@@ -384,27 +348,18 @@ async function importEmojis(targets: Misskey.entities.EmojiDetailedAdmin[]) {
 
 watch(canLoad, value => {
 	if (!value) {
-		interrupted = loading.value || interrupted;
-		controller?.abort();
-		requestRevision++;
-		loading.value = false;
+		paginator.invalidate();
 		filtersOpen.value = false;
 		logsOpen.value = false;
 		requestSelectionClose();
-	} else if (interrupted) {
-		interrupted = false;
-		void loadPage();
 	}
 }, { flush: 'sync' });
 onActivated(() => { active.value = true; });
 onDeactivated(() => { active.value = false; });
 onScopeDispose(() => {
 	disposed = true;
-	controller?.abort();
-	requestRevision++;
+	paginator.invalidate();
 });
-watch([page, pageSize], () => { void loadPage(); });
-onMounted(() => { void onSearchRequest(); });
 </script>
 
 <style module lang="scss">
@@ -529,20 +484,7 @@ onMounted(() => { void onSearchRequest(); });
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 12px;
-	padding-inline: 16px;
 	border-top: var(--MI-divider);
 	font-size: 1em;
-
-	:global(._pagination) {
-		padding-inline: 0;
-		border-top: none;
-	}
 }
-
-.pagination {
-	flex: 1 1 auto;
-	min-width: 0;
-}
-
-.loading { padding: 0; }
 </style>

@@ -9,12 +9,14 @@ import { i18n } from '@/i18n.js';
 /**
  * Clipboardに値をコピー(TODO: 文字列以外も対応)
  */
-export async function copyToClipboard(input: string | null) {
-	if (!input) return;
+export async function copyToClipboard(input: string | null, options: { showToast?: boolean } = {}): Promise<boolean> {
+	if (!input) return false;
 	try {
 		await navigator.clipboard.writeText(input);
-		os.success(i18n.ts.copiedToClipboard);
+		if (options.showToast !== false) os.success(i18n.ts.copiedToClipboard);
+		return true;
 	} catch {
-		os.toast(i18n.ts.somethingHappened, 'error');
+		if (options.showToast !== false) os.toast(i18n.ts.somethingHappened, 'error');
+		return false;
 	}
-};
+}

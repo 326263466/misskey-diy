@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { locales } from 'i18n';
 import type { Packed } from '@/misc/json-schema.js';
 import type { MiUserProfile } from '@/models/UserProfile.js';
 import type { CommonProps } from '@/server/web/views/_.js';
@@ -14,7 +15,8 @@ export function NotePage(props: CommonProps<{
 	note: Packed<'Note'>;
 	profile: MiUserProfile;
 }>) {
-	const title = props.note.user.name ? `${props.note.user.name} (@${props.note.user.username}${props.note.user.host ? `@${props.note.user.host}` : ''})` : `@${props.note.user.username}${props.note.user.host ? `@${props.note.user.host}` : ''}`
+	const handle = `@${props.note.user.username}${props.note.user.host ? `@${props.note.user.host}` : ''}`;
+	const author = props.note.user.name ? `${props.note.user.name} (${handle})` : handle;
 	const isRenote = isRenotePacked(props.note);
 	const images = (props.note.files ?? []).filter(f => f.type.startsWith('image/'));
 	const videos = (props.note.files ?? []).filter(f => f.type.startsWith('video/'));
@@ -24,7 +26,7 @@ export function NotePage(props: CommonProps<{
 		return (
 			<>
 				<meta property="og:type" content="article" />
-				<meta property="og:title" content={title} />
+				<meta property="og:title" content={author} />
 				<meta property="og:description" content={summary} />
 				<meta property="og:url" content={`${props.config.url}/notes/${props.note.id}`} />
 				{videos.map(video => (
@@ -85,10 +87,10 @@ export function NotePage(props: CommonProps<{
 	return (
 		<Layout
 			{...props}
-			title={`${title} - ${props.instanceName}`}
+			title={locales['zh-CN'].noteDetails}
 			desc={summary}
 			metaSlot={metaBlock()}
 			ogSlot={ogBlock()}
 		></Layout>
-	)
+	);
 }

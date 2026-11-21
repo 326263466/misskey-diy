@@ -5,8 +5,8 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
 import type { AbuseUserReportsRepository } from '@/models/_.js';
-import { QueryService } from '@/core/QueryService.js';
 import { DI } from '@/di-symbols.js';
 import { AbuseUserReportEntityService } from '@/core/entities/AbuseUserReportEntityService.js';
 import { abuseReportSnapshotSchema } from '@/models/json-schema/abuse-report-snapshot.js';
@@ -19,7 +19,7 @@ export const meta = {
 	requireModerator: true,
 	kind: 'read:admin:abuse-user-reports',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -93,17 +93,14 @@ export const meta = {
 				},
 			},
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
+		...paginationParams,
+		sort: { type: 'string', enum: ['newest', 'oldest'], default: 'newest' },
 		state: { type: 'string', nullable: true, default: null },
 		reporterOrigin: { type: 'string', enum: ['combined', 'local', 'remote'], default: 'combined' },
 		targetUserOrigin: { type: 'string', enum: ['combined', 'local', 'remote'], default: 'combined' },
@@ -118,10 +115,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private abuseUserReportsRepository: AbuseUserReportsRepository,
 
 		private abuseUserReportEntityService: AbuseUserReportEntityService,
-		private queryService: QueryService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.abuseUserReportsRepository.createQueryBuilder('report'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate);
+		super(meta, paramDef, async (ps) => {
+			const query = this.abuseUserReportsRepository.createQueryBuilder('report');
 
 			switch (ps.state) {
 				case 'resolved': query.andWhere('report.resolved = TRUE'); break;
@@ -138,9 +134,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				case 'remote': query.andWhere('report.targetUserHost IS NOT NULL'); break;
 			}
 
-			const reports = await query.limit(ps.limit).getMany();
+			const total = await query.clone().getCount();
+			const page = Math.min(ps.page, Math.max(1, Math.ceil(total / ps.pageSize)));
 
-			return await this.abuseUserReportEntityService.packMany(reports);
+			const reports = await query.orderBy('report.id', ps.sort === 'oldest' ? 'ASC' : 'DESC')
+				.skip((page - 1) * ps.pageSize).take(ps.pageSize).getMany();
+
+			const items = await this.abuseUserReportEntityService.packMany(reports);
+			return { items, total, page, pageSize: ps.pageSize };
 		});
 	}
 }

@@ -27,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span :class="$style.pokeAction">{{ i18n.ts._chat.poked }}</span>
 				<MkA v-if="message.pokeUser" :to="userPage(message.pokeUser)" :class="$style.pokeTarget" :title="message.pokeUser.name || message.pokeUser.username"><span v-if="message.pokeUser.id === $i.id">{{ i18n.ts.you }}</span><MkUserName v-else :user="message.pokeUser" :nowrap="false"/></MkA>
 			</span>
-			<button v-if="isMe" type="button" class="_textButton" :class="$style.pokeWithdraw" :disabled="deleting" @click="deleteMessage">{{ i18n.ts._chat.withdrawPoke }}</button>
+			<button v-if="isMe && !readonly" type="button" class="_textButton" :class="$style.pokeWithdraw" :disabled="deleting" @click="deleteMessage">{{ i18n.ts._chat.withdrawPoke }}</button>
 		</span>
 	</template>
 	<template v-else>
@@ -68,13 +68,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkRedPacket v-if="message.redPacket" :redPacketId="message.redPacket.id" :authorId="message.fromUserId" :redPacket="message.redPacket" :author="message.fromUser"/>
 		</div>
 		<div v-for="url in urls" :key="url" :class="$style.urlPreview"><MkUrlPreview :url="url"/></div>
-		<p v-for="claim in message.redPacketClaims" :key="claim.redPacketId" :class="$style.claimNotice" role="status"><i class="mi-red-packet" aria-hidden="true"></i> {{ i18n.tsx._redPacket.passwordReceived({ coins: claim.coins.toFixed(2) }) }}</p>
+		<p v-for="claim in message.redPacketClaims" :key="claim.redPacketId" :class="$style.claimNotice" role="status"><i :class="navigationIcons.redPacket" aria-hidden="true"></i> {{ i18n.tsx._redPacket.passwordReceived({ coins: claim.coins.toFixed(2) }) }}</p>
 		<div v-if="('isAutoReply' in message && message.isAutoReply) || isSearchResult" :class="$style.footer">
 			<span v-if="'isAutoReply' in message && message.isAutoReply" :class="$style.autoReply">{{ i18n.ts._onlineStatus.autoReply }}</span>
 			<MkA v-if="isSearchResult && 'toRoom' in message && message.toRoom != null" :to="`/chat/room/${message.toRoomId}`"><Mfm :text="message.toRoom.name" :plain="true" :nowrap="true"/></MkA>
 			<MkA v-if="isSearchResult && 'toUser' in message && message.toUser != null && isMe" :to="`/chat/user/${message.toUserId}`">@{{ message.toUser.username }}</MkA>
 		</div>
-		<MkReactionList v-if="reactionGroups.length > 0" :canAdd="!isMe && $i.policies.chatAvailability === 'available'" :addDisabled="reacting" @add="react">
+		<MkReactionList v-if="reactionGroups.length > 0" :canAdd="!readonly && !isMe && $i.policies.chatAvailability === 'available'" :addDisabled="reacting" @add="react">
 			<MkReactionChip
 				v-for="group in reactionGroups"
 				:key="group.reaction"
@@ -82,7 +82,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:users="group.users"
 				:count="group.users.length"
 				:isMine="group.users.some(user => user.id === $i.id)"
-				:disabled="isMe || reacting || $i.policies.chatAvailability !== 'available'"
+				:disabled="readonly || isMe || reacting || $i.policies.chatAvailability !== 'available'"
 				:displaySize="prefer.s.reactionsDisplaySize"
 				:limitWidth="prefer.s.limitWidthOfReaction"
 				@toggle="onReactionClick(group.reaction, $event)"
@@ -112,6 +112,7 @@ import MkUrlPreview from '@/components/MkUrlPreview.vue';
 import { ensureSignin } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import * as os from '@/os.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import MkMediaList from '@/components/MkMediaList.vue';
@@ -143,6 +144,7 @@ const props = defineProps<{
 	canCompose?: boolean;
 	silenced?: boolean;
 	liveSync?: boolean;
+	readonly?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -206,7 +208,7 @@ function showReply() {
 }
 
 async function sendReaction(reaction: string, remove = false, element?: HTMLButtonElement) {
-	if (isMe.value || reacting.value || $i.policies.chatAvailability !== 'available') return;
+	if (props.readonly || isMe.value || reacting.value || $i.policies.chatAvailability !== 'available') return;
 	reaction = reactionKey(reaction);
 	const group = reactionGroups.value.find(group => group.reaction === reaction);
 	if (!remove && group?.users.some(user => user.id === $i.id)) return;
@@ -253,7 +255,7 @@ async function sendReaction(reaction: string, remove = false, element?: HTMLButt
 }
 
 function react(ev?: MouseEvent) {
-	if (isMe.value || reacting.value || $i.policies.chatAvailability !== 'available') return;
+	if (props.readonly || isMe.value || reacting.value || $i.policies.chatAvailability !== 'available') return;
 
 	const targetEl = getHTMLElementOrNull(ev?.currentTarget ?? ev?.target) ?? bubbleEl.value;
 	if (!targetEl) return;
@@ -268,7 +270,7 @@ function onReactionClick(reaction: string, element: HTMLButtonElement) {
 }
 
 async function deleteMessage() {
-	if (deleting.value) return;
+	if (props.readonly || deleting.value) return;
 	deleting.value = true;
 	try {
 		await misskeyApi('chat/messages/delete', { messageId: props.message.id });
@@ -333,14 +335,14 @@ function onBubbleKeydown(event: KeyboardEvent) {
 function showMenu(ev: PointerEvent | KeyboardEvent, contextmenu = false) {
 	const menu: MenuItem[] = [];
 
-	if (props.canCompose && !props.silenced && props.message.fromUser != null && $i.policies.chatAvailability === 'available') {
+	if (!props.readonly && props.canCompose && !props.silenced && props.message.fromUser != null && $i.policies.chatAvailability === 'available') {
 		menu.push({ text: i18n.ts.reply, icon: 'ti ti-arrow-back-up', action: () => emit('compose', 'reply', props.message) });
 		menu.push({ text: i18n.ts.quote, icon: 'ti ti-quote', action: () => emit('compose', 'quote', props.message) });
 		if (!isMe.value) menu.push({ text: i18n.ts._chat.mentionSender, icon: 'ti ti-at', action: () => emit('compose', 'mention', props.message) });
 		menu.push({ type: 'divider' });
 	}
 
-	if (!isMe.value && $i.policies.chatAvailability === 'available') {
+	if (!props.readonly && !isMe.value && $i.policies.chatAvailability === 'available') {
 		menu.push({
 			text: i18n.ts._chat.addReaction,
 			icon: 'ti ti-mood-happy',
@@ -364,7 +366,7 @@ function showMenu(ev: PointerEvent | KeyboardEvent, contextmenu = false) {
 		type: 'divider',
 	});
 
-	if (isMe.value && $i.policies.chatAvailability === 'available') {
+	if (!props.readonly && isMe.value && $i.policies.chatAvailability === 'available') {
 		if (props.canEdit && !props.message.redPacketId) {
 			menu.push({
 				text: i18n.ts._chat.editMessage,
@@ -399,7 +401,7 @@ function onAvatarContextmenu(ev: PointerEvent) {
 		emit('avatarMenu', ev, props.message.fromUserId);
 		return;
 	}
-	if (!props.canCompose || props.silenced || isMe.value || props.message.fromUser?.host != null || $i.policies.chatAvailability !== 'available') return;
+	if (props.readonly || !props.canCompose || props.silenced || isMe.value || props.message.fromUser?.host != null || $i.policies.chatAvailability !== 'available') return;
 	os.contextMenu([
 		{ text: i18n.ts._chat.mentionSender, icon: 'ti ti-at', action: () => emit('compose', 'mention', props.message) },
 		{ text: i18n.ts._chat.poke, icon: 'ti ti-hand-finger', action: () => emit('poke', props.message.fromUserId) },
@@ -605,7 +607,7 @@ function onAvatarContextmenu(ev: PointerEvent) {
 	// 两侧都预留头像栏，长消息不延伸到对方头像下方，短消息按内容收缩。
 	max-width: min(560px, 78%, calc(100% - 2 * (var(--chat-avatar-size) + var(--chat-avatar-gap))));
 
-	&.withMedia { width: 100%; }
+	&.withMedia, &:has(> .urlPreview) { width: 100%; }
 }
 
 .header {
@@ -730,6 +732,7 @@ function onAvatarContextmenu(ev: PointerEvent) {
 .urlPreview {
 	--MI-urlPreviewMarginBlock: 0px;
 	margin: 8px 0 0;
+	width: 100%;
 	max-width: 100%;
 }
 

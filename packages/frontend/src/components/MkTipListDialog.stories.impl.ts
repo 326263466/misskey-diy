@@ -20,5 +20,5 @@ const items = [
 export const Default = {
 	render(args) { return { components: { MkTipListDialog }, setup() { return { args }; }, template: '<MkTipListDialog v-bind="args"/>' }; },
 	args: { targetType: 'note', targetId: 'note' },
-	parameters: { layout: 'fullscreen', msw: { handlers: [...commonHandlers, http.post('/api/tips/list', () => HttpResponse.json({ items, totalCount: items.length, totalAmount: 65 }))] } },
+	parameters: { layout: 'fullscreen', msw: { handlers: [...commonHandlers, http.post('/api/tips/list', () => HttpResponse.json({ items, total: items.length, page: 1, pageSize: 20, totalAmount: 65 }))] } },
 } satisfies StoryObj<typeof MkTipListDialog>;

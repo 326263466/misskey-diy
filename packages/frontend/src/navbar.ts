@@ -17,12 +17,12 @@ import { unisonReload } from '@/utility/unison-reload.js';
 import { navigationIcons } from '@/navigation-icons.js';
 
 // 顶部只放内容板块；公告属于站方消息，登录后归入通知中心。
-export const primaryNavItems: readonly string[] = ['explore', 'channels', 'play', 'shop'];
+export const primaryNavItems: readonly string[] = ['channels', 'play', 'shop'];
 
 // 已在个人中心、通知中心、头像菜单、关于菜单或设置页提供，“更多”中不再重复。
 // 刷新属于浏览器操作，不作为功能入口。
 export const launchPadExcludedItems: readonly string[] = [
-	'drive', 'favorites', 'clips', 'lists', 'antennas', 'checkin', 'benefits', 'achievements',
+	'drive', 'favorites', 'clips', 'lists', 'antennas', 'benefits', 'achievements',
 	'followRequests', 'qr', 'tools', 'cacheClear', 'reload',
 ];
 
@@ -55,7 +55,7 @@ export const navbarItemDef = reactive<{
 	},
 	drive: {
 		title: i18n.ts.drive,
-		icon: 'ti ti-cloud',
+		icon: navigationIcons.drive,
 		show: computed(() => $i != null),
 		to: '/my/drive',
 	},
@@ -65,11 +65,6 @@ export const navbarItemDef = reactive<{
 		show: computed(() => $i != null),
 		indicated: computed(() => $i != null && $i.hasPendingReceivedFollowRequest),
 		to: '/my/notifications/follow-requests',
-	},
-	explore: {
-		title: i18n.ts.explore,
-		icon: 'ti ti-hash',
-		to: '/explore',
 	},
 	announcements: {
 		title: i18n.ts.announcements,
@@ -136,7 +131,7 @@ export const navbarItemDef = reactive<{
 	},
 	channels: {
 		title: i18n.ts.channel,
-		icon: 'ti ti-broadcast',
+		icon: navigationIcons.channels,
 		to: '/channels',
 	},
 	chat: {
@@ -150,7 +145,7 @@ export const navbarItemDef = reactive<{
 		title: i18n.ts._checkin.dailyCheckin,
 		icon: 'ti ti-calendar-check',
 		show: computed(() => $i != null),
-		to: '/my/checkin',
+		to: '/checkin',
 	},
 	communityRanking: {
 		title: i18n.ts.communityRanking,
@@ -158,7 +153,7 @@ export const navbarItemDef = reactive<{
 		to: '/community-ranking',
 	},
 	benefits: {
-		// 保留旧菜单键，避免已保存的导航偏好失效。
+		// 菜单键是已保存导航配置的稳定标识。
 		title: i18n.ts._wallet.title,
 		icon: 'ti ti-wallet',
 		show: computed(() => $i != null),

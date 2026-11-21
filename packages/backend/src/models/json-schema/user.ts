@@ -140,6 +140,15 @@ export const packedUserLiteSchema = {
 			type: 'boolean',
 			nullable: false, optional: true,
 		},
+		staffRole: {
+			type: 'string',
+			nullable: true, optional: true,
+			enum: ['administrator', 'moderator'],
+		},
+		enableTipping: {
+			type: 'boolean',
+			nullable: false, optional: true,
+		},
 		requireSigninToViewContents: {
 			type: 'boolean',
 			nullable: false, optional: true,
@@ -198,13 +207,39 @@ export const packedUserLiteSchema = {
 		badgeRoles: {
 			type: 'array',
 			nullable: false, optional: true,
+			maxItems: 1,
 			items: {
 				type: 'object',
 				nullable: false, optional: false,
 				properties: {
+					id: {
+						type: 'string',
+						nullable: false, optional: true,
+						format: 'misskey:id',
+					},
 					name: {
 						type: 'string',
 						nullable: false, optional: false,
+					},
+					color: {
+						type: 'string',
+						nullable: true, optional: true,
+					},
+					description: {
+						type: 'string',
+						nullable: false, optional: true,
+					},
+					isPublic: {
+						type: 'boolean',
+						nullable: false, optional: true,
+					},
+					isAdministrator: {
+						type: 'boolean',
+						nullable: false, optional: true,
+					},
+					isModerator: {
+						type: 'boolean',
+						nullable: false, optional: true,
 					},
 					iconUrl: {
 						type: 'string',
@@ -216,6 +251,11 @@ export const packedUserLiteSchema = {
 					},
 				},
 			},
+		},
+		selectedBadgeRoleId: {
+			type: 'string',
+			nullable: true, optional: true,
+			format: 'misskey:id',
 		},
 	},
 } as const;

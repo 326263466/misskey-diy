@@ -8,15 +8,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:is="component"
 	ref="el"
 	class="_button"
-	:class="[$style.root, { _buttonRounded: rounded, [$style.inline]: inline, [$style.primary]: primary, [$style.gradate]: gradate, [$style.danger]: danger, [$style.rounded]: rounded, [$style.full]: full, [$style.small]: small, [$style.large]: large, [$style.transparent]: transparent, [$style.asLike]: asLike, [$style.iconOnly]: iconOnly, [$style.wait]: wait, [$style.active]: active }]"
+	:class="[$style.root, { _buttonRounded: rounded, [$style.inline]: inline, [$style.primary]: primary, [$style.gradate]: gradate, [$style.danger]: danger, [$style.rounded]: rounded, [$style.full]: full, [$style.small]: small, [$style.large]: large, [$style.transparent]: transparent, [$style.asLike]: asLike, [$style.iconOnly]: iconOnly, [$style.wait]: waiting, [$style.success]: success && !!$slots.success, [$style.active]: active, [$style.animated]: prefer.r.animation.value }]"
 	v-bind="cProps"
+	:aria-busy="waiting || undefined"
+	:aria-disabled="component !== 'button' && (disabled || waiting) || undefined"
+	@click.capture="guardDisabled"
+	@auxclick.capture="guardDisabled"
 	@click="emit('click', $event)"
-	@mousedown="onMousedown"
 >
-	<div ref="ripples" :class="$style.ripples" :data-children-class="$style.ripple"></div>
-	<div :class="$style.content">
-		<slot></slot>
+	<div :class="[$style.content, { [$style.withSuccess]: !!$slots.success }]">
+		<div v-if="$slots.success" :class="$style.label" :aria-hidden="success || undefined"><slot></slot></div>
+		<slot v-else></slot>
+		<div v-if="$slots.success" :class="$style.successIndicator" role="status" :aria-hidden="!success || undefined"><slot name="success"></slot></div>
 	</div>
+	<div v-if="waiting" :class="$style.waitIndicator" aria-hidden="true"><MkLoading em :colored="false"/></div>
 </component>
 </template>
 
@@ -24,6 +29,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { nextTick, computed, onMounted, useTemplateRef } from 'vue';
 import MkA from '@/components/global/MkA.vue';
 import type { MkABehavior } from '@/components/global/MkA.vue';
+import MkLoading from '@/components/global/MkLoading.vue';
+import { prefer } from '@/preferences.js';
+import { useLoadingIndicator } from '@/composables/use-loading-indicator.js';
 
 const props = defineProps<{
 	type?: 'button' | 'submit' | 'reset' | 'a' | 'routerLink';
@@ -33,6 +41,8 @@ const props = defineProps<{
 	inline?: boolean;
 	autofocus?: boolean;
 	wait?: boolean;
+	minWait?: number;
+	success?: boolean;
 	danger?: boolean;
 	full?: boolean;
 	small?: boolean;
@@ -62,7 +72,7 @@ const emit = defineEmits<{
 }>();
 
 const el = useTemplateRef('el');
-const ripples = useTemplateRef('ripples');
+const waiting = useLoadingIndicator(() => props.wait, () => props.minWait ?? 0);
 
 const component = computed(() => {
 	if (props.type === 'a') return 'a';
@@ -76,9 +86,15 @@ const cProps = computed(() => {
 		type: props.type ?? 'button',
 		name: props.name,
 		value: props.value,
-		disabled: props.disabled || props.wait,
+		disabled: props.disabled || waiting.value,
 	};
 });
+
+function guardDisabled(ev: MouseEvent) {
+	if (!props.disabled && !waiting.value) return;
+	ev.preventDefault();
+	ev.stopImmediatePropagation();
+}
 
 onMounted(() => {
 	if (props.autofocus) {
@@ -88,54 +104,15 @@ onMounted(() => {
 	}
 });
 
-function distance(p: { x: number; y: number }, q: { x: number; y: number }): number {
-	return Math.hypot(p.x - q.x, p.y - q.y);
-}
-
-function calcCircleScale(boxW: number, boxH: number, circleCenterX: number, circleCenterY: number): number {
-	const origin = { x: circleCenterX, y: circleCenterY };
-	const dist1 = distance({ x: 0, y: 0 }, origin);
-	const dist2 = distance({ x: boxW, y: 0 }, origin);
-	const dist3 = distance({ x: 0, y: boxH }, origin);
-	const dist4 = distance({ x: boxW, y: boxH }, origin);
-	return Math.max(dist1, dist2, dist3, dist4) * 2;
-}
-
-function onMousedown(evt: MouseEvent): void {
-	const target = evt.target! as HTMLElement;
-	const rect = target.getBoundingClientRect();
-
-	const ripple = window.document.createElement('div');
-	ripple.classList.add(ripples.value!.dataset.childrenClass!);
-	ripple.style.top = (evt.clientY - rect.top - 1).toString() + 'px';
-	ripple.style.left = (evt.clientX - rect.left - 1).toString() + 'px';
-
-	ripples.value!.appendChild(ripple);
-
-	const circleCenterX = evt.clientX - rect.left;
-	const circleCenterY = evt.clientY - rect.top;
-
-	const scale = calcCircleScale(target.clientWidth, target.clientHeight, circleCenterX, circleCenterY);
-
-	window.setTimeout(() => {
-		ripple.style.transform = 'scale(' + (scale / 2) + ')';
-	}, 1);
-	window.setTimeout(() => {
-		ripple.style.transition = 'all 1s ease';
-		ripple.style.opacity = '0';
-	}, 1000);
-	window.setTimeout(() => {
-		if (ripples.value) ripples.value.removeChild(ripple);
-	}, 2000);
-}
 </script>
 
 <style lang="scss" module>
+@use '@/styles/dialog.scss' as dialog;
+
 .root {
 	position: relative;
 	z-index: 1; // 他コンポーネントのbox-shadowに隠されないようにするため
 	display: block;
-	min-width: 100px;
 	width: max-content;
 	padding: 7px 14px;
 	text-align: center;
@@ -148,18 +125,24 @@ function onMousedown(evt: MouseEvent): void {
 	border-radius: var(--MI-adminRadius, 5px);
 	overflow: clip;
 	box-sizing: border-box;
-	transition: background 0.1s ease;
+	&.animated {
+		transition: background-color 0.12s ease, color 0.12s ease, translate 0.12s ease;
+	}
 
 	&:hover {
 		text-decoration: none;
 	}
 
-	&:not(:disabled):hover {
+	&:not(:disabled, [aria-disabled='true']):hover {
 		background: var(--MI_THEME-buttonHoverBg);
 	}
 
-	&:not(:disabled):active {
+	&:not(:disabled, [aria-disabled='true']):active {
 		background: var(--MI_THEME-buttonHoverBg);
+	}
+
+	&.animated:not(:disabled, [aria-disabled='true']):active {
+		translate: 0 1px;
 	}
 
 	&.iconOnly {
@@ -184,49 +167,46 @@ function onMousedown(evt: MouseEvent): void {
 
 	&.rounded {
 		border-radius: 999px;
+
+		&:not(.iconOnly, .asLike):not(:has(:global(.ti))) {
+			padding-inline: 1.5em;
+		}
 	}
 
 	&.primary {
 		font-weight: normal;
-		color: var(--MI_THEME-fgOnAccent) !important;
+		color: var(--MI-buttonPrimaryFg, var(--MI_THEME-fgOnAccent)) !important;
 		background: var(--MI_THEME-accent);
 
-		&:not(:disabled):hover {
+		&:not(:disabled, [aria-disabled='true']):hover {
 			background: var(--MI_THEME-accentHover, hsl(from var(--MI_THEME-accent) h s calc(l + 5)));
 		}
 
-		&:not(:disabled):active {
+		&:not(:disabled, [aria-disabled='true']):active {
 			background: var(--MI_THEME-accentActive, hsl(from var(--MI_THEME-accent) h s calc(l + 5)));
 		}
 	}
 
 	&.asLike {
-		background: rgba(255, 86, 125, 0.07);
-		color: #ff002f;
+		--MI-buttonPrimaryFg: var(--MI_THEME-fg);
+		background: color-mix(in srgb, var(--MI_THEME-love) 4%, transparent);
+		color: var(--MI_THEME-fg);
+		border: var(--MI-dividerWidth) solid transparent;
 
-		&:not(:disabled):hover {
-			background: rgba(255, 74, 116, 0.11);
+		> .content > i {
+			color: var(--MI_THEME-love);
 		}
 
-		&:not(:disabled):active {
-			background: rgba(224, 57, 96, 0.125);
-		}
-
-		> .ripples {
-			> .ripple {
-				background: rgba(255, 60, 106, 0.15);
-			}
+		&:not(:disabled, [aria-disabled='true']):is(:hover, :active) {
+			background: color-mix(in srgb, var(--MI_THEME-love) 6%, transparent);
 		}
 
 		&.primary {
-			background: rgb(241 97 132);
+			background: color-mix(in srgb, var(--MI_THEME-love) 8%, transparent);
+			border-color: color-mix(in srgb, var(--MI_THEME-love), var(--MI_THEME-fg));
 
-			&:not(:disabled):hover {
-				background: rgb(241 92 128);
-			}
-
-			&:not(:disabled):active {
-				background: rgb(241 92 128);
+			&:not(:disabled, [aria-disabled='true']):is(:hover, :active) {
+				background: color-mix(in srgb, var(--MI_THEME-love) 10%, transparent);
 			}
 		}
 	}
@@ -242,11 +222,11 @@ function onMousedown(evt: MouseEvent): void {
 		// 若没有这层实底，中间帧会透出半透明底色造成闪烁
 		background: linear-gradient(90deg, var(--MI_THEME-buttonGradateA), var(--MI_THEME-buttonGradateB)) var(--MI_THEME-buttonGradateB);
 
-		&:not(:disabled):hover {
+		&:not(:disabled, [aria-disabled='true']):hover {
 			background: var(--MI_THEME-accentHover, linear-gradient(90deg, hsl(from var(--MI_THEME-buttonGradateA) h s calc(l + 5)), hsl(from var(--MI_THEME-buttonGradateB) h s calc(l + 5))));
 		}
 
-		&:not(:disabled):active {
+		&:not(:disabled, [aria-disabled='true']):active {
 			background: var(--MI_THEME-accentActive, linear-gradient(90deg, hsl(from var(--MI_THEME-buttonGradateA) h s calc(l + 5)), hsl(from var(--MI_THEME-buttonGradateB) h s calc(l + 5))));
 		}
 	}
@@ -259,11 +239,11 @@ function onMousedown(evt: MouseEvent): void {
 			color: #fff;
 			background: var(--MI_THEME-error);
 
-			&:not(:disabled):hover {
+			&:not(:disabled, [aria-disabled='true']):hover {
 				background: hsl(from var(--MI_THEME-error) h s calc(l + 10));
 			}
 
-			&:not(:disabled):active {
+			&:not(:disabled, [aria-disabled='true']):active {
 				background: hsl(from var(--MI_THEME-error) h s calc(l - 10));
 			}
 		}
@@ -273,12 +253,28 @@ function onMousedown(evt: MouseEvent): void {
 		color: var(--MI_THEME-accent) !important;
 	}
 
-	&:disabled {
+	&:disabled,
+	&[aria-disabled='true'] {
 		opacity: 0.5;
+		cursor: default;
 	}
 
 	&.wait {
 		cursor: wait !important;
+		opacity: 0.75;
+
+		> .content {
+			opacity: 0;
+		}
+	}
+
+	&.success {
+		.label { opacity: 0; }
+		.successIndicator { opacity: 1; }
+	}
+
+	&.animated {
+		.label, .successIndicator { transition: opacity 120ms ease; }
 	}
 
 	&:focus-visible {
@@ -288,35 +284,25 @@ function onMousedown(evt: MouseEvent): void {
 	&.inline {
 		display: inline-block;
 		width: auto;
-		min-width: 100px;
 	}
 
-	&.primary > .ripples > .ripple {
-		background: rgba(0, 0, 0, 0.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.root.animated {
+		transition: none;
+		&:not(:disabled, [aria-disabled='true']):active { translate: none; }
+		.label, .successIndicator { transition: none; }
 	}
 }
 
-.ripples {
+.waitIndicator {
 	position: absolute;
-	z-index: 0;
-	top: 0;
-	left: 0;
-	width: 100%;
-	height: 100%;
-	border-radius: var(--MI-adminRadius, 6px);
-	overflow: clip;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	pointer-events: none;
-}
-
-.ripple {
-	position: absolute;
-	width: 2px;
-	height: 2px;
-	border-radius: 100%;
-	background: rgba(0, 0, 0, 0.1);
-	opacity: 1;
-	transform: scale(1);
-	transition: all 0.5s cubic-bezier(0,.5,0,1);
 }
 
 .content {
@@ -327,5 +313,34 @@ function onMousedown(evt: MouseEvent): void {
 	position: relative;
 	z-index: 1;
 	pointer-events: none;
+
+	&.withSuccess { display: grid; }
+}
+
+.label, .successIndicator {
+	grid-area: 1 / 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.35em;
+}
+
+.successIndicator { opacity: 0; }
+
+// 弹窗内的操作按钮共享外观，图标工具和透明按钮保留各自用途的尺寸。
+:global(._dialogSurface) .root:not(.transparent, .asLike, .iconOnly) {
+	@include dialog.button;
+
+	&.primary, &.gradate {
+		@include dialog.primaryButton;
+		color: var(--MI_THEME-panel) !important;
+	}
+	&.danger { color: var(--MI_THEME-error); }
+	&.active:not(.primary, .gradate) { color: var(--MI-dialogInk) !important; }
+	&.small { min-height: 32px; padding: 6px 12px; }
+	&.rounded { padding-inline: 18px; }
+	&.wait { opacity: .75; }
+
+	> .content { white-space: normal; min-width: 0; }
 }
 </style>

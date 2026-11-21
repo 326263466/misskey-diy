@@ -6,10 +6,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { PagesRepository } from '@/models/_.js';
-import { QueryService } from '@/core/QueryService.js';
 import { PageEntityService } from '@/core/entities/PageEntityService.js';
 import { notArticleCondition } from '@/misc/article-access.js';
 import { DI } from '@/di-symbols.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { applyPaginationControls, paginateQuery, paginationControlParams } from '@/server/api/pagination-query.js';
+import { IdService } from '@/core/IdService.js';
 
 export const meta = {
 	tags: ['account', 'pages'],
@@ -18,7 +20,7 @@ export const meta = {
 
 	kind: 'read:pages',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -26,17 +28,14 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'Page',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		sinceId: { type: 'string', format: 'misskey:id' },
-		untilId: { type: 'string', format: 'misskey:id' },
-		sinceDate: { type: 'integer' },
-		untilDate: { type: 'integer' },
+		...paginationParams,
+		...paginationControlParams,
 	},
 	required: [],
 } as const;
@@ -48,18 +47,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private pagesRepository: PagesRepository,
 
 		private pageEntityService: PageEntityService,
-		private queryService: QueryService,
+		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.pagesRepository.createQueryBuilder('page'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
+			const query = applyPaginationControls(this.pagesRepository.createQueryBuilder('page'), ps, this.idService)
 				.andWhere('page.userId = :meId', { meId: me.id })
 				.andWhere(notArticleCondition('page'));
 
-			const pages = await query
-				.limit(ps.limit)
-				.getMany();
-
-			return await this.pageEntityService.packMany(pages);
+			const result = await paginateQuery(query, ps);
+			return { ...result, items: await this.pageEntityService.packMany(result.items) };
 		});
 	}
 }

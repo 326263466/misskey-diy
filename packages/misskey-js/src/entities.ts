@@ -34,9 +34,9 @@ type AllNullOrOptionalRecord<T> = {
 };
 
 export type PureRenote =
-	Omit<Note, 'renote' | 'renoteId' | 'reply' | 'replyId' | 'text' | 'cw' | 'files' | 'fileIds' | 'poll'>
+	Omit<Note, 'renote' | 'renoteId' | 'reply' | 'replyId' | 'text' | 'files' | 'fileIds' | 'poll'>
 	& AllNullRecord<Pick<Note, 'text'>>
-	& AllNullOrOptionalRecord<Pick<Note, 'reply' | 'replyId' | 'cw' | 'poll'>>
+	& AllNullOrOptionalRecord<Pick<Note, 'reply' | 'replyId' | 'poll'>>
 	& { files: []; fileIds: []; }
 	& NonNullableRecord<Pick<Note, 'renoteId'>>
 	& Pick<Note, 'renote'>; // リノート対象が削除された場合、renoteIdはあるがrenoteはnullになる

@@ -16,8 +16,8 @@ afterEach(() => {
 	vi.clearAllMocks();
 });
 
-describe('select menu placement', () => {
-	test.each(['pointer', 'keyboard'])('anchors the %s menu below the select at its rendered width', async activation => {
+describe('select menu anchoring', () => {
+	test.each(['pointer', 'keyboard'])('matches the %s menu to the select at its rendered width', async activation => {
 		const view = render(MkSelect, {
 			props: {
 				items: [{ value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }],
@@ -40,7 +40,7 @@ describe('select menu placement', () => {
 				expect.objectContaining({ text: 'Oldest first' }),
 			]),
 			anchor,
-			expect.objectContaining({ placement: 'dropdown', width: 162.5 }),
+			expect.objectContaining({ matchAnchorWidth: true, width: 162.5 }),
 		);
 		expect(document.activeElement).toBe(anchor);
 	});

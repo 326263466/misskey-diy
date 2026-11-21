@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button type="button" class="_button" :class="$style.back" :aria-label="i18n.ts.goBack" @click="goBack"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 		<div :class="$style.titleTexts">
 			<h1 :class="$style.title">{{ i18n.ts._chat.announcement }}</h1>
-			<Mfm v-if="room" :text="room.name" :plain="true" :nowrap="true" :class="$style.subtitle"/>
+			<Mfm v-if="room && !floatingLayout" :text="room.name" :plain="true" :nowrap="true" :class="$style.subtitle"/>
 		</div>
 	</header>
 	<div v-if="loading && !room" :class="$style.state" aria-busy="true"><MkLoading/></div>
@@ -23,6 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue';
+import type { Ref } from 'vue';
 import type * as Misskey from 'misskey-js';
 import XAnnouncement from './room.announcement.vue';
 import { DI } from '@/di.js';
@@ -35,6 +36,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 
 const props = defineProps<{ roomId: string }>();
 const router = useRouter();
+const floatingLayout = inject<Readonly<Ref<boolean>> | null>('chatFloatingLayout', null);
 const pageActive = inject(DI.pageActive, ref(true));
 const room = ref<Misskey.entities.ChatRoom | null>(null);
 const loading = ref(false);
@@ -166,7 +168,7 @@ definePage(computed(() => ({
 	gap: 8px;
 	height: var(--MI-chatHeaderHeight);
 	box-sizing: border-box;
-	padding-inline: 12px;
+	padding: 0 calc(12px + var(--MI-chatWindowControlsWidth, 0px)) 0 12px;
 	border-bottom: var(--MI-divider);
 }
 
@@ -176,6 +178,7 @@ definePage(computed(() => ({
 
 .titleTexts {
 	display: flex;
+	flex: 1;
 	flex-direction: column;
 	gap: 2px;
 	min-width: 0;
@@ -183,6 +186,9 @@ definePage(computed(() => ({
 
 .title {
 	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	font-size: 16px;
 	font-weight: 650;
 	line-height: 1.25;

@@ -4,104 +4,79 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="!matchingAny && !matchingUser" class="_pageBody">
-	<div class="_gaps">
-		<div>
-			<img src="/client-assets/reversi/logo.png" style="display: block; max-width: 100%; max-height: 200px; margin: auto;"/>
-		</div>
-
-		<div class="_panel _gaps" style="padding: 16px;">
-			<div class="_buttonsCenter">
-				<MkButton primary gradate rounded @click="matchAny">{{ i18n.ts._reversi.freeMatch }}</MkButton>
-				<MkButton primary gradate rounded @click="matchUser">{{ i18n.ts.invite }}</MkButton>
-			</div>
-			<div style="font-size: 90%; color: var(--MI_THEME-fgTransparentWeak); text-align: center;"><i class="ti ti-music"></i> {{ i18n.ts.soundWillBePlayed }}</div>
-		</div>
-
-		<MkFolder v-if="invitations.length > 0" :defaultOpen="true">
-			<template #label>{{ i18n.ts.invitations }}</template>
-			<div class="_gaps_s">
-				<button v-for="user in invitations" :key="user.id" v-panel :class="$style.invitation" class="_button" tabindex="-1" @click="accept(user)">
-					<MkAvatar style="width: 32px; height: 32px; margin-right: 8px;" :user="user" :showIndicator="true"/>
-					<span style="margin-right: 8px;"><b><MkUserName :user="user"/></b></span>
-					<span>@{{ user.username }}</span>
+<XGameDetailShell game="reversi">
+	<template #actions>
+		<section :class="$style.actions">
+			<h2 :class="$style.sectionTitle">{{ i18n.ts._gameDetail.startPlaying }}</h2>
+			<template v-if="!matchingAny && !matchingUser">
+				<MkButton full primary rounded @click="matchAny">{{ i18n.ts._reversi.freeMatch }}</MkButton>
+				<MkButton full rounded @click="matchUser">{{ i18n.ts.invite }}</MkButton>
+			</template>
+			<template v-else>
+				<div :class="$style.waiting" role="status">
+					<I18n v-if="matchingUser" :src="i18n.ts.waitingFor" tag="span">
+						<template #x>
+							<b><MkUserName :user="matchingUser"/></b>
+						</template>
+					</I18n>
+					<span v-else>{{ i18n.ts._reversi.lookingForPlayer }}</span>
+					<MkEllipsis/>
+				</div>
+				<MkButton full rounded @click="cancelMatching">{{ i18n.ts.cancel }}</MkButton>
+			</template>
+			<section v-if="invitations.length > 0 && !matchingAny && !matchingUser" :class="$style.invitations">
+				<h3 :class="$style.invitationTitle">{{ i18n.ts.invitations }}</h3>
+				<button v-for="user in invitations" :key="user.id" type="button" :class="$style.invitation" class="_button" @click="accept(user)">
+					<MkUserName :user="user" :nowrap="true"/>
+					<span :class="$style.invitationAccount">@{{ user.username }}</span>
 				</button>
-			</div>
-		</MkFolder>
+			</section>
+		</section>
+	</template>
 
-		<MkFolder v-if="$i" :defaultOpen="true">
-			<template #label>{{ i18n.ts._reversi.myGames }}</template>
-			<MkPagination :paginator="myGamesPaginator">
-				<template #default="{ items }">
-					<div :class="$style.gamePreviews">
-						<MkA v-for="g in items" :key="g.id" v-panel :class="[$style.gamePreview, !g.isStarted && !g.isEnded && $style.gamePreviewWaiting, g.isStarted && !g.isEnded && $style.gamePreviewActive]" tabindex="-1" :to="`/reversi/g/${g.id}`">
-							<div :class="$style.gamePreviewPlayers">
-								<span v-if="g.winnerId === g.user1Id" style="margin-right: 0.75em; color: var(--MI_THEME-accent); font-weight: bold;"><i class="ti ti-trophy"></i></span>
-								<span v-if="g.winnerId === g.user2Id" style="margin-right: 0.75em; visibility: hidden;"><i class="ti ti-x"></i></span>
-								<MkAvatar :class="$style.gamePreviewPlayersAvatar" :user="g.user1"/>
-								<span style="margin: 0 1em;">vs</span>
-								<MkAvatar :class="$style.gamePreviewPlayersAvatar" :user="g.user2"/>
-								<span v-if="g.winnerId === g.user1Id" style="margin-left: 0.75em; visibility: hidden;"><i class="ti ti-x"></i></span>
-								<span v-if="g.winnerId === g.user2Id" style="margin-left: 0.75em; color: var(--MI_THEME-accent); font-weight: bold;"><i class="ti ti-trophy"></i></span>
+	<div :class="$style.games">
+		<div v-if="$i" :class="$style.tabs" role="group" :aria-label="i18n.ts._reversi.reversi">
+			<button type="button" class="_button" :class="[$style.tab, { [$style.tabActive]: gameList === 'all' }]" :aria-pressed="gameList === 'all'" @click="gameList = 'all'">{{ i18n.ts._reversi.allGames }}</button>
+			<button type="button" class="_button" :class="[$style.tab, { [$style.tabActive]: gameList === 'mine' }]" :aria-pressed="gameList === 'mine'" @click="gameList = 'mine'">{{ i18n.ts._reversi.myGames }}</button>
+		</div>
+		<h2 v-else :class="$style.sectionTitle">{{ i18n.ts._reversi.allGames }}</h2>
+		<MkPagination :paginator="gameList === 'mine' ? myGamesPaginator : gamesPaginator" :pageEmpty="false">
+			<template #default="{ items }">
+				<ul :class="$style.gameList" role="list">
+					<li v-for="g in items" :key="g.id">
+						<MkA :class="$style.gameRow" :to="`/reversi/g/${g.id}`">
+							<div :class="$style.players">
+								<div :class="[$style.player, { [$style.winner]: g.winnerId === g.user1Id }]">
+									<MkAvatar :class="$style.avatar" :user="g.user1" imageOnly aria-hidden="true"/>
+									<MkUserName :class="$style.playerName" :user="g.user1" :nowrap="true"/>
+								</div>
+								<span :class="$style.separator" aria-hidden="true">/</span>
+								<div :class="[$style.player, { [$style.winner]: g.winnerId === g.user2Id }]">
+									<MkAvatar :class="$style.avatar" :user="g.user2" imageOnly aria-hidden="true"/>
+									<MkUserName :class="$style.playerName" :user="g.user2" :nowrap="true"/>
+								</div>
 							</div>
-							<div :class="$style.gamePreviewFooter">
-								<span v-if="g.isStarted && !g.isEnded" :class="$style.gamePreviewStatusActive">{{ i18n.ts._reversi.playing }}</span>
-								<span v-else-if="!g.isEnded" :class="$style.gamePreviewStatusWaiting"><MkEllipsis/></span>
+							<div :class="$style.gameMeta">
+								<span v-if="g.isStarted && !g.isEnded" :class="$style.playing">{{ i18n.ts._reversi.playing }}</span>
+								<span v-else-if="!g.isEnded" :class="$style.pending">{{ i18n.ts._reversi.thisGameIsStartedSoon }}</span>
 								<span v-else>{{ i18n.ts._reversi.ended }}</span>
-								<MkTime style="margin-left: auto; color: var(--MI_THEME-fgTransparentWeak);" :time="g.createdAt"/>
+								<MkTime :class="$style.gameTime" :time="g.createdAt"/>
 							</div>
 						</MkA>
-					</div>
-				</template>
-			</MkPagination>
-		</MkFolder>
+					</li>
+				</ul>
+			</template>
+		</MkPagination>
+	</div>
 
-		<MkFolder :defaultOpen="true">
-			<template #label>{{ i18n.ts._reversi.allGames }}</template>
-			<MkPagination :paginator="gamesPaginator">
-				<template #default="{ items }">
-					<div :class="$style.gamePreviews">
-						<MkA v-for="g in items" :key="g.id" v-panel :class="[$style.gamePreview, !g.isStarted && !g.isEnded && $style.gamePreviewWaiting, g.isStarted && !g.isEnded && $style.gamePreviewActive]" tabindex="-1" :to="`/reversi/g/${g.id}`">
-							<div :class="$style.gamePreviewPlayers">
-								<span v-if="g.winnerId === g.user1Id" style="margin-right: 0.75em; color: var(--MI_THEME-accent); font-weight: bold;"><i class="ti ti-trophy"></i></span>
-								<span v-if="g.winnerId === g.user2Id" style="margin-right: 0.75em; visibility: hidden;"><i class="ti ti-x"></i></span>
-								<MkAvatar :class="$style.gamePreviewPlayersAvatar" :user="g.user1"/>
-								<span style="margin: 0 1em;">vs</span>
-								<MkAvatar :class="$style.gamePreviewPlayersAvatar" :user="g.user2"/>
-								<span v-if="g.winnerId === g.user1Id" style="margin-left: 0.75em; visibility: hidden;"><i class="ti ti-x"></i></span>
-								<span v-if="g.winnerId === g.user2Id" style="margin-left: 0.75em; color: var(--MI_THEME-accent); font-weight: bold;"><i class="ti ti-trophy"></i></span>
-							</div>
-							<div :class="$style.gamePreviewFooter">
-								<span v-if="g.isStarted && !g.isEnded" :class="$style.gamePreviewStatusActive">{{ i18n.ts._reversi.playing }}</span>
-								<span v-else-if="!g.isEnded" :class="$style.gamePreviewStatusWaiting"><MkEllipsis/></span>
-								<span v-else>{{ i18n.ts._reversi.ended }}</span>
-								<MkTime style="margin-left: auto; color: var(--MI_THEME-fgTransparentWeak);" :time="g.createdAt"/>
-							</div>
-						</MkA>
-					</div>
-				</template>
-			</MkPagination>
-		</MkFolder>
-	</div>
-</div>
-<div v-else class="_pageBody">
-	<div :class="$style.waitingScreen">
-		<div v-if="matchingUser" :class="$style.waitingScreenTitle">
-			<I18n :src="i18n.ts.waitingFor" tag="span">
-				<template #x>
-					<b><MkUserName :user="matchingUser"/></b>
-				</template>
-			</I18n>
-			<MkEllipsis/>
-		</div>
-		<div v-else :class="$style.waitingScreenTitle">
-			{{ i18n.ts._reversi.lookingForPlayer }}<MkEllipsis/>
-		</div>
-		<div class="cancel">
-			<MkButton inline rounded @click="cancelMatching">{{ i18n.ts.cancel }}</MkButton>
-		</div>
-	</div>
-</div>
+	<template #secondary>
+		<XGameDetailRules :rules="[
+			i18n.ts._gameDetail.reversiRule1,
+			i18n.ts._gameDetail.reversiRule2,
+			i18n.ts._gameDetail.reversiRule3,
+		]"/>
+	</template>
+</XGameDetailShell>
 </template>
 
 <script lang="ts" setup>
@@ -112,7 +87,8 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
 import { useStream } from '@/stream.js';
 import MkButton from '@/components/MkButton.vue';
-import MkFolder from '@/components/MkFolder.vue';
+import XGameDetailShell from '@/pages/game-detail-shell.vue';
+import XGameDetailRules from '@/pages/game-detail-rules.vue';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import MkPagination from '@/components/MkPagination.vue';
@@ -120,17 +96,19 @@ import { useRouter } from '@/router.js';
 import * as os from '@/os.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import * as sound from '@/utility/sound.js';
-import { Paginator } from '@/utility/paginator.js';
+import { PagedPaginator } from '@/utility/paged-paginator.js';
 
-const myGamesPaginator = markRaw(new Paginator('reversi/games', {
-	limit: 10,
+const gameList = ref<'all' | 'mine'>('all');
+
+const myGamesPaginator = markRaw(new PagedPaginator('reversi/games', {
+	pageSize: 10,
 	params: {
 		my: true,
 	},
 }));
 
-const gamesPaginator = markRaw(new Paginator('reversi/games', {
-	limit: 10,
+const gamesPaginator = markRaw(new PagedPaginator('reversi/games', {
+	pageSize: 10,
 }));
 
 const router = useRouter();
@@ -271,92 +249,190 @@ onUnmounted(() => {
 });
 
 definePage(() => ({
-	title: 'Reversi',
+	title: i18n.ts._reversi.reversi,
 	icon: 'ti ti-device-gamepad',
 }));
 </script>
 
 <style lang="scss" module>
-@keyframes blink {
-	0% { opacity: 1; }
-	50% { opacity: 0.2; }
+.sectionTitle {
+	margin: 0;
+	font-size: 1.08em;
+	font-weight: 700;
+	line-height: 1.5;
+}
+
+.actions {
+	display: grid;
+	gap: var(--MI-margin);
+	min-width: 0;
+}
+
+.waiting {
+	padding: var(--MI-margin) 0;
+	line-height: 1.8;
+	overflow-wrap: anywhere;
+}
+
+.invitations {
+	display: grid;
+	gap: var(--MI-marginHalf);
+}
+
+.invitationTitle {
+	margin: 0;
+	font-size: .9em;
 }
 
 .invitation {
-	display: flex;
-	box-sizing: border-box;
-	width: 100%;
-	padding: 16px;
-	line-height: 32px;
-	text-align: left;
-}
-
-.gamePreviews {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-	grid-gap: var(--MI-margin);
-}
+	gap: 4px;
+	min-width: 0;
+	padding: var(--MI-marginHalf);
+	border-radius: var(--MI-radius);
+	background: var(--MI_THEME-buttonBg);
+	text-align: left;
+	overflow: hidden;
 
-.gamePreview {
-	font-size: 90%;
-	border-radius: 8px;
-	overflow: clip;
-}
-
-.gamePreviewActive {
-	box-shadow: inset 0 0 8px 0px var(--MI_THEME-accent);
-}
-
-.gamePreviewWaiting {
-	box-shadow: inset 0 0 8px 0px var(--MI_THEME-warn);
-}
-
-.gamePreviewPlayers {
-	text-align: center;
-	padding: 16px;
-	line-height: 32px;
-}
-
-.gamePreviewPlayersAvatar {
-	width: 32px;
-	height: 32px;
-
-	&:first-child {
-		margin-right: 8px;
-	}
-
-	&:last-child {
-		margin-left: 8px;
+	&:hover {
+		background: var(--MI_THEME-buttonHoverBg);
 	}
 }
 
-.gamePreviewFooter {
+.invitationAccount {
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: .8em;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.games {
+	container-type: inline-size;
+	display: grid;
+	gap: var(--MI-margin);
+	min-width: 0;
+}
+
+.tabs {
 	display: flex;
-	align-items: baseline;
-	border-top: var(--MI-divider);
-	padding: 6px 10px;
-	font-size: 0.9em;
+	flex-wrap: wrap;
+	gap: var(--MI-marginHalf);
 }
 
-.gamePreviewStatusActive {
+.tab {
+	padding: 10px 14px;
+	border-radius: var(--MI-radius);
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-weight: 600;
+
+	&:hover {
+		background: var(--MI_THEME-buttonHoverBg);
+	}
+}
+
+.tabActive {
+	background: var(--MI_THEME-accentedBg);
 	color: var(--MI_THEME-accent);
-	font-weight: bold;
-	animation: blink 2s infinite;
 }
 
-.gamePreviewStatusWaiting {
+.gameList {
+	display: grid;
+	gap: var(--MI-marginHalf);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.gameRow {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--MI-margin);
+	padding: 12px;
+	border-radius: var(--MI-radius);
+	background: var(--MI_THEME-panelHighlight);
+	color: var(--MI_THEME-fg);
+
+	&:hover {
+		background: var(--MI_THEME-buttonHoverBg);
+		color: var(--MI_THEME-fg);
+		text-decoration: none;
+	}
+}
+
+.gameRow:focus-visible,
+.tab:focus-visible,
+.invitation:focus-visible {
+	outline: 2px solid var(--MI_THEME-focus);
+	outline-offset: 2px;
+}
+
+.players {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	align-items: center;
+	gap: var(--MI-marginHalf);
+	min-width: 0;
+}
+
+.player {
+	display: flex;
+	align-items: center;
+	gap: var(--MI-marginHalf);
+	min-width: 0;
+}
+
+.avatar {
+	flex: none;
+	width: 34px;
+	height: 34px;
+}
+
+.playerName {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: .9em;
+}
+
+.separator {
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.winner,
+.playing {
+	color: var(--MI_THEME-accent);
+	font-weight: 600;
+}
+
+.pending {
 	color: var(--MI_THEME-warn);
-	font-weight: bold;
-	animation: blink 2s infinite;
 }
 
-.waitingScreen {
-	text-align: center;
+.gameMeta {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 4px;
+	font-size: .8em;
+	line-height: 1.5;
 }
 
-.waitingScreenTitle {
-	font-size: 1.5em;
-	margin-bottom: 16px;
-	margin-top: 32px;
+.gameTime {
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+@container (max-width: 460px) {
+	.gameRow {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--MI-marginHalf);
+	}
+
+	.gameMeta {
+		flex-direction: row;
+		justify-content: space-between;
+		align-items: center;
+		gap: var(--MI-marginHalf);
+	}
 }
 </style>

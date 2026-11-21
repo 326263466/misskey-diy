@@ -16,7 +16,6 @@ const optionalAmountColumn = {
 export type OrderReceipt = {
 	name: string;
 	type: 'physical' | 'virtual';
-	unit: string;
 	deliveryText: string;
 	version: string;
 };

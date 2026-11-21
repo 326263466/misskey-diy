@@ -4,13 +4,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="rootEl" class="_pageContainer" :class="$style.root">
+<div ref="rootEl" class="_pageContainer _routeViewport" :class="$style.root">
 	<KeepAlive :max="prefer.s.numberOfPageCache">
 		<Suspense :timeout="0">
 			<RoutePage :key="key" :router="router" :resolved="currentPage" :component="currentPageComponent" :viewKey="key" :depth="currentDepth"/>
 
 			<template #fallback>
-				<MkLoading v-if="!hideLoading" data-splash-gate/>
+				<MkLoading v-if="!hideLoading" page fillHeight data-splash-gate/>
+				<div v-else data-splash-gate></div>
 			</template>
 		</Suspense>
 	</KeepAlive>
@@ -74,7 +75,7 @@ router.useListener('change', ({ resolved }) => {
 <style lang="scss" module>
 .root {
 	height: 100%;
-	background-color: var(--MI_THEME-bg);
+	background-color: var(--MI-pageViewportBg, var(--MI_THEME-bg));
 
 	// FIXME: Safari 26 で contain: layout を指定するとバグるので、hotfixとして _pageContainer の content: strict を上書き
 	// https://github.com/misskey-dev/misskey/issues/16204#issuecomment-3265404776

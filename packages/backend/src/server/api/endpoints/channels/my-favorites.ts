@@ -8,6 +8,9 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { ChannelFavoritesRepository } from '@/models/_.js';
 import { ChannelEntityService } from '@/core/entities/ChannelEntityService.js';
 import { DI } from '@/di-symbols.js';
+import { paginationParams, paginationResponse } from '@/server/api/pagination-response.js';
+import { applyPaginationControls, paginateQuery, paginationControlParams } from '@/server/api/pagination-query.js';
+import { IdService } from '@/core/IdService.js';
 
 export const meta = {
 	tags: ['channels', 'account'],
@@ -16,7 +19,7 @@ export const meta = {
 
 	kind: 'read:channels',
 
-	res: {
+	res: paginationResponse({
 		type: 'array',
 		optional: false, nullable: false,
 		items: {
@@ -24,12 +27,14 @@ export const meta = {
 			optional: false, nullable: false,
 			ref: 'Channel',
 		},
-	},
+	}),
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
+		...paginationParams,
+		...paginationControlParams,
 	},
 	required: [],
 } as const;
@@ -41,16 +46,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private channelFavoritesRepository: ChannelFavoritesRepository,
 
 		private channelEntityService: ChannelEntityService,
+		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const query = this.channelFavoritesRepository.createQueryBuilder('favorite')
+			const query = applyPaginationControls(this.channelFavoritesRepository.createQueryBuilder('favorite'), ps, this.idService)
 				.andWhere('favorite.userId = :meId', { meId: me.id })
 				.leftJoinAndSelect('favorite.channel', 'channel');
 
-			const favorites = await query
-				.getMany();
-
-			return await Promise.all(favorites.map(x => this.channelEntityService.pack(x.channel!, me)));
+			const result = await paginateQuery(query, ps);
+			if (result.items.length === 0) return { ...result, items: [] };
+			const packed = new Map((await this.channelEntityService.packMany(result.items.map(favorite => favorite.channel!), me)).map(channel => [channel.id, channel]));
+			return { ...result, items: result.items.map(favorite => packed.get(favorite.channelId)!) };
 		});
 	}
 }

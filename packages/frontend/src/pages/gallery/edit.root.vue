@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #label>{{ i18n.ts.title }}</template>
 		</MkInput>
 
-		<MkTextarea v-model="description" :rows="3" :counterMaxLength="Misskey.CONTENT_LIMITS.galleryDescription">
+		<MkTextarea v-model="description" :rows="2" :counterMaxLength="Misskey.CONTENT_LIMITS.galleryDescription">
 			<template #label>{{ i18n.ts.description }}</template>
 		</MkTextarea>
 
