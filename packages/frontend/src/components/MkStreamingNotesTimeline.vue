@@ -15,9 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div v-else ref="rootEl">
 		<MkError v-if="paginator.refreshError?.value" @retry="reloadTimeline"/>
-		<div v-if="paginator.queuedAheadItemsCount.value > 0" data-timeline-new-notes :class="$style.new">
-			<button type="button" class="_button" :class="$style.newButton" @click="releaseQueue()"><i class="ti ti-arrow-up" aria-hidden="true"></i> <span aria-live="polite" aria-atomic="true">{{ i18n.tsx.showNNewNotes({ n: paginator.queuedAheadItemsCount.value }) }}</span></button>
-		</div>
+		<MkNewContentButton :items="paginator.queuedAheadItems" :formatLabel="i18n.tsx.showNNewNotes" data-timeline-new-notes @click="releaseQueue"/>
 		<component
 			:is="prefer.s.animation ? TransitionGroup : 'div'"
 			:class="[$style.notes, { [$style.plain]: plain, '_card': !plain }]"
@@ -63,6 +61,7 @@ import type { SoundStore } from '@/preferences/def.js';
 import type { IPaginator, MisskeyEntity } from '@/utility/paginator.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import MkButton from '@/components/MkButton.vue';
+import MkNewContentButton from '@/components/MkNewContentButton.vue';
 import { useStream } from '@/stream.js';
 import * as sound from '@/utility/sound.js';
 import { $i } from '@/i.js';
@@ -618,37 +617,6 @@ defineExpose({
 
 .note.lastNote {
 	border-bottom-color: transparent;
-}
-
-.new {
-	--gapFill: 0.5px;
-	position: sticky;
-	top: calc(var(--MI-stickyTop, 0px) - var(--gapFill));
-	z-index: 1000;
-	height: 0;
-	pointer-events: none;
-}
-
-.newButton {
-	position: relative;
-	top: calc(10px + var(--gapFill));
-	pointer-events: auto;
-	display: block;
-	padding: 6px 12px;
-	border-radius: 999px;
-	width: max-content;
-	margin: auto;
-	background: var(--MI_THEME-accent);
-	color: var(--MI_THEME-fgOnAccent);
-	font-size: 90%;
-
-	&:hover {
-		background: hsl(from var(--MI_THEME-accent) h s calc(l + 5));
-	}
-
-	&:active {
-		background: hsl(from var(--MI_THEME-accent) h s calc(l - 5));
-	}
 }
 
 .loadMore {

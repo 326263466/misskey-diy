@@ -47,7 +47,7 @@ export interface IPaginator<T = unknown, _T = T & MisskeyEntity> {
 	 * 外部から直接操作しないでください
 	 */
 	items: Ref<_T[]> | ShallowRef<_T[]>;
-	queuedAheadItemsCount: Ref<number>;
+	readonly queuedAheadItems: readonly _T[];
 	fetching: Ref<boolean>;
 	fetchingOlder: Ref<boolean>;
 	fetchingNewer: Ref<boolean>;
@@ -93,7 +93,12 @@ export class Paginator<
 	 */
 	public items: SRef extends true ? ShallowRef<T[]> : Ref<T[]>;
 
-	public queuedAheadItemsCount = ref(0);
+	protected readonly aheadQueue = shallowRef<T[]>([]);
+
+	public get queuedAheadItems(): readonly T[] {
+		return this.aheadQueue.value;
+	}
+
 	public fetching = ref(true);
 	public fetchingOlder = ref(false);
 	public fetchingNewer = ref(false);
@@ -124,7 +129,6 @@ export class Paginator<
 	public searchQuery = ref<null | string>('');
 	private searchParamName: keyof E['req'] | 'search';
 	private canFetchDetection: 'safe' | 'limit' | null = null;
-	protected aheadQueue: T[] = [];
 	private useShallowRef: SRef;
 	private requestId = 0;
 	private nextOffset = 0;
@@ -207,8 +211,8 @@ export class Paginator<
 
 	private getNewestId(): string | null | undefined {
 		// 様々な要因により並び順は保証されないのでソートが必要
-		if (this.aheadQueue.length > 0) {
-			return this.aheadQueue.map(x => x.id).sort().at(-1);
+		if (this.queuedAheadItems.length > 0) {
+			return this.queuedAheadItems.map(x => x.id).sort().at(-1);
 		}
 		return this.items.value.map(x => x.id).sort().at(-1);
 	}
@@ -234,8 +238,8 @@ export class Paginator<
 		return JSON.stringify({ ...data, recommendationId: undefined, order: this.order.value });
 	}
 
-	protected trimQueue(): void {
-		this.aheadQueue = this.aheadQueue.slice(0, MAX_QUEUE_ITEMS);
+	protected trimQueue(items: T[]): T[] {
+		return items.slice(0, MAX_QUEUE_ITEMS);
 	}
 
 	private pageHasProgress(page: PaginatorPage<T>, cursor: string | null | undefined, direction: 'older' | 'newer'): boolean {
@@ -290,7 +294,7 @@ export class Paginator<
 		// 推荐编号每次刷新都会改变，但查询范围未变时仍保留旧内容等待替换。
 		const scope = this.getInitialScope(data);
 		const retainItems = this.retainOnInit && this.lastInitScope === scope && this.items.value.length > 0;
-		const previousQueue = retainItems ? this.aheadQueue : [];
+		const previousQueue = retainItems ? this.queuedAheadItems : [];
 		this.retainOnInit = false;
 		this.removedDuringInit.clear();
 		this.fetching.value = true;
@@ -302,8 +306,7 @@ export class Paginator<
 			this.canFetchOlder.value = false;
 			this.canFetchNewer.value = false;
 		}
-		this.aheadQueue = [];
-		this.queuedAheadItemsCount.value = 0;
+		this.aheadQueue.value = [];
 		this.fetchingOlder.value = false;
 		this.fetchingNewer.value = false;
 		this.olderError.value = false;
@@ -318,10 +321,8 @@ export class Paginator<
 			this.errorMessage.value = this.getErrorMessage(error);
 			this.error.value = !retainItems;
 			this.refreshError.value = retainItems;
-			const seen = new Set(this.aheadQueue.map(item => item.id));
-			this.aheadQueue.push(...previousQueue.filter(item => !seen.has(item.id) && !this.removedDuringInit.has(item.id)));
-			this.trimQueue();
-			this.queuedAheadItemsCount.value = this.aheadQueue.length;
+			const seen = new Set(this.queuedAheadItems.map(item => item.id));
+			this.aheadQueue.value = this.trimQueue([...this.queuedAheadItems, ...previousQueue.filter(item => !seen.has(item.id) && !this.removedDuringInit.has(item.id))]);
 			this.fetching.value = false;
 			return null;
 		});
@@ -492,9 +493,7 @@ export class Paginator<
 		if (this.offsetMode) this.nextOffset = Math.max(this.nextOffset, offset + apiRes.length);
 		const newestFirst = fromEmpty ? apiRes : apiRes.toReversed();
 		if (options.toQueue) {
-			this.aheadQueue.unshift(...newestFirst);
-			this.trimQueue();
-			this.queuedAheadItemsCount.value = this.aheadQueue.length;
+			this.queueItems(newestFirst);
 		} else {
 			if (this.order.value === 'oldest') {
 				this.pushItems(newestFirst.toReversed());
@@ -545,34 +544,36 @@ export class Paginator<
 	}
 
 	public enqueue(item: T, options: { sortById?: boolean } = {}): void {
-		if (options.sortById) {
-			if (this.items.value.some(existing => existing.id === item.id)) return;
-			this.aheadQueue = this.aheadQueue.filter(existing => existing.id !== item.id);
-		}
-		this.aheadQueue.unshift(item);
-		if (options.sortById) this.aheadQueue.sort((a, b) => a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
-		this.trimQueue();
-		this.queuedAheadItemsCount.value = this.aheadQueue.length;
+		this.queueItems([item], options.sortById);
+	}
+
+	private queueItems(newItems: T[], sortById = false): void {
+		const seen = new Set(this.items.value.map(item => item.id));
+		const queue = [...newItems, ...this.queuedAheadItems].filter(item => {
+			if (seen.has(item.id)) return false;
+			seen.add(item.id);
+			return true;
+		});
+		if (sortById) queue.sort((left, right) => left.id < right.id ? 1 : left.id > right.id ? -1 : 0);
+		this.aheadQueue.value = this.trimQueue(queue);
 	}
 
 	public releaseQueue(options: { sortById?: boolean } = {}): void {
-		if (this.aheadQueue.length === 0) return; // これやらないと余計なre-renderが走る
-		this.unshiftItems(this.aheadQueue, false);
+		if (this.queuedAheadItems.length === 0) return; // これやらないと余計なre-renderが走る
+		this.unshiftItems(this.aheadQueue.value, false);
 		if (options.sortById) this.items.value.sort((a, b) => a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 		this.trim();
-		this.aheadQueue = [];
-		this.queuedAheadItemsCount.value = 0;
+		this.aheadQueue.value = [];
 	}
 
 	public removeItem(id: string): void {
 		if (this.fetching.value) this.removedDuringInit.add(id);
-		const queueLength = this.aheadQueue.length;
-		this.aheadQueue = this.aheadQueue.filter(item => item.id !== id);
-		if (this.aheadQueue.length !== queueLength) this.queuedAheadItemsCount.value = this.aheadQueue.length;
+		const queued = this.queuedAheadItems.some(item => item.id === id);
+		if (queued) this.aheadQueue.value = this.queuedAheadItems.filter(item => item.id !== id);
 
 		const index = this.items.value.findIndex(x => x.id === id);
 		let reloadAfterRemoval = false;
-		if (this.offsetMode && (index !== -1 || this.aheadQueue.length !== queueLength)) {
+		if (this.offsetMode && (index !== -1 || queued)) {
 			reloadAfterRemoval = this.fetchingOlder.value || this.fetchingNewer.value;
 			// 删除已消费记录后，服务端 offset 结果会前移；重复删除不再次回退。
 			this.nextOffset = Math.max(0, this.nextOffset - 1);
@@ -589,8 +590,10 @@ export class Paginator<
 	}
 
 	public updateItem(id: string, updater: (item: T) => T): void {
-		const queueIndex = this.aheadQueue.findIndex(item => item.id === id);
-		if (queueIndex !== -1) this.aheadQueue[queueIndex] = updater(this.aheadQueue[queueIndex]!);
+		const queueIndex = this.queuedAheadItems.findIndex(item => item.id === id);
+		if (queueIndex !== -1) {
+			this.aheadQueue.value = this.queuedAheadItems.with(queueIndex, updater(this.queuedAheadItems[queueIndex]!));
+		}
 
 		const index = this.items.value.findIndex(x => x.id === id);
 		if (index !== -1) {

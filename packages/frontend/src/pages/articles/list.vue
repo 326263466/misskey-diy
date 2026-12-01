@@ -11,9 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template v-if="tag" #actions><span :class="$style.topic" :title="`#${tag}`">#{{ tag }}</span></template>
 			</MkPageHeader>
 		</template>
-		<div v-if="!recommendations && paginator.queuedAheadItemsCount.value > 0" :class="$style.new">
-			<button type="button" class="_button" :class="$style.newButton" @click="showNewArticles"><i class="ti ti-arrow-up" aria-hidden="true"></i> <span aria-live="polite" aria-atomic="true">{{ i18n.tsx._article.showNNewArticles({ n: paginator.queuedAheadItemsCount.value }) }}</span></button>
-		</div>
+		<MkNewContentButton v-if="!recommendations" :items="paginator.queuedAheadItems" :formatLabel="i18n.tsx._article.showNNewArticles" @click="showNewArticles"/>
 		<MkPagination :paginator="paginator" pageEmpty>
 			<template #default>
 				<div class="_cardStack">
@@ -45,6 +43,7 @@ import { getScrollContainer } from '@@/js/scroll.js';
 import MkPagination from '@/components/MkPagination.vue';
 import MkArticlePreview from '@/components/MkArticlePreview.vue';
 import MkButton from '@/components/MkButton.vue';
+import MkNewContentButton from '@/components/MkNewContentButton.vue';
 import { Paginator } from '@/utility/paginator.js';
 import { RecommendationPaginator } from '@/utility/recommendation-paginator.js';
 import { instance } from '@/instance.js';
@@ -227,37 +226,6 @@ definePage(() => ({
 .card {
 	background: transparent;
 	overflow: visible;
-}
-
-.new {
-	--gapFill: 0.5px;
-	position: sticky;
-	top: calc(var(--MI-stickyTop, 0px) - var(--gapFill));
-	z-index: 1000;
-	height: 0;
-	pointer-events: none;
-}
-
-.newButton {
-	position: relative;
-	top: calc(10px + var(--gapFill));
-	pointer-events: auto;
-	display: block;
-	padding: 6px 12px;
-	border-radius: 999px;
-	width: max-content;
-	margin: auto;
-	background: var(--MI_THEME-accent);
-	color: var(--MI_THEME-fgOnAccent);
-	font-size: 90%;
-
-	&:hover {
-		background: hsl(from var(--MI_THEME-accent) h s calc(l + 5));
-	}
-
-	&:active {
-		background: hsl(from var(--MI_THEME-accent) h s calc(l - 5));
-	}
 }
 
 .root.mobile {

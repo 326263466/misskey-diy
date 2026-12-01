@@ -90,8 +90,7 @@ export class NotificationPaginator extends Paginator<NotificationEndpoint> {
 		const newestCursor = this.cursors.newer;
 		if (newestCursor != null) {
 			// 快照范围已覆盖这些通知，只保留请求期间新到的实时通知。
-			this.aheadQueue = this.aheadQueue.filter(item => isAfterNotificationCursor(item.id, newestCursor));
-			this.queuedAheadItemsCount.value = this.aheadQueue.length;
+			this.aheadQueue.value = this.queuedAheadItems.filter(item => isAfterNotificationCursor(item.id, newestCursor));
 		}
 		super.replaceItems(items, fetchedItems);
 	}
@@ -100,7 +99,8 @@ export class NotificationPaginator extends Paginator<NotificationEndpoint> {
 		// 游标已越过加载过的内容，裁掉尾部会让这些通知无法再次翻到。
 	}
 
-	protected override trimQueue(): void {
+	protected override trimQueue(items: NotificationPage['items']): NotificationPage['items'] {
 		// 已推进的实时游标无法补回被裁掉的队列，保留到返回列表时合入。
+		return items;
 	}
 }

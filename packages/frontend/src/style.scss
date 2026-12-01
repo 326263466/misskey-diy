@@ -593,6 +593,26 @@ rt {
 	text-overflow: ellipsis;
 }
 
+._modalMotion-enter-active,
+._modalMotion-leave-active {
+	> ._modalBg { transition: opacity 150ms ease; }
+
+	> ._modalMotionContent {
+		transition: opacity 150ms ease;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		> ._modalBg, > ._modalMotionContent { transition: none; }
+	}
+}
+
+._modalMotion-enter-from,
+._modalMotion-leave-to {
+	pointer-events: none;
+
+	> ._modalBg, > ._modalMotionContent { opacity: 0; }
+}
+
 ._modalBg {
 	position: fixed;
 	top: 0;
