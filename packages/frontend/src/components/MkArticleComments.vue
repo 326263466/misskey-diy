@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkCommentSection ref="rootEl" :paginator="paginator" :count="commentCount" :showHeading="showHeading" :panel="panel" :showThreads="showThreads" :disabled="sending || deleting.size > 0 || choosingEmoji" :active="active" :composerDocked="composerDocked" @pageChange="cancelAnchor">
+<MkCommentSection ref="rootEl" :paginator="paginator" :count="commentCount" :showHeading="showHeading" :panel="panel" :showThreads="showThreads" :disabled="sending || deleting.size > 0 || choosingEmoji" :active="active" :composerDocked="composerDocked" :sort="sort" @pageChange="cancelAnchor" @update:sort="changeSort">
 	<template #composer>
 		<MkCommentComposer :key="articleId" ref="editor" v-model="text" v-model:files="files" :docked="composerDocked" :disabled="sending || deleting.size > 0" :sending="sending && !sendingReply" @submit="submit">
 			<template v-if="$slots.composerActions" #compactActions><slot name="composerActions"></slot></template>
@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #default="{ items: pageThreads }">
 	<MkCommentThread v-for="thread in pageThreads" :key="thread.comment.id" :paginator="thread.paginator" :active="active" :disabled="sending || deleting.size > 0 || choosingEmoji" @collapse="cancelAnchor">
 		<template v-for="slotName in commentSlots" #[slotName]="slotProps">
-		<MkComment v-for="comment in slotName === 'default' ? [thread.comment] : slotProps?.items ?? []" :id="`comment-${comment.id}`" :key="comment.id" :ref="el => setCommentView(comment.id, el)" :user="comment.user" :createdAt="comment.createdAt" :authorId="authorId" :child="slotName === 'replies'" :replyTo="comment.replyTo && !isUserBlocked(comment.replyTo.user.id) && comment.replyTo.id !== thread.comment.id ? comment.replyTo : null" :repliesCount="comment.repliesCount" :likedCount="comment.likedCount" :isLiked="comment.isLiked" :replyOpen="replyTo?.id === comment.id" :replyDisabled="sending || choosingEmoji || deleting.size > 0" :likeDisabled="liking.has(comment.id) || deleting.size > 0" :menuDisabled="sending || deleting.size > 0" :menuOpen="menuCommentId === comment.id" menu @reply="reply(comment)" @like="toggleLike(comment, $event)" @menu="showMenu(comment, $event)">
+		<MkComment v-for="comment in slotName === 'default' ? [thread.comment] : slotProps?.items ?? []" :id="`comment-${comment.id}`" :key="comment.id" :ref="el => setCommentView(comment.id, el)" :user="comment.user" :createdAt="comment.createdAt" :authorId="authorId" :child="slotName === 'replies'" :replyTo="comment.replyTo && !isUserBlocked(comment.replyTo.user.id) && comment.replyTo.id !== thread.comment.id ? comment.replyTo : null" :repliesCount="comment.repliesCount" :likedCount="comment.likedCount" :isLiked="comment.isLiked" :replyOpen="replyTo?.id === comment.id" :replyDisabled="sending || choosingEmoji || deleting.size > 0" :likeDisabled="liking.has(comment.id) || deleting.size > 0" :menuDisabled="sending || deleting.size > 0" menu @reply="reply(comment)" @like="toggleLike(comment, $event)" @menu="showMenu(comment, $event)">
 			<Mfm :text="comment.text" :author="comment.user"/>
 			<template #contentAfter><MkMediaList v-if="comment.files.length" :mediaList="comment.files" variant="comment"/></template>
 			<template v-if="replyTo?.id === comment.id" #reply>
@@ -33,6 +33,7 @@ import type { ComponentPublicInstance } from 'vue';
 import { CONTENT_LIMITS } from 'misskey-js';
 import type { Endpoints, entities } from 'misskey-js';
 import MkCommentSection, { COMMENT_PAGE_SIZE } from '@/components/MkCommentSection.vue';
+import type { CommentSort } from '@/components/MkCommentSection.vue';
 import MkCommentThread, { COMMENT_REPLY_BATCH_SIZE } from '@/components/MkCommentThread.vue';
 import MkComment from '@/components/MkComment.vue';
 import MkCommentComposer from '@/components/MkCommentComposer.vue';
@@ -105,7 +106,6 @@ const sending = ref(false);
 const choosingEmoji = computed(() => (editor.value?.busy ?? false) || (replyEditor.value?.busy ?? false));
 const deleting = ref(new Set<string>());
 const liking = ref(new Set<string>());
-const menuCommentId = ref<string | null>(null);
 const likeStates = new Map<string, { revision: number; state: { likedCount: number; isLiked: boolean } }>();
 const commentsById = new Map<string, ArticleComment>();
 const removedIds = new Set<string>();
@@ -113,6 +113,9 @@ const commentUpdates = new Map<string, { revision: number; comment: ArticleComme
 const threadCache = new Map<string, ArticleThread>();
 const componentActive = ref(true);
 const active = computed(() => pageActive.value && componentActive.value);
+const sort = ref<CommentSort>('hot');
+let sortRevision = 0;
+let dismissedAnchor: string | undefined;
 let anchorRootId: string | null = null;
 let likeRevision = 0;
 let commentRevision = 0;
@@ -160,6 +163,7 @@ function createThread(comment: ArticleComment): ArticleThread {
 		return saved;
 	}
 	const articleId = props.articleId;
+	const currentSort = sortRevision;
 	const replies = markRaw(createCommentPaginator<ArticleComment>(comment, async ({ noteId, recursive: _recursive, ...pagination }, signal) => {
 		const currentComments = commentRevision;
 		const currentLikes = likeRevision;
@@ -169,7 +173,7 @@ function createThread(comment: ArticleComment): ArticleThread {
 			const merged = mergeComment(value, currentComments, currentLikes);
 			return merged ? [merged] : [];
 		}) };
-	}, { pageSize: COMMENT_REPLY_BATCH_SIZE, recursive: false, ascending: true, active: () => active.value }));
+	}, { pageSize: COMMENT_REPLY_BATCH_SIZE, recursive: false, ascending: true, active: () => active.value && currentSort === sortRevision }));
 	const thread = { id: comment.id, comment, paginator: replies };
 	threadCache.set(comment.id, thread);
 	return thread;
@@ -177,10 +181,12 @@ function createThread(comment: ArticleComment): ArticleThread {
 
 function makePaginator(): CommentPaginator<ArticleThread> {
 	const articleId = props.articleId;
+	const order = sort.value;
+	const currentSort = sortRevision;
 	return markRaw(createCommentPaginator<ArticleThread>({ id: articleId }, async ({ recursive: _recursive, noteId: _noteId, ...pagination }, signal) => {
 		const currentComments = commentRevision;
 		const currentLikes = likeRevision;
-		const result = await misskeyApi('articles/comments', { articleId, replyId: null, ...pagination }, undefined, signal);
+		const result = await misskeyApi('articles/comments', { articleId, replyId: null, ...pagination, sort: order }, undefined, signal);
 		if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
 		if (currentComments === commentRevision) setCommentCount(result.commentsCount);
 		anchorRootId = result.anchorRootId;
@@ -192,7 +198,21 @@ function makePaginator(): CommentPaginator<ArticleThread> {
 		await Promise.all(next.filter(thread => thread.paginator.total.value == null).map(thread => thread.paginator.loadMore()));
 		if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
 		return { ...result, items: next };
-	}, { pageSize: COMMENT_PAGE_SIZE, recursive: false, append: false, active: () => active.value }));
+	}, { pageSize: COMMENT_PAGE_SIZE, recursive: false, append: false, active: () => active.value && currentSort === sortRevision }));
+}
+
+function changeSort(value: CommentSort): void {
+	if (sort.value === value || !active.value || sending.value || deleting.value.size > 0 || choosingEmoji.value) return;
+	dismissedAnchor = anchorId.value;
+	cancelAnchor();
+	anchorError.value = '';
+	anchorRootId = null;
+	sortRevision++;
+	invalidatePageLoad();
+	threadCache.clear();
+	sort.value = value;
+	paginator.value = makePaginator();
+	void paginator.value.reload();
 }
 
 function invalidatePageLoad(): void {
@@ -283,7 +303,7 @@ async function locateComment(): Promise<void> {
 	cancelAnchor();
 	anchorError.value = '';
 	const id = anchorId.value;
-	if (!id || !active.value || !props.showThreads) return;
+	if (!id || id === dismissedAnchor || !active.value || !props.showThreads) return;
 	if (hasScrollSnapshot.value && paginator.value.total.value != null) return;
 	await revealComment(id, hasScrollSnapshot.value);
 }
@@ -349,12 +369,7 @@ async function showMenu(comment: ArticleComment, ev: PointerEvent) {
 		icon: 'ti ti-trash', text: i18n.ts.delete, danger: true,
 		action: () => current === generation ? remove(comment) : undefined,
 	});
-	menuCommentId.value = comment.id;
-	try {
-		await os.popupMenu(menu, anchor);
-	} finally {
-		if (menuCommentId.value === comment.id) menuCommentId.value = null;
-	}
+	await os.popupMenu(menu, anchor);
 }
 
 async function postComment(input: InstanceType<typeof MkCommentComposer> | null, body: string, attachments: entities.DriveFile[], target: ArticleComment | null) {
@@ -448,7 +463,6 @@ async function remove(comment: ArticleComment) {
 		setCommentCount(result.commentsCount);
 		// 删除整段讨论后重新统计并补齐首批，保留未发送的输入。
 		await reload();
-		os.toast(i18n.ts.deleteSucceeded, 'success');
 	} catch (error) {
 		if (current === generation && !isAccountSessionErrorHandled(error)) actionError.value = i18n.ts.somethingHappened;
 	} finally {
@@ -471,6 +485,7 @@ useGlobalEvent('userBlockingChanged', () => {
 
 watch(() => props.articleId, () => {
 	generation++;
+	dismissedAnchor = undefined;
 	cancelAnchor();
 	anchorError.value = '';
 	invalidatePageLoad();
@@ -492,12 +507,13 @@ watch(() => props.articleId, () => {
 	actionError.value = '';
 	if (!anchorId.value) void paginator.value.reload();
 }, { immediate: true });
+watch(anchorId, () => { dismissedAnchor = undefined; }, { flush: 'sync' });
 watch([anchorId, () => props.articleId, () => props.showThreads], () => { void locateComment(); }, { immediate: true, flush: 'post' });
 watch(active, value => {
 	if (!value) {
 		cancelAnchor();
 		invalidatePageLoad();
-	} else if (anchorId.value && !(hasScrollSnapshot.value && paginator.value.total.value != null)) {
+	} else if (anchorId.value && anchorId.value !== dismissedAnchor && !(hasScrollSnapshot.value && paginator.value.total.value != null)) {
 		void locateComment();
 	} else {
 		void paginator.value.reload();

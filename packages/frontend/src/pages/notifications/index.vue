@@ -50,7 +50,6 @@ const currentRoute = shallowRef(initialRoute);
 const activeTab = computed(() => {
 	const child = currentRoute.value.child;
 	if (child?.route.path === '/follow-requests') return 'followRequests';
-	if (child?.route.path === '/announcements') return 'announcements';
 	const tab = child?.props.get('initialTab');
 	if (tab === 'direct-notes') return 'directNotes';
 	return isNotificationCategory(tab) ? tab : 'all';
@@ -115,7 +114,7 @@ const category = (key: NotificationCategory) => ({
 	indicated: false,
 });
 
-// 顺序参考主流产品：互动类在前，关注与群聊相关通知相邻，系统通知和站方公告放最后。
+// 互动类在前，关注与群聊相关通知相邻，系统通知放最后。
 const menuItems = computed(() => [{
 	key: 'all',
 	title: i18n.ts.all,
@@ -140,13 +139,7 @@ const menuItems = computed(() => [{
 	icon: 'ti ti-mail',
 	to: '/my/notifications/direct-notes',
 	indicated: false,
-}, category('system'), {
-	key: 'announcements',
-	title: i18n.ts.announcements,
-	icon: 'ti ti-speakerphone',
-	to: '/my/notifications/announcements',
-	indicated: $i?.hasUnreadAnnouncement === true,
-}]);
+}, category('system')]);
 
 definePage(() => ({
 	title: i18n.ts.notifications,

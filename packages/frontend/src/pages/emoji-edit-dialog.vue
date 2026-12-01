@@ -4,85 +4,73 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkWindow
-	ref="windowEl"
-	:closeOnBackdrop="false"
-	:initialWidth="400"
-	:initialHeight="500"
-	:canResize="true"
-	@close="windowEl?.close()"
-	@closed="emit('closed')"
->
-	<template v-if="emoji" #header>:{{ emoji.name }}:</template>
-	<template v-else #header>{{ i18n.ts.addEmoji }}</template>
-
-	<div style="display: flex; flex-direction: column; min-height: 100%;">
-		<div class="_spacer _spacerCard" style="flex-grow: 1;">
-			<div class="_gaps_m">
-				<div v-if="imgUrl != null" :class="$style.imgs">
-					<div style="background: #000;" :class="$style.imgContainer">
-						<img :src="imgUrl" :class="$style.img"/>
-					</div>
-					<div style="background: #222;" :class="$style.imgContainer">
-						<img :src="imgUrl" :class="$style.img"/>
-					</div>
-					<div style="background: #ddd;" :class="$style.imgContainer">
-						<img :src="imgUrl" :class="$style.img"/>
-					</div>
-					<div style="background: #fff;" :class="$style.imgContainer">
-						<img :src="imgUrl" :class="$style.img"/>
-					</div>
-				</div>
-				<MkButton rounded style="margin: 0 auto;" @click="changeImage">{{ i18n.ts.selectFile }}</MkButton>
-				<MkInput v-model="name" pattern="[a-z0-9_]" autocapitalize="off">
-					<template #label>{{ i18n.ts.name }}</template>
-				</MkInput>
-				<MkInput v-model="category" :datalist="customEmojiCategories.filter(x => x != null)">
-					<template #label>{{ i18n.ts.category }}</template>
-				</MkInput>
-				<MkInput v-model="aliases" autocapitalize="off">
-					<template #label>{{ i18n.ts.tags }}</template>
-					<template #caption>
-						{{ i18n.ts.theKeywordWhenSearchingForCustomEmoji }}<br/>
-						{{ i18n.ts.setMultipleBySeparatingWithSpace }}
-					</template>
-				</MkInput>
-				<MkInput v-model="license" :mfmAutocomplete="true">
-					<template #label>{{ i18n.ts.license }}</template>
-				</MkInput>
-				<MkFolder>
-					<template #label>{{ i18n.ts.rolesThatCanBeUsedThisEmojiAsReaction }}</template>
-					<template #suffix>{{ rolesThatCanBeUsedThisEmojiAsReaction.length === 0 ? i18n.ts.all : rolesThatCanBeUsedThisEmojiAsReaction.length }}</template>
-
-					<div class="_gaps">
-						<MkButton rounded @click="addRole"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
-
-						<div v-for="role in rolesThatCanBeUsedThisEmojiAsReaction" :key="role.id" :class="$style.roleItem">
-							<MkRolePreview :class="$style.role" :role="role" :forModeration="true" :detailed="false" style="pointer-events: none;"/>
-							<button v-if="role.target === 'manual'" class="_button _iconButton" :class="$style.roleUnassign" @click="removeRole(role)"><i class="ti ti-x"></i></button>
-							<button v-else class="_button" :class="$style.roleUnassign" disabled><i class="ti ti-ban"></i></button>
-						</div>
-
-						<MkInfo>{{ i18n.ts.rolesThatCanBeUsedThisEmojiAsReactionEmptyDescription }}</MkInfo>
-						<MkInfo warn>{{ i18n.ts.rolesThatCanBeUsedThisEmojiAsReactionPublicRoleWarn }}</MkInfo>
-					</div>
-				</MkFolder>
-				<MkSwitch v-model="isSensitive">{{ i18n.ts.sensitive }}</MkSwitch>
-				<MkSwitch v-model="localOnly">{{ i18n.ts.localOnly }}</MkSwitch>
-				<MkButton v-if="emoji" danger @click="del()"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
+<MkModalWindow ref="windowEl" :width="540" :height="680" autoHeight closeButtonRight :closeOnBackdrop="false" :withCloseButton="!busy" headerIcon="ti ti-icons" role="dialog" aria-modal="true" :aria-label="title" @close="close" @closed="emit('closed')">
+	<template #header>{{ title }}</template>
+	<div class="_spacer _spacerCard _gaps_m" :inert="busy">
+		<div v-if="imgUrl != null" :class="$style.imgs">
+			<div style="background: #000;" :class="$style.imgContainer">
+				<img :src="imgUrl" :class="$style.img"/>
+			</div>
+			<div style="background: #222;" :class="$style.imgContainer">
+				<img :src="imgUrl" :class="$style.img"/>
+			</div>
+			<div style="background: #ddd;" :class="$style.imgContainer">
+				<img :src="imgUrl" :class="$style.img"/>
+			</div>
+			<div style="background: #fff;" :class="$style.imgContainer">
+				<img :src="imgUrl" :class="$style.img"/>
 			</div>
 		</div>
-		<div :class="$style.footer">
-			<MkButton primary rounded style="margin: 0 auto;" @click="done"><i class="ti ti-check"></i> {{ props.emoji ? i18n.ts.update : i18n.ts.create }}</MkButton>
-		</div>
+		<MkButton rounded style="margin: 0 auto;" @click="changeImage">{{ i18n.ts.selectFile }}</MkButton>
+		<MkInput v-model="name" pattern="[a-z0-9_]" autocapitalize="off">
+			<template #label>{{ i18n.ts.name }}</template>
+		</MkInput>
+		<MkInput v-model="category" :datalist="customEmojiCategories.filter(x => x != null)">
+			<template #label>{{ i18n.ts.category }}</template>
+		</MkInput>
+		<MkInput v-model="aliases" autocapitalize="off">
+			<template #label>{{ i18n.ts.tags }}</template>
+			<template #caption>
+				{{ i18n.ts.theKeywordWhenSearchingForCustomEmoji }}<br/>
+				{{ i18n.ts.setMultipleBySeparatingWithSpace }}
+			</template>
+		</MkInput>
+		<MkInput v-model="license" :mfmAutocomplete="true">
+			<template #label>{{ i18n.ts.license }}</template>
+		</MkInput>
+		<MkFolder>
+			<template #label>{{ i18n.ts.rolesThatCanBeUsedThisEmojiAsReaction }}</template>
+			<template #suffix>{{ rolesThatCanBeUsedThisEmojiAsReaction.length === 0 ? i18n.ts.all : rolesThatCanBeUsedThisEmojiAsReaction.length }}</template>
+
+			<div class="_gaps">
+				<MkButton rounded @click="addRole"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
+
+				<div v-for="role in rolesThatCanBeUsedThisEmojiAsReaction" :key="role.id" :class="$style.roleItem">
+					<MkRolePreview :class="$style.role" :role="role" :forModeration="true" :detailed="false" style="pointer-events: none;"/>
+					<button v-if="role.target === 'manual'" type="button" class="_button _iconButton" :class="$style.roleUnassign" :aria-label="`${i18n.ts.remove} · ${role.name}`" @click="removeRole(role)"><i class="ti ti-x"></i></button>
+					<button v-else class="_button" :class="$style.roleUnassign" disabled><i class="ti ti-ban"></i></button>
+				</div>
+
+				<MkInfo>{{ i18n.ts.rolesThatCanBeUsedThisEmojiAsReactionEmptyDescription }}</MkInfo>
+				<MkInfo warn>{{ i18n.ts.rolesThatCanBeUsedThisEmojiAsReactionPublicRoleWarn }}</MkInfo>
+			</div>
+		</MkFolder>
+		<MkSwitch v-model="isSensitive">{{ i18n.ts.sensitive }}</MkSwitch>
+		<MkSwitch v-model="localOnly">{{ i18n.ts.localOnly }}</MkSwitch>
+		<MkButton v-if="emoji" danger @click="runAction(del)"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
 	</div>
-</MkWindow>
+	<template #footer>
+		<MkAdminDialogFooter :busy="busy" :disabled="!name.trim() || (!emoji && !file)" :submitLabel="emoji ? i18n.ts.save : i18n.ts.create" @cancel="close" @save="runAction(done)"/>
+	</template>
+</MkModalWindow>
 </template>
 
 <script lang="ts" setup>
 import { computed, watch, ref, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
-import MkWindow from '@/components/MkWindow.vue';
+import { useAdminPresentation } from '@/admin/context.js';
+import MkModalWindow from '@/components/MkModalWindow.vue';
+import MkAdminDialogFooter from '@/components/MkAdminDialogFooter.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -104,19 +92,40 @@ const emit = defineEmits<{
 	(ev: 'closed'): void
 }>();
 
+const adminPresentation = useAdminPresentation();
 const windowEl = useTemplateRef('windowEl');
+const title = computed(() => props.emoji ? `${i18n.ts.edit} · :${props.emoji.name}:` : i18n.ts.addEmoji);
+const busy = ref(false);
+
+function close() {
+	if (!busy.value) windowEl.value?.close();
+}
+
+async function runAction(action: () => Promise<void>) {
+	if (busy.value) return;
+	busy.value = true;
+	try {
+		await action();
+	} catch {
+		// API 错误由请求弹窗显示，保留编辑内容以便重试。
+	} finally {
+		busy.value = false;
+	}
+}
+
 const name = ref<string>(props.emoji ? props.emoji.name : '');
 const category = ref<string>(props.emoji?.category ? props.emoji.category : '');
 const aliases = ref<string>(props.emoji ? props.emoji.aliases.join(' ') : '');
 const license = ref<string>(props.emoji?.license ? props.emoji.license : '');
 const isSensitive = ref(props.emoji ? props.emoji.isSensitive : false);
 const localOnly = ref(props.emoji ? props.emoji.localOnly : false);
-const roleIdsThatCanBeUsedThisEmojiAsReaction = ref(props.emoji ? props.emoji.roleIdsThatCanBeUsedThisEmojiAsReaction : []);
+const roleIdsThatCanBeUsedThisEmojiAsReaction = ref([...(props.emoji?.roleIdsThatCanBeUsedThisEmojiAsReaction ?? [])]);
 const rolesThatCanBeUsedThisEmojiAsReaction = ref<Misskey.entities.Role[]>([]);
 const file = ref<Misskey.entities.DriveFile>();
 
-watch(roleIdsThatCanBeUsedThisEmojiAsReaction, async () => {
-	rolesThatCanBeUsedThisEmojiAsReaction.value = (await Promise.all(roleIdsThatCanBeUsedThisEmojiAsReaction.value.map((id) => misskeyApi('admin/roles/show', { roleId: id }).catch(() => null)))).filter(x => x != null);
+watch(roleIdsThatCanBeUsedThisEmojiAsReaction, async ids => {
+	const resolved = await Promise.all(ids.map(id => misskeyApi('admin/roles/show', { roleId: id }).catch(() => null)));
+	if (roleIdsThatCanBeUsedThisEmojiAsReaction.value === ids) rolesThatCanBeUsedThisEmojiAsReaction.value = resolved.filter(role => role != null);
 }, { immediate: true });
 
 const imgUrl = computed(() => file.value ? file.value.url : props.emoji ? props.emoji.url : null);
@@ -136,18 +145,19 @@ async function changeImage(ev: PointerEvent) {
 
 async function addRole() {
 	const roles = await misskeyApi('admin/roles/list');
-	const currentRoleIds = rolesThatCanBeUsedThisEmojiAsReaction.value.map(x => x.id);
+	const currentRoleIds = roleIdsThatCanBeUsedThisEmojiAsReaction.value;
 
 	const { canceled, result: roleId } = await os.select({
+		admin: adminPresentation.value,
 		items: roles.filter(r => r.isPublic).filter(r => !currentRoleIds.includes(r.id)).map(r => ({ label: r.name, value: r.id })),
 	});
 	if (canceled || roleId == null) return;
 
-	rolesThatCanBeUsedThisEmojiAsReaction.value.push(roles.find(r => r.id === roleId)!);
+	roleIdsThatCanBeUsedThisEmojiAsReaction.value = [...roleIdsThatCanBeUsedThisEmojiAsReaction.value, roleId];
 }
 
 async function removeRole(role: Misskey.entities.RoleLite) {
-	rolesThatCanBeUsedThisEmojiAsReaction.value = rolesThatCanBeUsedThisEmojiAsReaction.value.filter(x => x.id !== role.id);
+	roleIdsThatCanBeUsedThisEmojiAsReaction.value = roleIdsThatCanBeUsedThisEmojiAsReaction.value.filter(id => id !== role.id);
 }
 
 async function done() {
@@ -158,7 +168,7 @@ async function done() {
 		license: license.value === '' ? null : license.value,
 		isSensitive: isSensitive.value,
 		localOnly: localOnly.value,
-		roleIdsThatCanBeUsedThisEmojiAsReaction: rolesThatCanBeUsedThisEmojiAsReaction.value.map(x => x.id),
+		roleIdsThatCanBeUsedThisEmojiAsReaction: [...roleIdsThatCanBeUsedThisEmojiAsReaction.value],
 		fileId: file.value ? file.value.id : undefined,
 	} satisfies Misskey.entities.AdminEmojiUpdateRequest;
 
@@ -180,7 +190,6 @@ async function done() {
 			id: props.emoji.id,
 			...params,
 		});
-		os.toast(i18n.ts.saved, 'success');
 
 		emit('done', {
 			updated: emojiDetailed,
@@ -194,7 +203,6 @@ async function done() {
 			...params,
 			fileId: params.fileId, // TSを黙らすため
 		});
-		os.toast(i18n.ts.added, 'success');
 
 		emit('done', {
 			created: created,
@@ -207,16 +215,16 @@ async function done() {
 async function del() {
 	if (!props.emoji) return;
 	const { canceled } = await os.confirm({
+		admin: adminPresentation.value,
 		type: 'warning',
 		text: i18n.tsx.deleteAreYouSure({ x: name.value }),
 	});
 	if (canceled) return;
 
 	// 失败提示由 apiWithDialog 处理
-	os.apiWithDialog('admin/emoji/delete', {
+	await os.apiWithDialog('admin/emoji/delete', {
 		id: props.emoji.id,
 	}).then(() => {
-		os.toast(i18n.ts.deleteSucceeded, 'success');
 		emit('done', {
 			deleted: true,
 		});
@@ -260,15 +268,4 @@ async function del() {
 	align-self: center;
 }
 
-.footer {
-	position: sticky;
-	z-index: 10000;
-	bottom: 0;
-	left: 0;
-	padding: var(--MI-cardPadding, 18px);
-	border-top: var(--MI-divider);
-	background: color(from var(--MI_THEME-bg) srgb r g b / 0.5);
-	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
-	backdrop-filter: var(--MI-blur, blur(15px));
-}
 </style>

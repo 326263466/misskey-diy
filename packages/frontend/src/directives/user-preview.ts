@@ -10,6 +10,9 @@ import { popup } from '@/os.js';
 import { isTouchUsing } from '@/utility/touch.js';
 import { claimUserPopup } from '@/utility/user-popup.js';
 
+const SHOW_DELAY = 300;
+const HIDE_DELAY = 150;
+
 export class UserPreview {
 	private el: HTMLElement;
 	private user: string | Misskey.entities.UserDetailed;
@@ -48,10 +51,7 @@ export class UserPreview {
 			mouseover: () => {
 				if (this.hideTimer) window.clearTimeout(this.hideTimer);
 			},
-			mouseleave: () => {
-				if (this.showTimer) window.clearTimeout(this.showTimer);
-				this.hideTimer = window.setTimeout(this.close, 500);
-			},
+			mouseleave: this.onMouseleave,
 			close: this.close,
 			closed: () => dispose(),
 		});
@@ -88,15 +88,19 @@ export class UserPreview {
 
 	private onMouseover() {
 		this.releasePopup ??= claimUserPopup(this.close);
-		if (this.showTimer) window.clearTimeout(this.showTimer);
 		if (this.hideTimer) window.clearTimeout(this.hideTimer);
-		this.showTimer = window.setTimeout(this.show, 500);
+		if (this.promise || this.showTimer != null) return;
+		this.showTimer = window.setTimeout(() => {
+			this.showTimer = null;
+			this.show();
+		}, SHOW_DELAY);
 	}
 
 	private onMouseleave() {
 		if (this.showTimer) window.clearTimeout(this.showTimer);
+		this.showTimer = null;
 		if (this.hideTimer) window.clearTimeout(this.hideTimer);
-		this.hideTimer = window.setTimeout(this.close, 500);
+		this.hideTimer = window.setTimeout(this.close, HIDE_DELAY);
 	}
 
 	private onClick() {

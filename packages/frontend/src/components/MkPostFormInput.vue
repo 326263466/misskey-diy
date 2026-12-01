@@ -253,8 +253,6 @@ defineExpose({ inputElement: inputEl, focus, submitted, busy, valid });
 .input { flex: 1; box-sizing: border-box; width: 100%; margin: 0; padding: 6px 12px; border: none; border-radius: inherit; background: transparent; color: var(--MI_THEME-fg); font: inherit; }
 .input:focus { outline: none; }
 .compact .field { border-radius: 8px; background: var(--MI-inputFill); transition: background-color .1s ease-out; }
-.compact .field::before { content: ''; position: absolute; inset: 0; border: 1px solid transparent; border-radius: inherit; pointer-events: none; } // divider-exempt: input focus outline
-.compact .field:focus-within::before { border-color: var(--MI-inputFocusBorder); }
 .compact .input { min-height: 0; max-height: 240px; padding-block: 10px; line-height: 1.5; resize: none; }
 .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding-top: 8px; }
 .tools { display: flex; gap: 4px; }

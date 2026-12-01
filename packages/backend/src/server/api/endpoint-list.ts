@@ -151,6 +151,8 @@ export * as 'channels/participants' from './endpoints/channels/participants.js';
 export * as 'channels/recent-notes' from './endpoints/channels/recent-notes.js';
 export * as 'channels/search' from './endpoints/channels/search.js';
 export * as 'channels/show' from './endpoints/channels/show.js';
+export * as 'channels/invite' from './endpoints/channels/invite.js';
+export * as 'channels/purchase' from './endpoints/channels/purchase.js';
 export * as 'channels/timeline' from './endpoints/channels/timeline.js';
 export * as 'channels/unfavorite' from './endpoints/channels/unfavorite.js';
 export * as 'channels/unfollow' from './endpoints/channels/unfollow.js';
@@ -290,6 +292,7 @@ export * as 'admin/benefits/codes/delete' from './endpoints/admin/benefits/codes
 export * as 'i/benefits/redeem' from './endpoints/i/benefits/redeem.js';
 export * as 'i/benefits/history' from './endpoints/i/benefits/history.js';
 export * as 'i/checkin-status' from './endpoints/i/checkin-status.js';
+export * as 'i/content-counts' from './endpoints/i/content-counts.js';
 export * as 'products/list' from './endpoints/products/list.js';
 export * as 'products/show' from './endpoints/products/show.js';
 export * as 'products/mine' from './endpoints/products/mine.js';

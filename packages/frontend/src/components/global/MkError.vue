@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkResult type="error" :page="props.page" :text="props.text">
 	<div :class="$style.actions">
-		<MkButton rounded @click="() => emit('retry')">{{ i18n.ts.retry }}</MkButton>
+		<MkButton rounded :disabled="props.retryDisabled" @click="emit('retry')">{{ props.retryLabel ?? i18n.ts.retry }}</MkButton>
 		<slot></slot>
 	</div>
 </MkResult>
@@ -19,6 +19,8 @@ import { i18n } from '@/i18n.js';
 const props = defineProps<{
 	page?: boolean;
 	text?: string;
+	retryDisabled?: boolean;
+	retryLabel?: string;
 }>();
 
 const emit = defineEmits<{

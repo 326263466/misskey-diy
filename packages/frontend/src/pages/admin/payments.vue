@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader contentCard>
 	<div class="_pageBody _gaps_m" :aria-busy="loading || saving">
-		<p v-if="loading" role="status">{{ i18n.ts.loading }}</p>
+		<MkLoading v-if="loading" page data-content-loading/>
 		<div v-else-if="loadError" role="alert" class="_gaps_s"><p>{{ i18n.ts._payments.loadFailed }}</p><MkButton @click="load">{{ i18n.ts.retry }}</MkButton></div>
 		<form v-else class="_gaps_m" @submit.prevent="save">
 			<div class="_formField">

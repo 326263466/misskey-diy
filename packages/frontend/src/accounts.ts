@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { defineAsyncComponent, nextTick, ref, toRaw } from 'vue';
+import { defineAsyncComponent, ref, toRaw } from 'vue';
 import * as Misskey from 'misskey-js';
 import { apiUrl, host } from '@@/js/config.js';
 import { userPage } from '@@/js/user.js';
@@ -56,11 +56,9 @@ export async function getAccounts(): Promise<{
 }
 
 async function addAccount(host: string, user: Misskey.entities.MeDetailed, token: AccountWithToken['token']) {
-	await Promise.all([
-		store.set('accountTokens', { ...store.s.accountTokens, [host + '/' + user.id]: token }),
-		store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + user.id]: user }),
-	]);
 	if (!prefer.s.accounts.some(x => x[0] === host && x[1].id === user.id)) {
+		store.set('accountTokens', { ...store.s.accountTokens, [host + '/' + user.id]: token });
+		store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + user.id]: user });
 		prefer.commit('accounts', [...prefer.s.accounts, [host, { id: user.id, username: user.username }]]);
 	}
 }
@@ -136,7 +134,7 @@ export function handleInvalidSession(error: unknown, token: string): Promise<voi
 	return recoverInvalidSession({ id: $i.id, token }, showDialog);
 }
 
-async function fetchAccount(token: string, id?: string, forceShowDialog?: boolean, beforeErrorDialog?: () => Promise<void>): Promise<Misskey.entities.MeDetailed> {
+async function fetchAccount(token: string, id?: string, forceShowDialog?: boolean): Promise<Misskey.entities.MeDetailed> {
 	const response = await window.fetch(`${apiUrl}/i`, {
 		method: 'POST',
 		body: JSON.stringify({ i: token }),
@@ -148,7 +146,6 @@ async function fetchAccount(token: string, id?: string, forceShowDialog?: boolea
 	if (!('error' in res)) return res;
 
 	const error = res.error;
-	await beforeErrorDialog?.();
 	const reason = getAccountSessionErrorReason(error);
 	const showDialog = getAccountSessionErrorDialog(error);
 
@@ -247,36 +244,27 @@ export async function login(token: AccountWithToken['token'], redirect?: string)
 		closed: () => dispose(),
 	});
 
-	async function stopWaiting() {
-		if (!showing.value) return;
+	const me = await fetchAccount(token, undefined, true).catch(reason => {
 		showing.value = false;
-		dispose();
-		// Remove the high-priority modal even if its async component has not mounted.
-		await nextTick();
+		throw reason;
+	});
+
+	miLocalStorage.setItem('account', JSON.stringify({
+		...me,
+		token,
+	}));
+
+	await addAccount(host, me, token);
+
+	if (redirect) {
+		// 他のタブは再読み込みするだけ
+		reloadChannel.postMessage(null);
+		// このページはredirectで指定された先に移動
+		window.location.href = redirect;
+		return;
 	}
 
-	try {
-		const me = await fetchAccount(token, undefined, true, stopWaiting);
-		await addAccount(host, me, token);
-
-		resetUserRemarks();
-		miLocalStorage.setItem('account', JSON.stringify({
-			...me,
-			token,
-		}));
-
-		if (redirect) {
-			// 他のタブは再読み込みするだけ
-			reloadChannel.postMessage(null);
-			// このページはredirectで指定された先に移動
-			window.location.href = redirect;
-			return;
-		}
-
-		unisonReload();
-	} finally {
-		await stopWaiting();
-	}
+	unisonReload();
 }
 
 async function showAccountSwitchError(error: unknown) {
@@ -425,6 +413,11 @@ export async function getAccountMenu(opts: {
 			icon: 'ti ti-user',
 			text: i18n.ts.profilePage,
 			to: userPage(me),
+		}, {
+			type: 'link',
+			icon: navigationIcons.creatorCenter,
+			text: i18n.ts._postForm.creatorCenter,
+			to: '/my',
 		}, getOnlineStatusMenu(), {
 			type: 'link',
 			icon: 'ti ti-settings',
@@ -503,10 +496,11 @@ export async function getAccountMenu(opts: {
 			action: async () => {
 				const { canceled } = await confirm({
 					type: 'warning',
+					compact: true,
 					title: i18n.ts.logoutConfirm,
 					text: i18n.ts.logoutWillClearClientData,
 					okText: i18n.ts.logout,
-					cancelText: i18n.ts.cancel,
+					cancelText: i18n.ts._dialog.keepUsing,
 				});
 				if (canceled) return;
 				await signout();
@@ -525,32 +519,26 @@ export async function getAccountMenu(opts: {
 }
 
 export function getAccountWithSigninDialog(): Promise<{ id: string, token: string } | null> {
-	return new Promise((resolve) => {
-		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkSigninDialog.vue')), {}, {
-			done: async (res: Misskey.entities.SigninFlowResponse & { finished: true }) => {
-				const user = await fetchAccount(res.i, res.id, true);
-				await addAccount(host, user, res.i);
-				resolve({ id: res.id, token: res.i });
-			},
-			cancelled: () => {
-				resolve(null);
-			},
-			closed: () => {
-				dispose();
-			},
-		});
-	});
+	return getAccountWithDialog('signin');
 }
 
 export function getAccountWithSignupDialog(): Promise<{ id: string, token: string } | null> {
+	return getAccountWithDialog('signup');
+}
+
+function getAccountWithDialog(initialMode: 'signin' | 'signup'): Promise<{ id: string, token: string } | null> {
 	return new Promise((resolve) => {
-		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkSignupDialog.vue')), {}, {
-			done: async (res: Misskey.entities.SignupResponse) => {
-				const user = JSON.parse(JSON.stringify(res));
-				delete user.token;
-				await addAccount(host, user, res.token);
-				resolve({ id: res.id, token: res.token });
+		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkSigninDialog.vue')), { initialMode }, {
+			done: async (res: Misskey.entities.SigninFlowResponse & { finished: true }, account?: Misskey.entities.MeDetailed) => {
+				try {
+					await addAccount(host, account ?? await fetchAccount(res.i, res.id, true), res.i);
+					resolve({ id: res.id, token: res.i });
+				} catch (error) {
+					resolve(null);
+					await showAccountSwitchError(error);
+				}
 			},
+			emailPending: () => resolve(null),
 			cancelled: () => {
 				resolve(null);
 			},

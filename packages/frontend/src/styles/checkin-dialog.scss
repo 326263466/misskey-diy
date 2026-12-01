@@ -29,9 +29,7 @@
 	flex-shrink: 0;
 	width: 36px;
 	height: 36px;
-	border-radius: var(--MI-radius);
 	color: color-mix(in srgb, var(--checkin-dialog-color) 78%, var(--MI_THEME-fg));
-	background: color-mix(in srgb, var(--checkin-dialog-color) 13%, var(--MI_THEME-panel));
 	font-size: 22px;
 }
 

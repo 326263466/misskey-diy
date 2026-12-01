@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.identity">
 				<h2 :id="`${id}-account`">{{ profile.name || profile.username }}</h2>
 				<p :class="$style.username">@{{ profile.username }}</p>
-				<p v-if="account.createdAt" :class="$style.registered">{{ i18n.ts.registeredDate }} <time :datetime="account.createdAt">{{ new Date(account.createdAt).toLocaleDateString() }}</time></p>
+				<p v-if="account.createdAt" :class="$style.registered">{{ i18n.ts.registeredDate }} <MkTime :time="account.createdAt" mode="date" :datetime="account.createdAt"/></p>
 			</div>
 			<MkA :to="profilePath" :class="$style.profileLink">{{ i18n.ts.profilePage }} <i class="ti ti-arrow-up-right" aria-hidden="true"></i></MkA>
 		</section>

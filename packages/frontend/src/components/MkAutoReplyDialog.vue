@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #footer>
 		<div class="_dialogActions">
 			<MkButton :disabled="saving" @click="close">{{ i18n.ts.cancel }}</MkButton>
-			<MkButton primary :disabled="!valid || saving" :wait="saving" @click="submit">{{ i18n.ts.ok }}</MkButton>
+			<MkButton primary :disabled="!valid || saving" :wait="saving" @click="submit">{{ i18n.ts.apply }}</MkButton>
 		</div>
 	</template>
 </MkModalWindow>

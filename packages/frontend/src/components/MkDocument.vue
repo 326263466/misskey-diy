@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<h1 :class="$style.title">{{ title }}</h1>
 			<div v-if="version || updatedAt" :class="$style.metadata">
 				<span v-if="version">{{ i18n.ts.version }} {{ version }}</span>
-				<span v-if="updatedAt">{{ i18n.ts.updatedAt }} <time :datetime="updatedAt">{{ updatedAt }}</time></span>
+				<span v-if="updatedAt">{{ i18n.ts.updatedAt }} <time :datetime="updatedAt">{{ formattedUpdatedAt }}</time></span>
 			</div>
 		</header>
 		<slot></slot>
@@ -19,13 +19,28 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { computed } from 'vue';
+import { dateOnlyFormat } from '@@/js/intl-const.js';
 import { i18n } from '@/i18n.js';
 
-defineProps<{
+const props = defineProps<{
 	title?: string;
 	version?: string;
 	updatedAt?: string;
 }>();
+
+const formattedUpdatedAt = computed(() => {
+	if (!props.updatedAt) return '';
+	// A revision date without a time denotes a local calendar day.
+	const calendarDate = /^\d{4}-\d{2}-\d{2}$/.test(props.updatedAt);
+	const date = new Date(calendarDate ? `${props.updatedAt}T00:00:00` : props.updatedAt);
+	if (Number.isNaN(date.getTime())) return props.updatedAt;
+	if (calendarDate) {
+		const [year, month, day] = props.updatedAt.split('-').map(Number);
+		if (date.getFullYear() !== year || date.getMonth() + 1 !== month || date.getDate() !== day) return props.updatedAt;
+	}
+	return dateOnlyFormat.format(date);
+});
 </script>
 
 <style lang="scss" module>

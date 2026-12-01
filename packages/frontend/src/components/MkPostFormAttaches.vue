@@ -122,7 +122,6 @@ async function detachAndDeleteMedia(file: Misskey.entities.DriveFile) {
 	await os.apiWithDialog('drive/files/delete', {
 		fileId: file.id,
 	});
-	os.toast(i18n.ts.deleteSucceeded, 'success');
 
 	globalEvents.emit('driveFilesDeleted', [file]);
 }
@@ -159,7 +158,6 @@ async function rename(file: Misskey.entities.DriveFile) {
 	}).then(() => {
 		emit('changeName', file, result);
 		file.name = result;
-		os.toast(i18n.ts.saved, 'success');
 	}, () => {});
 }
 
@@ -179,7 +177,6 @@ async function describe(file: Misskey.entities.DriveFile) {
 				comment: comment,
 			}).then(() => {
 				file.comment = comment;
-				os.toast(i18n.ts.saved, 'success');
 			}, () => {});
 		},
 		closed: () => dispose(),

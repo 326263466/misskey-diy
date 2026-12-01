@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" contentCard :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader v-model:tab="tab" contentCard :tabs="headerTabs">
 	<template v-if="tab === 'notes'" #header-actions>
 		<div ref="toolbarTarget"></div>
 	</template>
@@ -44,8 +44,6 @@ const tab = computed({
 		});
 	},
 });
-
-const headerActions = computed(() => []);
 
 const headerTabs = computed(() => [{
 	key: 'info',

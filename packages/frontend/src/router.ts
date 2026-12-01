@@ -4,32 +4,41 @@
  */
 
 import { inject } from 'vue';
-import { page } from '@/router.definition.js';
+import { requiresSiteLogin } from 'i18n/const';
 import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
 import { Nirax } from '@/lib/nirax.js';
 import type { PathResolvedResult } from '@/lib/nirax.js';
-import { ROUTE_DEF } from '@/router.definition.js';
+import { guestEntrance, ROUTE_DEF, StatusPage } from '@/router.definition.js';
 import { analytics } from '@/analytics.js';
 import { DI } from '@/di.js';
 import { navigateAfterPopupHistory, pushPageHistory, replacePageHistory, setPageHistorySettled, syncPopupHistory } from '@/utility/popup-history.js';
 import { ensurePageHistoryEntryId, readPageHistoryEntryId } from '@/utility/page-history.js';
-import { requiresSiteLogin } from '@/utility/site-access.js';
+import { getAuthenticationMode, openAuthentication } from '@/utility/authentication-dialog.js';
 
 export type Router = Nirax<typeof ROUTE_DEF>;
 
+function circleDestination(target: PathResolvedResult | null) {
+	if (target?.route.path !== '/channels/:channelId' && target?.route.path !== '/channels/:channelId/members') return null;
+	const id = target.props.get('channelId');
+	return typeof id === 'string' ? id : null;
+}
+
 export function createRouter(fullPath: string, initialEntryId?: string): Router {
-	const router = new Nirax(ROUTE_DEF, fullPath, !!$i, page(() => import('@/pages/not-found.vue')), initialEntryId);
+	const router = new Nirax(ROUTE_DEF, fullPath, !!$i, StatusPage, initialEntryId, path =>
+		requiresSiteLogin(path, !!$i, instance.loginRequired) ? guestEntrance : undefined);
+	router.beforeEnter = (target, current, beforeCommit) => {
+		const id = circleDestination(target);
+		return id == null || import('@/utility/circle-admission.js').then(({ checkCircleAdmission }) => checkCircleAdmission(id, current, target._parsedRoute.fullPath, beforeCommit));
+	};
 	router.beforeNavigate = resolved => {
 		if ($i) return true;
-		let loginRequired = requiresSiteLogin(resolved._parsedRoute.fullPath, false, instance.loginRequired, instance.requireSetup);
-		for (let target: PathResolvedResult | undefined = resolved; target && !loginRequired; target = target.child) {
-			loginRequired = target.route.loginRequired === true;
+		const authenticationMode = getAuthenticationMode(resolved._parsedRoute.fullPath);
+		if (authenticationMode) {
+			void openAuthentication(authenticationMode);
+			return false;
 		}
-		if (!loginRequired) return true;
-		// 点击受限入口时保留当前页面；直接打开链接仍由页面门禁处理。
-		void import('@/utility/please-login.js').then(({ pleaseLogin }) => pleaseLogin());
-		return false;
+		return true;
 	};
 	return router;
 }
@@ -40,7 +49,7 @@ mainRouter.historyTraversal = delta => window.history.go(delta);
 window.history.scrollRestoration = 'manual';
 
 let currentHistoryKey = window.navigation.currentEntry!.key;
-let traversal: { sourceId: string; sourceKey: string; targetId: string; targetKey: string; phase: 'returning' | 'deciding' | 'replaying'; allowed: boolean | null; movingTo: { key: string } | null } | null = null;
+let traversal: { sourceId: string; sourceKey: string; targetId: string; targetKey: string; targetPath: string; phase: 'returning' | 'deciding' | 'replaying'; allowed: boolean | null; movingTo: { key: string } | null } | null = null;
 mainRouter.canNavigate = () => traversal == null && readPageHistoryEntryId(window.history.state) === mainRouter.navigationRef.value.entryId;
 
 function moveHistory(pending: NonNullable<typeof traversal>, key: string) {
@@ -75,8 +84,13 @@ function continueTraversal(pending: NonNullable<typeof traversal>) {
 	if (pending.phase !== 'returning') return;
 	pending.phase = 'deciding';
 	// 决策复用路由内跳转的确认，且只在原历史项上重放批准的前进后退。
-	void Promise.resolve(mainRouter.checkBeforeLeave()).then(allowed => {
+	void Promise.resolve(mainRouter.checkEntryPermission(pending.targetPath, true, () => traversal === pending)).then(allowed => {
 		if (traversal !== pending) return;
+		if (typeof allowed === 'object') {
+			traversal = null;
+			navigateAfterPopupHistory(() => window.location.assign(allowed.documentPath));
+			return;
+		}
 		pending.allowed = allowed;
 		continueTraversal(pending);
 	});
@@ -103,9 +117,9 @@ function onPageHistorySettled() {
 		currentHistoryKey = key;
 		return;
 	}
-	if (mainRouter.beforeLeave && entryId !== mainRouter.navigationRef.value.entryId) {
+	if ((mainRouter.beforeLeave || circleDestination(mainRouter.resolve(fullPath))) && entryId !== mainRouter.navigationRef.value.entryId) {
 		mainRouter.cancelPendingNavigation();
-		traversal = { sourceId: mainRouter.navigationRef.value.entryId, sourceKey: currentHistoryKey, targetId: entryId, targetKey: key, phase: 'returning', allowed: null, movingTo: null };
+		traversal = { sourceId: mainRouter.navigationRef.value.entryId, sourceKey: currentHistoryKey, targetId: entryId, targetKey: key, targetPath: fullPath, phase: 'returning', allowed: null, movingTo: null };
 		// popstate 时 URL 已切换，先回到原项，页面和草稿保持激活。
 		continueTraversal(traversal);
 		return;

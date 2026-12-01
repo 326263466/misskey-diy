@@ -25,8 +25,52 @@ type Locales = Record<Language, ILocale>;
 // 简中文案由 zh-CN.yml 和本分支的 zhCNOverrides 共同组成。
 const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 	'en-US': {
-		noteDetails: 'Post details',
+		showNNewContents: 'View {n} new items',
+		userHomeTitle: "{name}'s profile",
+		_forgotPassword: {
+			enterEmail: 'Forgot your password? No worries. Enter your username and account email, then check your inbox to reset it.',
+			notEnabled: 'Password recovery is not enabled.',
+			sendResetLink: 'Send reset email',
+			requestAccepted: 'If the username and verified email address match, you will receive a password reset email. Please check your inbox and spam folder.',
+		},
+		_aboutSite: {
+			title: 'About this community',
+			introduction: 'A community for sharing everyday moments and ideas. Publish posts and articles, share pictures, follow people who interest you, and save content you enjoy.',
+			shareTitle: 'Record and share',
+			shareDescription: 'Capture a moment in a post, keep useful experiences in an article, or share what you discover through pictures.',
+			connectTitle: 'Find people you enjoy talking to',
+			connectDescription: 'Keep conversations going through follows, comments, and chats. A shared moment can become a new connection.',
+			manageTitle: 'Go at your own pace',
+			manageDescription: 'Save content for later and manage notifications and visibility. Mute or block information you do not want to receive.',
+			contactDescription: 'Contact the administrator for help with the site, your account, or a moderation decision. Include the relevant page and what happened. Do not send passwords, verification codes, or access tokens.',
+			contactEmpty: 'The administrator has not provided a contact channel yet. After signing in, you can report content from a post or user menu.',
+		},
+		_authPage: {
+			welcomeTitle: 'Community entrance',
+			signinDescription: 'Sign in and see what everyone is chatting about today.',
+			signupDescription: 'Create an account and share your little everyday discoveries.',
+			backToSignin: 'Back to sign in',
+			backToSignup: 'Back to sign up',
+			noAccount: 'New here?',
+			haveAccount: 'Already have an account?',
+			signinAction: 'Sign in and keep exploring',
+			signupAction: 'Sign up and start exploring',
+			signupTab: 'Create an account',
+			tagline: 'Share your everyday moments. Find people who get you.',
+			siteLoginRequired: 'Please sign in to access this site.',
+			welcomeDescription: 'Join us with a new account, or sign in if you have been here before.',
+		},
+		_notFoundPage: {
+			title: 'Oops, a little wrong turn',
+			description: 'We could not find this page. Try another path and keep exploring.',
+		},
+		_floatingTools: {
+			membership: 'Membership', openMembership: 'Membership details', viewMembership: 'View benefits', account: 'Account center', cart: 'Shopping cart',
+			coupons: 'Coupons', messages: 'Direct messages', support: 'Help and support', currentPage: 'Scan to open this page',
+			siteHome: 'Scan to open the home page', unavailable: 'This feature is currently unavailable.',
+		},
 		driveFileDeleteConfirm: 'Delete the file “{name}”?',
+		noteDetails: 'Post details',
 		_dialog: {
 			deleteFileDescription: 'The file will be removed from Drive. Posts and other content using it may no longer display it. This cannot be undone.',
 			deleteFolderDescription: 'Only empty folders can be deleted. Move or delete anything inside this folder first.',
@@ -77,6 +121,11 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			cancelMatchTitle: 'Cancel this match?',
 			cancelMatchDescription: 'This match has not started yet. You can return to the lobby and invite someone again.',
 		},
+		_communityGuidelines: {
+			title: 'Community guidelines',
+			description: 'These guidelines help us communicate kindly and respect each other. Please read them before posting or joining discussions.',
+			empty: 'This server has not published its community guidelines yet.',
+		},
 		_brandingImages: {
 			icon: 'Logo URL',
 			iconDescription: 'Square Logo shown in the welcome page and instance information. Leave blank to use the default Logo.',
@@ -85,7 +134,7 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			banner: 'Banner URL',
 			bannerDescription: 'Landscape cover image shown in instance information pages and cards.',
 			background: 'Page background image URL',
-			backgroundDescription: 'Background image for the welcome page and the sidebar shown to visitors.',
+			backgroundDescription: 'Shown when guest browsing is closed. Leave blank to use the default landscape.',
 			repositoryDescription: 'Destination of the source link at the top right of the welcome page. Leave blank to hide the link.',
 			notFound: '404 page image URL',
 			notFoundDescription: 'Image shown when a page or content cannot be found. Leave blank to use the default icon.',
@@ -165,7 +214,7 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			titleTooLong: 'The title must be 120 characters or fewer.',
 			descriptionTooLong: 'The description must be 10000 characters or fewer.',
 		},
-		_wallet: { _types: { redemptionReward: 'Redemption code reward' } },
+		_wallet: { _types: { redemptionReward: 'Redemption code reward', channelAdmissionPayment: 'Circle admission payment', channelAdmissionIncome: 'Circle admission income' } },
 		_benefits: {
 			title: 'Redeem benefits',
 			adminTitle: 'Redemption codes',
@@ -240,6 +289,13 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			goCheckin: 'Go to check-in',
 		},
 		_checkin: {
+			todayCheckin: 'Today',
+			rewardReceivedToday: 'Congratulations! You earned {n} points today.',
+			streakDaysLabel: '{n} days in a row',
+			totalDaysLabel: '{n} days in total',
+			claimReward: 'Claim today’s check-in reward!',
+			totalPoints: 'Total check-in points',
+			ranking: 'Check-in ranking',
 			morningGreeting: 'Good morning!',
 			afternoonGreeting: 'Good afternoon!',
 			eveningGreeting: 'Good evening!',
@@ -375,10 +431,11 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			searchPlaceholder: 'Search channel names',
 			noChannel: 'No channel',
 			empty: 'No available channels found',
-			description: 'Channel posts are publicly visible and are only published on this server.',
+			description: 'Circle posts stay on this server. Each circle determines who can read them.',
 			draftChannelMismatch: 'This draft belongs to a different posting context. Open it from the main composer.',
 		},
 		_signup: {
+			userAgreement: 'User Agreement',
 			usernameRules: 'Use 1–20 letters (A–Z), digits, or underscores (_). Usernames are unique on this server and are not case-sensitive.',
 			displayNameInfo: 'Your display name initially uses your username. You can change it in your profile settings after signing up.',
 		},
@@ -397,6 +454,15 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			introduction: 'Thanks for joining us. Discover topics you enjoy, share your day, and join conversations at your own pace. Please read the server rules and user guide before getting started. If you need help, you can find contact details for the team on the help page.',
 			userGuide: 'User guide',
 			systemNote: 'This message was sent automatically by the system. Replies are not supported.',
+		},
+		_homeCircles: {
+			quickAccess: 'Quick access', all: 'All circles', empty: 'No circles yet', listingType: 'Circle type', free: 'Free', exclusive: 'Exclusive', paid: 'Paid',
+			admissionPrice: 'Admission price (points)', exclusiveAccess: 'Members invited by the owner can read and post.',
+			paidAccess: 'Pay {price} points once to read and post.', priceUnavailable: 'The owner has not opened admission yet.',
+			purchase: 'Purchase membership', choosePaymentAccount: 'Choose payment account', confirmPurchase: 'Pay {price} points to join {name}?', joined: 'Joined the circle',
+			invite: 'Invite a member', revoke: 'Revoke membership', confirmInvite: 'Allow {user} to read and post in {name}?',
+			confirmRevoke: 'Remove access to read and post in {name} for {user}?', invited: 'Membership granted', revoked: 'Membership revoked',
+			membershipRequired: 'Join the circle to read and post.', priceChanged: 'The admission price has changed. Please review the new price.',
 		},
 		_search: { placeholder: 'Search by keyword' },
 		_chat: { pokedYou: '{name} poked you' },
@@ -417,12 +483,20 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			adsBy: 'Ads by {host}',
 		},
 		_announcement: {
+			noAnnouncements: 'No announcements yet',
+			guestGreeting: 'Hi, friend!',
+			guestMotto: 'Great things start with a little courage.',
+			providerUnavailable: 'Sign-in with {name} is not available yet',
+			providerLogin: 'Sign in with {name}',
+			fans: 'Followers',
+			titlePrefix: '{label}: ',
 			newTitle: 'New announcement',
 			active: 'Active',
 			normalDisplay: 'Normal',
 		},
 		_email: { testEmailBody: 'This is a test email.' },
 		_role: {
+			manageMembers: 'Manage members',
 			assignedAt: 'Assigned at', newName: 'New role',
 			characters: 'chars',
 		},
@@ -598,6 +672,9 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 		_postForm: {
 			creatorCenter: 'Creator center',
 			onlyDiscussUnderPost: 'Discuss under this post only',
+			resetContent: 'Reset content',
+			clearContentConfirm: 'Clear this post’s content? Its attachments will also be removed from the post.',
+			restoreContentConfirm: 'Restore the original post? Your unpublished changes will be lost.',
 			onlyDiscussUnderPostDescription: 'When on, your reply only appears in this post\'s discussion. When off, it is also published to timelines as a post.',
 			alsoPublishToTimeline: 'Also share to my timeline',
 			accountTokenMissing: 'The selected account\'s Token could not be found. Sign in again.',
@@ -677,6 +754,7 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			silenced: 'Silenced',
 		},
 		_adminUser: {
+			manageRoles: 'Manage roles',
 			ipFirstSeenDescription: 'Dates indicate when each IP address was first recorded.',
 			confirmationMismatch: 'The username you entered does not match.',
 		},
@@ -872,9 +950,23 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			continue: 'Open external site',
 		},
 	},
+	'ja-JP': {
+		_postForm: {
+			resetContent: '内容をリセット',
+			clearContentConfirm: '入力内容を消去しますか？添付ファイルもこの投稿から外れます。',
+			restoreContentConfirm: '元の投稿内容に戻しますか？未公開の変更は失われます。',
+		},
+	},
 	'zh-TW': {
-		playInWindow: '小窗播放',
+		userHomeTitle: '{name}的主頁',
 		noteDetails: '貼文詳情',
+		_authPage: { welcomeTitle: '社群入口' },
+		_floatingTools: {
+			membership: '會員權益', openMembership: '瞭解會員權益', viewMembership: '查看權益', account: '個人中心', cart: '購物車',
+			coupons: '優惠券', messages: '私訊列表', support: '客服與說明', currentPage: '掃描開啟目前頁面',
+			siteHome: '掃描開啟本站首頁', unavailable: '此功能尚未開放。',
+		},
+		playInWindow: '小窗播放',
 		postComposerDraftRestorable: '正在發佈草稿。點按即可恢復。',
 		joinThisServer: '註冊',
 		_wallet: { _types: { redemptionReward: '兌換碼福利' } },
@@ -931,7 +1023,7 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 		},
 		_search: { placeholder: '輸入關鍵字搜尋' },
 		_chat: { pokedYou: '{name} 戳了戳你' },
-		_channel: { mute: '靜音', unmute: '取消靜音', mutePeriod: '靜音時長', customColor: '自訂顏色', randomColor: '隨機選擇', invalidColor: '顏色代碼格式不正確（範例：#88cc00）', featuredChannels: '熱門頻道', announcement: '頻道公告', members: '頻道成員', recentMembers: '最近參與', membersJoined: '等 {n} 人已參與', latest: '最新', recentlyUpdated: '最近更新', recentDiscussions: '最近討論', noDiscussions: '暫無可見討論', discussionsLoadFailed: '討論載入失敗', viewChannel: '進入頻道' },
+		_channel: { mute: '靜音', unmute: '取消靜音', mutePeriod: '靜音時長', customColor: '自訂顏色', randomColor: '隨機選擇', invalidColor: '顏色代碼格式不正確（範例：#88cc00）', featuredChannels: '熱門圈子', announcement: '圈子公告', members: '圈子成員', recentMembers: '最近參與', membersJoined: '等 {n} 人已參與', latest: '最新', recentlyUpdated: '最近更新', recentDiscussions: '最近討論', noDiscussions: '暫無可見討論', discussionsLoadFailed: '討論載入失敗', viewChannel: '進入圈子' },
 		plaza: '廣場',
 		replyOf: '{user}的回覆',
 		userId: '使用者 ID',
@@ -944,7 +1036,7 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 		publicKey: '公開金鑰',
 		privateKey: '私密金鑰',
 		_ad: { shape: '顯示形狀', adsBy: '{host} 的廣告' },
-		_announcement: { newTitle: '新公告', active: '公開中' },
+		_announcement: { titlePrefix: '{label}：', newTitle: '新公告', active: '公開中' },
 		_email: { testEmailBody: '這是一封測試郵件。' },
 		_role: { assignedAt: '指派時間', newName: '新角色' },
 		_externalServices: { measurementId: 'Measurement ID', authKey: '認證金鑰', proAccount: 'Pro 帳戶' },
@@ -1124,6 +1216,9 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 		_postForm: {
 			creatorCenter: '創作中心',
 			onlyDiscussUnderPost: '僅在正文下討論',
+			resetContent: '重設內容',
+			clearContentConfirm: '清空目前的內容？已加入的附件也會從這篇貼文移除。',
+			restoreContentConfirm: '還原原貼文內容？這次尚未發佈的修改將會遺失。',
 			onlyDiscussUnderPostDescription: '開啟後回覆僅顯示在本貼文討論區，關閉則同時作為貼文發佈到時間軸。',
 			alsoPublishToTimeline: '同時轉發到我的動態',
 			accountTokenMissing: '找不到所選帳戶的 Token，請重新登入。',
@@ -1188,7 +1283,7 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 		},
 		_moderationLogTypes: {
 		},
-		confirm: '確認',
+		confirm: '確定',
 		_externalLink: {
 			title: '即將離開本站',
 			description: '這個連結指向外部網站，安全性無法保證。請確認網址後再繼續，並謹慎輸入個人資料和密碼。',
@@ -1301,6 +1396,7 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			},
 		},
 		_signup: {
+			userAgreement: '使用者協議',
 			usernameRules: '使用 1–20 位英文字母、數字或底線（_）。使用者名稱在本站唯一，不區分大小寫。',
 			displayNameInfo: '暱稱預設顯示使用者名稱，註冊後可在個人資料中自行修改。',
 		},
@@ -1311,11 +1407,11 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			specialThanks: '特別感謝',
 		},
 		_channelPicker: {
-			searchPlaceholder: '搜尋頻道名稱',
-			noChannel: '不選擇頻道',
-			empty: '暫無可發文的頻道',
-			description: '頻道內的貼文公開可見，僅在本站發布。',
-			draftChannelMismatch: '這份草稿不屬於目前的頻道，請從一般發文框開啟。',
+			searchPlaceholder: '搜尋圈子名稱',
+			noChannel: '不選擇圈子',
+			empty: '暫無可發文的圈子',
+			description: '圈子貼文僅在本站發布，閱讀權限依圈子設定而定。',
+			draftChannelMismatch: '這份草稿不屬於目前的圈子，請從一般發文框開啟。',
 		},
 		_wordMute: {
 			invalidRegexp: '第 {line} 行的正規表示式有誤：',
@@ -1550,13 +1646,31 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 	},
 	'en-US': {
 		// 以下键在 locales/en-US.yml 中存在历史直写值（yml 优先于补充层），需在此覆盖
+		_menuGroup: { userManagement: 'User management' },
+		_wallet: { adminTitle: 'Point adjustments' },
+		_adminMenu: {
+			moderation: 'Rules and moderation',
+			_groups: {
+				governance: 'Moderation',
+				content: 'Content management',
+				operations: 'Community operations',
+				commerce: 'Points management',
+				site: 'Site settings',
+				integrations: 'Service integrations',
+			},
+		},
+		_payments: {
+			title: 'Transaction settings',
+			loadFailed: 'Could not load transaction settings. Please try again.',
+			saveFailed: 'Could not save transaction settings. Please try again.',
+		},
 		numberOfProfileView: 'Profile lookups (including user cards)',
 		_chartSeries: {
 			uniquePvUser: 'Unique accounts (signed in)', pvUser: 'Profile lookups (signed in)',
 			uniquePvVisitor: 'Unique IPs (guests)', pvVisitor: 'Profile lookups (guests)',
 			profileViews: 'Profile lookup statistics (unique accounts / IPs)',
 		},
-		_offlineScreen: { title: 'Could not connect to the server', header: 'Could not connect to the server right now' },
+		_offlineScreen: { offlineTab: 'Offline', unavailableTab: 'Connection lost', title: 'You’re offline', header: 'Site unavailable', offlineHint: 'Check your network connection while we wait for a bite.', unavailableHint: 'The site is unavailable. Cast a line and try again in a moment.', playFishing: 'Tap the water to see a fish jump', description: 'This page will reopen when the connection is restored.' },
 		_onlineStatus: {
 			away: 'Away',
 			busy: 'Busy',
@@ -1824,7 +1938,7 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 			emailSent: 'A confirmation email has been sent to {email}. Open the link in the email to finish creating your account. The link expires in 30 minutes.',
 		},
 		_preferencesBackups: {
-			saveConfirm: 'Overwrite the {name} backup?',
+			saveConfirm: 'Overwrite backup “{name}” with current settings? The previous backup content will be replaced.',
 		},
 		_achievements: {
 			_types: {
@@ -1878,7 +1992,6 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 		registeredAt: 'First seen',
 		themeColor: 'Theme color',
 		hiddenTagsDescription: 'These hashtags will not appear in trending topics. Enter one per line.',
-		driveFileDeleteConfirm: 'Delete “{name}”? It will no longer be available in content that uses it.',
 		pinned: 'Pinned',
 		uiInspectorDescription: 'View the UI component instances currently in memory. These components are created by Ui:C: functions.',
 		useFullReactionPicker: 'Use the full-featured reaction picker',
@@ -1914,16 +2027,16 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 		proxyAccountDescription: 'Follows remote users on behalf of local users. For example, it follows users added to lists if no one on this server follows them, so their activity can be received.',
 		s3ForcePathStyleDesc: 'Makes s3ForcePathStyle put the Bucket name in the URL path instead of the hostname. Some services, such as self-hosted MinIO, require this.',
 		sendErrorReportsDescription: 'Sends error details to help improve the software, including OS version, browser type, and activity history.',
-		usernameInfo: 'Your unique name on this server. Use A–Z, a–z, 0–9, or _. It cannot be changed later.',
+		usernameInfo: 'Use 1–20 letters, numbers, or underscores. Usernames are case-insensitive and cannot be changed after signup.',
 		preventAiLearningDescription: 'Adds the noai flag to HTML to ask AI not to train on your posts and images. This request may be ignored; it cannot guarantee protection.',
 		repositoryUrlDescription: 'URL of your public source repository.',
 		driveAboutTip: 'Manage, reuse, or upload files for later, and organize them in folders.<br>\n<b>Deleting a file removes it from every place that uses it, including notes, pages, and avatars.</b>',
 		_accountMigration: {
 			moveFromDescription: 'Before migrating here, add an alias for your old account: @username@server.example.com\nTo delete it, clear the field and save (not recommended).',
-			moveAccountDescription: 'Followers move to your new account automatically. This account will unfollow everyone and can no longer post.\nBefore moving, export your follows, lists, mutes, and blocks, then import them on the new account.\nActivityPub software such as Mastodon may behave differently.',
+			moveAccountDescription: 'Followers move to the new account. This account stops following others and can no longer post. Before migrating, export the accounts you follow, lists, muted accounts, and blocked accounts, then import them into the new account. Other ActivityPub software may behave differently.',
 			moveAccountHowTo: 'First add an alias for this account on the destination account. Then enter the destination: @username@server.example.com',
-			migrationConfirm: 'Migrate to {account}? This cannot be undone, and this account cannot return to its original state.',
-			postMigrationNote: 'Following and follower counts show 0 after migration. This account unfollows everyone after 24 hours; existing followers can still view its followers-only posts.',
+			migrationConfirm: 'Migrate to {account}? Once started, migration cannot be stopped or undone. Check that the destination account has an alias for this account first.',
+			postMigrationNote: '24 hours after migration, this account will stop following everyone. Follow and follower counts will show 0; existing followers can still view its followers-only posts.',
 		},
 		_sensitiveMediaDetection: {
 			externalServiceInfo: 'Requires a sensitive-detector Sidecar and connection settings. Without them, detection is skipped and media is treated as non-sensitive.',
@@ -1948,6 +2061,37 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 	},
 	'zh-TW': {
 		numberOfProfileView: '資料查看次數（含使用者卡片）',
+		_menuGroup: { userManagement: '使用者管理' },
+		_wallet: { adminTitle: '點數調整' },
+		_adminMenu: {
+			moderation: '規則與審核',
+			_groups: {
+				governance: '審核管理',
+				content: '內容管理',
+				operations: '營運管理',
+				commerce: '點數管理',
+				site: '網站設定',
+				integrations: '服務整合',
+			},
+		},
+		_payments: {
+			title: '交易設定',
+			loadFailed: '交易設定載入失敗，請重試。',
+			saveFailed: '交易設定儲存失敗，請重試。',
+		},
+		channel: '圈子', selectChannel: '選擇圈子', postToTheChannel: '發佈到圈子', inChannelSearch: '在圈子內搜尋',
+		inChannelRenote: '在圈子內轉發', inChannelQuote: '在圈子內引用', renoteToChannel: '轉發至圈子', renoteToOtherChannel: '轉發至其他圈子',
+		excludeNotesInSensitiveChannel: '排除敏感圈子的貼文', viewRenotedChannel: '顯示轉發貼文者的圈子',
+		channelArchiveConfirmDescription: '封存後，圈子會從列表和搜尋結果中隱藏，成員也無法發佈新貼文。', thisChannelArchived: '這個圈子已被封存。',
+		_deck: { _columns: { channel: '圈子' } },
+		_homeCircles: {
+			quickAccess: '快速進入', all: '全部圈子', empty: '暫無圈子', listingType: '圈子類型', free: '免費', exclusive: '專屬', paid: '付費',
+			admissionPrice: '入圈價格（點數）', exclusiveAccess: '圈主邀請的成員可以閱讀和發文。', paidAccess: '一次支付 {price} 點，即可閱讀和發文。',
+			priceUnavailable: '圈主尚未開放購買。', purchase: '付費加入', choosePaymentAccount: '選擇付款帳號',
+			confirmPurchase: '支付 {price} 點加入「{name}」？', joined: '已加入圈子', invite: '邀請成員', revoke: '移除成員資格',
+			confirmInvite: '允許 {user} 閱讀「{name}」並在圈內發文？', confirmRevoke: '移除 {user} 在「{name}」的閱讀和發文權限？',
+			invited: '已授予成員資格', revoked: '已移除成員資格', membershipRequired: '加入圈子後即可閱讀和發文。', priceChanged: '入圈價格已調整，請確認新價格。',
+		},
 		_chartSeries: {
 			uniquePvUser: '不重複帳號數（登入使用者）', pvUser: '資料查看次數（登入使用者）',
 			uniquePvVisitor: '不重複 IP 數（訪客）', pvVisitor: '資料查看次數（訪客）',
@@ -1968,11 +2112,11 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 		_initialTutorial: {
 			_landing: { description: '在這裡您可以查看基本使用方法和功能。' },
 			_note: { description: '發布的內容稱為「貼文」。貼文在時間軸上按時間順序排列，並即時更新。' },
-			_timeline: { description1: '根據使用方式提供了多個時間軸（伺服器可能會將部份時間軸停用）。' },
+			_timeline: { description1: '根據使用方式提供了多個時間軸（伺服器可能會將部份時間軸停用）。', description3: '還有清單時間軸和圈子時間軸。請參閱 {link} 瞭解詳情。' },
 			_postNote: { description1: '發布貼文時，可以設定各種選項。發布表單如下所示。' },
 			_done: { description: '這裡介紹的功能只是其中的一小部分。要了解更多使用方式，請瀏覽{link}。' },
 		},
-		_accountMigration: { moveAccountDescription: '遷移至新帳戶。\n　・此帳戶的追隨者將自動追隨新帳戶；\n　・此帳戶的所有追隨者將被取消追隨；\n　・此帳戶不能再發文。\n\n雖然會自動遷移您的追隨者，但必須手動遷移您追隨的帳戶。請在遷移前匯出此帳戶的「追隨中」名單，並在遷移後自行匯入。\n列表名單、靜音名單及封鎖名單也必須如此處理。\n\n（如 Mastodon 等使用 ActivityPub 協定的其他軟體或有不同的處理方式。）' },
+		_accountMigration: { moveAccountDescription: '遷移後，粉絲會轉向新帳號，本帳號停止發文並取消所有追隨。請先匯出追隨、清單、靜音與封鎖名單，再於新帳號匯入。不同 ActivityPub 軟體的支援情況可能不同。' },
 		_achievements: {
 			_types: {
 				_notes1: { flavor: '祝您在這裡玩得愉快！' },
@@ -1982,7 +2126,7 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 				_tutorialCompleted: { title: '新手講座 結業證書' },
 			},
 		},
-		_role: { _options: { maxFileSize_caption2: '伺服器整體的最大檔案大小設定為 {max}。若要允許上傳更大的檔案，請在伺服器設定檔中放寬此設定。' } },
+		_role: { _options: { canCreateChannel: '建立圈子', maxFileSize_caption2: '伺服器整體的最大檔案大小設定為 {max}。若要允許上傳更大的檔案，請在伺服器設定檔中放寬此設定。' } },
 		_soundSettings: { driveFileDurationWarnDescription: '使用長音效檔可能會影響使用體驗。仍要使用此檔案嗎？' },
 		_reversi: { iStartedAGame: '對弈開始了！ #Reversi' },
 		_urlPreviewSetting: { summaryProxyDescription: '使用摘要代理程式而不是伺服器本身產生預覽。' },
@@ -2004,7 +2148,7 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 		mutePeriod: '靜音時長',
 		muteX: '靜音{x}',
 		unmuteX: '取消對{x}的靜音',
-		_channel: { mute: '靜音', unmute: '取消靜音', mutePeriod: '靜音時長' },
+		_channel: { create: '建立圈子', edit: '編輯圈子', allowRenoteToExternal: '允許在圈子外轉發和引用', mute: '靜音', unmute: '取消靜音', mutePeriod: '靜音時長' },
 		_instanceMute: {
 			instanceMuteDescription: '靜音這些伺服器的所有貼文和轉發，包括這些伺服器上使用者的回覆。',
 			title: '以下伺服器中的貼文將被靜音。',
@@ -2013,7 +2157,7 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 		_settings: { mutedAt: '靜音時間', muteAndBlockBanner: '管理靜音內容，限制指定使用者與你互動。' },
 		_onlineStatus: { away: '離開', busy: '忙碌', invisible: '隱身' },
 		// 以下键在 locales/zh-TW.yml 中存在历史直写值（yml 优先于补充层），需在此覆盖
-		_offlineScreen: { title: '無法連接伺服器', header: '暫時無法連接伺服器' },
+		_offlineScreen: { offlineTab: '離線中', unavailableTab: '連線中斷', title: '裝置已離線', header: '暫時無法連上本站', offlineHint: '等魚上鉤時，順手檢查一下網路連線吧。', unavailableHint: '本站暫時連不上，先釣會兒魚，稍後再試。', playFishing: '輕點水面，看看魚躍起來', description: '連線恢復後會自動開啟此頁。' },
 		_mediaControls: { loadFailed: '媒體載入失敗，請重試。', enterFullscreen: '進入全螢幕', exitFullscreen: '離開全螢幕', play: '播放', pause: '暫停', seek: '播放進度' },
 		_topics: {
 			title: '話題', add: '新增話題', search: '搜尋或輸入話題', recent: '最近使用', trending: '熱門話題', results: '搜尋結果',
@@ -2039,7 +2183,7 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 			restrictedNote: '此貼文的可見範圍受限，分享連結不會改變可查看它的人。',
 		},
 		showFixedPostForm: '顯示發布框',
-		showFixedPostFormInChannel: '顯示發布框（頻道）',
+		showFixedPostFormInChannel: '顯示發布框（圈子）',
 		_widgets: {
 			todo: '待辦清單',
 			pomodoro: '番茄鐘',
@@ -2120,6 +2264,7 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 		_pages: { like: '按讚', unlike: '取消按讚', liked: '按讚過的頁面' },
 		_postForm: {
 			creatorCenter: '創作中心',
+			channelPlaceholder: '發佈到圈子',
 			_placeholders: {
 				a: '此刻在想些什麼？',
 				b: '有什麼新鮮事想分享？',
@@ -2131,6 +2276,7 @@ const translationOverrides: Partial<Record<Language, ILocale>> = {
 		},
 		_permissions: {
 			'read:page-likes': '查看頁面按讚',
+			'read:channels': '查看圈子', 'write:channels': '編輯圈子',
 			'write:page-likes': '操作頁面按讚',
 			'read:gallery-likes': '查看相簿按讚',
 			'write:gallery-likes': '操作相簿按讚',
@@ -2189,6 +2335,9 @@ function build(): Record<Language, Locale> {
 	}, {} as Locales);
 
 	removeEmpty(locales);
+	for (const locale of Object.values(locales)) {
+		locale.openInCurrentPage ??= locale.showInPage;
+	}
 
 	// 保留回退前的翻译，便于检查各语言自身的翻译覆盖情况。
 	rawLocaleSources = locales;

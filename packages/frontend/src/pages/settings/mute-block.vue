@@ -126,7 +126,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</div>
 									<div v-if="expandedMuteItems.includes(item.id)" :class="$style.userItemSub">
 										<div>{{ i18n.ts._settings.mutedAt }}: <MkTime :time="item.createdAt" mode="detail"/></div>
-										<div v-if="item.expiresAt">{{ i18n.ts.expirationDate }}: {{ new Date(item.expiresAt).toLocaleString() }}</div>
+										<div v-if="item.expiresAt">{{ i18n.ts.expirationDate }}: <MkTime :time="item.expiresAt" mode="absolute"/></div>
 										<div v-else>{{ i18n.ts.expirationDate }}: {{ i18n.ts.indefinitely }}</div>
 									</div>
 								</div>
@@ -231,7 +231,6 @@ async function unrenoteMute(user: Misskey.entities.UserDetailed, ev: PointerEven
 		action: async () => {
 			await os.apiWithDialog('renote-mute/delete', { userId: user.id });
 			await renoteMutingPaginator.reload();
-			os.toast(i18n.ts.removed, 'success');
 		},
 	}], ev.currentTarget ?? ev.target);
 }
@@ -243,7 +242,6 @@ async function unmute(user: Misskey.entities.UserDetailed, ev: PointerEvent) {
 		action: async () => {
 			await os.apiWithDialog('mute/delete', { userId: user.id });
 			await mutingPaginator.reload();
-			os.toast(i18n.ts.removed, 'success');
 		},
 	}], ev.currentTarget ?? ev.target);
 }
@@ -263,7 +261,6 @@ async function unblock(user: Misskey.entities.UserDetailed, ev: PointerEvent) {
 				}
 				await blockingPaginator.reload();
 				updateUserBlocking(user.id, false);
-				os.toast(i18n.ts.unblocked, 'success');
 			} catch {
 				// 接口已提示错误，失败时保留列表项。
 			} finally {

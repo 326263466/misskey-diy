@@ -9,7 +9,7 @@ import ChatMessagePage from '@/pages/chat/message.vue';
 
 const mocks = vi.hoisted(() => ({ api: vi.fn() }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: mocks.api }));
-vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
+vi.mock('@/page.js', () => ({ definePage: vi.fn(), usePageResourceError: vi.fn() }));
 vi.mock('@/pages/chat/XMessage.vue', () => ({ default: { props: ['message'], template: '<div>{{ message.text }}</div>' } }));
 
 function renderPage() {

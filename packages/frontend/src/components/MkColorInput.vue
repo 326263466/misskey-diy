@@ -114,10 +114,5 @@ function onColorInput(event: Event) {
 	&:hover {
 		border-color: var(--MI_THEME-inputBorderHover) !important;
 	}
-
-	&:focus-visible {
-		outline: 2px solid var(--MI_THEME-focus);
-		outline-offset: 2px;
-	}
 }
 </style>

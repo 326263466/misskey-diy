@@ -49,6 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div v-else-if="initialized" ref="timelineEl" :class="$style.timeline">
 						<button v-if="historyLoadFailed" type="button" class="_textButton" :class="$style.historyRetry" :disabled="moreFetching" @click="fetchMore">{{ i18n.ts.retry }}</button>
 						<div v-if="messages.length === 0 && !canFetchMore && messageAnimations.size === 0" :class="$style.emptyState">{{ i18n.ts._chat.noMessagesYet }}</div>
+						<div v-if="firstMessageDate" :class="$style.timelineItem"><div :class="$style.dateDivider"><span>{{ firstMessageDate }}</span></div></div>
 						<TransitionGroup tag="div" :class="$style.messageList" :css="false" @enter="enterMessage" @leave="leaveMessage">
 							<div v-for="item in timeline.toReversed()" v-show="item.type === 'date' || ((!roomId || !isUserBlocked(item.data.fromUserId) || item.data.systemEvent) && (!hiddenMembers.includes(item.data.fromUserId) || item.data.systemEvent || item.data.id === readingMarkerId || item.data.id === revealedMessageId))" :key="item.type === 'date' ? getDateDividerKey(item.next) : item.id" :class="$style.timelineItem" :data-chat-message-row="item.type === 'item' ? item.data.id : undefined">
 								<template v-if="item.type === 'item'">
@@ -102,6 +103,7 @@ import { ref, shallowReactive, useId, useTemplateRef, computed, defineAsyncCompo
 import type { ComputedRef, Ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { host } from '@@/js/config.js';
+import { dateOnlyFormat } from '@@/js/intl-const.js';
 import { getChatAttention, getChatSilenceUntil } from './composer.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { ChatComposeAction } from './composer.js';
@@ -116,7 +118,7 @@ import * as sound from '@/utility/sound.js';
 import { i18n } from '@/i18n.js';
 import { ensureSignin } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { definePage } from '@/page.js';
+import { definePage, usePageResourceError } from '@/page.js';
 import { prefer } from '@/preferences.js';
 import { useRouter } from '@/router.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
@@ -180,6 +182,8 @@ const initializing = ref(false);
 const initialPositionReady = ref(false);
 const initialized = ref(false);
 const fetchError = ref<'notFound' | 'error' | null>(null);
+const primaryError = ref<unknown>(null);
+usePageResourceError(primaryError, ['NO_SUCH_ROOM', 'NO_SUCH_USER']);
 const moreFetching = ref(false);
 const historyLoadFailed = ref(false);
 let oldestLoadedId: string | null = null;
@@ -370,6 +374,10 @@ const timelineEl = useTemplateRef('timelineEl');
 const conversationEl = useTemplateRef('conversationEl');
 const conversationContentEl = useTemplateRef('conversationContentEl');
 const timeline = makeDateSeparatedTimelineComputedRef(messages);
+const firstMessageDate = computed(() => {
+	const message = messages.value.at(-1);
+	return message ? dateOnlyFormat.format(new Date(message.createdAt)) : null;
+});
 let followBottom = false;
 let savedChatScrollTop = 0;
 let lastAcknowledgedId: string | null = null;
@@ -822,6 +830,7 @@ async function initialize() {
 	initializing.value = true;
 	initialPositionReady.value = false;
 	fetchError.value = null;
+	primaryError.value = null;
 	historyLoadFailed.value = false;
 	oldestLoadedId = null;
 	const version = ++timelineVersion;
@@ -844,11 +853,16 @@ async function initialize() {
 	attentionRefreshNeeded = false;
 	refreshingAttention.value = false;
 
+	function failPrimary(error: unknown): never {
+		if (!disposed && version === timelineVersion) primaryError.value = error;
+		throw error;
+	}
+
 	try {
 		const settingsReady = loadChatConversationSettings().catch(() => {});
 		if (props.userId) {
 			const [u, unread] = await Promise.all([
-				misskeyApi('users/show', { userId: props.userId }),
+				misskeyApi('users/show', { userId: props.userId }).catch(failPrimary),
 				readUnread(version),
 			]);
 			if (disposed || version !== timelineVersion) return;
@@ -866,7 +880,7 @@ async function initialize() {
 			connection.value.on('unreadCount', syncUnreadCount);
 			await loadInitialTimeline(unread?.firstMessageId, version);
 		} else if (props.roomId) {
-			const r = await misskeyApi('chat/rooms/show', { roomId: props.roomId });
+			const r = await misskeyApi('chat/rooms/show', { roomId: props.roomId }).catch(failPrimary);
 			if (disposed || version !== timelineVersion) return;
 
 			room.value = r;
@@ -1499,7 +1513,6 @@ async function upgradeToGroup() {
 		if (!canInvite.value) { showInviteUnavailable(); return; }
 		if (invitee.id === $i.id || invitee.id === target.id || invitee.host != null) return;
 		const created = await misskeyApi('chat/rooms/create', { initialUserIds: [target.id, invitee.id] });
-		os.toast(i18n.ts._chat.roomCreated, 'success');
 		globalEvents.emit('chatRoomUpdated', created);
 		if (!disposed && !controller.signal.aborted) router.push('/chat/room/:roomId', { params: { roomId: created.id } });
 	} catch (error) {
@@ -1685,7 +1698,6 @@ function showMenu(ev: MouseEvent) {
 					const updated = await setChatRoomMuted(room.value, !roomMuted.value);
 					if (updated) {
 						room.value = updated;
-						os.toast(updated.isMuted ? i18n.ts._chat.doNotDisturbEnabled : i18n.ts._chat.doNotDisturbDisabled, 'success');
 					}
 				} finally { mutingRoom.value = false; }
 			},
@@ -1763,6 +1775,7 @@ async function refreshRoom() {
 
 definePage(computed(() => ({
 	title: titleText.value,
+	documentTitle: titleText.value || null,
 	...(titleUser.value ? { userName: titleUser.value, avatar: titleUser.value } : {}),
 })));
 </script>

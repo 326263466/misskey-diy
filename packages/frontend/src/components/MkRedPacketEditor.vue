@@ -9,8 +9,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="!simple" :class="$style.cover">
 		<MkRedPacketCover :imageUrl="model.coverUrl"/>
 		<div :class="$style.coverActions">
-				<button v-if="model.coverFileId" type="button" class="_button" :disabled="disabled || uploading" :aria-label="i18n.ts._redPacket.resetCover" :title="i18n.ts._redPacket.resetCover" @click="resetCover"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></button>
-				<button type="button" class="_button" :disabled="disabled || uploading" :aria-label="i18n.ts._redPacket.uploadCover" :title="i18n.ts._redPacket.uploadCover" @click="chooseCover"><i class="ti ti-upload" aria-hidden="true"></i></button>
+			<button v-if="model.coverFileId" type="button" class="_button _redPacketCoverButton" :disabled="disabled || uploading" :aria-label="i18n.ts._redPacket.resetCover" :title="i18n.ts._redPacket.resetCover" @click="resetCover"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></button>
+			<button type="button" class="_button _redPacketCoverButton" :disabled="disabled || uploading" :aria-label="i18n.ts._redPacket.uploadCover" :title="i18n.ts._redPacket.uploadCover" @click="chooseCover"><i class="ti ti-upload" aria-hidden="true"></i></button>
 		</div>
 	</div>
 	<input ref="coverInput" type="file" :accept="coverTypes.join(',')" :disabled="disabled || uploading" :aria-label="i18n.ts._redPacket.uploadCover" hidden @change="uploadCover">
@@ -44,7 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</fieldset>
 	<div v-if="model.kind === 'group' && model.audience === 'recipients'" :class="$style.recipient"><span>{{ i18n.ts._redPacket.recipients }}: {{ model.recipientIds.length }}</span><button v-if="!fixedAudience" type="button" class="_textButton" :disabled="disabled" @click="addRecipient">{{ i18n.ts.addUser }}</button><span v-for="id in model.recipientIds" :key="id"><template v-if="recipientUsers?.[id]"><template v-if="recipientUsers[id].name"><MkUserName :user="recipientUsers[id]"/> </template>(<MkAcct :user="recipientUsers[id]"/>)</template><span v-else>{{ i18n.tsx._redPacket.recipientId({ id }) }}</span> <button v-if="!fixedAudience" type="button" class="_textButton" :disabled="disabled" @click="model.recipientIds = model.recipientIds.filter(recipient => recipient !== id)">{{ i18n.ts.remove }}</button></span></div>
 	<p v-if="!simple && model.kind === 'group' && model.mode === 'equal' && Number.isFinite(model.totalCoins)" :class="$style.caption">{{ i18n.ts._redPacket.totalCoins }}: {{ model.totalCoins.toLocaleString() }}</p>
-	<p v-if="!simple" :class="$style.refund">{{ i18n.tsx._redPacket.shortRefund({ hours: model.expiresInHours }) }}</p>
+	<p :class="$style.refund">{{ i18n.tsx._redPacket.shortRefund({ hours: 24 }) }}</p>
 	<p v-if="!simple && model.audience === 'room'" :class="$style.caption">{{ i18n.ts._chatRedPacket.eligibility }}</p>
 </section>
 </template>
@@ -271,15 +271,14 @@ defineExpose({ chooseCover, resetCover });
 .cover { position: relative; }
 .cover [data-red-packet-cover] { min-height: 100px; padding: 16px; }
 .coverActions { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
-.coverActions button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--MI-redPacketGold); background: color-mix(in srgb, var(--MI-redPacketEnd) 88%, transparent); }
-.coverActions button:hover:not(:disabled) { background: var(--MI-redPacketEnd); }
+.coverActions button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; }
 .mode { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(var(--mode-count), minmax(0, 1fr)); gap: 0; padding: 4px; border-radius: var(--MI-radius); background: color-mix(in srgb, var(--MI_THEME-accent) 7%, var(--MI_THEME-panel)); }
 .mode::before { content: ''; position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / var(--mode-count)); border-radius: calc(var(--MI-radius) - 3px); background: var(--MI_THEME-panel); box-shadow: 0 2px 8px color-mix(in srgb, var(--MI_THEME-accent) 12%, transparent); transform: translateX(calc(var(--mode-index) * 100%)); transition: transform 220ms cubic-bezier(.2,.8,.2,1); }
 .mode button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 10px 4px; border-radius: var(--MI-radius); color: var(--MI_THEME-fgTransparentWeak); font-size: .8em; transition: color 180ms, background 180ms; }
 .mode button i { font-size: 19px; }
 .mode button:hover { color: var(--MI_THEME-accent); }
 .mode .active { color: var(--MI_THEME-accent); font-weight: bold; }
-.refund { display: flex; gap: 7px; margin: 0; padding: 10px 12px; border-radius: var(--MI-radius); color: var(--MI_THEME-fgTransparentWeak); background: var(--MI_THEME-accentedBg); font-size: .85em; line-height: 1.5; }
+.refund { margin: 0; color: var(--MI_THEME-fgTransparentWeak); font-size: .85em; line-height: 1.5; text-align: start; }
 @media (prefers-reduced-motion: reduce) { .mode::before, .mode button { transition: none; } }
 .caption { margin: 0; font-size: .85em; color: var(--MI_THEME-fgTransparentWeak); line-height: 1.5; }
 .fields { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
@@ -301,11 +300,12 @@ defineExpose({ chooseCover, resetCover });
 	.mode button { position: relative; padding: 8px 2px; color: var(--MI_THEME-fg); font-size: 14px; }
 	.mode .active { color: var(--MI_THEME-love); }
 	.fields { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-	.fields label { flex-direction: row; align-items: center; gap: 12px; padding: 8px 14px; min-height: 24px; border-radius: 6px; background: var(--MI_THEME-panel); font-size: 15px; }
+	.refund { padding-block: 8px; }
+	.fields label, .recipientButton { padding: 8px 14px; background: var(--MI-inputFill); }
+	.fields label { flex-direction: row; align-items: center; gap: 12px; min-height: 24px; border-radius: 6px; font-size: 15px; }
 	.fields input, .fields input:focus { flex: 1; width: 0; padding: 0; border: none; border-radius: 0; background: transparent; text-align: end; }
 	.fields .message input { text-align: start; }
 	.fields .passwordControl { padding: 0; border: 0; background: transparent; }
-	.refund { padding: 0; background: transparent; }
 }
 
 .memberCount { margin: -8px 14px 0; font-size: 12px; color: var(--MI_THEME-fgTransparentWeak); }

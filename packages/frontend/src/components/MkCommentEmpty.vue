@@ -21,7 +21,7 @@ defineSlots<{ status?: () => unknown }>();
 	display: grid;
 	place-items: center;
 	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: .9em;
+	font-size: var(--MI-emptyStateFontSize);
 	line-height: 1.5;
 	text-align: center;
 

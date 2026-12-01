@@ -9,6 +9,7 @@ import { DI } from '@/di-symbols.js';
 import { MiUser } from '@/models/User.js';
 import { MiUserCheckin } from '@/models/UserCheckin.js';
 import { MiUserCheckinCardBatch } from '@/models/UserCheckinCardBatch.js';
+import { MiWalletTransaction } from '@/models/WalletTransaction.js';
 import type { UserCheckinsRepository, UserProfilesRepository } from '@/models/_.js';
 import { CHECKIN_ACHIEVEMENT_TYPES, MiUserProfile } from '@/models/UserProfile.js';
 import { AchievementService } from '@/core/AchievementService.js';
@@ -66,6 +67,7 @@ export type CheckinStatus = {
 	today: string;
 	month: string;
 	checkedInToday: boolean;
+	todayPoints: number | null;
 	totalDays: number;
 	consecutiveDays: number;
 	lastCheckinDate: string | null;
@@ -125,6 +127,13 @@ export class CheckinService {
 				.orderBy('checkin.date', 'ASC').getMany();
 		const profile = await manager.withRepository(this.userProfilesRepository).findOneByOrFail({ userId });
 		const points = await this.walletService.getBalanceInTransaction(manager, userId);
+		const checkedInToday = latest?.date === today;
+		// The ledger uses the check-in's site date even if the transaction finishes after midnight.
+		const reward = checkedInToday ? await manager.findOne(MiWalletTransaction, {
+			select: { amount: true },
+			where: { userId, type: 'checkinReward', relatedId: today },
+			order: { id: 'DESC' },
+		}) : null;
 		const consecutiveDays = latest && latest.date >= previousCheckinDate(today) ? latest.consecutiveDays : 0;
 		const pendingDays = latest && consecutiveDays > 0 ? await checkins.countBy({
 			userId, date: Between(shiftCheckinDate(latest.date, 1 - consecutiveDays), latest.date), rewardConsumed: false, isMakeup: false,
@@ -135,7 +144,8 @@ export class CheckinService {
 			timeZone: CHECKIN_TIME_ZONE,
 			today,
 			month: requestedMonth,
-			checkedInToday: latest?.date === today,
+			checkedInToday,
+			todayPoints: checkedInToday ? reward?.amount ?? null : 0,
 			totalDays: latest?.totalDays ?? 0,
 			consecutiveDays,
 			lastCheckinDate: latest?.date ?? null,
@@ -290,29 +300,37 @@ export class CheckinService {
 	}
 
 	@bindThis
-	public async ranking(type: 'consecutive' | 'total' | 'monthly', offset: number, limit: number, me: MiUser | null, now = new Date()) {
+	public async ranking(type: 'today' | 'consecutive' | 'total' | 'monthly', offset: number, limit: number, me: MiUser | null, now = new Date()) {
 		const today = checkinDate(now);
 		const month = today.slice(0, 7);
-		const scores = type === 'monthly'
+		const scores = type === 'today'
+			? `SELECT "userId", "consecutiveDays" AS days, "createdAt" FROM "user_checkin" WHERE date >= $1::date AND date <= $2::date AND "isMakeup" = FALSE`
+			: type === 'monthly'
 			? `SELECT "userId", COUNT(*)::integer AS days FROM "user_checkin" WHERE date >= $1::date AND date <= $2::date GROUP BY "userId"`
 			: `SELECT DISTINCT ON ("userId") "userId", "${type === 'consecutive' ? 'consecutiveDays' : 'totalDays'}" AS days FROM "user_checkin" WHERE date >= $1::date AND date <= $2::date ORDER BY "userId", date DESC`;
-		const rows = await this.db.query<{ userId: string; days: number; rank: number; position: number }[]>(`
+		const order = type === 'today' ? 'scores."createdAt" DESC' : 'scores.days DESC';
+		// A normal check-in earns one point; makeup earns none. Records also cover rewards predating the wallet ledger.
+		const rows = await this.db.query<{ userId: string; days: number; rank: number; position: number; checkedInAt: Date; checkinPoints: string }[]>(`
 			WITH scores AS (${scores}), ranked AS (
 				SELECT scores."userId", scores.days,
-					RANK() OVER (ORDER BY scores.days DESC)::integer AS rank,
-					ROW_NUMBER() OVER (ORDER BY scores.days DESC, scores."userId" ASC)::integer AS position
+					RANK() OVER (ORDER BY ${order})::integer AS rank,
+					ROW_NUMBER() OVER (ORDER BY ${order}, scores."userId" ASC)::integer AS position
 				FROM scores INNER JOIN "user" u ON u.id = scores."userId"
 				WHERE scores.days > 0 AND u.host IS NULL AND u."isSuspended" = FALSE
 					AND u."isDeleted" = FALSE AND u."isExplorable" = TRUE AND u."movedToUri" IS NULL
+					AND (u."requireSigninToViewContents" = FALSE OR $5::varchar IS NOT NULL)
 			)
-			SELECT * FROM ranked WHERE (position > $3 AND position <= $4) OR "userId" = $5 ORDER BY position ASC
-		`, [type === 'monthly' ? `${month}-01` : type === 'consecutive' ? previousCheckinDate(today) : '0001-01-01', today, offset, Math.min(offset + limit, 100), me?.id ?? null]);
+			SELECT ranked.*,
+				(SELECT c."createdAt" FROM "user_checkin" c WHERE c."userId" = ranked."userId" AND c.date <= $2::date ORDER BY c.date DESC LIMIT 1) AS "checkedInAt",
+				(SELECT COUNT(*) FROM "user_checkin" c WHERE c."userId" = ranked."userId" AND c.date <= $2::date AND c."isMakeup" = FALSE)::text AS "checkinPoints"
+			FROM ranked WHERE (position > $3 AND position <= $4) OR "userId" = $5 ORDER BY position ASC
+		`, [type === 'today' ? today : type === 'monthly' ? `${month}-01` : type === 'consecutive' ? previousCheckinDate(today) : '0001-01-01', today, offset, Math.min(offset + limit, 100), me?.id ?? null]);
 		const entries = rows.filter(row => row.position > offset && row.position <= Math.min(offset + limit, 100));
 		const users = await this.userEntityService.packMany(entries.map(row => row.userId), me, { schema: 'UserDetailedNotMe' });
 		const own = rows.find(row => row.userId === me?.id);
 		return {
 			timeZone: CHECKIN_TIME_ZONE, today, month, type,
-			items: entries.map(row => ({ rank: row.rank, days: row.days, user: users.find(user => user.id === row.userId)! })),
+			items: entries.map(row => ({ rank: row.rank, days: row.days, checkedInAt: row.checkedInAt.toISOString(), checkinPoints: Number(row.checkinPoints), user: users.find(user => user.id === row.userId)! })),
 			myRank: own ? { rank: own.rank, days: own.days } : null,
 		};
 	}

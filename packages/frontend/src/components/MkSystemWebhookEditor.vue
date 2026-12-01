@@ -6,13 +6,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModalWindow
 	ref="dialogEl"
+	admin
 	:closeOnBackdrop="false"
 	:width="450"
 	:height="590"
 	autoHeight
-	:canClose="true"
-	:withOkButton="false"
-	:okButtonDisabled="false"
+	closeButtonRight
+	:withCloseButton="!saving"
+	role="dialog"
+	aria-modal="true"
+	:aria-label="mode === 'create' ? i18n.ts._webhookSettings.createWebhook : i18n.ts._webhookSettings.modifyWebhook"
 	@close="onCancelClicked"
 	@closed="emit('closed')"
 >
@@ -20,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		{{ mode === 'create' ? i18n.ts._webhookSettings.createWebhook : i18n.ts._webhookSettings.modifyWebhook }}
 	</template>
 
-	<div style="display: flex; flex-direction: column;">
+	<div :inert="saving" style="display: flex; flex-direction: column;">
 		<div class="_spacer _spacerCard" style="flex-grow: 1;">
 			<MkLoading v-if="loading !== 0 || closing"/>
 			<div v-else :class="$style.root" class="_gaps_m">
@@ -42,31 +45,31 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<MkSwitch v-model="events.abuseReport" :disabled="disabledEvents.abuseReport">
 									<template #label>{{ i18n.ts._webhookSettings._systemEvents.abuseReport }}</template>
 								</MkSwitch>
-								<MkButton v-show="mode === 'edit'" transparent :class="$style.testButton" :disabled="!(isActive && events.abuseReport)" @click="test('abuseReport')"><i class="ti ti-send"></i></MkButton>
+								<MkButton v-show="mode === 'edit'" transparent :class="$style.testButton" :aria-label="`${i18n.ts.send} · ${i18n.ts._webhookSettings._systemEvents.abuseReport}`" :disabled="!(isActive && events.abuseReport)" @click="test('abuseReport')"><i class="ti ti-send" aria-hidden="true"></i></MkButton>
 							</div>
 							<div :class="$style.switchBox">
 								<MkSwitch v-model="events.abuseReportResolved" :disabled="disabledEvents.abuseReportResolved">
 									<template #label>{{ i18n.ts._webhookSettings._systemEvents.abuseReportResolved }}</template>
 								</MkSwitch>
-								<MkButton v-show="mode === 'edit'" transparent :class="$style.testButton" :disabled="!(isActive && events.abuseReportResolved)" @click="test('abuseReportResolved')"><i class="ti ti-send"></i></MkButton>
+								<MkButton v-show="mode === 'edit'" transparent :class="$style.testButton" :aria-label="`${i18n.ts.send} · ${i18n.ts._webhookSettings._systemEvents.abuseReportResolved}`" :disabled="!(isActive && events.abuseReportResolved)" @click="test('abuseReportResolved')"><i class="ti ti-send" aria-hidden="true"></i></MkButton>
 							</div>
 							<div :class="$style.switchBox">
 								<MkSwitch v-model="events.userCreated" :disabled="disabledEvents.userCreated">
 									<template #label>{{ i18n.ts._webhookSettings._systemEvents.userCreated }}</template>
 								</MkSwitch>
-								<MkButton v-show="mode === 'edit'" transparent :class="$style.testButton" :disabled="!(isActive && events.userCreated)" @click="test('userCreated')"><i class="ti ti-send"></i></MkButton>
+								<MkButton v-show="mode === 'edit'" transparent :class="$style.testButton" :aria-label="`${i18n.ts.send} · ${i18n.ts._webhookSettings._systemEvents.userCreated}`" :disabled="!(isActive && events.userCreated)" @click="test('userCreated')"><i class="ti ti-send" aria-hidden="true"></i></MkButton>
 							</div>
 							<div :class="$style.switchBox">
 								<MkSwitch v-model="events.inactiveModeratorsWarning" :disabled="disabledEvents.inactiveModeratorsWarning">
 									<template #label>{{ i18n.ts._webhookSettings._systemEvents.inactiveModeratorsWarning }}</template>
 								</MkSwitch>
-								<MkButton v-show="mode === 'edit'" transparent :class="$style.testButton" :disabled="!(isActive && events.inactiveModeratorsWarning)" @click="test('inactiveModeratorsWarning')"><i class="ti ti-send"></i></MkButton>
+								<MkButton v-show="mode === 'edit'" transparent :class="$style.testButton" :aria-label="`${i18n.ts.send} · ${i18n.ts._webhookSettings._systemEvents.inactiveModeratorsWarning}`" :disabled="!(isActive && events.inactiveModeratorsWarning)" @click="test('inactiveModeratorsWarning')"><i class="ti ti-send" aria-hidden="true"></i></MkButton>
 							</div>
 							<div :class="$style.switchBox">
 								<MkSwitch v-model="events.inactiveModeratorsInvitationOnlyChanged" :disabled="disabledEvents.inactiveModeratorsInvitationOnlyChanged">
 									<template #label>{{ i18n.ts._webhookSettings._systemEvents.inactiveModeratorsInvitationOnlyChanged }}</template>
 								</MkSwitch>
-								<MkButton v-show="mode === 'edit'" transparent :class="$style.testButton" :disabled="!(isActive && events.inactiveModeratorsInvitationOnlyChanged)" @click="test('inactiveModeratorsInvitationOnlyChanged')"><i class="ti ti-send"></i></MkButton>
+								<MkButton v-show="mode === 'edit'" transparent :class="$style.testButton" :aria-label="`${i18n.ts.send} · ${i18n.ts._webhookSettings._systemEvents.inactiveModeratorsInvitationOnlyChanged}`" :disabled="!(isActive && events.inactiveModeratorsInvitationOnlyChanged)" @click="test('inactiveModeratorsInvitationOnlyChanged')"><i class="ti ti-send" aria-hidden="true"></i></MkButton>
 							</div>
 						</div>
 
@@ -81,14 +84,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkSwitch>
 			</div>
 		</div>
-		<div :class="$style.footer" class="_buttonsCenter">
-			<MkButton primary rounded :disabled="disableSubmitButton || closing" @click="onSubmitClicked">
-				<i class="ti ti-check"></i>
-				{{ i18n.ts.ok }}
-			</MkButton>
-			<MkButton rounded :disabled="closing" @click="onCancelClicked"><i class="ti ti-x"></i> {{ i18n.ts.cancel }}</MkButton>
-		</div>
 	</div>
+	<template #footer>
+		<MkAdminDialogFooter :busy="saving" :disabled="loading > 0 || disableSubmitButton || closing" :submitLabel="mode === 'create' ? i18n.ts.create : i18n.ts.save" @cancel="onCancelClicked" @save="onSubmitClicked"/>
+	</template>
 </MkModalWindow>
 </template>
 
@@ -105,6 +104,7 @@ import MkSwitch from '@/components/MkSwitch.vue';
 import { i18n } from '@/i18n.js';
 import MkButton from '@/components/MkButton.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import MkAdminDialogFooter from '@/components/MkAdminDialogFooter.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import * as os from '@/os.js';
@@ -130,6 +130,7 @@ const props = defineProps<MkSystemWebhookEditorProps>();
 const { mode, id, requiredEvents } = toRefs(props);
 
 const loading = ref<number>(0);
+const saving = ref(false);
 const closing = ref(false);
 
 const title = ref<string>('');
@@ -167,7 +168,9 @@ const disableSubmitButton = computed(() => {
 });
 
 async function onSubmitClicked() {
-	await loadingScope(async () => {
+	if (saving.value || loading.value || disableSubmitButton.value || closing.value) return;
+	saving.value = true;
+	try {
 		const params = {
 			isActive: isActive.value,
 			name: title.value,
@@ -180,7 +183,6 @@ async function onSubmitClicked() {
 			switch (mode.value) {
 				case 'create': {
 					const result = await misskeyApi('admin/system-webhook/create', params);
-					os.toast(i18n.ts.created, 'success');
 					closing.value = true;
 					dialogEl.value?.close();
 					emit('submitted', result);
@@ -189,7 +191,6 @@ async function onSubmitClicked() {
 				case 'edit': {
 					// eslint-disable-next-line
 					const result = await misskeyApi('admin/system-webhook/update', { id: id.value!, ...params });
-					os.toast(i18n.ts.saved, 'success');
 					closing.value = true;
 					dialogEl.value?.close();
 					emit('submitted', result);
@@ -199,15 +200,15 @@ async function onSubmitClicked() {
 			// eslint-disable-next-line
 		} catch (ex: any) {
 			const msg = ex.message ?? i18n.ts.internalServerErrorDescription;
-			await os.alert({ type: 'error', title: i18n.ts.error, text: msg });
-			closing.value = true;
-			dialogEl.value?.close();
-			emit('canceled');
+			await os.alert({ admin: true, type: 'error', title: i18n.ts.error, text: msg });
 		}
-	});
+	} finally {
+		saving.value = false;
+	}
 }
 
 function onCancelClicked() {
+	if (saving.value) return;
 	if (closing.value) return;
 	closing.value = true;
 	dialogEl.value?.close();
@@ -260,7 +261,7 @@ onMounted(async () => {
 					// eslint-disable-next-line @typescript-eslint/no-explicit-any
 				} catch (ex: any) {
 					const msg = ex.message ?? i18n.ts.internalServerErrorDescription;
-					await os.alert({ type: 'error', title: i18n.ts.error, text: msg });
+					await os.alert({ admin: true, type: 'error', title: i18n.ts.error, text: msg });
 					dialogEl.value?.close();
 					emit('canceled');
 				}
@@ -281,18 +282,6 @@ onMounted(async () => {
 	flex-direction: column;
 	justify-content: center;
 	align-items: stretch;
-}
-
-.footer {
-	position: sticky;
-	z-index: 10000;
-	bottom: 0;
-	left: 0;
-	padding: var(--MI-cardPadding, 18px);
-	border-top: var(--MI-divider);
-	background: var(--MI_THEME-panel);
-	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
-	backdrop-filter: var(--MI-blur, blur(15px));
 }
 
 .switchBox {

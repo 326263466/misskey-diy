@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-if="mobileLayout" #header-actions>
 		<div :class="$style.mobileHeader">
 			<button type="button" class="_button" :class="$style.mobileHeaderButton" :aria-label="i18n.ts.goBack" @click="goBack"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
-			<button type="button" class="_button" :class="$style.mobileHeaderButton" :disabled="!article" :aria-label="i18n.ts.share" @click="share"><i class="ti ti-share" aria-hidden="true"></i></button>
+			<button type="button" class="_button" :class="$style.mobileHeaderButton" :disabled="!article" :aria-label="i18n.ts.share" @click="share"><i :class="navigationIcons.share" aria-hidden="true"></i></button>
 		</div>
 	</template>
 	<div v-if="(mobileLayout || !sidebarVisible) && active && pageActive && headings.length > 0" :class="$style.floatingToc">
@@ -20,8 +20,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-tooltip.icon="article?.isLiked ? i18n.ts.unlike : i18n.ts.like" type="button" class="_button" :class="[$style.sideAction, { [$style.liked]: article?.isLiked }]" :aria-label="article?.isLiked ? i18n.ts.unlike : i18n.ts.like" :aria-pressed="article?.isLiked ?? false" :disabled="liking" @click="toggleLike"><i :class="article?.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'" aria-hidden="true"></i><span :class="$style.count" aria-hidden="true">{{ article?.likedCount ?? 0 }}</span></button>
 				<button v-tooltip.icon="i18n.ts._article.comment" type="button" class="_button" :class="$style.sideAction" :aria-label="i18n.ts._article.comment" @click="comments?.focus()"><i class="ti ti-message-circle" aria-hidden="true"></i><span :class="$style.count" aria-hidden="true">{{ commentsCount }}</span></button>
 				<button v-tooltip.icon="isFavorited ? i18n.ts.unfavorite : i18n.ts.favorite" type="button" class="_button" :class="[$style.sideAction, { [$style.favorited]: isFavorited }]" :aria-label="isFavorited ? i18n.ts.unfavorite : i18n.ts.favorite" :aria-pressed="isFavorited" :disabled="favoriting" @click="toggleFavorite"><i :class="isFavorited ? 'ti ti-star-filled' : 'ti ti-star'" aria-hidden="true"></i></button>
-				<button v-tooltip.icon="i18n.ts.share" type="button" class="_button" :class="$style.sideAction" :aria-label="i18n.ts.share" @click="share"><i class="ti ti-share" aria-hidden="true"></i></button>
-				<button v-tooltip.icon="i18n.ts.reload" type="button" class="_button" :class="$style.sideAction" :aria-label="i18n.ts.reload" :disabled="refreshing" :aria-busy="refreshing || undefined" @click="fetchArticle"><MkLoading v-if="refreshing" em/><i v-else class="ti ti-refresh" aria-hidden="true"></i></button>
+				<button v-tooltip.icon="i18n.ts.share" type="button" class="_button" :class="$style.sideAction" :aria-label="i18n.ts.share" @click="share"><i :class="navigationIcons.share" aria-hidden="true"></i></button>
+				<button v-tooltip.icon="i18n.ts.reload" type="button" class="_button" :class="$style.sideAction" :aria-label="i18n.ts.reload" :disabled="loading" :aria-busy="loading || undefined" @click="fetchArticle"><MkLoading v-if="loading" em/><i v-else class="ti ti-refresh" aria-hidden="true"></i></button>
 				<MkAbuseReportButton :target="article ? { type: 'article', article } : null" :authorId="authorUser?.id" iconOnly :class="$style.sideAction"/>
 			</aside>
 			<div v-if="article" class="_gaps_m _cardStack" :class="$style.content">
@@ -32,18 +32,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 						<div :class="$style.meta">
 							<MkUserNameGroup :user="article.user"><MkA :to="userPage(article.user)" :class="$style.author"><MkUserName :user="article.user" :class="$style.authorName"/></MkA></MkUserNameGroup>
-							<MkTime :time="article.createdAt" mode="date"/>
+							<MkTime :time="article.createdAt" mode="absolute" precision="minute"/>
 							<span :class="$style.views" :title="i18n.ts.viewsCount"><i class="ti ti-eye" role="img" :aria-label="i18n.ts.viewsCount"></i>{{ (article.articleViews ?? 0).toLocaleString() }}</span>
-							<span v-if="article.updatedAt !== article.createdAt" :class="$style.updatedAt">{{ i18n.ts.updatedAt }}<MkTime :time="article.updatedAt"/></span>
+							<span v-if="article.updatedAt !== article.createdAt" :class="$style.updatedAt">{{ i18n.ts.updatedAt }}<MkTime :time="article.updatedAt" mode="absolute" precision="minute"/></span>
 							<MkA v-if="article.userId === $i?.id" :to="`/articles/edit/${article.id}`" :class="$style.edit">{{ i18n.ts.edit }}</MkA>
 						</div>
 						<div v-if="!mobileLayout" class="_buttons" :class="$style.inlineActions">
 							<MkButton small :primary="article.isLiked" :disabled="liking" :aria-label="article.isLiked ? i18n.ts.unlike : i18n.ts.like" :aria-pressed="article.isLiked" @click="toggleLike"><i class="ti ti-heart" aria-hidden="true"></i> {{ article.likedCount }}</MkButton>
 							<MkButton small @click="comments?.focus()"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._article.comment }} {{ commentsCount }}</MkButton>
 							<MkButton small :primary="isFavorited" :disabled="favoriting" :aria-pressed="isFavorited" @click="toggleFavorite"><i class="ti ti-star" aria-hidden="true"></i> {{ isFavorited ? i18n.ts.unfavorite : i18n.ts.favorite }}</MkButton>
-							<MkButton small @click="share"><i class="ti ti-share" aria-hidden="true"></i> {{ i18n.ts.share }}</MkButton>
+							<MkButton small @click="share"><i :class="navigationIcons.share" aria-hidden="true"></i> {{ i18n.ts.share }}</MkButton>
 							<MkAbuseReportButton :target="{ type: 'article', article }"/>
-							<MkButton small :wait="loading" :minWait="400" @click="fetchArticle"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.reload }}</MkButton>
+							<MkButton small :wait="loading" @click="fetchArticle"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.reload }}</MkButton>
 						</div>
 					</header>
 					<div class="_gaps_m" :class="[$style.body, { [$style.bodyRefreshing]: loading }]" :aria-busy="loading">
@@ -102,8 +102,8 @@ import { DI } from '@/di.js';
 import { $i } from '@/i.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { i18n } from '@/i18n.js';
-import { definePage } from '@/page.js';
-import { serverContext } from '@/server-context.js';
+import { navigationIcons } from '@/navigation-icons.js';
+import { definePage, usePageResourceError } from '@/page.js';
 import { prefer } from '@/preferences.js';
 import { articleBody, isArticle, takePublishedArticle } from '@/utility/article.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -112,7 +112,6 @@ import { openShareDialog } from '@/utility/share-dialog.js';
 import { likeBurst } from '@/utility/confetti.js';
 import { useArticleReading } from '@/composables/use-article-engagement.js';
 import { useArticleCapture } from '@/composables/use-article-capture.js';
-import { useLoadingIndicator } from '@/composables/use-loading-indicator.js';
 import { userPage } from '@@/js/user.js';
 import { useRouter } from '@/router.js';
 import { getArticleMenu } from '@/utility/get-article-menu.js';
@@ -127,10 +126,9 @@ const props = defineProps<{ articleId: string }>();
 const router = useRouter();
 const mobileLayout = inject<Readonly<Ref<boolean>>>('mobileLayout', computed(() => deviceKind === 'smartphone' || window.innerWidth <= 500));
 const article = ref<entities.Page | null>(null);
-const initialTitle = ref<string>();
-const failed = ref(false);
+const failed = ref<unknown>(null);
+usePageResourceError(() => article.value == null ? failed.value : null, 'NO_SUCH_ARTICLE');
 const loading = ref(true);
-const refreshing = useLoadingIndicator(loading);
 const liking = ref(false);
 const favoriting = ref(false);
 const isFavorited = ref(false);
@@ -151,7 +149,7 @@ const articleBodyEl = useTemplateRef('articleBodyEl');
 useArticleCapture(() => article.value, {
 	active: () => active.value && pageActive.value && !loading.value,
 	updated: value => { article.value = value; },
-	unavailable: () => { article.value = null; failed.value = true; headings.value = []; },
+	unavailable: () => { article.value = null; failed.value = { code: 'NO_SUCH_ARTICLE' }; headings.value = []; },
 });
 useArticleReading(
 	() => article.value ? { id: article.value.id, text: articleBody(article.value) } : null,
@@ -209,7 +207,7 @@ function restorePublishedArticle() {
 	commentsCount.value = published.commentsCount;
 	isFavorited.value = published.isFavorited;
 	headings.value = [];
-	failed.value = false;
+	failed.value = null;
 	loading.value = false;
 	if (active.value && pageActive.value) detailActionsLoading.value = false;
 	return true;
@@ -227,7 +225,7 @@ async function fetchArticle() {
 	const sequence = ++request;
 	const currentComments = commentsRevision;
 	loading.value = true;
-	failed.value = false;
+	failed.value = null;
 	try {
 		const result = await misskeyApi('articles/show', { articleId: props.articleId });
 		if (sequence !== request) return;
@@ -237,15 +235,15 @@ async function fetchArticle() {
 		isFavorited.value = result.isFavorited;
 	} catch (error) {
 		if (sequence !== request) return;
-		failed.value = true;
+		failed.value = error;
 		if ((error as { code?: string } | null)?.code === 'NO_SUCH_ARTICLE') {
 			article.value = null;
 			headings.value = [];
+			return;
 		}
-		if (!isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
+		if (article.value && !isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
 	} finally {
 		if (sequence === request) {
-			initialTitle.value = undefined;
 			loading.value = false;
 			if (active.value && pageActive.value) detailActionsLoading.value = false;
 		}
@@ -307,19 +305,17 @@ function onContextmenu(event: PointerEvent) {
 	os.contextMenu(articleMenu(), event);
 }
 
-watch(() => props.articleId, id => {
-	// 首屏公开标题只交接一次，避免切换路由或重试时带回旧标题。
-	initialTitle.value = serverContext?.articleTitle?.id === id ? serverContext.articleTitle.title : undefined;
-	if (serverContext) delete serverContext.articleTitle;
+watch(() => props.articleId, () => {
 	article.value = null;
 	headings.value = [];
 	if (!restorePublishedArticle()) void fetchArticle();
 }, { immediate: true });
 onBeforeUnmount(() => { request++; });
-definePage(() => ({ title: article.value?.title || (loading.value && initialTitle.value) || i18n.ts._article.article, icon: 'ti ti-file-text' }));
+definePage(() => ({ title: article.value?.title || i18n.ts._article.article, documentTitle: article.value?.title ?? null, icon: 'ti ti-file-text' }));
 </script>
 
 <style lang="scss" module>
+@use '../../styles/layout.scss' as layout;
 @use '../../styles/page-header.scss';
 
 .page.mobile {
@@ -401,26 +397,13 @@ definePage(() => ({ title: article.value?.title || (loading.value && initialTitl
 	> * { flex-shrink: 0; }
 }
 // 作者卡自然滚出视口；目录和推荐一起吸顶，整栏仍随正文滚动。
-// 吸顶后右栏是独立滚动区：上下伸到滚动区边缘，间距放在内边距里，正文到底后右栏仍能继续滚动，不裁切也不被列底边推动。
 .sidebarSticky {
-	--reach: var(--MI-pageScrollInset, 0px);
-	position: sticky;
-	top: calc(var(--MI-stickyTop, 0px) - var(--reach));
+	@include layout.pageColumnScroll(var(--MI-stickyTop, 0px));
 	display: flex;
 	flex-direction: column;
 	gap: var(--MI-cardGap);
-	max-height: calc(100cqh + var(--reach) - var(--MI-stickyTop, 0px) - var(--MI-stickyBottom, 0px));
-	margin-block: calc(-1 * var(--reach)) calc(-1 * var(--MI-pageGap));
-	padding-block: var(--reach) var(--MI-pageGap);
-	box-sizing: border-box;
-	overflow-y: auto;
-	overscroll-behavior: contain;
-	scrollbar-width: none;
-	// 顶部内边距与作者卡底部有少量重叠，不拦截作者卡的点击。
-	pointer-events: none;
 
-	&::-webkit-scrollbar { display: none; }
-	> * { flex-shrink: 0; pointer-events: auto; }
+	> * { flex-shrink: 0; }
 }
 .authorSkeleton { overflow: clip; border-radius: var(--MI-cardRadius); background: var(--MI_THEME-panel); }
 .skeletonBanner { height: 84px; background: var(--MI-userBannerBg); }
@@ -438,13 +421,13 @@ definePage(() => ({ title: article.value?.title || (loading.value && initialTitl
 .titleRow { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .titleRow > .title { min-width: 0; flex: 1; }
 .title { margin: 0; font-size: 1.7em; overflow-wrap: anywhere; color: var(--MI_THEME-fg); }
-.meta { display: flex; align-items: center; gap: var(--MI-userIdentityGap); min-width: 0; white-space: nowrap; color: var(--MI_THEME-fgTransparentWeak); font-size: .9em; line-height: 1.6; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--MI-userIdentityGap); min-width: 0; white-space: nowrap; color: var(--MI_THEME-fgTransparentWeak); font-size: .9em; line-height: 1.6; }
 .author { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
 .authorName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .edit { margin-inline-start: auto; flex-shrink: 0; white-space: nowrap; }
 .views, .updatedAt { display: inline-flex; align-items: center; gap: var(--MI-userIdentityGap); white-space: nowrap; }
 .views { gap: var(--MI-iconTextGap); }
-.updatedAt { min-width: 0; overflow: hidden; }
+.updatedAt { min-width: 0; flex-wrap: wrap; }
 .tags { display: flex; align-self: flex-start; flex-wrap: wrap; gap: 8px; }
 .tags > a { padding: 5px 10px; border-radius: 4px; color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); font-size: .9em; }
 // _gaps_m 提供 21px 间距，与打赏组件的留白合计 60px。
@@ -464,7 +447,7 @@ definePage(() => ({ title: article.value?.title || (loading.value && initialTitl
 @media (prefers-reduced-motion: reduce) { .sideAction, .count { transition: none; } }
 @container (min-width: 700px) {
 	.layout { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--MI-margin); align-items: start; }
-	.sideActions { position: sticky; top: calc(var(--MI-stickyTop, 0px) + 48px); display: flex; flex-direction: column; align-items: center; gap: 20px; margin-top: 48px; }
+	.sideActions { position: sticky; top: layout.stickyColumnTop(calc(var(--MI-stickyTop, 0px) + 48px)); display: flex; flex-direction: column; align-items: center; gap: 20px; margin-top: 48px; }
 	.inlineActions { display: none; }
 }
 </style>

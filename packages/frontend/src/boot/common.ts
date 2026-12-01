@@ -7,6 +7,7 @@ import { nextTick, watch, version as vueVersion } from 'vue';
 import { createHead } from '@unhead/vue/client';
 import { compareVersions } from 'compare-versions';
 import { version, lang, isSafeMode } from '@@/js/config.js';
+import { syncPageLanguageCookie } from '@@/js/locale.js';
 import defaultLightTheme from '@@/themes/l-light.json5';
 import defaultDarkTheme from '@@/themes/d-dark.json5';
 import { storeBootloaderErrors } from '@@/js/store-boot-errors';
@@ -35,8 +36,11 @@ import { launchPlugins } from '@/plugin.js';
 import { initTelemetry } from '@/telemetry.js';
 import { initializeInputCaret } from '@/utility/input-caret.js';
 import { initializeInputWheel } from '@/utility/input-wheel.js';
+import { mainRouter } from '@/router.js';
+import { isStandaloneNotFoundRoute } from '@/page.js';
 
 export async function common(createVue: () => Promise<App<Element>>) {
+	if (isStandaloneNotFoundRoute(mainRouter.currentRef.value)) removeSplash();
 	initializeInputCaret();
 	initializeInputWheel();
 	const imageFade = initializeImageFade({ animationsEnabled: () => prefer.s.animation });
@@ -130,6 +134,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	//#region Set lang attr
 	const html = window.document.documentElement;
 	html.setAttribute('lang', lang);
+	syncPageLanguageCookie(lang);
 	//#endregion
 
 	await store.ready;
@@ -214,7 +219,8 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	}, { immediate: true });
 
 	watch(prefer.r.useBlurEffectForModal, v => {
-		window.document.documentElement.style.setProperty('--MI-modalBgFilter', v ? 'blur(4px)' : 'none');
+		if (v) window.document.documentElement.style.removeProperty('--MI-modalBgFilter');
+		else window.document.documentElement.style.setProperty('--MI-modalBgFilter', 'none');
 	}, { immediate: true });
 
 	watch(prefer.r.useBlurEffect, v => {
@@ -322,7 +328,9 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	window.onunhandledrejection = null;
 
 	// 路由组件就绪后显示页面；区域数据加载由各自的加载状态反馈。
-	void waitForSplashReady().then(removeSplash);
+	if (window.document.getElementById('splash')) {
+		void waitForSplashReady(rootEl).then(removeSplash);
+	}
 
 	//#region Self-XSS 対策メッセージ
 	if (!_DEV_) {
@@ -354,14 +362,29 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	};
 }
 
-async function waitForSplashReady() {
+async function waitForSplashReady(root: HTMLElement) {
 	await nextTick();
-	const timeoutAt = performance.now() + 10000;
+	const routePending = () => [...root.querySelectorAll('._routeViewport [data-splash-gate]')].some(el =>
+		el.getClientRects().length > 0 && !el.closest('[data-route-active="false"], [inert]'));
+	if (!routePending()) return;
 
-	while (performance.now() < timeoutAt && [...window.document.querySelectorAll('#misskey_app ._routeViewport [data-splash-gate]')].some(el =>
-		el.getClientRects().length > 0 && !el.closest('[data-route-active="false"], [inert]'))) {
-		await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-	}
+	await new Promise<void>(resolve => {
+		function finish() {
+			observer.disconnect();
+			window.removeEventListener('resize', check);
+			window.clearTimeout(timeout);
+			resolve();
+		}
+
+		function check() {
+			if (!routePending()) finish();
+		}
+
+		const observer = new MutationObserver(check);
+		const timeout = window.setTimeout(finish, 10000);
+		observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'inert', 'data-route-active', 'data-splash-gate'] });
+		window.addEventListener('resize', check);
+	});
 }
 
 function removeSplash() {

@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkTime :time="entry.createdAt" mode="detail"/>
 				</li>
 			</ul>
-			<p v-else-if="!loading && !loadError" :class="$style.caption">{{ i18n.ts._wallet.empty }}</p>
+			<p v-else-if="!loading && !loadError" :class="$style.caption"><span class="_emptyStateText">{{ i18n.ts._wallet.empty }}</span></p>
 		</section>
 	</div>
 </PageWithHeader>
@@ -136,8 +136,8 @@ definePage(() => ({ title: i18n.ts._wallet.overview, icon: 'ti ti-wallet' }));
 .balances dt { color: var(--MI_THEME-fgTransparentWeak); }
 .balances dd { margin: var(--MI-marginHalf) 0 0; font-size: 1.8em; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .tabs { display: flex; flex-wrap: wrap; border-bottom: var(--MI-divider); }
-.tab { padding: 10px 0; font-size: .85em; color: var(--MI_THEME-fgTransparentWeak); }
-.selected { --MI-tabUnderlineOpacity: 1; color: var(--MI_THEME-accent); }
+.tab { padding: 10px 0; font-size: .85em; color: var(--MI_THEME-fg); }
+.selected { --MI-tabUnderlineOpacity: 1; }
 // 与图表区域高度一致，加载完成时不跳动。
 .chartsPlaceholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--MI-marginHalf); min-height: 520px; }
 @container (max-width: 700px) {

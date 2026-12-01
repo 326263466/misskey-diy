@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span>{{ i18n.ts.cannotLoad }}</span>
 			<button type="button" class="_textButton" @click.stop="fetch">{{ i18n.ts.retry }}</button>
 		</div>
-		<p v-else-if="images.length === 0">{{ i18n.ts.nothing }}</p>
+		<p v-else-if="images.length === 0" class="_emptyStateText">{{ i18n.ts.nothing }}</p>
 		<div ref="slideA" class="slide a"></div>
 		<div ref="slideB" class="slide b"></div>
 	</div>

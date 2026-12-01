@@ -6,37 +6,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <Teleport :to="fullscreenTarget ?? 'body'" :disabled="fullscreenTarget == null">
 <Transition
-	:name="transitionName"
-	:css="transitionName !== ''"
-	:enterActiveClass="normalizeClass({
-		[$style.transition_modalDrawer_enterActive]: transitionName === 'modal-drawer',
-		[$style.transition_modalPopup_enterActive]: transitionName === 'modal-popup',
-		[$style.transition_modal_enterActive]: transitionName === 'modal',
-		[$style.transition_send_enterActive]: transitionName === 'send',
-	})"
-	:leaveActiveClass="normalizeClass({
-		[$style.transition_modalDrawer_leaveActive]: transitionName === 'modal-drawer',
-		[$style.transition_modalPopup_leaveActive]: transitionName === 'modal-popup',
-		[$style.transition_modal_leaveActive]: transitionName === 'modal',
-		[$style.transition_send_leaveActive]: transitionName === 'send',
-	})"
-	:enterFromClass="normalizeClass({
-		[$style.transition_modalDrawer_enterFrom]: transitionName === 'modal-drawer',
-		[$style.transition_modalPopup_enterFrom]: transitionName === 'modal-popup',
-		[$style.transition_modal_enterFrom]: transitionName === 'modal',
-		[$style.transition_send_enterFrom]: transitionName === 'send',
-	})"
-	:leaveToClass="normalizeClass({
-		[$style.transition_modalDrawer_leaveTo]: transitionName === 'modal-drawer',
-		[$style.transition_modalPopup_leaveTo]: transitionName === 'modal-popup',
-		[$style.transition_modal_leaveTo]: transitionName === 'modal',
-		[$style.transition_send_leaveTo]: transitionName === 'send',
-	})"
-	:duration="transitionDuration" appear @afterLeave="onClosed" @enter="emit('opening')" @afterEnter="onOpened"
+	:name="type === 'dialog' ? '_modalMotion' : '_popupLayer'" :css="motionDuration > 0" :duration="motionDuration" appear @afterLeave="onClosed" @enter="emit('opening')" @afterEnter="onOpened"
 >
-	<div v-show="manualShowing != null ? manualShowing : showing" ref="modalRootEl" tabindex="-1" v-bind="$attrs" :class="[$style.root, { [$style.drawer]: type === 'drawer', [$style.dialog]: type === 'dialog', [$style.popup]: type === 'popup', [$style.menu]: menu, [$style.fullScreen]: fullScreen }]" :style="{ zIndex, pointerEvents: nonModal || !(manualShowing ?? showing) ? 'none' : 'auto', '--transformOrigin': transformOrigin, '--popupEnterDuration': popupAnimation ? `${popupAnimation.enter}ms` : undefined, '--popupLeaveDuration': popupAnimation ? `${popupAnimation.leave}ms` : undefined, '--popupScale': popupAnimation?.scale, '--popupEasing': popupAnimation ? 'cubic-bezier(.16, 1, .3, 1)' : undefined }">
+	<div v-show="manualShowing != null ? manualShowing : showing" ref="modalRootEl" tabindex="-1" v-bind="$attrs" :data-admin-presentation="adminSurface || undefined" :class="[$style.root, { _adminTheme: adminSurface, [$style.drawer]: type === 'drawer', [$style.dialog]: type === 'dialog', [$style.popup]: type === 'popup', [$style.fullScreen]: fullScreen }]" :style="{ zIndex, pointerEvents: nonModal || !(manualShowing ?? showing) ? 'none' : 'auto', '--transformOrigin': transformOrigin, '--MI-popupMotionDuration': `${motionDuration}ms` }">
 		<div data-testid="bg" :data-test-is-transparent="isEnableBgTransparent" class="_modalBg" :class="[$style.bg, { [$style.bgTransparent]: isEnableBgTransparent }]" :style="{ zIndex }" @click="onBgClick" @contextmenu.prevent.stop="() => {}"></div>
-		<div ref="content" :class="[$style.content, { [$style.fixed]: fixed }]" :style="{ zIndex, visibility: awaitingPosition ? 'hidden' : undefined, pointerEvents: nonModal ? (manualShowing ?? showing) ? 'auto' : 'none' : undefined }" @click.self="onBgClick" @mousedown="onContentMouseDown">
+		<div ref="content" class="_modalMotionContent" :class="[$style.content, { [$style.fixed]: fixed }]" :style="{ zIndex, visibility: awaitingPosition ? 'hidden' : undefined, pointerEvents: nonModal ? (manualShowing ?? showing) ? 'auto' : 'none' : undefined }" @click.self="onBgClick" @mousedown="onContentMouseDown">
 			<slot :max-height="maxHeight" :type="type" :guardInitialPointer="menuOverlapsAnchor" :anchorWidth="anchorWidth" :ready="!awaitingPosition && (manualShowing ?? showing)"></slot>
 		</div>
 	</div>
@@ -45,7 +19,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { nextTick, normalizeClass, onMounted, onBeforeUnmount, provide, watch, ref, useTemplateRef, computed, getCurrentInstance } from 'vue';
+import { provideAdminPresentation, useAdminPresentation } from '@/admin/context.js';
+import { useModalMotion } from '@/composables/use-modal-motion.js';
+import { nextTick, onMounted, onBeforeUnmount, provide, watch, ref, useTemplateRef, computed, getCurrentInstance } from 'vue';
 import { usePopupDismissal } from '@/composables/use-popup-dismissal.js';
 import * as os from '@/os.js';
 import { isTouchUsing } from '@/utility/touch.js';
@@ -75,7 +51,9 @@ type ModalTypes = 'popup' | 'dialog' | 'drawer';
 const fullscreenTarget = window.document.fullscreenElement;
 
 const props = withDefaults(defineProps<{
+	admin?: boolean;
 	manualShowing?: boolean | null;
+	instant?: boolean;
 	anchor?: { x: string; y: string; };
 	anchorElement?: HTMLElement | null;
 	/** 优先在此容器内定位；放不下的方向退回窗口边界。 */
@@ -86,6 +64,7 @@ const props = withDefaults(defineProps<{
 	noOverlap?: boolean;
 	/** Keep wide field pickers above or below their trigger instead of beside it. */
 	allowSideFlip?: boolean;
+	keepAnchorVisible?: boolean;
 	menu?: boolean;
 	menuPlacement?: MenuSide;
 	menuAlign?: MenuAlign;
@@ -101,8 +80,8 @@ const props = withDefaults(defineProps<{
 	useHistory?: boolean;
 	/** 悬停面板不锁定页面焦点，背景允许继续操作。 */
 	nonModal?: boolean;
-	popupAnimation?: { enter: number; leave: number; scale: number; };
 }>(), {
+	admin: undefined,
 	manualShowing: null,
 	anchorElement: null,
 	boundaryElement: null,
@@ -133,6 +112,8 @@ const emit = defineEmits<{
 	(ev: 'closed'): void;
 }>();
 
+const adminSurface = useAdminPresentation(() => props.admin);
+provideAdminPresentation(adminSurface);
 provide(DI.inModal, true);
 
 const maxHeight = ref<number>();
@@ -146,7 +127,6 @@ const modalRootEl = useTemplateRef('modalRootEl');
 provide(DI.popupHost, modalRootEl);
 const content = useTemplateRef('content');
 const zIndex = os.claimZIndex(props.zPriority);
-const useSendAnime = ref(false);
 const type = computed<ModalTypes>(() => {
 	if (props.preferType === 'auto') {
 		if ((prefer.s.menuStyle === 'drawer') || (prefer.s.menuStyle === 'auto' && isTouchUsing && deviceKind === 'smartphone')) {
@@ -161,31 +141,8 @@ const type = computed<ModalTypes>(() => {
 const awaitingPosition = computed(() => props.waitForPosition && type.value === 'popup' && props.anchorElement != null && !contentPositioned.value);
 const isEnableBgTransparent = computed(() => props.transparentBg && (type.value === 'popup'));
 const boundaryElement = computed(() => props.boundaryElement ?? props.anchorElement?.closest<HTMLElement>('[data-popup-boundary], [data-emoji-picker-boundary], ._pageContent') ?? null);
-const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-const reducedMotion = ref(reducedMotionQuery.matches);
 const visualViewport = window.visualViewport;
-const transitionName = computed((() =>
-	prefer.s.animation && !reducedMotion.value && !(props.popupAnimation?.enter === 0 && props.popupAnimation.leave === 0)
-		? useSendAnime.value
-			? 'send'
-			: type.value === 'drawer'
-				? 'modal-drawer'
-				: type.value === 'popup'
-					? 'modal-popup'
-					: 'modal'
-		: ''
-));
-const transitionDuration = computed((() =>
-	transitionName.value === 'send'
-		? 400
-		: transitionName.value === 'modal-popup'
-			? props.popupAnimation ? { enter: props.popupAnimation.enter, leave: props.popupAnimation.leave } : { enter: 160, leave: 120 }
-			: transitionName.value === 'modal'
-				? { enter: 180, leave: 120 }
-				: transitionName.value === 'modal-drawer'
-					? { enter: 220, leave: 180 }
-					: 0
-));
+const motionDuration = useModalMotion(() => props.instant ? 0 : type.value === 'dialog' ? 150 : 100);
 
 let releaseFocusTrap: (() => void) | null = null;
 let blockedAnchor: { element: HTMLElement; pointerEvents: string; } | null = null;
@@ -212,11 +169,7 @@ function restoreAnchorPointerEvents() {
 	blockedAnchor = null;
 }
 
-function close(opts: { useSendAnimation?: boolean } = {}) {
-	if (opts.useSendAnimation) {
-		useSendAnime.value = true;
-	}
-
+function close() {
 	restoreAnchorPointerEvents();
 	showing.value = false;
 	emit('close');
@@ -325,6 +278,7 @@ const align = () => {
 				boundary: boundaryElement.value?.isConnected ? boundaryElement.value.getBoundingClientRect() : undefined,
 				initialSide,
 				allowSideFlip: props.allowSideFlip,
+				keepAnchorVisible: props.keepAnchorVisible,
 				initialAlign: props.anchor.x !== 'center' ? 'center' : props.align === 'left' ? 'start' : props.align === 'right' ? 'end' : 'center',
 			},
 		);
@@ -429,12 +383,7 @@ function onFullscreenChange() {
 	if (window.document.fullscreenElement !== fullscreenTarget) emit('click');
 }
 
-function onReducedMotionChange(event: MediaQueryListEvent) {
-	reducedMotion.value = event.matches;
-}
-
 onMounted(() => {
-	reducedMotionQuery.addEventListener('change', onReducedMotionChange);
 	if (fullscreenTarget != null) window.document.addEventListener('fullscreenchange', onFullscreenChange);
 	window.addEventListener('resize', onViewportChange, { passive: true });
 	window.document.addEventListener('scroll', onViewportChange, { capture: true, passive: true });
@@ -496,7 +445,6 @@ onBeforeUnmount(() => {
 	restoreAnchorPointerEvents();
 	releaseFocusTrap?.();
 	releaseFocusTrap = null;
-	reducedMotionQuery.removeEventListener('change', onReducedMotionChange);
 	window.clearTimeout(contentClickTimer);
 	window.removeEventListener('mouseup', onContentMouseUp);
 	window.document.removeEventListener('fullscreenchange', onFullscreenChange);
@@ -514,125 +462,6 @@ defineExpose({
 </script>
 
 <style lang="scss" module>
-.transition_send_enterActive,
-.transition_send_leaveActive {
-	> .bg {
-		transition: opacity 0.3s !important;
-	}
-
-	> .content {
-    transform: translateY(0px);
-		transition: opacity 0.3s ease-in, transform 0.3s cubic-bezier(.5,-0.5,1,.5) !important;
-	}
-}
-.transition_send_enterFrom,
-.transition_send_leaveTo {
-	> .bg {
-		opacity: 0;
-	}
-
-	> .content {
-		pointer-events: none;
-		opacity: 0;
-		transform: translateY(-300px);
-	}
-}
-
-.transition_modal_enterActive {
-	--modalDuration: 180ms;
-}
-.transition_modal_leaveActive {
-	--modalDuration: 120ms;
-}
-.transition_modal_enterActive,
-.transition_modal_leaveActive {
-	> .bg {
-		transition: opacity var(--modalDuration) ease !important;
-	}
-
-	> .content {
-		transform-origin: var(--transformOrigin);
-		transition: opacity var(--modalDuration) ease, transform var(--modalDuration) cubic-bezier(.2, 0, 0, 1) !important;
-	}
-}
-.transition_modal_enterFrom,
-.transition_modal_leaveTo {
-	> .bg {
-		opacity: 0;
-	}
-
-	> .content {
-		pointer-events: none;
-		opacity: 0;
-		transform-origin: var(--transformOrigin);
-		transform: scale(0.98);
-	}
-}
-
-.transition_modalPopup_enterActive {
-	> .bg {
-		transition: opacity var(--popupEnterDuration, 0.16s) !important;
-	}
-
-	> .content {
-		transform-origin: var(--transformOrigin);
-		transition: opacity var(--popupEnterDuration, 0.16s) var(--popupEasing, cubic-bezier(.2, 0, 0, 1)), transform var(--popupEnterDuration, 0.16s) var(--popupEasing, cubic-bezier(.2, 0, 0, 1)) !important;
-	}
-}
-.transition_modalPopup_leaveActive {
-	> .bg {
-		transition: opacity var(--popupLeaveDuration, 0.12s) !important;
-	}
-
-	> .content {
-		transform-origin: var(--transformOrigin);
-		transition: opacity var(--popupLeaveDuration, 0.12s) var(--popupEasing, ease), transform var(--popupLeaveDuration, 0.12s) var(--popupEasing, ease) !important;
-	}
-}
-.transition_modalPopup_enterFrom,
-.transition_modalPopup_leaveTo {
-	> .bg {
-		opacity: 0;
-	}
-
-	> .content {
-		pointer-events: none;
-		opacity: 0;
-		transform-origin: var(--transformOrigin);
-		transform: scale(var(--popupScale, 0.98));
-	}
-}
-
-.transition_modalDrawer_enterActive {
-	> .bg {
-		transition: opacity 0.22s !important;
-	}
-
-	> .content {
-		transition: transform 0.22s cubic-bezier(.2, 0, 0, 1) !important;
-	}
-}
-.transition_modalDrawer_leaveActive {
-	> .bg {
-		transition: opacity 0.18s !important;
-	}
-
-	> .content {
-		transition: transform 0.18s ease !important;
-	}
-}
-.transition_modalDrawer_enterFrom,
-.transition_modalDrawer_leaveTo {
-	> .bg {
-		opacity: 0;
-	}
-
-	> .content {
-		pointer-events: none;
-		transform: translateY(100%);
-	}
-}
-
 .root {
 	&.dialog {
 		> .content {
@@ -661,10 +490,6 @@ defineExpose({
 	}
 
 	&.popup {
-		&.menu > .content {
-			transform: none !important;
-		}
-
 		> .content {
 			position: absolute;
 

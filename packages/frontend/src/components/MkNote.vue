@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	v-if="!blocked && !isDeleted && !hardMuted && !hideByPlugin && muted === false"
 	ref="rootEl"
 	v-hotkey="keymap"
-	:class="[$style.root, { [$style.plain]: plain, [$style.showActionsOnlyHover]: prefer.s.showNoteActionsOnlyHover, [$style.skipRender]: prefer.s.skipNoteRender, [$style.cardAnimated]: prefer.s.animation }]"
+	:class="[$style.root, { [$style.plain]: plain, [$style.showActionsOnlyHover]: prefer.s.showNoteActionsOnlyHover, [$style.skipRender]: prefer.s.skipNoteRender }]"
 	:style="appearNote.channel ? { '--MI-channelColor': appearNote.channel.color } : undefined"
 	tabindex="0"
 	@keydown.enter.self.exact.prevent="openDetails"
@@ -62,8 +62,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.main">
 			<div :class="$style.headerRow">
 				<MkNoteHeader :note="appearNote" :class="$style.header"/>
-				<button ref="menuButton" :class="$style.headerMenuButton" class="_button" :aria-label="i18n.ts.more" @click.stop="showMenu()">
-					<i class="ti ti-dots"></i>
+				<button ref="menuButton" type="button" :class="$style.headerMenuButton" class="_button" :aria-label="i18n.ts.more" aria-haspopup="menu" :aria-expanded="isPopupMenuOpen(menuButton)" @click.stop="showMenu()">
+					<i class="ti ti-dots" aria-hidden="true"></i>
 				</button>
 			</div>
 			<MkInstanceTicker v-if="showTicker" :host="appearNote.user.host" :instance="appearNote.user.instance"/>
@@ -151,6 +151,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:class="[$style.footerButton, { [$style.renoted]: isRenotedByMe }]"
 						class="_button"
 						:aria-label="isRenote ? i18n.ts.more : i18n.ts.renote"
+						aria-haspopup="menu"
+						:aria-expanded="isPopupMenuOpen(renoteButton)"
 						@click.stop="toggleRenote()"
 						@keydown.enter.stop
 					>
@@ -175,7 +177,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</span>
 				</div>
 				<div :class="$style.footerIconActions">
-					<button v-if="prefer.s.showClipButtonInNoteFooter" ref="clipButton" v-tooltip="i18n.ts.clip" :class="$style.footerButton" class="_button" :aria-label="i18n.ts.clip" @click.stop="clip()">
+					<button v-if="prefer.s.showClipButtonInNoteFooter" ref="clipButton" v-tooltip="i18n.ts.clip" :class="$style.footerButton" class="_button" :aria-label="i18n.ts.clip" aria-haspopup="menu" :aria-expanded="isPopupMenuOpen(clipButton)" @click.stop="clip()">
 						<i class="ti ti-paperclip"></i>
 					</button>
 					<button ref="reactButton" v-tooltip="appearNote.reactionAcceptance === 'likeOnly' && myEmojiReaction ? i18n.ts.cancel : i18n.ts._chat.addReaction" class="_button" :class="$style.footerButton" :aria-label="appearNote.reactionAcceptance === 'likeOnly' && myEmojiReaction ? i18n.ts.cancel : i18n.ts._chat.addReaction" @click.stop="handleToggleReact()">
@@ -185,7 +187,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkRollingNumber v-if="appearNote.reactionAcceptance === 'likeOnly' || prefer.s.showReactionsCount" :class="$style.footerButtonCount" :value="emojiReactionCount"/>
 					</button>
 					<button v-tooltip="i18n.ts.share" :class="$style.footerButton" class="_button" :aria-label="i18n.ts.share" @click.stop="share()">
-						<i class="ti ti-share"></i>
+						<i :class="navigationIcons.share" aria-hidden="true"></i>
 					</button>
 				</div>
 			</footer>
@@ -230,6 +232,7 @@ import { inject, ref, useTemplateRef, provide, computed, watch, onActivated, onD
 import type { Ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useNote } from '@/composables/use-note.js';
+import { isPopupMenuOpen } from '@/composables/use-popup-menu-anchor.js';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
 import { navigationIcons } from '@/navigation-icons.js';
@@ -353,6 +356,7 @@ const {
 	inChannel,
 	currentClip,
 	currentAntenna,
+	moreMenuOptions: () => ({ includeShare: false, includeClip: !prefer.s.showClipButtonInNoteFooter }),
 });
 
 // provide
@@ -481,11 +485,13 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 .linked { cursor: pointer; }
 
 .root {
+	--note-menu-button-width: 1.8em;
 	position: relative;
 	font-size: 1.05em;
 	border-radius: var(--MI-cardRadius);
 	overflow: clip;
 	contain: content;
+	-webkit-tap-highlight-color: transparent;
 
 	&:focus-visible {
 		outline: none;
@@ -514,44 +520,37 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 		z-index: 1;
 	}
 
-	&.showActionsOnlyHover {
-		.footer {
-			visibility: hidden;
-			position: absolute;
-			top: 12px;
-			right: 12px;
-			width: auto;
-			justify-content: flex-start;
-			padding: 0 4px;
-			margin-bottom: 0 !important;
-			background: var(--MI_THEME-popup);
-			border-radius: 8px;
-			box-shadow: 0px 4px 32px var(--MI_THEME-shadow);
-			// 悬浮工具条按内容收缩宽度，不能作为尺寸容器
-			container-type: normal;
+	@media (hover: hover) and (pointer: fine) {
+		&.showActionsOnlyHover {
+			.footer {
+				visibility: hidden;
+				position: absolute;
+				top: 12px;
+				inset-inline-end: calc(var(--MI-notePaddingInline, var(--MI-cardPadding)) + var(--note-menu-button-width) + 4px);
+				width: auto;
+				justify-content: flex-start;
+				padding: 0 4px;
+				margin-bottom: 0 !important;
+				background: var(--MI_THEME-popup);
+				border-radius: 8px;
+				box-shadow: 0px 4px 32px var(--MI_THEME-shadow);
+				// 悬浮工具条按内容收缩宽度，不能作为尺寸容器
+				container-type: normal;
+			}
+
+			.footerButtonSlot {
+				flex: 0 0 auto;
+			}
+
+			.footerButton {
+				font-size: 90%;
+			}
 		}
 
-		.footerButtonSlot {
-			flex: 0 0 auto;
-		}
-
-		.footerButton {
-			font-size: 90%;
-		}
-	}
-
-	&.showActionsOnlyHover:is(:hover, :focus-within) {
-		.footer {
+		&.showActionsOnlyHover:is(:hover, :focus-visible, :has(:focus-visible)) > .article > .main > .footer,
+		&.showActionsOnlyHover .footer:has([aria-expanded='true']) {
 			visibility: visible;
 		}
-	}
-}
-
-:where(.cardAnimated) {
-	transition: background-color 150ms ease, box-shadow 180ms ease;
-
-	@media (prefers-reduced-motion: reduce) {
-		transition: none;
 	}
 }
 
@@ -738,8 +737,9 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 	display: flex;
 	align-items: center;
 	justify-content: center;
+	inline-size: var(--note-menu-button-width);
 	height: 1.3em;
-	margin: 0 0 0 8px;
+	margin-inline-start: 8px;
 	padding: 0 4px;
 	color: var(--MI_THEME-fgTransparentWeak);
 
@@ -748,12 +748,12 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 	}
 }
 
-@media (hover: hover) {
-	.headerMenuButton {
+@media (hover: hover) and (pointer: fine) {
+	.headerMenuButton:not([aria-expanded='true']) {
 		opacity: 0;
 	}
 
-	.root:is(:hover, :focus-within) > .article > .main > .headerRow > .headerMenuButton {
+	.root:is(:hover, :focus-visible, :has(:focus-visible)) > .article > .main > .headerRow > .headerMenuButton {
 		opacity: 1;
 	}
 }

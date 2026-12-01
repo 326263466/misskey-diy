@@ -7,17 +7,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div ref="layoutEl" class="_pageLayout" :class="{ _pageLayoutWithSidebar: !narrow }" :data-content-loading="!user && !error ? '' : undefined">
 	<div v-if="user" v-show="!narrow" class="_pageNavigationViewport">
 		<nav class="_pageNavigation" :aria-label="i18n.ts.profilePage">
-			<MkSuperMenu :def="menuDef" :searchIndex="searchIndex"/>
+			<MkSuperMenu :def="menuDef"/>
 		</nav>
 	</div>
 	<PageWithHeader v-model:tab="tab" class="_pageContent" :embedded="false" :hideHeader="tab === 'home' && !narrow" :tabs="narrow ? [...profileTabs] : []" :overridePageMetadata="headerMetadata" :swipable="narrow" :hideTitle="narrow || tab === 'home' || tab === 'notes'" :displayBackButton="narrow">
 		<template v-if="hasHeaderControls && !contentBlocked" #header-actions><div ref="toolbarTarget"></div></template>
 		<div v-if="user" :id="`profile-${tab}`" :class="['activity', 'achievements'].includes(tab) ? ['_panel', $style.contentPanel] : undefined" data-profile-content>
 			<MkInfo v-if="contentBlocked && socialTabs.has(tab)">{{ i18n.ts.blockedContent }}</MkInfo>
-			<NestedRouterView v-else :initialRoute="initialRoute" :hideLoading="tab === 'home'"/>
+			<NestedRouterView v-else :initialRoute="initialRoute"/>
 		</div>
 		<MkError v-else-if="error" page @retry="fetchUser()"/>
-		<MkLoading v-else-if="tab !== 'home'" page fillHeight/>
+		<MkLoading v-else page fillHeight/>
 	</PageWithHeader>
 </div>
 </template>
@@ -25,12 +25,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, inject, watch, ref, shallowRef, provide, useTemplateRef, onBeforeUnmount } from 'vue';
 import * as Misskey from 'misskey-js';
+import { formatUserPageTitle } from 'i18n/const';
+import { locale } from '@@/js/locale.js';
 import { normalizeUserPage, userPageContext } from './context.js';
 import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
-import type { SearchIndexItem } from '@/utility/inapp-search.js';
 import { acct as getAcct } from '@@/js/user.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { definePage } from '@/page.js';
+import { definePage, usePageResourceError } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { useRouter } from '@/router.js';
@@ -99,6 +100,7 @@ const contentBlocked = computed(() => user.value != null && $i?.id !== user.valu
 	&& ((getUserBlockingState(user.value.id) ?? user.value.isBlocking) || user.value.isBlocked));
 useUserStatistics(sourceUser, { active: computed(() => false) });
 const error = ref<any>(null);
+usePageResourceError(error, 'NO_SUCH_USER');
 // 连续调整角色或切换用户时，旧请求不能覆盖新资料。
 let userRequestVersion = 0;
 onBeforeUnmount(() => { userRequestVersion++; });
@@ -117,6 +119,7 @@ function fetchUser(): void {
 	}
 
 	sourceUser.value = null;
+	error.value = null;
 	misskeyApi('users/show', {
 		username,
 		host,
@@ -208,16 +211,6 @@ const headerMetadata = computed(() => {
 	return item == null ? undefined : { title: item.title, icon: item.icon };
 });
 
-// 搜索范围与当前可见菜单一致，结果跳转到当前用户的对应页面。
-const searchIndex = computed<SearchIndexItem[]>(() => profileTabs.value.map(item => ({
-	id: `profile-${item.key}`,
-	path: pathForTab(item.key),
-	label: item.title,
-	keywords: [item.key],
-	texts: [],
-	icon: item.icon,
-})));
-
 // 菜单使用真实链接，刷新或分享后保留当前页面。
 const menuDef = computed<SuperMenuDef[]>(() => [{
 	items: profileTabs.value.map(item => ({
@@ -231,6 +224,7 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 
 definePage(() => ({
 	title: i18n.ts.user,
+	documentTitle: user.value ? formatUserPageTitle(user.value, locale) : null,
 	icon: 'ti ti-user',
 	...user.value ? {
 		title: user.value.name ? `${user.value.name} (@${user.value.username})` : `@${user.value.username}`,

@@ -27,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span :class="$style.content">
 					<span :class="$style.header">
 						<MkUserName :user="message.fromUser" :class="$style.name"/>
-						<MkTime :time="message.createdAt" :class="$style.time"/>
+						<MkTime :time="message.createdAt" mode="absolute" precision="minute" omitDateIfToday :class="$style.time"/>
 					</span>
 					<Mfm :text="message.text || message.file?.name || (message.redPacket ? i18n.ts._redPacket.title : i18n.ts._chat.messageUnavailable)" :plain="true" :nowrap="true" :noEmojiTooltip="true" :author="message.fromUser" :class="$style.summary"/>
 				</span>
@@ -221,6 +221,7 @@ onBeforeUnmount(() => {
 
 .header {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
 }
@@ -234,6 +235,8 @@ onBeforeUnmount(() => {
 
 .time {
 	flex-shrink: 0;
+	max-width: 100%;
+	overflow-wrap: anywhere;
 	font-size: 12px;
 	color: var(--MI_THEME-fgTransparentWeak);
 }

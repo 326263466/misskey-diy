@@ -275,14 +275,11 @@ definePage(() => ({ title: i18n.ts._benefits.title, icon: 'ti ti-ticket' }));
 	padding: 0;
 	font-size: 1em;
 	white-space: nowrap;
-	color: var(--MI_THEME-fgTransparentWeak);
-
-	&:hover { color: var(--MI_THEME-fg); }
+	color: var(--MI_THEME-fg);
 }
 
 .filterTabActive {
 	--MI-tabUnderlineOpacity: 1;
-	color: var(--MI_THEME-accent);
 	font-weight: bold;
 }
 

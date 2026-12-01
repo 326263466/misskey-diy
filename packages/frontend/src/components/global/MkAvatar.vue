@@ -4,8 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<component :is="link ? MkA : 'span'" ref="root" v-user-preview="preview ? user.id : undefined" v-bind="bound" class="_noSelect" :class="[$style.root, { [$style.animation]: animation, [$style.cat]: isCat, [$style.square]: squareAvatars }]" :style="{ color }" :title="preview ? '' : acct(user)" :aria-label="link ? acct(user) : undefined" :data-avatar-user-id="user.id" @click="onClick">
-	<MkImgWithBlurhash :class="$style.inner" :src="url" :hash="avatar.avatarBlurhash" :useBlurhash="prefer.s.enableHighQualityImagePlaceholders" :cover="true" :onlyAvgColor="true"/>
+<component :is="link ? MkA : 'span'" v-user-preview="preview ? user.id : undefined" v-bind="bound" class="_noSelect" :class="[$style.root, { [$style.animation]: animation, [$style.cat]: isCat, [$style.square]: squareAvatars }]" :style="{ color }" :title="preview ? '' : acct(user)" :aria-label="link ? acct(user) : undefined" :data-avatar-user-id="user.id" @click="onClick">
+	<img :class="$style.inner" :src="url ?? undefined" alt="" loading="eager" decoding="async" data-image-fade="off" draggable="false" style="-webkit-user-drag: none;"/>
 	<MkUserOnlineIndicator v-if="indicator && !imageOnly && !inOverlay" :class="$style.indicator" :user="user" :tooltip="indicatorTooltip" title=""/>
 	<div v-if="isCat" :class="[$style.ears]">
 		<div :class="$style.earLeft">
@@ -19,13 +19,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<img
 			v-for="decoration in decorations ?? avatar.avatarDecorations"
 			:class="[$style.decoration, { [$style.decorationBlink]: getDecorationIsBrink(decoration) }]"
-			:src="preloadDecorations ? getDecorationUrl(decoration) : undefined"
+			:src="getDecorationUrl(decoration)"
 			:style="{
 				rotate: getDecorationAngle(decoration),
 				scale: getDecorationScale(decoration),
 				translate: getDecorationOffset(decoration),
 			}"
 			alt=""
+			loading="eager"
+			data-image-fade="off"
 			decoding="async"
 			draggable="false"
 			style="-webkit-user-drag: none;"
@@ -35,17 +37,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { watch, ref, computed, inject, useTemplateRef } from 'vue';
+import { watch, ref, computed, inject } from 'vue';
 import type * as Misskey from 'misskey-js';
 import { extractAvgColorFromBlurhash } from '@@/js/extract-avg-color-from-blurhash.js';
-import MkImgWithBlurhash from '../MkImgWithBlurhash.vue';
 import MkA from './MkA.vue';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
 import { acct, userPage } from '@@/js/user.js';
 import MkUserOnlineIndicator from '@/components/MkUserOnlineIndicator.vue';
 import { prefer } from '@/preferences.js';
 import { getUserAvatar } from '@/utility/get-user-avatar.js';
-import { useImagePreload } from '@/composables/use-image-preload.js';
 import { DI } from '@/di.js';
 
 const animation = ref(prefer.s.animation);
@@ -84,12 +84,6 @@ const inOverlay = inject(DI.inModal, false) || inject('inWindow', false);
 const showDecoration = computed(() => !props.imageOnly && (!inOverlay || props.forceShowDecoration) && (props.forceShowDecoration || prefer.s.showAvatarDecorations));
 const avatar = computed(() => getUserAvatar(props.user));
 const isCat = computed(() => !props.imageOnly && (!inOverlay || props.forceShowDecoration) && avatar.value.isCat);
-const root = useTemplateRef<HTMLElement | { $el: HTMLElement }>('root');
-const decorationRoot = computed(() => {
-	if (root.value == null || !showDecoration.value || (props.decorations ?? avatar.value.avatarDecorations).length === 0) return null;
-	return root.value instanceof HTMLElement ? root.value : root.value.$el;
-});
-const preloadDecorations = useImagePreload(decorationRoot, () => false);
 
 const bound = computed(() => props.link
 	? { to: userPage(props.user), target: props.target }
@@ -284,7 +278,7 @@ watch(() => avatar.value.avatarBlurhash, () => {
 	top: -50%;
 	left: -50%;
 	width: 200%;
-	// 延迟加载前图片没有尺寸，保留方形区域，避免高度为 0 时可视检测落到头像上方而不加载。
+	// 图片解码前保留方形区域，避免挂件尺寸跳动。
 	aspect-ratio: auto 1;
 	pointer-events: none;
 

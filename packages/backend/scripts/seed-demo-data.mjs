@@ -1217,24 +1217,40 @@ async function seedChannels(a) {
 		const banner = await step(`${channel.name} 横幅`, () => uploadAsset(
 			owner.token, `channel:${channel.name}`, `channel-${channel.owner}.jpg`, channel.imageUrl, [channel.color, '#1e293b'],
 		));
-		const created = await step(`频道 ${channel.name}`, () => api('channels/create', { name: channel.name, description: channel.description, color: channel.color, bannerId: banner?.id ?? null }, owner.token));
+		const created = await step(`圈子 ${channel.name}`, () => api('channels/create', { name: channel.name, description: channel.description, color: channel.color, bannerId: banner?.id ?? null }, owner.token));
 		if (!created) continue;
 		channelIds[channel.name] = created.id;
 		for (const key of channel.followers) {
 			if (key === channel.owner || !a[key]) continue;
-			await act('关注频道', () => api('channels/follow', { channelId: created.id }, a[key].token));
+			await act('关注圈子', () => api('channels/follow', { channelId: created.id }, a[key].token));
 		}
 		for (const key of [channel.owner, channel.followers[0]].filter(Boolean)) {
-			await act('收藏频道', () => api('channels/favorite', { channelId: created.id }, a[key].token));
+			await act('收藏圈子', () => api('channels/favorite', { channelId: created.id }, a[key].token));
 		}
 	}
 	return channelIds;
 }
 
+// Configure admission only for circles created by this seed, after their example posts exist.
+export async function seedChannelListingTypes(db, manifest) {
+	const createdIds = seedIds('channels/create', manifest);
+	const examples = [
+		{ name: '书影音客厅', owner: 'writer', type: 'exclusive' },
+		{ name: '手作与器物', owner: 'seller', type: 'paid' },
+	];
+	for (const example of examples) {
+		const ownerId = manifest.accounts[example.owner]?.id;
+		if (!ownerId) continue;
+		await db.query(`UPDATE "channel" SET "listingType" = $1, "admissionPrice" = $5
+			WHERE id = ANY($2::varchar[]) AND "userId" = $3 AND name = $4 AND ("listingType" = 'free' OR ("listingType" = $1 AND "admissionPrice" IS NULL))`,
+		[example.type, createdIds, ownerId, example.name, example.type === 'paid' ? 10 : null]);
+	}
+}
+
 async function seedRelationships(a, db) {
 	const frontendChannel = (await db.query('select id from channel where id = any($1::varchar[]) and name = $2 limit 1', [seedIds('channels/create'), '前端手记'])).rows[0];
 	if (frontendChannel) {
-		await act('静音前端频道', () => api('channels/mute/create', {
+		await act('静音前端圈子', () => api('channels/mute/create', {
 			channelId: frontendChannel.id,
 		}, a.newbie.token));
 	}
@@ -2752,7 +2768,7 @@ async function seedChat(a, db) {
 		);
 		const readingMod = await roomMessage(a, 'mod', readingRoom.id, '讨论完要不要留一份公开纪要？新来的人不用翻几百条消息。');
 		if (readingMod) {
-			await roomMessage(a, 'writer', readingRoom.id, '会留，我整理完发到「书影音客厅」频道，群里的原话不公开。', {
+			await roomMessage(a, 'writer', readingRoom.id, '会留，我整理完发到「书影音客厅」圈子，群里的原话不公开。', {
 				replyId: readingMod.id,
 				replyType: 'reply',
 			});
@@ -2879,7 +2895,7 @@ async function seedChat(a, db) {
 				});
 			}
 		}
-		const frontendMod = await roomMessage(a, 'mod', frontendRoom.id, '如果整理成帖子，可以放到「前端手记」频道，我帮你置顶一天。');
+		const frontendMod = await roomMessage(a, 'mod', frontendRoom.id, '如果整理成帖子，可以放到「前端手记」圈子，我帮你置顶一天。');
 		if (frontendMod) {
 			await roomMessage(a, 'dev', frontendRoom.id, '好，今晚回去写，先把例子简化到能复制进 CodePen 的程度。', {
 				replyId: frontendMod.id,
@@ -3798,11 +3814,11 @@ async function seedMediaNotes(a, db) {
 	const channel = (await db.query('select id from channel where name = $1 and id = any($2::varchar[]) order by id desc limit 1', ['前端手记', seedIds('channels/create')])).rows[0];
 	if (channel) {
 		const pinned = [];
-		for (const text of ['频道规则：只讨论前端相关话题，提问请附上复现步骤和预期结果。', '资源汇总：Vue 文档、MDN、TypeScript Handbook，以及一个常用浏览器兼容表。']) {
+		for (const text of ['圈子规则：只讨论前端相关话题，提问请附上复现步骤和预期结果。', '资源汇总：Vue 文档、MDN、TypeScript Handbook，以及一个常用浏览器兼容表。']) {
 			const note = await post(a, 'dev', { text, channelId: channel.id });
 			if (note) pinned.push(note.id);
 		}
-		if (pinned.length) await step('频道置顶', () => api('channels/update', { channelId: channel.id, pinnedNoteIds: pinned }, a.dev.token));
+		if (pinned.length) await step('圈子置顶', () => api('channels/update', { channelId: channel.id, pinnedNoteIds: pinned }, a.dev.token));
 	}
 
 	await step('帖子草稿', () => api('notes/drafts/create', {
@@ -3828,7 +3844,7 @@ async function seedChannelLife(a, db) {
 
 	notes.cityWeekend = channel['城市散步'] ? await post(a, 'main', {
 		channelId: channel['城市散步'].id,
-		text: '频道置顶先放三条路线，都会写起点、怎么坐车和哪里能坐。\n后面想到哪条再加，暂时不追求做成大全。#城市散步',
+		text: '圈子置顶先放三条路线，都会写起点、怎么坐车和哪里能坐。\n后面想到哪条再加，暂时不追求做成大全。#城市散步',
 	}) : null;
 	notes.cityMarket = channel['城市散步'] ? await post(a, 'buyer', {
 		channelId: channel['城市散步'].id,
@@ -3872,7 +3888,7 @@ async function seedChannelLife(a, db) {
 
 	notes.readingClub = channel['书影音客厅'] ? await post(a, 'writer', {
 		channelId: channel['书影音客厅'].id,
-		text: '十一月共读先定《看不见的城市》，周日晚八点线上聊。没读完也能来，带上一个你最近反复想起的城市细节就好。\n报名入口会放在我的页面里，频道里也会发提醒。#阅读 #书影音',
+		text: '十一月共读先定《看不见的城市》，周日晚八点线上聊。没读完也能来，带上一个你最近反复想起的城市细节就好。\n报名入口会放在我的页面里，圈子里也会发提醒。#阅读 #书影音',
 	}) : null;
 	notes.readingAudio = channel['书影音客厅'] ? await post(a, 'travel', {
 		channelId: channel['书影音客厅'].id,
@@ -3916,7 +3932,7 @@ async function seedChannelLife(a, db) {
 
 	notes.kitchenMenu = channel['厨房小事'] ? await post(a, 'kitchen', {
 		channelId: channel['厨房小事'].id,
-		text: '这周想试一个“冰箱先吃完再买菜”的小挑战。频道里每天发一张当天用掉剩菜做成的饭，不要求好看，只记录用了什么。\n周日把大家最常留下的食材整理成下一周采购清单。#厨房 #生活',
+		text: '这周想试一个“冰箱先吃完再买菜”的小挑战。圈子里每天发一张当天用掉剩菜做成的饭，不要求好看，只记录用了什么。\n周日把大家最常留下的食材整理成下一周采购清单。#厨房 #生活',
 	}) : null;
 	notes.kitchenSoup = channel['厨房小事'] ? await post(a, 'books', {
 		channelId: channel['厨房小事'].id,
@@ -4000,8 +4016,8 @@ async function seedChannelLife(a, db) {
 		if (!note) continue;
 		for (const [key, reaction] of entries) {
 			if (!a[key] || a[key].id === note.userId) continue;
-			await act('频道帖子点赞', () => api('notes/likes/create', { noteId: note.id }, a[key].token));
-			await act('频道帖子回应', () => api('notes/reactions/create', { noteId: note.id, reaction }, a[key].token));
+			await act('圈子帖子点赞', () => api('notes/likes/create', { noteId: note.id }, a[key].token));
+			await act('圈子帖子回应', () => api('notes/reactions/create', { noteId: note.id, reaction }, a[key].token));
 		}
 	}
 
@@ -4024,7 +4040,7 @@ async function seedChannelLife(a, db) {
 		const owner = a[owners[name]];
 		const ids = [...new Set(noteIds.filter(Boolean))];
 		if (!target || !owner || ids.length === 0) continue;
-		await step(`置顶频道内容：${name}`, () => api('channels/update', {
+		await step(`置顶圈子内容：${name}`, () => api('channels/update', {
 			channelId: target.id,
 			pinnedNoteIds: ids,
 		}, owner.token));
@@ -4427,7 +4443,7 @@ Ui:render([
 	})
 ])`],
 		['admin', '今晚先处理哪条反馈', '把积压的社区问题变成一件今天能收尾的小事。', 'public', String.raw`/// @ 1.2.1
-let issues = ["补清文章草稿恢复的说明", "检查移动端目录溢出", "回复一条图片上传反馈", "整理本周频道举报记录", "把新朋友指南的入口往前挪"]
+let issues = ["补清文章草稿恢复的说明", "检查移动端目录溢出", "回复一条图片上传反馈", "整理本周圈子举报记录", "把新朋友指南的入口往前挪"]
 Ui:render([
 	Ui:C:container({
 		align: 'center'
@@ -4557,7 +4573,7 @@ async function seedExtras(a, db) {
 		}, routeAccessToken));
 	}
 	const clip = await step('公开便签', () => api('clips/create', {
-		name: '新朋友可以先看这些', description: '社区介绍、发帖方式和几个常去的频道。', isPublic: true,
+		name: '新朋友可以先看这些', description: '社区介绍、发帖方式和几个常去的圈子。', isPublic: true,
 	}, a.mod.token));
 	if (clip) for (const key of ['main', 'newbie', 'books']) {
 		await act('收藏便签', () => api('clips/favorite', { clipId: clip.id }, a[key].token));
@@ -5255,7 +5271,7 @@ async function verifySeedData(a, db, redis) {
 		ensureSeed(notes.filter(note => note.visibility === 'followers').length === 1, '缺少关注者可见帖子');
 		ensureSeed(notes.filter(note => note.replyId != null).length === 3, '时间线楼中楼数量异常');
 		ensureSeed(notes.filter(note => note.renoteId != null).length === 1, '时间线引用数量异常');
-		ensureSeed(notes.filter(note => note.channelId != null).length === 3, '时间线频道帖子数量异常');
+		ensureSeed(notes.filter(note => note.channelId != null).length === 3, '时间线圈子帖子数量异常');
 		ensureSeed(notes.filter(note => note.files > 0).length === 8, '时间线图片帖子数量异常');
 		ensureSeed(notes.filter(note => note.text?.startsWith('一段关于失眠的记录\n\n')).length === 1, '缺少时间线失眠记录样本');
 
@@ -5412,10 +5428,10 @@ async function verifySeedData(a, db, redis) {
 		ensureSeed(removedMembership == null, '已移出的临时协作者仍在群成员列表中');
 	});
 
-	await step('自检：频道、商品与红包状态', async () => {
+	await step('自检：圈子、商品与红包状态', async () => {
 		const channels = (await db.query('select name, cardinality("pinnedNoteIds") as pinned from channel where id = any($1::varchar[])', [channelIds])).rows;
-		ensureSeed(channels.length === 7, `频道数量异常：${channels.length}`);
-		ensureSeed(channels.every(channel => channel.pinned > 0), '存在没有置顶内容的频道');
+		ensureSeed(channels.length === 7, `圈子数量异常：${channels.length}`);
+		ensureSeed(channels.every(channel => channel.pinned > 0), '存在没有置顶内容的圈子');
 
 		const productImages = (await db.query(`
 			select
@@ -5568,7 +5584,7 @@ async function verifySeedData(a, db, redis) {
 			where "userId" = any($1::varchar[])
 		`, [communityAccountIds])).rows[0];
 		ensureSeed(draftStates.replies >= 1 && draftStates.quotes >= 1 && draftStates.polls >= 1, '帖子草稿缺少回复、引用或投票状态');
-		ensureSeed(draftStates.channels >= 1 && draftStates.specified >= 1, '帖子草稿缺少频道或指定可见状态');
+		ensureSeed(draftStates.channels >= 1 && draftStates.specified >= 1, '帖子草稿缺少圈子或指定可见状态');
 		ensureSeed(draftStates.scheduled >= 2, '帖子草稿缺少已排程状态');
 
 		const articleDrafts = (await db.query(`
@@ -5772,6 +5788,7 @@ async function main() {
 		await runSection('emojis', () => seedEmojis(a, db));
 		await runSection('mediaNotes', () => seedMediaNotes(a, db));
 		await runSection('channelLife', () => seedChannelLife(a, db));
+		await runSection('circleAdmission', () => seedChannelListingTypes(db, manifest));
 		await runSection('pages', () => seedPages(a, db));
 		await runSection('plays', () => seedPlays(a));
 		await runSection('moreGallery', () => seedMoreGallery(a));

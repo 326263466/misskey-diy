@@ -126,7 +126,7 @@ async function selectUser() {
 	const version = lifecycleVersion;
 	selecting.value = true;
 	try {
-		const selected = await os.selectUser({ localOnly: true, includeSelf: true, signal: lifecycleController.signal });
+		const selected = await os.selectUser({ admin: true, localOnly: true, includeSelf: true, signal: lifecycleController.signal });
 		if (!active.value || version !== lifecycleVersion || !selected || pending.value || storageError.value) return;
 		if (selected.host) { os.toast(i18n.ts._wallet.localUserRequired, 'error'); return; }
 		user.value = selected;
@@ -152,6 +152,7 @@ async function adjust() {
 		if (expectedRequestId == null && draft) {
 			const action = draft.amount < 0 ? i18n.ts._wallet.decrease : i18n.ts._wallet.increase;
 			const { canceled } = await os.confirm({
+				admin: true,
 				type: 'warning',
 				title: action,
 				text: draft.amount < 0

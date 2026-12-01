@@ -22,11 +22,11 @@ export class CatalogService {
 		private paymentService: PaymentService,
 	) {}
 
-	public async list(userId: string, options: ProductListOptions) {
+	public async list(userId: string | null, options: ProductListOptions) {
 		return this.db.transaction('REPEATABLE READ', async manager => {
-			const points = await this.paymentService.balance(manager, userId);
+			const points = userId == null ? null : await this.paymentService.balance(manager, userId);
 			const page = await this.productService.list(manager, options);
-			const quantities = await this.orderService.purchasedQuantities(manager, userId, page.items.map(product => product.id));
+			const quantities = userId == null ? new Map<string, number>() : await this.orderService.purchasedQuantities(manager, userId, page.items.map(product => product.id));
 			return {
 				...page, points,
 				items: page.items.map(product => this.productService.pack(product, userId, quantities.get(product.id) ?? 0)),
@@ -34,10 +34,10 @@ export class CatalogService {
 		});
 	}
 
-	public async show(userId: string, productId: string) {
+	public async show(userId: string | null, productId: string) {
 		return this.db.transaction('REPEATABLE READ', async manager => {
 			const product = await this.productService.findVisible(manager, userId, productId);
-			const quantities = await this.orderService.purchasedQuantities(manager, userId, [product.id]);
+			const quantities = userId == null ? new Map<string, number>() : await this.orderService.purchasedQuantities(manager, userId, [product.id]);
 			return this.productService.pack(product, userId, quantities.get(product.id) ?? 0, true);
 		});
 	}

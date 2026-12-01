@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.controls">
 		<button v-if="!minimized && showWindowControls" v-tooltip="i18n.ts.windowMinimize" type="button" class="_button" :class="$style.control" :aria-label="i18n.ts.windowMinimize" @click="minimized = true"><i class="ti ti-minus" aria-hidden="true"></i></button>
 		<button v-if="!minimized && showWindowControls" v-tooltip="i18n.ts.windowMaximize" type="button" class="_button" :class="$style.control" :aria-label="i18n.ts.windowMaximize" @click="emit('openFullPage', chatRouter.getCurrentFullPath())"><i class="ti ti-arrows-maximize" aria-hidden="true"></i></button>
-		<button v-tooltip="i18n.ts.close" type="button" class="_button" :class="$style.control" :aria-label="i18n.ts.close" @click="open = false"><i class="ti ti-x" aria-hidden="true"></i></button>
+		<MkCloseButton v-tooltip="i18n.ts.close" :class="$style.closeControl" @click="open = false"/>
 	</div>
 	<div :class="$style.content">
 		<KeepAlive>
@@ -34,6 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, onBeforeUnmount, provide, ref, useTemplateRef, watch } from 'vue';
 import MkModal from '@/components/MkModal.vue';
+import MkCloseButton from '@/components/MkCloseButton.vue';
 import RouterView from '@/components/global/RouterView.vue';
 import type { PageMetadata } from '@/page.js';
 import { createRouter, mainRouter } from '@/router.js';
@@ -136,7 +137,7 @@ watch([open, () => props.restoreKey], ([value]) => {
 	z-index: 200;
 	display: flex;
 	flex-direction: column;
-	width: min(360px, calc(100% - 96px));
+	width: min(400px, calc(100% - 96px));
 	height: min(520px, calc(100% - 16px));
 	min-height: 0;
 	box-sizing: border-box;
@@ -247,6 +248,15 @@ watch([open, () => props.restoreKey], ([value]) => {
 // 窗口控制沿用聊天公共操作样式。
 .control {
 	@include chat-header.plainAction;
+}
+
+.closeControl {
+	height: var(--MI-chatHeaderActionSize);
+	line-height: 1;
+}
+
+.control,
+.closeControl {
 	flex-basis: 24px;
 	width: 24px;
 	font-size: 14px;

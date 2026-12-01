@@ -8,10 +8,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:is="component"
 	ref="el"
 	class="_button"
-	:class="[$style.root, { _buttonRounded: rounded, [$style.inline]: inline, [$style.primary]: primary, [$style.gradate]: gradate, [$style.danger]: danger, [$style.rounded]: rounded, [$style.full]: full, [$style.small]: small, [$style.large]: large, [$style.transparent]: transparent, [$style.asLike]: asLike, [$style.iconOnly]: iconOnly, [$style.wait]: waiting, [$style.success]: success && !!$slots.success, [$style.active]: active, [$style.animated]: prefer.r.animation.value }]"
+	:class="[$style.root, { _buttonRounded: rounded, [$style.inline]: inline, [$style.primary]: primary, [$style.gradate]: gradate, [$style.danger]: danger, [$style.rounded]: rounded, [$style.full]: full, [$style.small]: small, [$style.large]: large, [$style.transparent]: transparent, [$style.asLike]: asLike, [$style.iconOnly]: iconOnly, [$style.wait]: wait, [$style.success]: success && !!$slots.success, [$style.active]: active, [$style.animated]: prefer.r.animation.value }]"
 	v-bind="cProps"
-	:aria-busy="waiting || undefined"
-	:aria-disabled="component !== 'button' && (disabled || waiting) || undefined"
+	:aria-busy="wait || undefined"
+	:aria-disabled="component !== 'button' && (disabled || wait) || undefined"
 	@click.capture="guardDisabled"
 	@auxclick.capture="guardDisabled"
 	@click="emit('click', $event)"
@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<slot v-else></slot>
 		<div v-if="$slots.success" :class="$style.successIndicator" role="status" :aria-hidden="!success || undefined"><slot name="success"></slot></div>
 	</div>
-	<div v-if="waiting" :class="$style.waitIndicator" aria-hidden="true"><MkLoading em :colored="false"/></div>
+	<div v-if="wait" :class="$style.waitIndicator" aria-hidden="true"><MkLoading em :colored="false"/></div>
 </component>
 </template>
 
@@ -31,7 +31,6 @@ import MkA from '@/components/global/MkA.vue';
 import type { MkABehavior } from '@/components/global/MkA.vue';
 import MkLoading from '@/components/global/MkLoading.vue';
 import { prefer } from '@/preferences.js';
-import { useLoadingIndicator } from '@/composables/use-loading-indicator.js';
 
 const props = defineProps<{
 	type?: 'button' | 'submit' | 'reset' | 'a' | 'routerLink';
@@ -41,7 +40,6 @@ const props = defineProps<{
 	inline?: boolean;
 	autofocus?: boolean;
 	wait?: boolean;
-	minWait?: number;
 	success?: boolean;
 	danger?: boolean;
 	full?: boolean;
@@ -72,7 +70,6 @@ const emit = defineEmits<{
 }>();
 
 const el = useTemplateRef('el');
-const waiting = useLoadingIndicator(() => props.wait, () => props.minWait ?? 0);
 
 const component = computed(() => {
 	if (props.type === 'a') return 'a';
@@ -86,12 +83,12 @@ const cProps = computed(() => {
 		type: props.type ?? 'button',
 		name: props.name,
 		value: props.value,
-		disabled: props.disabled || waiting.value,
+		disabled: props.disabled || props.wait,
 	};
 });
 
 function guardDisabled(ev: MouseEvent) {
-	if (!props.disabled && !waiting.value) return;
+	if (!props.disabled && !props.wait) return;
 	ev.preventDefault();
 	ev.stopImmediatePropagation();
 }
@@ -99,7 +96,7 @@ function guardDisabled(ev: MouseEvent) {
 onMounted(() => {
 	if (props.autofocus) {
 		nextTick(() => {
-			el.value!.focus();
+			el.value?.focus({ preventScroll: true });
 		});
 	}
 });
@@ -263,7 +260,7 @@ onMounted(() => {
 		cursor: wait !important;
 		opacity: 0.75;
 
-		> .content {
+		&:has(> .waitIndicator > [data-loading-visible]) > .content {
 			opacity: 0;
 		}
 	}
@@ -328,18 +325,23 @@ onMounted(() => {
 .successIndicator { opacity: 0; }
 
 // 弹窗内的操作按钮共享外观，图标工具和透明按钮保留各自用途的尺寸。
+:global(._dialogSurface) .root.transparent:not(.asLike, .iconOnly) {
+	@include dialog.navigationButton;
+}
+
 :global(._dialogSurface) .root:not(.transparent, .asLike, .iconOnly) {
 	@include dialog.button;
 
 	&.primary, &.gradate {
 		@include dialog.primaryButton;
-		color: var(--MI_THEME-panel) !important;
+		color: var(--MI-buttonPrimaryFg, var(--MI_THEME-panel)) !important;
 	}
 	&.danger { color: var(--MI_THEME-error); }
 	&.active:not(.primary, .gradate) { color: var(--MI-dialogInk) !important; }
 	&.small { min-height: 32px; padding: 6px 12px; }
 	&.rounded { padding-inline: 18px; }
 	&.wait { opacity: .75; }
+	&:not(.animated) { transition: none; }
 
 	> .content { white-space: normal; min-width: 0; }
 }

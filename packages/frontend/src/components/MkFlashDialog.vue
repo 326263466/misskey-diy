@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="_buttons" :class="$style.actions">
 				<MkButton small transparent @click="runnerEl?.run()"><i class="ti ti-refresh" aria-hidden="true"></i>{{ i18n.ts._play.restart }}</MkButton>
 				<MkButton small transparent :asLike="flash.isLiked" :aria-label="flash.isLiked ? i18n.ts.unlike : i18n.ts.like" :aria-pressed="flash.isLiked ?? false" :disabled="liking" @click="toggleLike"><i :class="flash.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'" aria-hidden="true"></i>{{ flash.likedCount }}</MkButton>
-				<MkButton small transparent iconOnly :aria-label="i18n.ts.share" :title="i18n.ts.share" @click="shareFlash(flash)"><i class="ti ti-share" aria-hidden="true"></i></MkButton>
+				<MkButton small transparent iconOnly :aria-label="i18n.ts.share" :title="i18n.ts.share" @click="shareFlash(flash)"><i :class="navigationIcons.share" aria-hidden="true"></i></MkButton>
 			</div>
 		</div>
 	</template>
@@ -52,6 +52,7 @@ import MkFlashRunner from '@/components/MkFlashRunner.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { getFlashMenu, shareFlash, toggleFlashLike } from '@/utility/flash-actions.js';
@@ -69,6 +70,8 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
 	(event: 'closed'): void;
+	(event: 'loadError', error: unknown): void;
+	(event: 'loaded', flash: Misskey.entities.Flash): void;
 }>();
 
 const dialogEl = useTemplateRef('dialogEl');
@@ -108,8 +111,12 @@ async function fetchFlash() {
 		// Keep counts and edits in the originating card in sync with the running app.
 		if (props.initialFlash?.id === result.id) Object.assign(props.initialFlash, result);
 		flash.value = props.initialFlash?.id === result.id ? props.initialFlash : result;
+		emit('loaded', flash.value);
 	} catch (err) {
-		if (!closing.value && sequence === request) error.value = err;
+		if (!closing.value && sequence === request) {
+			error.value = err;
+			emit('loadError', err);
+		}
 	} finally {
 		if (sequence === request) loading.value = false;
 	}

@@ -49,11 +49,11 @@ const cards = computed(() => [
 .root { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--MI-cardGap); margin: 0; min-width: 0; }
 .card { min-width: 0; padding: var(--MI-cardPadding); background: var(--MI_THEME-panel); border-radius: var(--MI-cardRadius); }
 .label { display: flex; align-items: center; gap: 7px; color: var(--MI_THEME-fgTransparent); font-size: .95em; }
-.label > i { color: var(--MI_THEME-accent); font-size: 1.15em; }
+.label > i { color: var(--MI_THEME-fgTransparentWeak); font-size: 1.15em; }
 .value { margin: 8px 0; color: var(--MI_THEME-fgHighlighted); font-size: 2.15em; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .unavailable { color: var(--MI_THEME-error); font-size: 1.2em; }
 .growth { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 0; font-size: .875em; color: var(--MI_THEME-fgTransparent); }
-.growth strong { color: var(--MI_THEME-accent); font-variant-numeric: tabular-nums; font-weight: 600; }
+.growth strong { color: var(--MI_THEME-fg); font-variant-numeric: tabular-nums; font-weight: 600; }
 
 @container (max-width: 760px) {
 	.root { grid-template-columns: repeat(2, minmax(0, 1fr)); }

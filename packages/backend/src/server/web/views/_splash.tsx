@@ -3,10 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { resolveBrandIcon } from '@/server/web/branding.js';
+
 export function Splash(props: {
 	icon?: string | null;
 }) {
-	const icon = props.icon?.trim() || '/static-assets/splash.png';
+	const icon = resolveBrandIcon(props.icon);
 
 	return (
 		<div id="splash">

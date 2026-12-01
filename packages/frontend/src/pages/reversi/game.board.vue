@@ -621,7 +621,7 @@ $gap: 4px;
 	transition: border 0.25s ease, opacity 0.25s ease;
 
 	&.boardCell_empty {
-		border: solid 2px var(--MI_THEME-divider);
+		border: solid 2px var(--MI_THEME-divider); // divider-exempt: interactive board cell outline
 	}
 
 	&.boardCell_empty.boardCell_can {
@@ -630,7 +630,7 @@ $gap: 4px;
 	}
 
 	&.boardCell_empty.boardCell_myTurn {
-		border-color: var(--MI_THEME-divider);
+		border-color: var(--MI_THEME-divider); // divider-exempt: interactive board cell outline
 		opacity: 1;
 
 		&.boardCell_can {
@@ -648,7 +648,7 @@ $gap: 4px;
 	}
 
 	&.boardCell_isEnded {
-		border-color: var(--MI_THEME-divider);
+		border-color: var(--MI_THEME-divider); // divider-exempt: interactive board cell outline
 	}
 
 	&.boardCell_none {

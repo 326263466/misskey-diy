@@ -6,34 +6,21 @@
 import { apiUrl } from '@@/js/config.js';
 import { cloudBackup } from '@/preferences/utility.js';
 import { store } from '@/store.js';
-import { alert, waiting } from '@/os.js';
+import { waiting } from '@/os.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { clear } from '@/utility/idb-proxy.js';
 import { $i } from '@/i.js';
-import { prefer } from '@/preferences.js';
-import { i18n } from '@/i18n.js';
 import { encodePushSubscriptionKey } from '@/utility/encode-push-subscription-key.js';
-import { resetUserRemarks } from '@/composables/use-user-remark.js';
 
 export async function signout() {
 	if (!$i) return;
 
-	const done = waiting();
-
-	try {
-		await prefer.flushCloudSync();
-	} catch (err) {
-		done();
-		console.error(err);
-		alert({ type: 'error', title: i18n.ts.somethingHappened });
-		return;
-	}
+	waiting();
 
 	if (store.s.enablePreferencesAutoCloudBackup) {
 		await cloudBackup();
 	}
 
-	resetUserRemarks();
 	localStorage.clear();
 
 	const idbAbortController = new AbortController();

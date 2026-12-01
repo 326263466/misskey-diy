@@ -5,13 +5,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <section ref="rootEl" class="_panelPadding" :class="[$style.root, { _panel: panel }]" :style="docked ? { paddingBlockEnd: `calc(var(--MI-cardPadding) + ${composerHeight}px)` } : undefined" :aria-label="i18n.ts._article.comment" tabindex="-1">
-	<h2 v-if="showHeading" :class="$style.heading">
-		{{ i18n.ts._article.comment }} <span v-if="count != null">{{ count }}</span>
-		<span v-if="showThreads && paginator.items.value.length > 0 && (paginator.fetching.value || paginator.error.value)" :class="$style.headingStatus">
-			<MkLoading v-if="paginator.fetching.value" em/>
-			<button v-else type="button" class="_textButton" :class="$style.retryButton" :disabled="!active || disabled" @click="retry">{{ i18n.ts.retry }}</button>
-		</span>
-	</h2>
+	<div v-if="showHeading || showThreads" :class="$style.toolbar">
+		<h2 v-if="showHeading" :class="$style.heading">
+			{{ i18n.ts._article.comment }} <span v-if="count != null">{{ count }}</span>
+			<span v-if="showThreads && paginator.items.value.length > 0 && (paginator.fetching.value || paginator.error.value)" :class="$style.headingStatus">
+				<MkLoading v-if="paginator.fetching.value" em/>
+				<button v-else type="button" class="_textButton" :class="$style.retryButton" :disabled="!active || disabled" @click="retry">{{ i18n.ts.retry }}</button>
+			</span>
+		</h2>
+		<div v-if="showThreads" :class="$style.sort" role="group" :aria-label="i18n.ts._comment.sort">
+			<button type="button" class="_button" :class="{ [$style.selected]: sort === 'hot' }" :aria-pressed="sort === 'hot'" :disabled="!active || disabled || sortDisabled" @click="changeSort('hot')">{{ i18n.ts._comment.hot }}</button>
+			<button type="button" class="_button" :class="{ [$style.selected]: sort === 'newest' }" :aria-pressed="sort === 'newest'" :disabled="!active || disabled || sortDisabled" @click="changeSort('newest')">{{ i18n.ts._comment.latest }}</button>
+		</div>
+	</div>
 	<Teleport :to="overlayHost ?? 'body'" :disabled="!docked" defer>
 		<div ref="composerEl" :class="{ [$style.composerDock]: docked }" :style="docked ? dockStyle : undefined"><slot name="composer"></slot></div>
 	</Teleport>
@@ -31,6 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
 export const COMMENT_PAGE_SIZE = 10;
+export type CommentSort = 'hot' | 'newest';
 </script>
 
 <script lang="ts" setup generic="T">
@@ -51,14 +58,25 @@ const props = withDefaults(defineProps<{
 	active?: boolean;
 	showThreads?: boolean;
 	composerDocked?: boolean;
+	sort?: CommentSort;
+	sortDisabled?: boolean;
 }>(), {
 	showHeading: true,
 	panel: true,
 	active: true,
 	showThreads: true,
+	sort: 'hot',
 });
 
-const emit = defineEmits<{ (event: 'pageChange'): void }>();
+const emit = defineEmits<{
+	(event: 'pageChange'): void;
+	(event: 'update:sort', sort: CommentSort): void;
+}>();
+
+function changeSort(sort: CommentSort): void {
+	if (!props.active || props.disabled || props.sortDisabled || sort === props.sort) return;
+	emit('update:sort', sort);
+}
 
 function changePage(page: number): void {
 	if (!props.active || props.disabled || props.paginator.fetching.value) return;
@@ -146,7 +164,18 @@ defineSlots<{
 		max-height: max(0px, calc(var(--MI-commentDockMaxHeight) - 16px - var(--MI-dividerWidth) - env(safe-area-inset-bottom, 0px)));
 	}
 }
+.toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
 .heading { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 1.2em; }
+.sort {
+	display: flex;
+	gap: 12px;
+	margin-inline-start: auto;
+	font-size: 13px;
+	color: var(--MI_THEME-fgTransparentWeak);
+	> button { padding: 4px 0; }
+	> .selected { color: var(--MI_THEME-fg); font-weight: 600; }
+	> button:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 3px; }
+}
 .heading > span { color: var(--MI_THEME-fgTransparentWeak); font-size: .85em; font-weight: normal; }
 .headingStatus { display: inline-flex; align-items: center; }
 .retryButton { font: inherit; }

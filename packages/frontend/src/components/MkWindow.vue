@@ -5,16 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <Transition
-	:enterActiveClass="prefer.s.animation ? $style.transition_window_enterActive : ''"
-	:leaveActiveClass="prefer.s.animation ? $style.transition_window_leaveActive : ''"
-	:enterFromClass="prefer.s.animation && !modal ? $style.transition_window_enterFrom : ''"
-	:leaveToClass="prefer.s.animation && !modal ? $style.transition_window_leaveTo : ''"
+	name="_modalMotion" :css="motionDuration > 0" :duration="motionDuration"
 	appear
 	@afterLeave="emit('closed')"
 >
-	<div v-if="showing" ref="rootEl" :class="[$style.root, { [$style.maximized]: maximized, [$style.modal]: modal }]" :role="modal ? 'dialog' : undefined" :aria-modal="modal ? true : undefined" :aria-labelledby="modal ? titleId : undefined" :tabindex="modal ? -1 : undefined">
+	<div v-if="showing" ref="rootEl" :data-admin-presentation="adminPresentation || undefined" :class="[$style.root, { _adminTheme: adminPresentation, [$style.maximized]: maximized, [$style.modal]: modal }]" :role="modal ? 'dialog' : undefined" :aria-modal="modal ? true : undefined" :aria-labelledby="modal ? titleId : undefined" :tabindex="modal ? -1 : undefined">
 		<div v-show="modal" class="_modalBg" :class="$style.backdrop" data-testid="window-backdrop" @click="onBackdropClick" @contextmenu.prevent.stop></div>
-		<div :class="[$style.body, { _dialogSurface: modal }]" class="_shadow" data-popup-boundary @pointerdown="onBodyPointerDown">
+		<div :class="[$style.body, { _dialogSurface: modal }]" class="_shadow _modalMotionContent" data-popup-boundary @pointerdown="onBodyPointerDown">
 			<div ref="headerEl" :class="[$style.header, { [$style.mini]: mini }]" @contextmenu.prevent.stop="onContextmenu">
 				<span :class="$style.headerLeft">
 					<template v-if="!minimized">
@@ -33,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button v-else-if="canResize && !modal && !maximized" v-tooltip="i18n.ts.windowMinimize" class="_button" :class="$style.headerButton" :aria-label="i18n.ts.windowMinimize" @click="minimize()"><i class="ti ti-minimize"></i></button>
 					<button v-if="canResize && !modal && maximized" v-tooltip="i18n.ts.windowRestore" class="_button" :class="$style.headerButton" :aria-label="i18n.ts.windowRestore" @click="unMaximize()"><i class="ti ti-picture-in-picture"></i></button>
 					<button v-else-if="canResize && !modal && !maximized && !minimized" v-tooltip="i18n.ts.windowMaximize" class="_button" :class="$style.headerButton" :aria-label="i18n.ts.windowMaximize" @click="maximize()"><i class="ti ti-rectangle"></i></button>
-					<button v-if="closeButton" v-tooltip="i18n.ts.close" class="_button" :class="$style.headerButton" :aria-label="i18n.ts.close" @click="close()"><i class="ti ti-x"></i></button>
+					<MkCloseButton v-if="closeButton" v-tooltip="i18n.ts.close" :class="$style.headerButton" @click="close()"/>
 				</span>
 			</div>
 			<div :class="$style.content">
@@ -55,14 +52,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { useAdminPresentation } from '@/admin/context.js';
+import MkCloseButton from '@/components/MkCloseButton.vue';
 import { onBeforeUnmount, onMounted, provide, useId, useTemplateRef, ref, watch } from 'vue';
+import { useModalMotion } from '@/composables/use-modal-motion.js';
 import { usePopupDismissal } from '@/composables/use-popup-dismissal.js';
 import type { MenuItem } from '@/types/menu.js';
 import { elementContains } from '@/utility/element-contains.js';
 import { focusTrap } from '@/utility/focus-trap.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
-import { prefer } from '@/preferences.js';
 
 type WindowButton = {
 	title: string;
@@ -71,6 +70,7 @@ type WindowButton = {
 	highlighted?: boolean;
 };
 
+const motionDuration = useModalMotion();
 const minHeight = 50;
 const minWidth = 250;
 
@@ -140,6 +140,7 @@ const props = withDefaults(defineProps<{
 	buttonsRight: () => [],
 });
 
+const adminPresentation = useAdminPresentation();
 const emit = defineEmits<{
 	(ev: 'closed'): void;
 }>();
@@ -167,7 +168,16 @@ let unResizedLeft = '';
 let unResizedWidth = '';
 let unResizedHeight = '';
 
+function releaseModalFocus(restoreFocus = false) {
+	if (!releaseFocusTrap) return;
+	releaseFocusTrap();
+	releaseFocusTrap = null;
+	if (restoreFocus && focusBeforeModal?.isConnected) focusBeforeModal.focus({ preventScroll: true });
+	focusBeforeModal = null;
+}
+
 function close() {
+	releaseModalFocus(true);
 	showing.value = false;
 }
 
@@ -563,16 +573,14 @@ onMounted(() => {
 
 	// 他のウィンドウ内のボタンなどを押してこのウィンドウが開かれた場合、親が最前面になろうとするのでそれに隠されないようにする
 	top();
-	watch([() => props.modal, showing], ([modal, showing]) => {
-		if (modal && showing && rootEl.value != null) {
+	watch(() => props.modal, modal => {
+		if (modal && showing.value && rootEl.value != null) {
 			if (releaseFocusTrap != null) return;
 			focusBeforeModal = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null;
 			releaseFocusTrap = focusTrap(rootEl.value).release;
 			if (!rootEl.value.contains(window.document.activeElement)) rootEl.value.focus({ preventScroll: true });
 		} else {
-			releaseFocusTrap?.();
-			releaseFocusTrap = null;
-			if (!showing && focusBeforeModal?.isConnected) focusBeforeModal.focus({ preventScroll: true });
+			releaseModalFocus();
 		}
 	}, { immediate: true, flush: 'post' });
 
@@ -580,7 +588,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-	releaseFocusTrap?.();
+	releaseModalFocus(true);
 	window.removeEventListener('resize', onBrowserResize);
 });
 
@@ -592,17 +600,6 @@ defineExpose({
 <style lang="scss" module>
 @use '@/styles/window-header.scss' as window-header;
 @use '@/styles/dialog.scss' as dialog;
-
-.transition_window_enterActive,
-.transition_window_leaveActive {
-	transition: opacity 0.2s, transform 0.2s !important;
-}
-.transition_window_enterFrom,
-.transition_window_leaveTo {
-	pointer-events: none;
-	opacity: 0;
-	transform: scale(0.9);
-}
 
 .root {
 	// universal.vueとかで直接--MI-stickyBottomが定義されていたりするのでリセット
@@ -671,7 +668,7 @@ defineExpose({
 	height: var(--height);
 	width: var(--height);
 
-	&:hover {
+	&:not(:global(._popupClose)):hover {
 		color: var(--MI_THEME-fgHighlighted);
 	}
 

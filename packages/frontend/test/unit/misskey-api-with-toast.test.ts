@@ -57,18 +57,18 @@ test('排队调用显式传入凭证时，两层提示包装器都保留该凭�
 });
 
 test.each([
-	['chat/rooms/create', () => i18n.ts._chat.roomCreated],
-	['chat/rooms/update', () => i18n.ts.saved],
-	['chat/rooms/delete', () => i18n.ts._chat.roomDeleted],
-	['chat/rooms/join', () => i18n.ts._chat.roomJoined],
-	['chat/rooms/leave', () => i18n.ts._chat.roomLeft],
-	['chat/rooms/members/update', () => i18n.ts.saved],
-	['chat/rooms/members/delete', () => i18n.ts._chat.memberRemoved],
-] as const)('%s 成功后显示简短反馈，失败不显示成功', async (endpoint, message) => {
+	'chat/rooms/create',
+	'chat/rooms/update',
+	'chat/rooms/delete',
+	'chat/rooms/join',
+	'chat/rooms/leave',
+	'chat/rooms/mute',
+	'chat/rooms/members/update',
+	'chat/rooms/members/delete',
+] as const)('%s relies on the updated room state and only announces errors', async endpoint => {
 	mocks.api.mockResolvedValueOnce({});
 	await misskeyApiWithErrorToast(endpoint, {} as never);
-	expect(mocks.toast).toHaveBeenCalledExactlyOnceWith(message(), 'success');
-	mocks.toast.mockClear();
+	expect(mocks.toast).not.toHaveBeenCalled();
 	mocks.api.mockRejectedValueOnce(new Error('failed'));
 	await expect(misskeyApiWithErrorToast(endpoint, {} as never)).rejects.toThrow('failed');
 	expect(mocks.toast).toHaveBeenCalledExactlyOnceWith(i18n.ts.somethingHappened, 'error');

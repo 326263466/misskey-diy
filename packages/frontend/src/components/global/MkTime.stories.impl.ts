@@ -8,9 +8,10 @@ import { expect } from '@storybook/test';
 import type { StoryObj } from '@storybook/vue3';
 import MkTime from './MkTime.vue';
 import { i18n } from '@/i18n.js';
-import { dateTimeFormat } from '@@/js/intl-const.js';
+import { dateTimeFormat, dateTimeMinuteFormat, timeOnlyMinuteFormat } from '@@/js/intl-const.js';
 const now = new Date('2023-04-01T00:00:00.000Z');
 const future = new Date('2024-04-01T00:00:00.000Z');
+const oneHourFuture = new Date(now.getTime() + 3600000);
 const oneHourAgo = new Date(now.getTime() - 3600000);
 const oneDayAgo = new Date(now.getTime() - 86400000);
 const oneWeekAgo = new Date(now.getTime() - 604800000);
@@ -49,7 +50,7 @@ export const Empty = {
 export const RelativeFuture = {
 	...Empty,
 	async play({ canvasElement }) {
-		await expect(canvasElement).toHaveTextContent(i18n.tsx._timeIn.years({ n: 1 })); // n (1) = future (2024) - now (2023)
+		await expect(canvasElement.querySelector('time')?.textContent).toBe(i18n.tsx._timeIn.years({ n: 1 }));
 	},
 	args: {
 		...Empty.args,
@@ -70,15 +71,37 @@ export const AbsoluteFuture = {
 } satisfies StoryObj<typeof MkTime>;
 export const DetailFuture = {
 	...Empty,
-	async play(context) {
-		await AbsoluteFuture.play(context);
-		await expect(context.canvasElement).toHaveTextContent(' (');
-		await RelativeFuture.play(context);
-		await expect(context.canvasElement).toHaveTextContent(')');
+	async play({ canvasElement }) {
+		await expect(canvasElement.querySelector('time')?.textContent).toBe(`${dateTimeFormat.format(future)} (${i18n.tsx._timeIn.years({ n: 1 })})`);
 	},
 	args: {
 		...Empty.args,
 		time: future,
+		origin: now,
+		mode: 'detail',
+	},
+} satisfies StoryObj<typeof MkTime>;
+export const RelativeOneHourFuture = {
+	...Empty,
+	async play({ canvasElement }) {
+		await expect(canvasElement.querySelector('time')?.textContent).toBe(i18n.tsx._timeIn.hours({ n: 1 }));
+	},
+	args: {
+		...Empty.args,
+		time: oneHourFuture,
+		origin: now,
+		mode: 'relative',
+	},
+} satisfies StoryObj<typeof MkTime>;
+export const DetailOneHourFuture = {
+	...Empty,
+	async play({ canvasElement }) {
+		await expect(canvasElement.querySelector('time')?.textContent).toBe(`${dateTimeFormat.format(oneHourFuture)} (${i18n.tsx._timeIn.hours({ n: 1 })})`);
+	},
+	args: {
+		...Empty.args,
+		time: oneHourFuture,
+		origin: now,
 		mode: 'detail',
 	},
 } satisfies StoryObj<typeof MkTime>;
@@ -104,6 +127,45 @@ export const AbsoluteNow = {
 		time: now,
 		origin: now,
 		mode: 'absolute',
+	},
+} satisfies StoryObj<typeof MkTime>;
+export const ContentDetailMinutes = {
+	...Empty,
+	async play({ canvasElement }) {
+		const time = canvasElement.querySelector('time');
+		await expect(time?.textContent).toBe(dateTimeMinuteFormat.format(now));
+		await expect(time).toHaveAttribute('title', dateTimeFormat.format(now));
+		await expect(time).toHaveAttribute('datetime', now.toISOString());
+	},
+	args: {
+		...Empty.args,
+		time: now,
+		mode: 'absolute',
+		precision: 'minute',
+	},
+} satisfies StoryObj<typeof MkTime>;
+export const ChatToday = {
+	...ContentDetailMinutes,
+	async play({ canvasElement }) {
+		const time = canvasElement.querySelector('time');
+		await expect(time?.textContent).toBe(timeOnlyMinuteFormat.format(now));
+		await expect(time).toHaveAttribute('title', dateTimeFormat.format(now));
+		await expect(time).toHaveAttribute('datetime', now.toISOString());
+	},
+	args: {
+		...ContentDetailMinutes.args,
+		origin: now,
+		omitDateIfToday: true,
+	},
+} satisfies StoryObj<typeof MkTime>;
+export const ChatPreviousDay = {
+	...ChatToday,
+	async play({ canvasElement }) {
+		await expect(canvasElement.querySelector('time')?.textContent).toBe(dateTimeMinuteFormat.format(oneDayAgo));
+	},
+	args: {
+		...ChatToday.args,
+		time: oneDayAgo,
 	},
 } satisfies StoryObj<typeof MkTime>;
 export const DetailNow = {
@@ -202,7 +264,7 @@ export const DetailOneDayAgo = {
 export const RelativeOneWeekAgo = {
 	...Empty,
 	async play({ canvasElement }) {
-		await expect(canvasElement).toHaveTextContent(i18n.tsx._ago.weeksAgo({ n: 1 }));
+		await expect(canvasElement.querySelector('time')?.textContent).toBe(i18n.tsx._ago.weeksAgo({ n: 1 }));
 	},
 	args: {
 		...Empty.args,
@@ -225,11 +287,8 @@ export const AbsoluteOneWeekAgo = {
 } satisfies StoryObj<typeof MkTime>;
 export const DetailOneWeekAgo = {
 	...Empty,
-	async play(context) {
-		await AbsoluteOneWeekAgo.play(context);
-		await expect(context.canvasElement).toHaveTextContent(' (');
-		await RelativeOneWeekAgo.play(context);
-		await expect(context.canvasElement).toHaveTextContent(')');
+	async play({ canvasElement }) {
+		await expect(canvasElement.querySelector('time')?.textContent).toBe(`${dateTimeFormat.format(oneWeekAgo)} (${i18n.tsx._ago.weeksAgo({ n: 1 })})`);
 	},
 	args: {
 		...Empty.args,
@@ -241,7 +300,7 @@ export const DetailOneWeekAgo = {
 export const RelativeOneMonthAgo = {
 	...Empty,
 	async play({ canvasElement }) {
-		await expect(canvasElement).toHaveTextContent(i18n.tsx._ago.monthsAgo({ n: 1 }));
+		await expect(canvasElement.querySelector('time')?.textContent).toBe(i18n.tsx._ago.monthsAgo({ n: 1 }));
 	},
 	args: {
 		...Empty.args,
@@ -264,11 +323,8 @@ export const AbsoluteOneMonthAgo = {
 } satisfies StoryObj<typeof MkTime>;
 export const DetailOneMonthAgo = {
 	...Empty,
-	async play(context) {
-		await AbsoluteOneMonthAgo.play(context);
-		await expect(context.canvasElement).toHaveTextContent(' (');
-		await RelativeOneMonthAgo.play(context);
-		await expect(context.canvasElement).toHaveTextContent(')');
+	async play({ canvasElement }) {
+		await expect(canvasElement.querySelector('time')?.textContent).toBe(`${dateTimeFormat.format(oneMonthAgo)} (${i18n.tsx._ago.monthsAgo({ n: 1 })})`);
 	},
 	args: {
 		...Empty.args,
@@ -280,7 +336,7 @@ export const DetailOneMonthAgo = {
 export const RelativeOneYearAgo = {
 	...Empty,
 	async play({ canvasElement }) {
-		await expect(canvasElement).toHaveTextContent(i18n.tsx._ago.yearsAgo({ n: 1 }));
+		await expect(canvasElement.querySelector('time')?.textContent).toBe(i18n.tsx._ago.yearsAgo({ n: 1 }));
 	},
 	args: {
 		...Empty.args,
@@ -303,11 +359,8 @@ export const AbsoluteOneYearAgo = {
 } satisfies StoryObj<typeof MkTime>;
 export const DetailOneYearAgo = {
 	...Empty,
-	async play(context) {
-		await AbsoluteOneYearAgo.play(context);
-		await expect(context.canvasElement).toHaveTextContent(' (');
-		await RelativeOneYearAgo.play(context);
-		await expect(context.canvasElement).toHaveTextContent(')');
+	async play({ canvasElement }) {
+		await expect(canvasElement.querySelector('time')?.textContent).toBe(`${dateTimeFormat.format(oneYearAgo)} (${i18n.tsx._ago.yearsAgo({ n: 1 })})`);
 	},
 	args: {
 		...Empty.args,

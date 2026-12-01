@@ -161,11 +161,9 @@ async function saveAntenna() {
 
 	if (initialAntenna.id == null) {
 		const res = await os.apiWithDialog('antennas/create', antennaData);
-		os.toast(i18n.ts.created, 'success');
 		emit('created', res);
 	} else {
 		const res = await os.apiWithDialog('antennas/update', { ...antennaData, antennaId: initialAntenna.id });
-		os.toast(i18n.ts.saved, 'success');
 		emit('updated', res);
 	}
 }
@@ -184,7 +182,6 @@ async function deleteAntenna() {
 		antennaId: initialAntenna.id,
 	});
 
-	os.toast(i18n.ts.deleteSucceeded, 'success');
 	emit('deleted');
 }
 

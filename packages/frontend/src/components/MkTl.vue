@@ -31,6 +31,7 @@ export type TlEvent<E = any> = {
 
 <script lang="ts" setup generic="T extends unknown">
 import { computed } from 'vue';
+import { dateTimeFormat } from '@@/js/intl-const.js';
 
 const props = withDefaults(defineProps<{
 	events: TlEvent<T>[];
@@ -44,11 +45,9 @@ const events = computed(() => {
 });
 
 function getDateText(dateInstance: Date) {
-	const year = dateInstance.getFullYear();
-	const month = dateInstance.getMonth() + 1;
-	const date = dateInstance.getDate();
-	const hour = dateInstance.getHours();
-	return `${year.toString()}/${month.toString()}/${date.toString()} ${hour.toString().padStart(2, '0')}:00:00`;
+	const date = new Date(dateInstance.getTime());
+	date.setMinutes(0, 0, 0);
+	return dateTimeFormat.format(date);
 }
 
 type TlItem<T> = ({

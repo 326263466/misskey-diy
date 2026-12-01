@@ -9,12 +9,17 @@ import type { StoryObj } from '@storybook/vue3';
 import { HttpResponse, http } from 'msw';
 import { action } from 'storybook/actions';
 import coverImage from '../../assets/fedi.jpg';
+import { channel } from '../../.storybook/fakes.js';
 import { commonHandlers } from '../../.storybook/mocks.js';
 import MkChannelPicker from './MkChannelPicker.vue';
 
-const descriptions = ['交流社区动态与使用心得', '分享旅行、街头与日常的摄影作品', '记录生活中的小事与发现', null, '这一行较长的介绍用于展示窄面板内的省略效果，让频道名称和统计仍然清楚可读'];
+const descriptions = ['交流社区动态与使用心得', '分享旅行、街头与日常的摄影作品', '记录生活中的小事与发现', null, '这一行较长的介绍用于展示窄面板内的省略效果，让圈子名称和统计仍然清楚可读'];
 const channels = ['Misskey', 'Photography', '日常', 'Vue', '今日の小さな発見をみんなにシェアするチャンネル'].map((name, index) => ({
-	id: `channel-${index}`,
+	...channel(`channel-${index}`, name),
+	listingType: index === 2 ? 'exclusive' : index === 3 ? 'paid' : 'free',
+	canPost: index < 2 || index === 4,
+	canRead: index < 2 || index === 4,
+	admissionPrice: index === 3 ? 10 : null,
 	name,
 	createdAt: '2026-01-01T00:00:00.000Z',
 	lastNotedAt: null,

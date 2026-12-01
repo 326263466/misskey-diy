@@ -14,13 +14,13 @@ import { paginationParams, paginationResponse } from '@/server/api/pagination-re
 const response = paginationResponse({ type: 'array', optional: false, nullable: false, items: productSchema });
 
 export const meta = {
-	tags: ['products'], requireCredential: true, kind: 'read:account',
+	tags: ['products'], requireCredential: false, kind: 'read:account',
 	limit: { duration: 60000, max: 120 },
 	res: {
 		...response,
 		properties: {
 			...response.properties,
-			points: { type: 'number', optional: false, nullable: false },
+			points: { type: 'number', optional: false, nullable: true },
 			categories: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
 		},
 	},
@@ -45,7 +45,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private userEntityService: UserEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const result = await this.catalogService.list(me.id, ps);
+			const result = await this.catalogService.list(me?.id ?? null, ps);
 			return { ...result, items: await packProducts(result.items, this.catalogService, this.userEntityService, me) };
 		});
 	}

@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { isIPv4 } from 'node:net';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
 import {
@@ -51,9 +52,14 @@ export class WebAuthnService {
 
 	@bindThis
 	public getRelyingParty(): { origin: string; rpId: string; rpName: string; rpIcon?: string; } {
+		const url = new URL(this.config.url);
+		// Browsers accept localhost for local WebAuthn ceremonies but reject numeric RP IDs.
+		if (url.hostname === '[::1]' || (isIPv4(url.hostname) && url.hostname.startsWith('127.'))) {
+			url.hostname = 'localhost';
+		}
 		return {
-			origin: this.config.url,
-			rpId: this.config.hostname,
+			origin: url.origin,
+			rpId: url.hostname,
 			rpName: this.meta.name ?? this.config.host,
 			rpIcon: this.meta.iconUrl ?? undefined,
 		};

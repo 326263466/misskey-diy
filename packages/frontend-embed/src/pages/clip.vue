@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<a :href="url" :class="$style.instanceIconLink" target="_blank" rel="noopener noreferrer">
 					<img
 						:class="$style.instanceIcon"
-						:src="serverMetadata.iconUrl || '/favicon.ico'"
+						:src="instanceIconUrl"
 					/>
 				</a>
 			</div>
@@ -41,6 +41,7 @@ import { ref, computed, inject, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { scrollToTop } from '@@/js/scroll.js';
 import { url, instanceName } from '@@/js/config.js';
+import { resolveInstanceIconUrl } from '@@/js/instance-branding.js';
 import { isLink } from '@@/js/is-link.js';
 import { defaultEmbedParams } from '@@/js/embed-page.js';
 import type { Paging } from '@/components/EmPagination.vue';
@@ -59,6 +60,7 @@ const props = defineProps<{
 const embedParams = inject(DI.embedParams, defaultEmbedParams);
 
 const serverMetadata = inject(DI.serverMetadata)!;
+const instanceIconUrl = computed(() => resolveInstanceIconUrl(serverMetadata.iconUrl));
 
 const serverContext = inject(DI.serverContext)!;
 

@@ -298,7 +298,6 @@ function chooseUploadFolder() {
 	selectDriveFolder(null).then(async ({ canceled, folders }) => {
 		if (canceled) return;
 		prefer.commit('uploadFolder', folders[0] ? folders[0].id : null);
-		os.toast(i18n.ts.saved, 'success');
 		if (prefer.s.uploadFolder) {
 			uploadFolder.value = await misskeyApi('drive/folders/show', {
 				folderId: prefer.s.uploadFolder,

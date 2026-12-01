@@ -17,6 +17,7 @@ export const navigationIcons = {
 	creatorCenter: 'ti ti-feather',
 	notifications: 'ti ti-bell-ringing',
 	search: 'ti ti-search',
+	share: 'ti ti-corner-up-right',
 	announcements: 'ti ti-speakerphone',
 	communityRanking: 'ti ti-trophy',
 	settings: 'ti ti-settings',

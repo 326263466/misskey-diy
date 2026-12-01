@@ -4,6 +4,7 @@
  */
 
 import MkResult from './MkResult.vue';
+import NotFound from '@/pages/not-found.vue';
 import type { StoryObj } from '@storybook/vue3';
 export const Default = {
 	render(args) {
@@ -41,6 +42,26 @@ export const emptyWithNoText = {
 		text: undefined,
 	},
 } satisfies StoryObj<typeof MkResult>;
+export const NarrowContainer = {
+	...Default,
+	render(args) {
+		return {
+			components: { MkResult },
+			setup: () => ({ args }),
+			template: '<div style="width: 200px;"><MkResult v-bind="args" /></div>',
+		};
+	},
+} satisfies StoryObj<typeof MkResult>;
+export const DialogContainer = {
+	...Default,
+	render(args) {
+		return {
+			components: { MkResult },
+			setup: () => ({ args }),
+			template: '<div style="width: min(352px, calc(100vw - 64px));"><MkResult v-bind="args" style="padding: 0; min-height: min(144px, 28dvh);" static /></div>',
+		};
+	},
+} satisfies StoryObj<typeof MkResult>;
 export const pageEmpty = {
 	...Default,
 	args: {
@@ -73,14 +94,9 @@ export const notFound = {
 	},
 } satisfies StoryObj<typeof MkResult>;
 export const pageNotFound = {
-	...notFound,
-	args: {
-		...notFound.args,
-		text: undefined,
-		page: true,
-	},
+	render: () => ({ components: { NotFound }, template: '<NotFound/>' }),
 	parameters: {
-		layout: 'padded',
+		layout: 'fullscreen',
 	},
 } satisfies StoryObj<typeof MkResult>;
 export const errorType = {

@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { createApp, defineAsyncComponent, markRaw } from 'vue';
+import { createApp, defineAsyncComponent, markRaw, watch } from 'vue';
 import { ui } from '@@/js/config.js';
 import * as Misskey from 'misskey-js';
 import { common } from './common.js';
+import UiDocument from '@/ui/document.vue';
 import type { Component } from 'vue';
 import type { Keymap } from '@/utility/hotkey.js';
 import { i18n } from '@/i18n.js';
@@ -33,7 +34,7 @@ import { isBirthday } from '@/utility/is-birthday.js';
 import { initializeUserStatisticsSync } from '@/composables/use-user-statistics.js';
 import { globalEvents } from '@/events.js';
 import { isChatConversationViewing } from '@/utility/chat-conversations.js';
-import { readPostComposerSession } from '@/utility/post-composer-session.js';
+import { consumeAuthenticationRequest, openAuthentication } from '@/utility/authentication-dialog.js';
 
 export async function mainBoot() {
 	const { isClientUpdated } = await common(async () => {
@@ -61,19 +62,23 @@ export async function mainBoot() {
 				break;
 			default:
 				rootComponent = await import('@/ui/universal.vue').then(x => x.default);
+				{
+					const sidebarReady = import('@/utility/home-sidebar.js').then(({ prepareHomeSidebar }) => prepareHomeSidebar());
+					if (mainRouter.currentRoute.value.name === 'index' || mainRouter.currentRoute.value.path === '/timeline') await sidebarReady;
+				}
 				break;
 		}
 
-		return createApp(rootComponent);
+		return createApp(UiDocument, { shell: rootComponent, router: mainRouter });
 	});
+
+	watch(() => mainRouter.currentRef.value._parsedRoute.fullPath, fullPath => {
+		consumeAuthenticationRequest(fullPath, $i != null, path => mainRouter.replaceByPath(path), mode => { void openAuthentication(mode); });
+	}, { immediate: true });
 
 	if (!$i && !instance.loginRequired) useStream();
 	reactionPicker.init();
 	emojiPicker.init();
-	if ($i) {
-		const savedComposer = readPostComposerSession($i.id);
-		if (savedComposer) void post({ ...savedComposer.props, resumeDraft: savedComposer.draft, initialMinimized: savedComposer.minimized });
-	}
 	if ($i || !instance.loginRequired) initializeUserStatisticsSync();
 
 	if (isClientUpdated && $i) {
@@ -197,7 +202,6 @@ export async function mainBoot() {
 		if ($i.followersCount >= 500) claimAchievement('followers500');
 		if ($i.followersCount >= 1000) claimAchievement('followers1000');
 
-		const createdAt = new Date($i.createdAt);
 		const createdAtThreeYearsLater = new Date($i.createdAt);
 		createdAtThreeYearsLater.setFullYear(createdAtThreeYearsLater.getFullYear() + 3);
 		if (now >= createdAtThreeYearsLater) {
@@ -285,16 +289,6 @@ export async function mainBoot() {
 		//	}
 		//}
 		//miLocalStorage.setItem('lastUsed', Date.now().toString());
-
-		const latestDonationInfoShownAt = miLocalStorage.getItem('latestDonationInfoShownAt');
-		const neverShowDonationInfo = miLocalStorage.getItem('neverShowDonationInfo');
-		if (neverShowDonationInfo !== 'true' && (createdAt.getTime() < (Date.now() - (1000 * 60 * 60 * 24 * 3))) && !window.location.pathname.startsWith('/miauth')) {
-			if (latestDonationInfoShownAt == null || (Number(latestDonationInfoShownAt) < (Date.now() - (1000 * 60 * 60 * 24 * 30)))) {
-				const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkDonation.vue')), {}, {
-					closed: () => dispose(),
-				});
-			}
-		}
 
 		if (store.s.realtimeMode) {
 			const stream = useStream();

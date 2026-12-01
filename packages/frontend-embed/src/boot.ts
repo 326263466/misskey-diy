@@ -13,14 +13,14 @@ if (import.meta.env.DEV) {
 }
 
 import '@/style.scss';
-import { createApp, defineAsyncComponent } from 'vue';
+import { createApp } from 'vue';
 import defaultLightTheme from '@@/themes/l-light.json5';
 import defaultDarkTheme from '@@/themes/d-dark.json5';
 import { MediaProxy } from '@@/js/media-proxy.js';
 import { storeBootloaderErrors } from '@@/js/store-boot-errors';
 import { initializeImageFade } from '@@/js/image-fade.js';
 import { applyTheme, assertIsTheme } from '@/theme.js';
-import { fetchCustomEmojis } from '@/custom-emojis.js';
+import EmbedUi from '@/ui.vue';
 import { DI } from '@/di.js';
 import { serverMetadata } from '@/server-metadata.js';
 import { url, version, lang } from '@@/js/config.js';
@@ -97,13 +97,7 @@ function setIframeIdHandler(event: MessageEvent) {
 
 window.addEventListener('message', setIframeIdHandler);
 
-try {
-	await fetchCustomEmojis();
-} catch (err) { /* empty */ }
-
-const app = createApp(
-	defineAsyncComponent(() => import('@/ui.vue')),
-);
+const app = createApp(EmbedUi);
 
 app.provide(DI.mediaProxy, new MediaProxy(serverMetadata, url));
 
@@ -139,8 +133,6 @@ app.mount(rootEl);
 window.onerror = null;
 window.onunhandledrejection = null;
 
-removeSplash();
-
 //#region Self-XSS 対策メッセージ
 console.log(
 	`%c${i18n.ts._selfXssPrevention.warning}`,
@@ -161,16 +153,3 @@ console.log(
 );
 console.log(i18n.tsx._selfXssPrevention.description3({ link: 'https://misskey-hub.net/docs/for-users/resources/self-xss/' }));
 //#endregion
-
-function removeSplash() {
-	const splash = window.document.getElementById('splash');
-	if (splash) {
-		splash.style.opacity = '0';
-		splash.style.pointerEvents = 'none';
-
-		// transitionendイベントが発火しない場合があるため
-		window.setTimeout(() => {
-			splash.remove();
-		}, 1000);
-	}
-}

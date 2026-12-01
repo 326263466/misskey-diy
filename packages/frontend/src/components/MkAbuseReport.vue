@@ -36,22 +36,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<tr v-if="table">
 		<td class="_adminTableMain">
-			<div class="_adminTableIdentity">
-				<MkAvatar v-if="report.targetUser" :user="report.targetUser" :link="false" class="_adminTableAvatar"/>
-				<span class="_adminTableText" :title="targetAccount">{{ targetAccount }}</span>
-			</div>
+			<button type="button" class="_button _textButton _adminTableIdentity" aria-haspopup="dialog" @click="showDetails">
+				<MkAvatar v-if="report.targetUser" :user="report.targetUser" imageOnly class="_adminTableAvatar"/>
+				<span class="_adminTableText">{{ targetAccount }}</span>
+			</button>
 		</td>
 		<td><span class="_adminTableStatus" :style="{ '--admin-statusColor': resolved ? 'var(--MI_THEME-fgTransparentWeak)' : 'var(--MI_THEME-warn)' }">{{ statusLabel }}</span></td>
-		<td class="_adminTableMain"><span class="_adminTableText" :title="summary">{{ summary || i18n.ts._abuseUserReport.noDescription }}</span></td>
-		<td><span class="_adminTableText" :title="report.reporter ? `@${report.reporter.username}${report.reporter.host ? '@' + report.reporter.host : ''}` : report.reporterId"><MkAcct v-if="report.reporter" :user="report.reporter"/><template v-else>#{{ report.reporterId }}</template></span></td>
+		<td class="_adminTableMain"><span class="_adminTableText">{{ summary || i18n.ts._abuseUserReport.noDescription }}</span></td>
+		<td><span class="_adminTableText"><MkAcct v-if="report.reporter" :user="report.reporter"/><template v-else>#{{ report.reporterId }}</template></span></td>
 		<td><MkTime :time="report.createdAt" mode="absolute"/></td>
 		<td class="_adminTableActions">
 			<div class="_adminTableTools">
-				<button type="button" class="_button _textButton" @click="showDetails($event)">
-					 {{ i18n.ts.details }}
-				</button>
-				<button type="button" class="_button _textButton" @click="copyToClipboard(report.id)">{{ i18n.ts.copy }} ID</button>
-				<button type="button" class="_button _textButton" @click="copyReport">{{ i18n.ts.copy }} JSON</button>
+				<button v-if="!resolved" type="button" class="_button _textButton" :disabled="moderating" aria-haspopup="dialog" @click="resolve()">{{ i18n.ts._abuseUserReport.resolve }}</button>
+				<button v-if="report.targetUser?.host != null && !forwarded" type="button" class="_button _textButton" :disabled="moderating" @click="forward">{{ i18n.ts._abuseUserReport.forward }}</button>
+				<span v-if="resolved && (report.targetUser?.host == null || forwarded)" class="_adminTableSecondary">—</span>
 			</div>
 		</td>
 	</tr>
@@ -138,6 +136,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkButton :disabled="forwarded || moderating" :wait="forwarding" primary @click="forward"><i class="ti ti-corner-up-right"></i> {{ forwarded ? i18n.ts._abuseUserReport.forwarded : i18n.ts._abuseUserReport.forward }}</MkButton>
 						<button v-tooltip:dialog="i18n.ts._abuseUserReport.forwardDescription" type="button" class="_button _iconButton" :aria-label="i18n.ts._abuseUserReport.forwardDescription" style="color: var(--MI_THEME-accent);"><i class="ti ti-help-circle" aria-hidden="true"></i></button>
 					</template>
+					<button type="button" class="_button _iconButton" :class="$style.more" :aria-label="i18n.ts.more" aria-haspopup="menu" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 				</div>
 			</div>
 		</component>
@@ -174,6 +173,7 @@ const emit = defineEmits<{
 const detailsOpen = ref(false);
 const pageActive = inject(DI.pageActive, ref(true));
 const componentActive = ref(true);
+let disposed = false;
 let detailsFocusTarget: HTMLElement | null = null;
 
 function showDetails(event: PointerEvent) {
@@ -207,6 +207,7 @@ onDeactivated(() => {
 });
 
 onBeforeUnmount(() => {
+	disposed = true;
 	if (!detailsOpen.value || !pageActive.value || !componentActive.value) return;
 	const table = detailsFocusTarget?.closest('table');
 	const page = detailsFocusTarget?.closest('._pageBody');
@@ -286,10 +287,24 @@ function saveModerationNote(value: string): Promise<unknown> {
 	});
 }
 
-async function resolve(decision: 'accept' | 'reject' | null) {
+async function resolve(decision?: 'accept' | 'reject' | null) {
 	if (resolved.value || moderating.value) return;
 	resolving.value = true;
 	try {
+		if (decision === undefined) {
+			const choice = await os.select({
+				admin: true,
+				title: `${i18n.ts._abuseUserReport.resolve} · ${targetAccount.value}`,
+				text: summary.value,
+				items: [
+					{ value: 'accept', label: i18n.ts._abuseUserReport.accept },
+					{ value: 'reject', label: i18n.ts._abuseUserReport.reject },
+					{ value: 'other', label: i18n.ts.other },
+				] as const,
+			});
+			if (choice.canceled || choice.result == null || disposed || !pageActive.value || !componentActive.value || resolved.value) return;
+			decision = choice.result === 'other' ? null : choice.result;
+		}
 		await os.apiWithDialog('admin/resolve-abuse-user-report', {
 			reportId: props.report.id,
 			resolvedAs: decision,
@@ -308,6 +323,13 @@ async function forward() {
 	if (props.report.targetUser?.host == null || forwarded.value || moderating.value) return;
 	forwarding.value = true;
 	try {
+		const { canceled } = await os.confirm({
+			admin: true,
+			type: 'question',
+			title: `${i18n.ts._abuseUserReport.forward} · ${targetAccount.value}`,
+			text: i18n.ts._abuseUserReport.forwardDescription,
+		});
+		if (canceled || disposed || !pageActive.value || !componentActive.value || forwarded.value) return;
 		await os.apiWithDialog('admin/forward-abuse-user-report', { reportId: props.report.id });
 		forwardedLocally.value = true;
 	} catch {

@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.body">
 		<div :class="$style.top">
 			<button v-tooltip.right="instance.name ?? i18n.ts.instance" class="_button" :class="$style.instance" :aria-label="instance.name ?? i18n.ts.instance" @click="openInstanceMenu">
-				<img :src="instance.iconUrl || '/favicon.ico'" alt="" :class="$style.instanceIcon" style="view-transition-name: navbar-serverIcon;"/>
+				<img :src="instanceIconUrl" alt="" loading="eager" fetchpriority="high" data-image-fade="off" :class="$style.instanceIcon" style="view-transition-name: navbar-serverIcon;"/>
 			</button>
 			<button v-if="!iconOnly" v-tooltip.right="i18n.ts.realtimeMode" class="_button" :class="[$style.realtimeMode, store.r.realtimeMode.value ? $style.on : null]" :aria-label="i18n.ts.realtimeMode" :aria-pressed="store.r.realtimeMode.value" @click="toggleRealtimeMode">
 				<i v-if="store.r.realtimeMode.value" class="ti ti-bolt ti-fw"></i>
@@ -66,9 +66,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i v-if="store.r.realtimeMode.value" class="ti ti-bolt ti-fw"></i>
 				<i v-else class="ti ti-bolt-off ti-fw"></i>
 			</button>
-			<button v-tooltip.right="iconOnly ? i18n.ts._postForm.post : null" class="_button" :class="[$style.post]" data-testid="open-post-form" :aria-label="i18n.ts._postForm.post" @click="() => { os.post(); }">
-				<i class="ti ti-plus ti-fw" :class="$style.postIcon"></i><span :class="$style.postText">{{ i18n.ts._postForm.post }}</span>
-			</button>
 			<button v-if="$i != null" v-tooltip.right="iconOnly ? userName($i) : null" class="_button" :class="[$style.account]" :aria-label="`${i18n.ts.account}: @${$i.username}`" @click="openAccountMenu">
 				<MkAvatar :user="$i" :class="$style.avatar" title="" style="view-transition-name: navbar-avatar;"/><MkAcct class="_nowrap" :class="$style.acct" :user="$i"/>
 			</button>
@@ -117,6 +114,7 @@ import { navigationIcons } from '@/navigation-icons.js';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
+import { instanceIconUrl } from '@/utility/instance-branding.js';
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
 import { useRouter } from '@/router.js';
 import { prefer } from '@/preferences.js';
@@ -199,7 +197,8 @@ function menuEdit() {
 }
 
 async function signup() {
-	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkSignupDialog.vue').then(x => x.default), {
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkSigninDialog.vue').then(x => x.default), {
+		initialMode: 'signup',
 		autoSet: true,
 	}, {
 		closed: () => dispose(),
@@ -458,57 +457,6 @@ async function signup() {
 		padding-top: 20px;
 	}
 
-	.post {
-		position: relative;
-		display: block;
-		width: 100%;
-		height: 40px;
-		color: var(--MI_THEME-fgOnAccent);
-		font-weight: bold;
-		text-align: left;
-
-		&::before {
-			content: "";
-			display: block;
-			width: calc(100% - 38px);
-			height: 100%;
-			margin: auto;
-			position: absolute;
-			top: 0;
-			left: 0;
-			right: 0;
-			bottom: 0;
-			border-radius: 999px;
-			background: linear-gradient(90deg, var(--MI_THEME-buttonGradateA), var(--MI_THEME-buttonGradateB));
-		}
-
-		&:focus-visible {
-			outline: none;
-
-			&::before {
-				outline: 2px solid var(--MI_THEME-fgOnAccent);
-				outline-offset: -4px;
-			}
-		}
-
-		&:hover, &.active {
-			&::before {
-				background: hsl(from var(--MI_THEME-accent) h s calc(l + 10));
-			}
-		}
-	}
-
-	.postIcon {
-		position: relative;
-		margin-left: 30px;
-		margin-right: 8px;
-		width: 32px;
-	}
-
-	.postText {
-		position: relative;
-	}
-
 	.account {
 		position: relative;
 		display: flex;
@@ -694,53 +642,6 @@ async function signup() {
 		&.on {
 			color: var(--MI_THEME-accent);
 		}
-	}
-
-	.post {
-		display: block;
-		position: relative;
-		width: 100%;
-		height: 52px;
-		text-align: center;
-
-		&::before {
-			content: "";
-			display: block;
-			position: absolute;
-			top: 0;
-			left: 0;
-			right: 0;
-			bottom: 0;
-			margin: auto;
-			width: 52px;
-			aspect-ratio: 1/1;
-			border-radius: 100%;
-			background: linear-gradient(90deg, var(--MI_THEME-buttonGradateA), var(--MI_THEME-buttonGradateB));
-		}
-
-		&:focus-visible {
-			outline: none;
-
-			&::before {
-				outline: 2px solid var(--MI_THEME-fgOnAccent);
-				outline-offset: -4px;
-			}
-		}
-
-		&:hover, &.active {
-			&::before {
-				background: hsl(from var(--MI_THEME-accent) h s calc(l + 10));
-			}
-		}
-	}
-
-	.postIcon {
-		position: relative;
-		color: var(--MI_THEME-fgOnAccent);
-	}
-
-	.postText {
-		display: none;
 	}
 
 	.account {

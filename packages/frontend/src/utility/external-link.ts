@@ -6,6 +6,7 @@
 import { url as local } from '@@/js/config.js';
 import { versatileLang } from '@@/js/intl-const.js';
 import { tryParseUrl } from '@@/js/url.js';
+import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { urlPreviewCache } from '@/utility/url-preview-cache.js';
 
@@ -29,7 +30,7 @@ export async function confirmExternalLink(event: MouseEvent): Promise<void> {
 	// Read the actual href so the displayed destination is the one being opened.
 	const destination = tryParseUrl(anchor.href);
 	if (destination == null || !['http:', 'https:'].includes(destination.protocol)) return;
-	if (destination.origin === new URL(local).origin) return;
+	if (destination.origin === window.location.origin || destination.origin === new URL(local).origin) return;
 
 	event.preventDefault();
 	event.stopPropagation();
@@ -37,7 +38,8 @@ export async function confirmExternalLink(event: MouseEvent): Promise<void> {
 	dialogOpen = true;
 
 	try {
-		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkExternalLinkDialog.vue').then(x => x.default), {
+		const { default: MkExternalLinkDialog } = await import('@/components/MkExternalLinkDialog.vue');
+		const { dispose } = os.popup(MkExternalLinkDialog, {
 			url: destination.href,
 			linkTitle: getLinkTitle(anchor, destination),
 			returnFocusTo: anchor,
@@ -48,7 +50,7 @@ export async function confirmExternalLink(event: MouseEvent): Promise<void> {
 			},
 		});
 	} catch {
-		// popupAsyncWithDialog reports loading errors; allow the user to retry.
 		dialogOpen = false;
+		os.alert({ type: 'error', title: i18n.ts.somethingHappened, text: 'CODE: ASYNC_COMP_LOAD_FAIL' });
 	}
 }

@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModal
 	ref="modal"
-	v-slot="{ type }"
+	v-slot="{ type, maxHeight }"
 	:class="$style.modal"
 	:waitForPosition="true"
 	:zPriority="'middle'"
@@ -16,19 +16,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:manualShowing="manualShowing"
 	:anchorElement="anchorElement"
 	:allowSideFlip="false"
+	keepAnchorVisible
 	:boundaryElement="boundaryElement"
 	:anchor="{ x: 'center', y: 'top' }"
 	align="right"
 	:nonModal="hover"
 	:useHistory="!hover"
-	:popupAnimation="popupAnimation"
 	@click="close"
 	@esc="close"
 	@opening="opening"
 	@close="onClose"
 	@closed="emit('closed')"
 >
-	<div class="_popup _shadow" :class="[$style.viewport, { [$style.drawer]: type === 'drawer' }]">
 	<MkEmojiPicker
 		ref="picker"
 		class="_acrylic"
@@ -37,6 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:asReactionPicker="asReactionPicker"
 		:targetNote="targetNote"
 		:asDrawer="type === 'drawer'"
+		:maxHeight="type === 'popup' ? maxHeight : undefined"
 		:autoFocus="!hover"
 		:compact="compact"
 		@chosen="chosen"
@@ -44,7 +44,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@focusin="cancelHoverClose"
 		@focusout="scheduleHoverClose"
 	/>
-	</div>
 </MkModal>
 </template>
 
@@ -91,15 +90,6 @@ let pointerInside = props.hover;
 let preserveContentsOnOpen = false;
 let closedByHover = false;
 const closing = ref(false);
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-const prefersReducedMotion = ref(reducedMotion.matches);
-const popupAnimation = computed(() => prefer.s.animation && !prefersReducedMotion.value
-	? { enter: 220, leave: 140, scale: 0.96 }
-	: { enter: 0, leave: 0, scale: 1 });
-
-function onReducedMotionChange(event: MediaQueryListEvent) {
-	prefersReducedMotion.value = event.matches;
-}
 
 function cancelHoverClose() {
 	window.clearTimeout(hoverCloseTimer);
@@ -107,7 +97,7 @@ function cancelHoverClose() {
 }
 
 function pickerHasFocus() {
-	return (picker.value?.$el as HTMLElement | undefined)?.contains(window.document.activeElement);
+	return picker.value?.rootEl?.contains(window.document.activeElement);
 }
 
 function scheduleHoverClose() {
@@ -116,13 +106,12 @@ function scheduleHoverClose() {
 	// 留出跨越按钮和面板间隙的时间，避免沿途闪关。
 	hoverCloseTimer = window.setTimeout(() => {
 		if (props.hover && !pointerInside && !pickerHasFocus()) closeFromHover();
-	}, 260);
+	}, 150);
 }
 
 function onPointerMove(event: PointerEvent) {
 	if (!props.hover || event.pointerType !== 'mouse') return;
-	const panel = picker.value?.$el as HTMLElement | undefined;
-	const inside = [props.anchorElement, panel].some(element => {
+	const inside = [props.anchorElement, picker.value?.rootEl].some(element => {
 		if (!element?.isConnected) return false;
 		const rect = element.getBoundingClientRect();
 		return event.clientX >= rect.left - 8 && event.clientX <= rect.right + 8 && event.clientY >= rect.top - 8 && event.clientY <= rect.bottom + 8;
@@ -209,7 +198,6 @@ watch(() => props.hover, hover => {
 onMounted(() => {
 	window.document.addEventListener('pointermove', onPointerMove, { passive: true });
 	window.addEventListener('blur', onWindowBlur);
-	reducedMotion.addEventListener('change', onReducedMotionChange);
 });
 
 onBeforeUnmount(() => {
@@ -217,7 +205,6 @@ onBeforeUnmount(() => {
 	cancelHoverClose();
 	window.document.removeEventListener('pointermove', onPointerMove);
 	window.removeEventListener('blur', onWindowBlur);
-	reducedMotion.removeEventListener('change', onReducedMotionChange);
 });
 
 defineExpose({ close, focus });
@@ -227,21 +214,5 @@ defineExpose({ close, focus });
 .modal :global(._modalBg) {
 	-webkit-backdrop-filter: none;
 	backdrop-filter: none;
-}
-
-.viewport {
-	width: max-content;
-	max-width: calc(100dvw - 32px);
-	max-height: calc(100dvh - 32px);
-	margin-inline: auto;
-	overflow: auto;
-	overscroll-behavior: contain;
-	scrollbar-width: thin;
-}
-
-.drawer {
-	border-radius: 24px;
-	border-bottom-right-radius: 0;
-	border-bottom-left-radius: 0;
 }
 </style>

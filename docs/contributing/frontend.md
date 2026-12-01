@@ -8,13 +8,32 @@
 
 浏览器标签统一显示 `页面标题 - 站点名`，包括 `404 - 站点名`。页面通过已有的 [`definePage`](../../packages/frontend/src/page.ts) 提供内容名称；全局布局和服务端 HTML 模板使用[同一条拼接规则](../../packages/i18n/src/const.ts)。没有页面名称，或名称正好是站点名时，只显示一次站点名。
 
-文章使用实际文章标题，帖子使用「帖子详情」，个人主页使用用户身份，频道目录使用「频道」。分享卡片有独立的标题字段。直接打开或刷新详情页时，服务器返回的 HTML 标题应与客户端加载后的标题一致。受权限保护的内容须在确认可见后才显示实际标题，之前使用页面类型。
+文章使用实际文章标题，帖子使用「帖子详情」，个人主页使用用户身份，圈子目录使用「圈子」。分享卡片有独立的标题字段。直接打开或刷新详情页时，服务器返回的 HTML 标题应与客户端加载后的标题一致。受权限保护的内容须在确认可见后才显示实际标题，之前使用页面类型。
 
 ## Vue
 Misskey uses Vue(v3) as its front-end framework.
 - Use TypeScript.
 - **When creating a new component, please use the Composition API (with [`<script setup>`](https://vuejs.org/api/sfc-script-setup.html), [`ref`](https://vuejs.org/guide/essentials/reactivity-fundamentals.html), and [`computed`](https://vuejs.org/guide/essentials/computed.html)) instead of the Options API.**
 	- Some of the existing components are implemented in the Options API, but it is an old implementation. Refactors that migrate those components to the Composition API are also welcome.
+
+## 时间显示按场景选择
+
+统一使用共享格式化组件与站点语言，但由页面的用途选择显示内容；不要将所有时间批量改为相对时间或完整日期。格式遵循用户选择的站点语言，时间点默认换算为浏览器时区。接口的原始时间点不随显示精度改变。
+
+| 场景 | 显示约定 |
+| --- | --- |
+| 动态列表、评论、通知、会话摘要、首页近期签到 | `MkTime` 默认相对时间，突出新鲜度；相距不足 7 天显示秒/分/时/天，达到 7 天显示包含年份的日期 |
+| 帖子详情、公告详情、内容更新时间、成就获得时间、历史聊天搜索 | `mode="absolute" precision="minute"`，直接显示日期和时分；手机端也能读取，不把必要信息只放在悬停提示中 |
+| 聊天会话正文 | 日期分组标题 + 本地化时分；首个已加载分组也显示日期；脱离会话的消息与搜索结果须带日期 |
+| 邀请码/兑换码有效期、安全记录、交易与审计 | 明确显示日期与时刻；审计和安全记录保留秒，需要强调临近时可用 `detail` 补充相对时间 |
+| 出版日期、生日、签到日历、补签日期、日期输入 | 保留纯日历日期语义；不要把 `YYYY-MM-DD` 当作 UTC 时间点解析，造成跨时区偏移一天 |
+| 活动倒计时、图表时间桶 | 使用各自的计算与刷新方式；图表采用 UTC 时应明确标注 |
+
+`MkTime` / `EmTime` 的 `precision` 控制可见绝对时间，审计场景用 `second`，阅读内容可用 `minute`。只在可见文字没有完整时间时用 `title` 补充秒级时间；`datetime` 保留 ISO 时间点。仅有日期的内容可显式传入日期形式的 `datetime`。长日期在窄屏可换行或随表格横向滚动，不能通过缩小字号或省略号隐藏有效期。
+
+相对时间共用可见性控制的 10 秒时钟，只刷新文字，不请求服务器；共享时钟不要求所有页面使用同一种显示模式。专用倒计时仍可按秒更新。7 天阈值是本项目对信息密度的选择，不是行业统一标准。
+
+上述取舍参考 [Ant Design 数据格式](https://ant.design/docs/spec/data-format-cn#relative-time)、[Atlassian 日期与时间](https://atlassian.design/foundations/content/date-time/) 和 [GitHub relative-time](https://github.com/github/relative-time-element#threshold-string-default-p30d) 对相对时间用途与阈值的不同设计，并遵循 [CalendarDate](https://react-spectrum.adobe.com/internationalized/date/CalendarDate.html) 对日历日期与时间点的区分。
 
 ## 加载与刷新范围
 

@@ -90,6 +90,10 @@ export const meta = {
 				optional: false, nullable: true,
 				default: '/assets/ai.png',
 			},
+			backgroundImageUrl: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
 			bannerUrl: {
 				type: 'string',
 				optional: false, nullable: true,
@@ -426,10 +430,6 @@ export const meta = {
 				type: 'number',
 				optional: false, nullable: false,
 			},
-			backgroundImageUrl: {
-				type: 'string',
-				optional: false, nullable: true,
-			},
 			deeplAuthKey: {
 				type: 'string',
 				optional: false, nullable: true,
@@ -445,9 +445,6 @@ export const meta = {
 			defaultLightTheme: {
 				type: 'string',
 				optional: false, nullable: true,
-			},
-			clientOptions: {
-				ref: 'MetaClientOptions',
 			},
 			description: {
 				type: 'string',
@@ -679,17 +676,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				themeColor: instance.themeColor,
 				mascotImageUrl: instance.mascotImageUrl,
 				bannerUrl: instance.bannerUrl,
+				backgroundImageUrl: instance.backgroundImageUrl,
 				serverErrorImageUrl: instance.serverErrorImageUrl,
 				notFoundImageUrl: instance.notFoundImageUrl,
 				infoImageUrl: instance.infoImageUrl,
 				iconUrl: instance.iconUrl,
 				app192IconUrl: instance.app192IconUrl,
 				app512IconUrl: instance.app512IconUrl,
-				backgroundImageUrl: instance.backgroundImageUrl,
 				logoImageUrl: instance.logoImageUrl,
 				defaultLightTheme: instance.defaultLightTheme,
 				defaultDarkTheme: instance.defaultDarkTheme,
-				clientOptions: instance.clientOptions,
 				enableEmail: instance.enableEmail,
 				enableServiceWorker: instance.enableServiceWorker,
 				translatorAvailable: instance.deeplAuthKey != null,

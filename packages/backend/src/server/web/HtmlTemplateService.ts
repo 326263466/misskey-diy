@@ -6,6 +6,7 @@
 import { resolve } from 'node:path';
 import { promises as fsp } from 'node:fs';
 import { languages } from 'i18n/const';
+import vary from 'vary';
 import { Injectable, Inject } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
@@ -149,13 +150,19 @@ export class HtmlTemplateService {
 		}
 	}
 
-	@bindThis
-	public async getCommonData(): Promise<CommonData> {
-		await this.prepareFrontendAssets();
+	public static getPageLanguage(reply: FastifyReply): CommonData['lang'] {
+		const savedLanguage = /(?:^|;\s*)mi-lang=([^;]+)/.exec(reply.request.headers.cookie ?? '')?.[1];
+		vary(reply.raw, 'Cookie');
+		return languages.find(language => language === savedLanguage) ?? 'zh-CN';
+	}
 
+	@bindThis
+	public async getCommonData(reply: FastifyReply): Promise<CommonData> {
+		await this.prepareFrontendAssets();
 		return {
 			version: this.config.version,
 			config: this.config,
+			lang: HtmlTemplateService.getPageLanguage(reply),
 			langs: [...languages],
 			instanceName: this.meta.name ?? this.config.host,
 			icon: this.meta.iconUrl,

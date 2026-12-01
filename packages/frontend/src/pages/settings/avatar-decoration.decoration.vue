@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, useTemplateRef } from 'vue';
 import { ensureSignin } from '@/i.js';
-import { useImagePreload } from '@/composables/use-image-preload.js';
+import { useImagePreload } from '@@/js/image-visibility.js';
 
 const $i = ensureSignin();
 

@@ -20,7 +20,7 @@ export const Default = {
 			template: '<MkNewContentButton v-bind="args"/>',
 		};
 	},
-	args: { items, formatLabel: i18n.tsx.showNNewNotes },
+	args: { items, formatLabel: i18n.tsx.showNNewContents },
 	parameters: { layout: 'fullscreen' },
 } satisfies StoryObj<typeof MkNewContentButton>;
 

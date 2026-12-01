@@ -99,7 +99,6 @@ async function save() {
 			fileIds: files.value.map(file => file.id),
 			isSensitive: isSensitive.value,
 		});
-		os.toast(i18n.ts.saved, 'success');
 		router.push('/gallery/:postId', {
 			params: {
 				postId: props.post.id,
@@ -130,7 +129,6 @@ async function del() {
 	await os.apiWithDialog('gallery/posts/delete', {
 		postId: props.post.id,
 	});
-	os.toast(i18n.ts.deleteSucceeded, 'success');
 	router.push('/gallery');
 }
 

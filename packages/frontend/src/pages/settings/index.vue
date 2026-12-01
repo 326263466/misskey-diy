@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</nav>
 	</div>
-	<PageWithHeader v-show="contentVisible" contentCard class="_pageContent" :class="$style.content" :tabs="headerTabs" :actions="headerActions">
+	<PageWithHeader v-show="contentVisible" contentCard class="_pageContent" :class="$style.content">
 		<NestedRouterView :initialRoute="initialRoute"/>
 	</PageWithHeader>
 </div>
@@ -159,7 +159,7 @@ const menuDef = computed<SuperMenuDef[]>(() => {
 					title: i18n.ts.logoutConfirm,
 					text: i18n.ts.logoutWillClearClientData,
 					okText: i18n.ts.logout,
-					cancelText: i18n.ts.cancel,
+					cancelText: i18n.ts._dialog.keepUsing,
 				});
 				if (canceled) return;
 				signout();
@@ -190,10 +190,6 @@ watch([parentPageActive, ownsCurrentRoute, () => currentPage.value?.route.name],
 });
 
 const emailNotConfigured = computed(() => $i && instance.enableEmail && ($i.email == null || !$i.emailVerified));
-
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
 
 definePage(indexInfo);
 

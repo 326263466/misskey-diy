@@ -20,12 +20,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
 	<div :class="$style.body">
 		<component :is="previewOnly ? 'div' : 'MkA'" :to="previewOnly ? undefined : `/articles/${article.id}`" :target="previewOnly ? undefined : '_blank'" :class="$style.link" @contextmenu.capture.stop="onContextmenu">
-			<h2 :class="$style.title" :title="article.title" data-search-highlight>{{ article.title }}</h2>
-			<p v-if="summary" :class="[$style.summary, { [$style.searchSummary]: searchQuery }]" :title="summary" data-search-highlight>{{ summary }}</p>
+			<h2 :class="$style.title" data-search-highlight>{{ article.title }}</h2>
+			<p v-if="summary" :class="[$style.summary, { [$style.searchSummary]: searchQuery }]" data-search-highlight>{{ summary }}</p>
 		</component>
 		<div v-if="variant === 'grid'" :class="$style.gridMeta">
 			<div :class="$style.gridCategory">
-				<component :is="previewOnly ? 'span' : 'MkA'" v-if="gridCategory" :to="previewOnly ? undefined : gridCategoryPath" :title="gridCategory">{{ gridCategory }}</component>
+				<component :is="previewOnly ? 'span' : 'MkA'" v-if="gridCategory" :to="previewOnly ? undefined : gridCategoryPath">{{ gridCategory }}</component>
 			</div>
 			<div :class="$style.gridStats">
 				<span :title="i18n.ts._article.views"><i class="ti ti-eye" aria-hidden="true"></i>{{ numberFormat.format(article.articleViews ?? 0) }}</span>
@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-else :class="$style.meta">
 			<div :class="$style.details">
 				<MkUserNameGroup :user="article.user">
-					<component :is="previewOnly ? 'span' : 'MkA'" :to="previewOnly ? undefined : userPage(article.user)" :class="$style.author" :title="article.user.name ?? article.user.username"><MkUserName :user="article.user"/></component>
+					<component :is="previewOnly ? 'span' : 'MkA'" :to="previewOnly ? undefined : userPage(article.user)" :class="$style.author"><MkUserName :user="article.user"/></component>
 				</MkUserNameGroup>
 				<span :class="$style.statsDivider" aria-hidden="true"></span>
 				<span :class="$style.likes" :title="i18n.ts._article.views"><i class="ti ti-eye" aria-hidden="true"></i>{{ numberFormat.format(article.articleViews ?? 0) }}</span>
@@ -43,16 +43,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA v-if="!previewOnly && article.userId === $i?.id" :to="`/articles/edit/${article.id}`" class="_textButton" :class="$style.edit">{{ i18n.ts.edit }}</MkA>
 			</div>
 			<div v-if="category || tags.length > 0" :class="$style.tags">
-				<component :is="previewOnly ? 'span' : 'MkA'" v-if="category" :to="previewOnly ? undefined : `/articles/category/${encodeURIComponent(category.id)}`" :class="$style.tag" :title="category.name">{{ category.name }}</component>
-				<component :is="previewOnly ? 'span' : 'MkA'" v-for="tag in tags" :key="tag" :to="previewOnly ? undefined : `/articles/tag/${encodeURIComponent(tag)}`" :class="$style.tag" :title="tag">{{ tag }}</component>
+				<component :is="previewOnly ? 'span' : 'MkA'" v-if="category" :to="previewOnly ? undefined : `/articles/category/${encodeURIComponent(category.id)}`" :class="$style.tag">{{ category.name }}</component>
+				<component :is="previewOnly ? 'span' : 'MkA'" v-for="tag in tags" :key="tag" :to="previewOnly ? undefined : `/articles/tag/${encodeURIComponent(tag)}`" :class="$style.tag">{{ tag }}</component>
 			</div>
 		</div>
 		<div v-if="variant === 'grid'" :class="$style.gridFooter">
 			<div :class="$style.gridAuthor">
 				<MkAvatar :user="article.user" :class="$style.gridAvatar" :link="!previewOnly" :preview="!previewOnly"/>
-				<component :is="previewOnly ? 'span' : 'MkA'" :to="previewOnly ? undefined : userPage(article.user)" :class="$style.gridAuthorName" :title="article.user.name ?? article.user.username"><MkUserName :user="article.user"/></component>
+				<component :is="previewOnly ? 'span' : 'MkA'" :to="previewOnly ? undefined : userPage(article.user)" :class="$style.gridAuthorName"><MkUserName :user="article.user"/></component>
 			</div>
-			<MkTime :time="article.createdAt" mode="date" :class="$style.gridDate"/>
+			<MkTime :time="article.createdAt" :class="$style.gridDate"/>
 		</div>
 	</div>
 	<component :is="previewOnly || !article.eyeCatchingImage ? 'div' : 'MkA'" v-if="variant === 'grid' || article.eyeCatchingImage" :to="previewOnly || !article.eyeCatchingImage ? undefined : `/articles/${article.id}`" :target="previewOnly || !article.eyeCatchingImage ? undefined : '_blank'" :class="$style.coverLink" :aria-label="article.title" @contextmenu.capture.stop="onContextmenu">

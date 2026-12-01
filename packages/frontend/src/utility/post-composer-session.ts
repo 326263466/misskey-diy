@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { shallowRef } from 'vue';
 import type { entities } from 'misskey-js';
 import type { PostFormProps } from '@/types/post-form.js';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
-import { readLegacyPostText } from '@/utility/legacy-post-content.js';
 
 export type PostComposerDraft = {
 	text: string;
@@ -33,31 +33,14 @@ export type PostComposerDraft = {
 	serverDraftContent: { text: string | null; replyId: string | null } | null;
 };
 
-export type PostComposerSession = { props: PostFormProps; draft?: PostComposerDraft; minimized: boolean };
+export type PostComposerSession = { props: PostFormProps; draft?: PostComposerDraft };
+export const timelinePostRequest = shallowRef<PostFormProps | null>(null);
 const storageKey = (accountId: string) => `misskey:postComposer:${accountId}`;
 
 export function readPostComposerSession(accountId: string): PostComposerSession | null {
 	try {
 		const saved = JSON.parse(window.sessionStorage.getItem(storageKey(accountId)) ?? 'null');
-		if (![1, 2].includes(saved?.version) || !saved.props || typeof saved.props !== 'object' || typeof saved.minimized !== 'boolean') return null;
-		if (saved.version === 1) {
-			// Upgrade retained browser content once; the removed fields are never saved again.
-			const upgrade = (value: Record<string, unknown> | null | undefined) => {
-				if (!value || typeof value !== 'object') return;
-				value.text = readLegacyPostText(value);
-				delete value.cw;
-				delete value.useCw;
-			};
-			if (typeof saved.props.initialCw === 'string' && saved.props.initialCw) {
-				saved.props.initialText = readLegacyPostText({ text: saved.props.initialText, ...{ cw: saved.props.initialCw } });
-			}
-			delete saved.props.initialCw;
-			for (const key of ['editingNote', 'initialNote', 'reply', 'renote']) upgrade(saved.props[key]);
-			if (saved.draft) {
-				upgrade(saved.draft);
-				for (const key of ['pendingRedPacketPost', 'serverDraftContent', 'reply', 'renote']) upgrade(saved.draft[key]);
-			}
-		}
+		if (saved?.version !== 2 || !saved.props || typeof saved.props !== 'object') return null;
 		if (saved.draft) {
 			const draft = saved.draft;
 			if (typeof draft.text !== 'string' || typeof draft.hashtags !== 'string' || !Array.isArray(draft.files) || !Array.isArray(draft.visibleUsers)) return null;
@@ -67,7 +50,7 @@ export function readPostComposerSession(accountId: string): PostComposerSession 
 			if (['poll', 'redPacket', 'pendingRedPacketPost', 'postAccount', 'serverDraftContent'].some(key => draft[key] !== null && (typeof draft[key] !== 'object' || Array.isArray(draft[key])))) return null;
 			if (draft.scheduledAt !== null && (typeof draft.scheduledAt !== 'number' || !Number.isFinite(draft.scheduledAt))) return null;
 		}
-		return { props: saved.props, draft: saved.draft, minimized: saved.minimized };
+		return { props: saved.props, draft: saved.draft };
 	} catch { return null; }
 }
 

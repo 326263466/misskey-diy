@@ -4,6 +4,7 @@
  */
 
 import * as fs from 'node:fs';
+import { generateBrandAssets } from './generate-brand-assets.mjs';
 
 const __dirname = import.meta.dirname;
 
@@ -20,6 +21,7 @@ function build() {
 	}
 }
 
+await generateBrandAssets();
 build();
 
 if (process.argv.includes("--watch")) {

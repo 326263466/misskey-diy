@@ -10,13 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #actions>
 				<div :class="$style.controls">
 					<button v-if="directory !== 'my'" ref="mobileSearchButton" type="button" class="_button" :class="$style.mobileSearchToggle" :aria-label="i18n.ts.search" :title="i18n.ts.search" :aria-expanded="searchExpanded" :aria-controls="searchFormId" @click="openMobileSearch"><i class="ti ti-search" aria-hidden="true"></i></button>
-					<form v-if="directory !== 'my'" :id="searchFormId" :class="$style.search" role="search" :aria-label="i18n.ts._play.searchPlaceholder" @submit.prevent="search" @keydown.esc="onMobileSearchEscape">
-						<div :class="$style.searchField">
-							<i class="ti ti-search" :class="$style.searchIcon" aria-hidden="true"></i>
-							<input ref="searchInput" v-model="searchQuery" :class="$style.searchInput" type="search" maxlength="100" enterkeyhint="search" :placeholder="i18n.ts._play.searchPlaceholder" :aria-label="i18n.ts._play.searchPlaceholder" @keydown="onSearchKeydown($event, search)">
-						</div>
-						<button type="submit" class="_button" :class="$style.searchButton" :disabled="searchQuery.trim() === ''">{{ i18n.ts.search }}</button>
-					</form>
+					<MkSearchBar v-if="directory !== 'my'" :id="searchFormId" ref="searchInput" v-model="searchQuery" :class="$style.search" :placeholder="i18n.ts._play.searchPlaceholder" :maxLength="100" @search="search" @keydown.esc="onMobileSearchEscape"/>
 					<button type="button" class="_button" :class="$style.mobileSearchClose" :aria-label="i18n.ts.close" :title="i18n.ts.close" @click="closeMobileSearch"><i class="ti ti-x" aria-hidden="true"></i></button>
 					<div :class="$style.toolbarActions">
 						<button v-if="publicDirectory" type="button" class="_button" :class="$style.sort" :title="`${i18n.ts._play.sortLabel}：${sortLabel}`" :aria-label="`${i18n.ts._play.sortLabel}：${sortLabel}`" aria-haspopup="menu" :aria-expanded="sortMenuOpen" @click="showSortMenu">
@@ -52,6 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import MkSearchBar from '@/components/MkSearchBar.vue';
 import { computed, inject, markRaw, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkPageHeader from '@/components/global/MkPageHeader.vue';
@@ -61,12 +56,12 @@ import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
-import { onSearchKeydown } from '@/utility/search-keydown.js';
 import { prefer } from '@/preferences.js';
 import * as os from '@/os.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { openFlash } from '@/utility/flash-dialog.js';
 import { DI } from '@/di.js';
+import { definePage, usePageResourceError } from '@/page.js';
 
 const props = defineProps<{
 	directory: 'featured' | 'latest' | 'search' | 'my' | 'liked';
@@ -80,6 +75,9 @@ const pageActive = inject(DI.pageActive, ref(true));
 const mounted = ref(false);
 const activated = ref(true);
 const active = computed(() => mounted.value && activated.value && pageActive.value);
+const deepLinkError = ref<unknown>(null);
+const deepLinkTitle = ref<string | null>(null);
+usePageResourceError(deepLinkError, 'NO_SUCH_FLASH');
 let flashDialog: ReturnType<typeof openFlash> | null = null;
 let dialogRevision = 0;
 
@@ -97,10 +95,18 @@ function isCurrentDeepLink(id: string) {
 
 watch([() => props.id, active], ([id, isActive]) => {
 	disposeFlashDialog();
+	deepLinkError.value = null;
+	deepLinkTitle.value = null;
 	if (!id || !isActive || !isCurrentDeepLink(id)) return;
 	const revision = dialogRevision;
 	const dialog = openFlash(id, {
 		useHistory: false,
+		onLoaded: flash => {
+			if (revision === dialogRevision && active.value && isCurrentDeepLink(id)) deepLinkTitle.value = flash.title;
+		},
+		onLoadError: error => {
+			if (revision === dialogRevision && active.value && isCurrentDeepLink(id)) deepLinkError.value = error;
+		},
 		onClosed: () => {
 			if (revision !== dialogRevision) return;
 			flashDialog = null;
@@ -123,13 +129,13 @@ const keyword = props.query?.trim() ?? '';
 const searchQuery = ref(props.query ?? '');
 const searchExpanded = ref(false);
 const searchFormId = useId();
-const searchInput = useTemplateRef<HTMLInputElement>('searchInput');
+const searchInput = useTemplateRef('searchInput');
 const mobileSearchButton = useTemplateRef<HTMLButtonElement>('mobileSearchButton');
 
 async function openMobileSearch() {
 	searchExpanded.value = true;
 	await nextTick();
-	if (searchExpanded.value && searchInput.value?.getClientRects().length) searchInput.value.focus({ preventScroll: true });
+	if (searchExpanded.value) searchInput.value?.focus({ preventScroll: true });
 }
 
 async function closeMobileSearch() {
@@ -210,11 +216,11 @@ const paginator = requiresSignin || (searchPage && keyword === '') ? null
 	: tab === 'my' ? markRaw(new PagedPaginator('flash/my'))
 	: tab === 'liked' ? markRaw(new PagedPaginator('flash/my-likes', { params: { search: keyword || undefined } }))
 	: markRaw(new PagedPaginator('flash/list', { params: { query: keyword || undefined, sort: sortOrder } }));
+
+definePage(() => ({ title: i18n.ts.play, documentTitle: props.id ? deepLinkTitle.value : undefined }));
 </script>
 
 <style lang="scss" module>
-@use '../../styles/search.scss' as search;
-
 .root {
 	gap: var(--MI-margin);
 	min-width: 0;
@@ -249,35 +255,6 @@ const paginator = requiresSignin || (searchPage && keyword === '') ? null
 	max-width: 100%;
 	min-width: 0;
 	font-size: 1rem;
-}
-
-.searchField {
-	@include search.container;
-	flex: 1;
-	gap: 6px;
-	padding: 0 10px;
-	border: var(--MI-divider);
-	border-radius: 999px;
-	background: var(--MI_THEME-panel);
-}
-
-.searchIcon {
-	@include search.icon;
-}
-
-.searchInput {
-	@include search.input;
-}
-
-.searchButton {
-	@include search.button;
-	min-width: 60px;
-	height: var(--MI-searchHeight);
-	border-radius: var(--MI-radius);
-	font-size: 1rem;
-	background: transparent;
-	color: var(--MI_THEME-fgTransparentWeak);
-	&:enabled:hover { background: var(--MI_THEME-panelHighlight); color: var(--MI_THEME-accent); }
 }
 
 .sort {

@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_imageContainer" :class="$style.container">
 		<img v-if="instance.bannerUrl" class="_imageBackground" :src="instance.bannerUrl" alt=""/>
 		<div :class="$style.iconContainer">
-			<img :src="instance.iconUrl ?? '/favicon.ico'" alt="" :class="$style.icon"/>
+			<img :src="instanceIconUrl" alt="" loading="eager" fetchpriority="high" data-image-fade="off" :class="$style.icon"/>
 		</div>
 		<div :class="$style.bodyContainer">
 			<div :class="$style.body">
@@ -26,6 +26,7 @@ import { useWidgetPropsManager } from './widget.js';
 import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from './widget.js';
 import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import { instance } from '@/instance.js';
+import { instanceIconUrl } from '@/utility/instance-branding.js';
 
 const name = 'instanceInfo';
 

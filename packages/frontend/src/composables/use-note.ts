@@ -9,6 +9,8 @@ import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { isLink } from '@@/js/is-link.js';
 import { host } from '@@/js/config.js';
+import { getLinkMenu } from '@/components/global/MkA.vue';
+import { useRouter } from '@/router.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import type { OpenOnRemoteOptions } from '@/utility/please-login.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
@@ -18,6 +20,7 @@ import * as sound from '@/utility/sound.js';
 import * as os from '@/os.js';
 import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
 import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getCopyNoteLinkMenu } from '@/utility/get-note-menu.js';
+import type { NoteMenuOptions } from '@/utility/get-note-menu.js';
 import { getMyRenoteId, noteEvents, unregisterMyRenote, useNoteCapture, useNoteCaptureVisibility } from '@/composables/use-note-capture.js';
 import { deepClone } from '@/utility/clone.js';
 import { claimAchievement } from '@/utility/achievements.js';
@@ -65,6 +68,7 @@ export interface UseNoteOptions {
 	inChannel?: ExtractInjectedType<typeof DIType['inChannel']>;
 	currentClip?: Ref<Misskey.entities.Clip | null> | null;
 	currentAntenna?: Ref<Misskey.entities.Antenna | null> | null;
+	moreMenuOptions?: () => NoteMenuOptions;
 }
 
 export function checkNoteWordMute(
@@ -103,6 +107,7 @@ export function useNote(
 	els: UseNoteElements = {},
 	options: UseNoteOptions = {},
 ) {
+	const router = useRouter();
 	const inTimeline = options.inTimeline ?? false;
 	const tl_withSensitive = options.tl_withSensitive ?? ref(true);
 	const inChannel = options.inChannel ?? null;
@@ -265,8 +270,6 @@ export function useNote(
 		os.post({
 			reply: appearNote,
 			channel: appearNote.channel,
-		}).then(() => {
-			focus();
 		});
 	}
 
@@ -356,15 +359,11 @@ export function useNote(
 	}
 
 	function onContextmenu(ev: PointerEvent): void {
-		if (props.mock) return;
+		if (props.mock || window.getSelection()?.toString()) return;
+		if (prefer.s.contextMenu === 'native' || (prefer.s.contextMenu === 'appWithShift' && !ev.shiftKey)) return;
 		if (ev.target && isLink(ev.target as HTMLElement)) {
-			// os.contextMenu はネイティブメニュー設定時に no-op するため、その場合は preventDefault せずブラウザーに任せる
-			const useAppMenu = prefer.s.contextMenu === 'app' || (prefer.s.contextMenu === 'appWithShift' && ev.shiftKey);
-			if (!useAppMenu) return;
-			if (window.getSelection()?.toString() !== '') return;
 			const anchor = (ev.target as HTMLElement).closest?.('a');
 			if (anchor == null || !anchor.hasAttribute('href')) return;
-			ev.preventDefault();
 			os.contextMenu([{
 				type: 'label',
 				text: anchor.href,
@@ -383,21 +382,7 @@ export function useNote(
 			}], ev).then(focus);
 			return;
 		}
-		if (window.getSelection()?.toString() !== '') return;
-
-		if (prefer.s.useReactionPickerForContextMenu) {
-			ev.preventDefault();
-			react();
-		} else {
-			const { menu, cleanup } = getNoteMenu({
-				note: isRenote ? { ...rawNote, renote: appearNote } : appearNote,
-				translating,
-				translation,
-				currentClip: currentClip?.value,
-				currentAntenna: currentAntenna?.value ?? undefined,
-			});
-			os.contextMenu(menu, ev).then(focus).finally(cleanup);
-		}
+		os.contextMenu(getLinkMenu(`/notes/${appearNote.id}`, router), ev).then(focus);
 	}
 
 	function showMenu(additionalItems: MenuItem[] = []): void {
@@ -408,8 +393,8 @@ export function useNote(
 			translation,
 			currentClip: currentClip?.value,
 			currentAntenna: currentAntenna?.value ?? undefined,
-		});
-		os.popupMenu([...additionalItems, ...menu], els.menuButton.value).then(focus).finally(cleanup);
+		}, options.moreMenuOptions?.());
+		os.popupMenu([...additionalItems, ...menu], els.menuButton.value).finally(cleanup);
 	}
 
 	async function clip(): Promise<void> {
@@ -417,7 +402,7 @@ export function useNote(
 		os.popupMenu(await getNoteClipMenu({
 			note: rawNote,
 			currentClip: currentClip?.value,
-		}), els.clipButton?.value).then(focus);
+		}), els.clipButton?.value);
 	}
 
 	function share(): void {

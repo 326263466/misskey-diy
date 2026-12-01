@@ -4,26 +4,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="[$style.root, { [$style.inModal]: inModal, [$style.inline]: inline, [$style.colored]: colored, [$style.mini]: mini, [$style.em]: em, [$style.page]: page, [$style.fillHeight]: page && fillHeight, [$style.static]: static || !prefer.s.animation }]" role="status" :aria-label="i18n.ts.loading" aria-busy="true">
-	<div :class="$style.container" aria-hidden="true">
-		<svg :class="[$style.spinner, $style.bg]" viewBox="0 0 168 168" fill="none" xmlns="http://www.w3.org/2000/svg">
-			<g transform="matrix(1.125,0,0,1.125,12,12)">
-				<circle cx="64" cy="64" r="64" fill="none" stroke="currentColor" stroke-width="12"/>
-			</g>
-		</svg>
-		<svg :class="[$style.spinner, $style.fg]" viewBox="0 0 168 168" fill="none" xmlns="http://www.w3.org/2000/svg">
-			<g transform="matrix(1.125,0,0,1.125,12,12)">
-				<path d="M128,64C128,28.654 99.346,0 64,0C99.346,0 128,28.654 128,64Z" fill="none" stroke="currentColor" stroke-width="12"/>
-			</g>
-		</svg>
-	</div>
-	<span v-if="showLabel ?? (!inline && !em)" :class="$style.label" aria-hidden="true">{{ i18n.ts.loading }}</span>
+<div :class="[$style.root, { [$style.inModal]: inModal, [$style.inline]: inline, [$style.colored]: colored, [$style.mini]: mini, [$style.em]: em, [$style.page]: page, [$style.fillHeight]: page && fillHeight }]" data-loading-visible role="status" :aria-label="i18n.ts.loading" aria-busy="true">
+	<MkLoadingSpinner v-if="variant === 'spinner'" :static="static || !prefer.s.animation"/>
+	<LoadingPlaceholder v-else :static="static || !prefer.s.animation"/>
+	<span v-if="showLabel ?? (!page && !inline && !em)" :class="$style.label" aria-hidden="true">{{ i18n.ts.loading }}</span>
 	<slot></slot>
 </div>
 </template>
 
 <script lang="ts" setup>
 import { inject } from 'vue';
+import LoadingPlaceholder from '@@/components/LoadingPlaceholder.vue';
+import MkLoadingSpinner from '@/components/MkLoadingSpinner.vue';
 import { DI } from '@/di.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
@@ -31,6 +23,7 @@ import { prefer } from '@/preferences.js';
 const inModal = inject(DI.inModal, false) || inject('inWindow', false);
 
 withDefaults(defineProps<{
+	variant?: 'bars' | 'spinner';
 	static?: boolean;
 	inline?: boolean;
 	colored?: boolean;
@@ -41,6 +34,7 @@ withDefaults(defineProps<{
 	fillHeight?: boolean;
 	showLabel?: boolean;
 }>(), {
+	variant: 'bars',
 	static: false,
 	inline: false,
 	colored: false,
@@ -50,19 +44,11 @@ withDefaults(defineProps<{
 	fillHeight: false,
 	showLabel: undefined,
 });
+
 </script>
 
 <style lang="scss" module>
 @use "../../styles/page-state.scss";
-
-@keyframes spinner {
-	0% {
-		transform: rotate(0deg);
-	}
-	100% {
-		transform: rotate(360deg);
-	}
-}
 
 .root {
 	display: flex;
@@ -126,45 +112,8 @@ withDefaults(defineProps<{
 	line-height: 1.4;
 }
 
-.container {
-	position: relative;
-	width: var(--size);
-	height: var(--size);
-	margin: 0 auto;
+:global(body:has(> #splash)) .root {
+	visibility: hidden;
 }
 
-.spinner {
-	position: absolute;
-	top: 0;
-	left: 0;
-	width: var(--size);
-	height: var(--size);
-	fill: none;
-	fill-rule: evenodd;
-	clip-rule: evenodd;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-	stroke-miterlimit: 1.5;
-}
-
-.bg {
-	opacity: 0.2;
-}
-
-.fg {
-	opacity: 0.85;
-	animation: spinner 0.8s linear infinite;
-}
-
-.static {
-	.fg {
-		animation: none;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.fg {
-		animation: none;
-	}
-}
 </style>

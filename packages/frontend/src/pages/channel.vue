@@ -29,13 +29,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.heroBody">
 						<div :class="$style.nameRow">
 							<h1 :class="$style.name"><Mfm :text="channel.name" :plain="true"/></h1>
-							<span v-if="channel.isSensitive" :class="[$style.statusChip, $style.statusWarn]">{{ i18n.ts.sensitive }}</span>
-							<span v-if="isOwner" :class="[$style.statusChip, $style.statusAdmin]"><i class="ti ti-user-star" aria-hidden="true"></i>{{ i18n.ts.youAreAdmin }}</span>
+							<MkChannelTypeBadge :type="channel.listingType"/>
+							<MkStatusTag v-if="channel.isSensitive" type="warning">{{ i18n.ts.sensitive }}</MkStatusTag>
+							<MkStatusTag v-if="isOwner" icon="ti ti-user-star">{{ i18n.ts.youAreAdmin }}</MkStatusTag>
 						</div>
 						<div :class="$style.meta">
-							<button type="button" class="_textButton" :class="$style.metaButton" aria-haspopup="dialog" @click="showMembers">{{ i18n.tsx._channel.usersCount({ n: participantsCount }) }}</button>
+							<button v-if="channel.canRead" type="button" class="_textButton" :class="$style.metaButton" aria-haspopup="dialog" @click="showMembers">{{ i18n.tsx._channel.usersCount({ n: participantsCount }) }}</button>
+							<span v-else>{{ i18n.tsx._channel.usersCount({ n: participantsCount }) }}</span>
 							<span>{{ i18n.tsx._channel.notesCount({ n: channel.notesCount }) }}</span>
-							<button type="button" class="_textButton" :class="$style.metaButton" @click="share()"><i class="ti ti-share" aria-hidden="true"></i>{{ i18n.ts.share }}</button>
+							<button type="button" class="_textButton" :class="$style.metaButton" @click="share()"><i :class="navigationIcons.share" aria-hidden="true"></i>{{ i18n.ts.share }}</button>
 						</div>
 					</div>
 				</div>
@@ -51,7 +53,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkContainer v-if="owner" :class="$style.sideCard">
 						<template #header>{{ i18n.ts.administrator }}</template>
 						<div :class="$style.sideBody">
-							<MkA :to="userPage(owner)" :class="$style.owner" :title="owner.name ?? owner.username">
+							<MkA :to="userPage(owner)" :class="$style.owner">
 								<MkAvatar :user="owner" :class="$style.ownerAvatar" :link="false"/>
 								<MkUserName :user="owner" :class="$style.ownerName"/>
 							</MkA>
@@ -102,12 +104,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 	</div>
-	<div v-show="!narrow" ref="sidebarEl" :class="$style.sidebar"></div>
+	<div v-show="!narrow && channel?.canRead" ref="sidebarEl" :class="$style.sidebar"></div>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, markRaw, provide, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import MkStatusTag from '@/components/MkStatusTag.vue';
+import MkChannelTypeBadge from '@/components/MkChannelTypeBadge.vue';
+import { computed, defineAsyncComponent, inject, markRaw, provide, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
 import { useInterval } from '@@/js/use-interval.js';
@@ -129,12 +133,13 @@ import type { NoteEditContent } from '@/events.js';
 import { $i, iAmModerator } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { navigationIcons } from '@/navigation-icons.js';
-import { definePage } from '@/page.js';
+import { definePage, usePageResourceError } from '@/page.js';
 import { favoritedChannelsCache } from '@/cache.js';
 import { openShareDialog } from '@/utility/share-dialog.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { useRouter } from '@/router.js';
+import { handleDirectCircleEntry } from '@/utility/circle-admission.js';
 import { RecommendationPaginator } from '@/utility/recommendation-paginator.js';
 import { usePageNavigationNarrow } from '@/composables/use-page-navigation-narrow.js';
 import { DI } from '@/di.js';
@@ -146,17 +151,19 @@ const props = defineProps<{
 provide(DI.inChannel, computed<string | null>(() => props.channelId));
 
 const router = useRouter();
+const pageActive = inject(DI.pageActive, ref(true));
 const layoutEl = useTemplateRef('layoutEl');
 const sidebarEl = useTemplateRef('sidebarEl');
 const narrow = usePageNavigationNarrow(layoutEl);
 const tab = ref<'timeline' | 'featured' | 'pinned'>('timeline');
 const channel = ref<Misskey.entities.Channel | null>(null);
-const canPost = computed(() => $i != null && channel.value != null && !channel.value.isArchived);
+const canPost = computed(() => $i != null && channel.value?.canPost === true);
 const owner = shallowRef<Misskey.entities.UserDetailed | null>(null);
 const MEMBER_LIMIT = 5;
 const members = shallowRef<Misskey.entities.UserLite[]>([]);
 const participantsCount = computed(() => channel.value?.participantsCount ?? 0);
 const error = ref<unknown>(null);
+usePageResourceError(error, 'NO_SUCH_CHANNEL');
 const favorited = ref(false);
 const isOwner = computed(() => $i != null && channel.value != null && $i.id === channel.value.userId);
 const featuredPaginator = computed(() => markRaw(new RecommendationPaginator('notes/featured', {
@@ -174,22 +181,39 @@ useInterval(() => {
 	afterMounted: true,
 });
 
+let request = 0;
+
 async function fetchChannel() {
+	const generation = ++request;
 	const channelId = props.channelId;
+	const current = () => request === generation && pageActive.value && channelId === props.channelId;
 	error.value = null;
 	channel.value = null;
 	owner.value = null;
 	members.value = [];
+	if (!pageActive.value) return;
 	tab.value = 'timeline';
 
 	let _channel: Misskey.entities.Channel;
 	try {
+		if (router.navigationRef.value.type === 'initial') {
+			const access = await misskeyApi('channels/show', { channelId, detail: false });
+			if (!current()) return;
+			if (!access.canRead) {
+				await handleDirectCircleEntry(router, access);
+				return;
+			}
+		}
 		_channel = await misskeyApi('channels/show', { channelId });
 	} catch (err) {
-		if (channelId === props.channelId) error.value = err;
+		if (current()) error.value = err;
 		return;
 	}
-	if (channelId !== props.channelId) return;
+	if (!current()) return;
+	if (!_channel.canRead) {
+		await handleDirectCircleEntry(router, _channel);
+		return;
+	}
 
 	favorited.value = _channel.isFavorited ?? false;
 	if ((favorited.value || _channel.isFollowing) && _channel.lastNotedAt) {
@@ -204,24 +228,25 @@ async function fetchChannel() {
 
 	if (_channel.userId != null) {
 		misskeyApi('users/show', { userId: _channel.userId }).then(user => {
-			if (channelId === props.channelId) owner.value = user;
+			if (current()) owner.value = user;
 		}).catch(() => {
 			// 成员信息只用于展示，加载失败时不显示
 		});
 	}
 
 	misskeyApi('channels/participants', { channelId, pageSize: MEMBER_LIMIT }).then(users => {
-		if (channelId === props.channelId) members.value = users.items;
+		if (current()) members.value = users.items;
 	}).catch(() => {});
 }
 
-watch(() => props.channelId, fetchChannel, { immediate: true });
+watch([() => props.channelId, pageActive], fetchChannel, { immediate: true });
 
 // “最近参与”实时更新，按最近一次发帖排序：
 // - 已知参与者再次发帖时只在本地移到最前，人数不变，不请求接口。
 // - 新帖子来自本次会话中未出现过的用户时，可能是新参与者，重新获取参与者和人数。
 // - 频道推送不包含删除事件，改为监听帖子删除事件后刷新。删除事件不带频道信息，刷新只请求前几名参与者和人数，开销很小。
-watch(() => props.channelId, (channelId, _previous, onCleanup) => {
+watch(() => channel.value?.canRead ? channel.value.id : null, (channelId, _previous, onCleanup) => {
+	if (channelId == null) return;
 	const connection = useStream().useChannel('channel', { channelId });
 	let knownUserIds = new Set<string>();
 	let timer: number | undefined;
@@ -230,15 +255,20 @@ watch(() => props.channelId, (channelId, _previous, onCleanup) => {
 		timer = undefined;
 		const reset = resetKnown;
 		resetKnown = false;
-		const [show, users] = await Promise.all([
-			misskeyApi('channels/show', { channelId }),
-			misskeyApi('channels/participants', { channelId, pageSize: MEMBER_LIMIT }),
-		]).catch(() => [null, null] as const);
-		if (channelId !== props.channelId || show == null || users == null || channel.value?.id !== channelId) return;
+		const generation = request;
+		const current = () => generation === request && pageActive.value && channel.value?.id === channelId;
+		const show = await misskeyApi('channels/show', { channelId }).catch(() => null);
+		if (!current() || show == null) return;
 		// 删除后某人可能已不是参与者，按最新列表重建，之后他再发帖仍能被识别为新参与者。
 		if (reset) knownUserIds = new Set();
-		channel.value = { ...channel.value, participantsCount: show.participantsCount, notesCount: show.notesCount, pinnedNoteIds: show.pinnedNoteIds, pinnedNotes: show.pinnedNotes };
-		members.value = users.items;
+		if (!show.canRead) {
+			channel.value = null;
+			await handleDirectCircleEntry(router, show);
+			return;
+		}
+		channel.value = show;
+		const users = await misskeyApi('channels/participants', { channelId, pageSize: MEMBER_LIMIT }).catch(() => null);
+		if (current() && users) members.value = users.items;
 	};
 	const scheduleRefresh = () => {
 		window.clearTimeout(timer);
@@ -288,6 +318,18 @@ function showMembers() {
 	}, {
 		closed: () => dispose(),
 	});
+}
+
+async function manageInvitation(revoke: boolean) {
+	const target = channel.value;
+	if (!target || !isOwner.value) return;
+	const user = await os.selectUser({ localOnly: true, title: revoke ? i18n.ts._homeCircles.revoke : i18n.ts._homeCircles.invite });
+	if (!user || props.channelId !== target.id) return;
+	const key = revoke ? 'confirmRevoke' : 'confirmInvite';
+	const { canceled } = await os.confirm({ type: revoke ? 'warning' : 'question', text: i18n.tsx._homeCircles[key]({ name: target.name, user: '@' + user.username }) });
+	if (canceled || props.channelId !== target.id) return;
+	await os.apiWithDialog('channels/invite', { channelId: target.id, userId: user.id, revoke });
+	os.success(revoke ? i18n.ts._homeCircles.revoked : i18n.ts._homeCircles.invited);
 }
 
 function edit() {
@@ -367,7 +409,6 @@ async function mute() {
 		expiresAt,
 	}).then(() => {
 		_channel.isMuting = true;
-		os.toast(i18n.ts.muted, 'success');
 	}, () => {}); // 失败提示由 apiWithDialog 处理
 }
 
@@ -379,7 +420,6 @@ async function unmute() {
 		channelId: _channel.id,
 	}).then(() => {
 		_channel.isMuting = false;
-		os.toast(i18n.ts.unmuted, 'success');
 	}, () => {}); // 失败提示由 apiWithDialog 处理
 }
 
@@ -407,6 +447,10 @@ function showMenu(ev: MouseEvent) {
 	}
 
 	if (isOwner.value || iAmModerator) {
+		if (isOwner.value && _channel.listingType === 'exclusive') {
+			if (!_channel.isArchived) items.push({ icon: 'ti ti-user-plus', text: i18n.ts._homeCircles.invite, action: () => manageInvitation(false) });
+			items.push({ icon: 'ti ti-user-minus', text: i18n.ts._homeCircles.revoke, action: () => manageInvitation(true) });
+		}
 		items.push({ type: 'divider' }, {
 			icon: 'ti ti-settings',
 			text: i18n.ts.edit,
@@ -430,6 +474,7 @@ const headerTabs = computed(() => [{
 
 definePage(() => ({
 	title: channel.value ? channel.value.name : i18n.ts.channel,
+	documentTitle: channel.value?.name ?? null,
 	icon: navigationIcons.channels,
 }));
 </script>
@@ -555,30 +600,6 @@ definePage(() => ({
 	overflow-wrap: anywhere;
 }
 
-.statusChip {
-	flex-shrink: 0;
-	display: inline-flex;
-	align-items: center;
-	gap: var(--MI-iconTextGap);
-	padding: 2px 8px;
-	border-radius: 999px;
-	background: var(--MI_THEME-panelHighlight);
-	color: var(--MI_THEME-fgTransparent);
-	font-size: .74em;
-	font-weight: 600;
-	line-height: 1.5;
-}
-
-.statusWarn {
-	color: var(--MI_THEME-warn);
-	background: color-mix(in srgb, var(--MI_THEME-warn) 12%, var(--MI_THEME-panel));
-}
-
-.statusAdmin {
-	color: var(--MI_THEME-accent);
-	background: color-mix(in srgb, var(--MI_THEME-accent) 12%, var(--MI_THEME-panel));
-}
-
 .meta {
 	display: flex;
 	flex-wrap: wrap;
@@ -669,18 +690,6 @@ definePage(() => ({
 	// 路由顶部留白可随正文滚走；吸顶栏要贴住网站 header。
 	--MI-stickyTop: calc(-1 * var(--MI-pageScrollReach, 0px));
 	overflow: visible;
-}
-
-.feed {
-	border-radius: 0 0 var(--MI-cardRadius) var(--MI-cardRadius);
-	overflow: clip;
-
-	// 外框和标签下的分割线已由卡片和页头提供，列表自身的边框会与之重叠。
-	:global(._card) {
-		border: none;
-		border-start-start-radius: 0;
-		border-start-end-radius: 0;
-	}
 }
 
 .pinnedList {

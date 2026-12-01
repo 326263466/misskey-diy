@@ -56,12 +56,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</span>
 									<span v-else :class="$style.unavailable">—</span>
 								</td>
-								<td :class="{ [$style.unavailable]: !entry.businessName }"><span :class="$style.businessName" :title="entry.businessName || undefined">{{ entry.businessName || '—' }}</span></td>
+								<td :class="{ [$style.unavailable]: !entry.businessName }"><span :class="$style.businessName">{{ entry.businessName || '—' }}</span></td>
 								<td :class="$style.pointsColumn">{{ formatAmount(entry.balance) }}</td>
 								<td class="_selectable" :class="$style.numberColumn">{{ entry.number }}</td>
 								<td class="_selectable" :class="[$style.numberColumn, { [$style.unavailable]: !entry.businessNumber }]">{{ entry.businessNumber || '—' }}</td>
 								<td :class="$style.dateColumn"><MkTime :time="entry.createdAt" mode="absolute"/></td>
-								<td><span :class="[$style.remark, { [$style.unavailable]: !entry.description }]" :title="entry.description || undefined">{{ entry.description || '—' }}</span></td>
+								<td><span :class="[$style.remark, { [$style.unavailable]: !entry.description }]">{{ entry.description || '—' }}</span></td>
 								<td :class="$style.operationColumn"><button v-tooltip.top="i18n.ts._wallet.viewDetail" type="button" class="_button" :class="$style.detail" :disabled="receiptOpen" :aria-label="`${i18n.ts._wallet.viewDetail} · ${transactionName(entry.type)} · ${signedAmount(entry.amount)}`" aria-haspopup="dialog" @click="showReceipt(entry, $event)"><i class="ti ti-ticket" aria-hidden="true"></i></button></td>
 							</tr>
 						</tbody>
@@ -174,8 +174,8 @@ definePage(() => ({ title: i18n.ts._wallet.transactions, icon: 'ti ti-list-detai
 
 <style lang="scss" module>
 .headerFilters { padding: var(--MI-pageContentPadding, var(--MI-cardPadding)) var(--MI-pageContentPadding, var(--MI-cardPadding)) 0; background: var(--MI_THEME-panel); }
-.tab { padding: 10px 0; font-size: .85em; color: var(--MI_THEME-fgTransparentWeak); }
-.selected { --MI-tabUnderlineOpacity: 1; color: var(--MI_THEME-accent); }
+.tab { padding: 10px 0; font-size: .85em; color: var(--MI_THEME-fg); }
+.selected { --MI-tabUnderlineOpacity: 1; }
 .tabs { display: flex; flex-wrap: wrap; border-bottom: var(--MI-divider); }
 .root { min-width: 0; container-type: inline-size; }
 .root p { margin: 0; }
@@ -215,7 +215,7 @@ definePage(() => ({ title: i18n.ts._wallet.transactions, icon: 'ti ti-list-detai
 .detail:not(:disabled):is(:hover, :focus-visible) { color: var(--MI_THEME-accent); }
 .flow:focus-visible, .detail:focus-visible { outline: 2px solid var(--MI_THEME-accent); outline-offset: 2px; }
 .tableScroller:focus-visible { outline: 2px solid var(--MI_THEME-accent); outline-offset: 2px; }
-.empty { display: flex; min-height: 11.429rem; flex-direction: column; align-items: center; justify-content: center; gap: .85rem; color: var(--MI_THEME-fgTransparentWeak); font-size: 1rem; text-align: center; }
+.empty { display: flex; min-height: 11.429rem; flex-direction: column; align-items: center; justify-content: center; gap: .85rem; color: var(--MI_THEME-fgTransparentWeak); font-size: var(--MI-emptyStateFontSize); text-align: center; }
 .emptyIcon { font-size: 2.286rem; }
 .root :global(._pagination) { font-size: 1rem; }
 </style>

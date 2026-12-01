@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div ref="rootEl" :class="$style.root" :style="{ zIndex, top: top + 'px', left: left + 'px' }" aria-hidden="true" inert>
-	<Transition :name="prefer.s.animation ? '_transition_zoom' : ''" @afterLeave="emit('closed')">
+	<Transition name="_popupMotion" :css="prefer.s.animation" appear @afterLeave="emit('closed')">
 		<div v-if="showing" class="_shadow" :class="$style.preview" :style="{ transformOrigin }">
 			<MkUrlPreview :url="url" :showActions="false"/>
 		</div>

@@ -135,14 +135,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 					<div class="_gaps_m">
 						<div class="_gaps_s">
-							<SearchMarker :keywords="['post', 'form', 'timeline']">
-								<MkPreferenceContainer k="showFixedPostForm">
-									<MkSwitch v-model="showFixedPostForm">
-										<template #label><SearchLabel>{{ i18n.ts.showFixedPostForm }}</SearchLabel></template>
-									</MkSwitch>
-								</MkPreferenceContainer>
-							</SearchMarker>
-
 							<SearchMarker :keywords="['renote']">
 								<MkPreferenceContainer k="collapseRenotes">
 									<MkSwitch v-model="collapseRenotes">
@@ -201,14 +193,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<MkPreferenceContainer k="loadRawImages">
 										<MkSwitch v-model="loadRawImages">
 											<template #label><SearchLabel>{{ i18n.ts.loadRawImages }}</SearchLabel></template>
-										</MkSwitch>
-									</MkPreferenceContainer>
-								</SearchMarker>
-
-								<SearchMarker :keywords="['reaction', 'picker', 'contextmenu', 'open']">
-									<MkPreferenceContainer k="useReactionPickerForContextMenu">
-										<MkSwitch v-model="useReactionPickerForContextMenu">
-											<template #label><SearchLabel>{{ i18n.ts.useReactionPickerForContextMenu }}</SearchLabel></template>
 										</MkSwitch>
 									</MkPreferenceContainer>
 								</SearchMarker>
@@ -844,6 +828,7 @@ import { i18n } from '@/i18n.js';
 import { navigationIcons } from '@/navigation-icons.js';
 import { definePage } from '@/page.js';
 import { miLocalStorage } from '@/local-storage.js';
+import { syncPageLanguageCookie } from '@@/js/locale.js';
 import { prefer } from '@/preferences.js';
 import MkPreferenceContainer from '@/components/MkPreferenceContainer.vue';
 import MkFeatureBanner from '@/components/MkFeatureBanner.vue';
@@ -873,9 +858,7 @@ const enableQuickAddMfmFunction = prefer.model('enableQuickAddMfmFunction');
 const forceShowAds = prefer.model('forceShowAds');
 const loadRawImages = prefer.model('loadRawImages');
 const imageNewTab = prefer.model('imageNewTab');
-const showFixedPostForm = prefer.model('showFixedPostForm');
 const numberOfPageCache = prefer.model('numberOfPageCache');
-const useReactionPickerForContextMenu = prefer.model('useReactionPickerForContextMenu');
 const showAvailableReactionsFirstInNote = prefer.model('showAvailableReactionsFirstInNote');
 const useGroupedNotifications = prefer.model('useGroupedNotifications');
 const confirmWhenRevealingSensitiveMedia = prefer.model('confirmWhenRevealingSensitiveMedia');
@@ -921,6 +904,7 @@ const useSystemFont = ref(miLocalStorage.getItem('useSystemFont') != null);
 
 watch(lang, () => {
 	miLocalStorage.setItem('lang', lang.value as string);
+	syncPageLanguageCookie(lang.value as string);
 });
 
 watch(fontSize, () => {

@@ -23,11 +23,16 @@
 }
 
 :root {
+	--MI-emptyStateFontSize: .95rem;
 	--MI-radius: #{layout.to-rem(6px)};
 	--MI-cardRadius: #{layout.to-rem(6px)};
 	// 需要突出圆角的弹窗（交易凭证等）用这个，避免硬编码像素。
 	--MI-dialogRadius: #{layout.to-rem(16px)};
 	--MI-cardPadding: #{layout.to-rem(18px)};
+	--MI-modalBg: rgb(23 24 28 / 40%);
+	--MI-modalBgFilter: blur(6px);
+	--MI-imageControlShade: black;
+	--MI-imageControlFg: white;
 	// 独立卡片之间的间距；卡片内部留白由 cardPadding 单独控制。
 	--MI-cardGap: #{layout.to-rem(12px)};
 	--MI-userBannerBg: #4c5e6d;
@@ -86,15 +91,13 @@
 
 	// 全站统一分割线：颜色、粗细只在这里定义，组件一律用 var(--MI-divider) 等变量，scripts/check-divider-style.mjs 会拦截自定义写法。
 	--MI-dividerWidth: 1px;
-	--MI-dividerColor: color-mix(in srgb, var(--MI_THEME-divider) 50%, transparent);
+	--MI-dividerColor: color-mix(in srgb, var(--MI_THEME-divider) 36%, transparent);
 	--MI-divider: var(--MI-dividerWidth) solid var(--MI-dividerColor);
 
 	// 全站文本输入框（输入框、多行输入、选择框、搜索框）的状态颜色，组件通过 styles/input.scss 使用。
-	// 链接卡片和输入框聚焦描边使用同一组主题色，保证交互状态在各处一致。
 	--MI-inputFill: color-mix(in srgb, var(--MI_THEME-fg) 6%, transparent);
 	--MI-inputHoverFill: color-mix(in srgb, var(--MI_THEME-fg) 10%, transparent);
 	--MI-accentBorder: color-mix(in srgb, var(--MI_THEME-accent) 20%, transparent);
-	--MI-inputFocusBorder: var(--MI-accentBorder);
 	--MI-inputErrorBorder: color-mix(in srgb, var(--MI_THEME-error) 70%, var(--MI_THEME-fg));
 	// 占位文字随主题调淡，保留默认明暗主题下的可读对比度。
 	--MI-inputPlaceholderOpacity: 40%;
@@ -106,14 +109,19 @@
 	--MI-redPacketGold: #ffe2ad;
 	--MI-redPacketShade: #6c1919;
 	--MI-redPacketAmount: #b08a41;
-	--MI-redPacketEnvelope: #fa5848;
-	--MI-redPacketSeal: #efd69b;
-	--MI-redPacketSealInk: #49483f;
 
 	// 奖牌保留金银铜的金属色，舞台底色仍与当前主题混合。
 	--MI-rankingGold: #c99a3f;
 	--MI-rankingSilver: #8a9bb1;
 	--MI-rankingBronze: #b77c55;
+
+	// 签到侧栏沿用参考卡片的橙色横条与礼物提示，主体仍使用当前主题。
+	--MI-checkinAccent: #e04a1c;
+	--MI-checkinPromptStart: #673ab7;
+	--MI-checkinPromptEnd: #e91e63;
+	--MI-checkinForeground: #fff;
+	--MI-circleExclusive: #9774de;
+	--MI-circlePaid: #ed542a;
 
 	// 打赏档位使用固定色系，组件再与当前主题的背景和文字混合。
 	--MI-tipBlue: #3b82f6;
@@ -257,6 +265,7 @@ body,
 }
 
 body {
+	min-height: 100dvh;
 	// NOTE: htmlにも overflow: clip を設定したいところだが、設定すると何故か少なくともChromeで html が main thread scrolling になりパフォーマンスが(多分)落ちる
 	overflow: clip;
 	background-color: var(--MI_THEME-bg);
@@ -323,6 +332,10 @@ rt {
 	outline: var(--MI_THEME-focus) solid 2px;
 	outline-offset: -2px;
 
+	&:where(textarea, select, input:not([type='button'], [type='submit'], [type='reset'], [type='image'], [type='file'], [type='checkbox'], [type='radio'], [type='range']), [contenteditable='true'], [contenteditable='plaintext-only']) {
+		outline: none;
+	}
+
 	&:hover {
 		text-decoration: none;
 	}
@@ -364,15 +377,16 @@ rt {
 		background: var(--MI_THEME-accent);
 		opacity: var(--MI-tabUnderlineOpacity, 0);
 		pointer-events: none;
+
+		@media (forced-colors: active) {
+			forced-color-adjust: none;
+			background: Highlight;
+		}
 	}
 
-	&._tabUnderlineAnimated {
+	&._tabUnderlineAnimated::after {
 		@media (prefers-reduced-motion: no-preference) {
-			transition: color 0.15s ease;
-
-			&::after {
-				transition: opacity 0.15s ease;
-			}
+			transition: opacity 0.15s ease;
 		}
 	}
 }
@@ -516,11 +530,7 @@ rt {
 	._pageContent,
 	._pageScrollable,
 	._pageScrollableReversed {
-		scrollbar-width: none;
-
-		&::-webkit-scrollbar {
-			display: none;
-		}
+		scrollbar-width: var(--MI-pageScrollbarWidth, none);
 	}
 }
 
@@ -613,19 +623,40 @@ rt {
 	> ._modalBg, > ._modalMotionContent { opacity: 0; }
 }
 
+:is(._popupLayer-enter-active, ._popupLayer-leave-active) > :is(._modalBg, ._modalMotionContent),
+._popupMotion-enter-active,
+._popupMotion-leave-active {
+	transition: opacity var(--MI-popupMotionDuration, 100ms) ease;
+
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
+}
+
+:is(._popupLayer-enter-from, ._popupLayer-leave-to) > :is(._modalBg, ._modalMotionContent),
+._popupMotion-enter-from,
+._popupMotion-leave-to {
+	opacity: 0;
+	pointer-events: none;
+}
+
 ._modalBg {
 	position: fixed;
 	top: 0;
 	left: 0;
 	width: 100%;
 	height: 100%;
-	background: var(--MI_THEME-modalBg);
+	background: var(--MI-modalBg);
 	-webkit-backdrop-filter: var(--MI-modalBgFilter);
 	backdrop-filter: var(--MI-modalBgFilter);
 }
 
 ._shadow {
 	box-shadow: 0px 4px 32px var(--MI_THEME-shadow) !important;
+}
+
+._floatingPageWindow > ._shadow {
+	box-shadow: 0 8px 24px var(--MI_THEME-shadow) !important;
 }
 
 ._button {
@@ -655,6 +686,65 @@ rt {
 ._iconButton {
 	&:not(:disabled):not([aria-disabled="true"]):hover { color: var(--MI_THEME-accent); }
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
+}
+
+._srOnly {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+
+._compactBadge {
+	display: inline-grid;
+	place-items: center;
+	grid-template-columns: minmax(0, 1fr);
+	align-self: center;
+	flex: none;
+	box-sizing: border-box;
+	max-inline-size: 100%;
+	padding: 0 1px;
+	border-radius: 3px;
+	background: var(--MI_THEME-accentedBg);
+	color: var(--MI_THEME-accent);
+	font-size: .75em;
+	font-weight: normal;
+	line-height: 1.25;
+	text-align: center;
+	white-space: nowrap;
+
+	> span {
+		max-inline-size: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	&._redPacketBadge {
+		background: var(--MI-redPacketGold);
+		color: var(--MI-redPacketEnd);
+	}
+}
+
+._redPacketCoverButton {
+	--MI-imageControlShade: var(--MI-redPacketShade);
+	--MI-imageControlFg: var(--MI-redPacketGold);
+}
+
+._button:is(._imageOverlayButton, ._redPacketCoverButton) {
+	--MI-overlayFill: color-mix(in srgb, var(--MI-imageControlShade) 24%, transparent);
+	--MI-overlayHoverFill: color-mix(in srgb, var(--MI-imageControlShade) 36%, transparent);
+	color: var(--MI-imageControlFg);
+	background: var(--MI-overlayFill);
+	text-shadow: 0 0 2px var(--MI-imageControlShade), 0 1px 2px var(--MI-imageControlShade);
+
+	.ti { filter: drop-shadow(0 0 1px var(--MI-imageControlShade)); }
+	&:hover:not(:disabled) { background: var(--MI-overlayHoverFill); }
+	&:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+	&:disabled { opacity: .65; }
 }
 
 ._buttonPrimary {
@@ -741,6 +831,33 @@ a:has(> :is(.ti-arrow-right, .ti-chevron-right, .ti-arrow-left, .ti-chevron-left
 ._card {
 	box-sizing: border-box;
 	border-radius: var(--MI-cardRadius);
+}
+
+._homeSidebarFooter {
+	display: block;
+	padding: 8px var(--MI-cardPadding);
+	border-block-start: var(--MI-divider);
+	font-size: .8rem;
+	font-weight: 400;
+	color: var(--MI_THEME-fgTransparentWeak);
+	line-height: 1.5;
+	text-align: center;
+}
+
+._emptyStateText,
+._cardEmpty {
+	font-size: var(--MI-emptyStateFontSize);
+}
+
+._cardEmpty {
+	display: grid;
+	place-items: center;
+	min-height: 80px;
+	margin: 0;
+	padding-inline: var(--MI-cardPadding);
+	color: var(--MI_THEME-fgTransparent);
+	line-height: 1.5;
+	text-align: center;
 }
 
 ._margin {
@@ -901,7 +1018,6 @@ html[data-color-scheme=dark] ._woodenFrame {
 ._woodenFrame {
 	--MI-inputFill: color-mix(in srgb, var(--MI_THEME-fg) 6%, transparent);
 	--MI-inputHoverFill: color-mix(in srgb, var(--MI_THEME-fg) 10%, transparent);
-	--MI-inputFocusBorder: var(--MI-accentBorder);
 	--MI-inputErrorBorder: color-mix(in srgb, var(--MI_THEME-error) 70%, var(--MI_THEME-fg));
 }
 

@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader contentCard>
 	<div class="_pageBody">
-		<SearchMarker path="/admin/moderation" :label="i18n.ts.moderationSettings" :keywords="['moderation']" icon="ti ti-shield" :inlining="['serverRules']">
+		<SearchMarker path="/admin/moderation" :label="i18n.ts._adminMenu.moderation" :keywords="['moderation', 'rules']" icon="ti ti-shield" :inlining="['serverRules']">
 			<div class="_gaps_m">
 				<SearchMarker :keywords="['open', 'registration']">
 					<MkSwitch :modelValue="enableRegistration" :disabled="registrationSaving" @update:modelValue="onChange_enableRegistration">
@@ -21,9 +21,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</SearchMarker>
 
 				<SearchMarker :keywords="['login', 'visibility', 'visitor', 'guest']">
-					<MkSelect v-model="siteAccess" :items="siteAccessDef" :disabled="siteAccessSaving" @update:modelValue="onChange_siteAccess">
-						<template #label><SearchLabel>{{ i18n.ts._serverSettings.siteAccess }}</SearchLabel></template>
-					</MkSelect>
+					<MkSwitch :modelValue="allowGuestBrowsing" :disabled="siteAccessSaving" @update:modelValue="onChange_siteAccess">
+						<template #label><SearchLabel>{{ i18n.ts._serverSettings.publicAccess }}</SearchLabel></template>
+						<template #caption><SearchText>{{ i18n.ts._serverSettings.publicAccessDescription }}</SearchText></template>
+					</MkSwitch>
 				</SearchMarker>
 
 				<XServerRules/>
@@ -156,26 +157,15 @@ import { misskeyApiWithToast } from '@/utility/misskey-api-with-toast.js';
 import { fetchInstance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import { useMkSelect } from '@/composables/use-mkselect.js';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
-import MkSelect from '@/components/MkSelect.vue';
 
 const meta = await misskeyApi('admin/meta');
 
 const enableRegistration = ref(!meta.disableRegistration);
 const registrationSaving = ref(false);
 const emailRequiredForSignup = ref(meta.emailRequiredForSignup);
-const {
-	model: siteAccess,
-	def: siteAccessDef,
-} = useMkSelect({
-	items: [
-		{ label: i18n.ts._serverSettings.publicAccess, value: 'public' },
-		{ label: i18n.ts._serverSettings.loginRequired, value: 'login' },
-	],
-	initialValue: meta.loginRequired ? 'login' : 'public',
-});
+const allowGuestBrowsing = ref(!meta.loginRequired);
 const sensitiveWords = ref(meta.sensitiveWords.join('\n'));
 const prohibitedWords = ref(meta.prohibitedWords.join('\n'));
 const prohibitedWordsForNameOfUser = ref(meta.prohibitedWordsForNameOfUser.join('\n'));
@@ -218,18 +208,21 @@ function onChange_emailRequiredForSignup(value: boolean) {
 	});
 }
 
-let savedSiteAccess = siteAccess.value;
 const siteAccessSaving = ref(false);
 
-async function onChange_siteAccess(value: typeof siteAccess.value) {
-	if (siteAccessSaving.value) return;
+async function onChange_siteAccess(value: boolean) {
+	if (siteAccessSaving.value || value === allowGuestBrowsing.value) return;
+	const previousValue = allowGuestBrowsing.value;
 	siteAccessSaving.value = true;
+	allowGuestBrowsing.value = value;
+	let saved = false;
 	try {
-		await misskeyApiWithToast('admin/update-meta', { loginRequired: value === 'login' }, null);
-		savedSiteAccess = value;
+		await misskeyApiWithToast('admin/update-meta', { loginRequired: !value }, null);
+		saved = true;
 		await fetchInstance(true);
 	} catch {
-		siteAccess.value = savedSiteAccess;
+		// 保存失败还原开关；刷新失败保留已保存的新值。
+		if (!saved) allowGuestBrowsing.value = previousValue;
 	} finally {
 		siteAccessSaving.value = false;
 	}
@@ -308,7 +301,7 @@ function save_mediaSilencedHosts() {
 }
 
 definePage(() => ({
-	title: i18n.ts.moderationSettings,
+	title: i18n.ts._adminMenu.moderation,
 	icon: 'ti ti-shield',
 }));
 </script>

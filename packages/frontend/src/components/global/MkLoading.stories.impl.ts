@@ -42,6 +42,10 @@ export const Inline = {
 		inline: true,
 	},
 } satisfies StoryObj<typeof MkLoading>;
+export const Spinner = {
+	...Default,
+	args: { ...Default.args, variant: 'spinner' },
+} satisfies StoryObj<typeof MkLoading>;
 export const Colored = {
 	...Default,
 	args: {

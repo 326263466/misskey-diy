@@ -20,9 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span :class="$style.title">{{ status === 'connected' ? i18n.ts._streamIndicator.connected : i18n.ts._streamIndicator.reconnecting }}</span>
 				<span v-if="status === 'reconnecting'" :class="[$style.dots, { [$style.animated]: prefer.s.animation }]" aria-hidden="true"><span v-for="dot in 3" :key="dot">.</span></span>
 			</div>
-			<button type="button" class="_button" :class="$style.close" :aria-label="i18n.ts.close" @click="dismiss">
-				<i class="ti ti-x" aria-hidden="true"></i>
-			</button>
+			<MkCloseButton :class="$style.close" @click="dismiss"/>
 		</div>
 	</Transition>
 </div>
@@ -30,6 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { ref, watch } from 'vue';
+import MkCloseButton from '@/components/MkCloseButton.vue';
 import { useStream } from '@/stream.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
@@ -181,18 +180,8 @@ watch(() => store.s.realtimeMode, (enabled, _, onCleanup) => {
 }
 
 .close {
-	display: grid;
-	place-items: center;
-	flex-shrink: 0;
 	width: 32px;
 	height: 32px;
-	border-radius: var(--MI-radius);
-	color: var(--MI_THEME-fgTransparentWeak);
-
-	&:focus-visible {
-		outline: 2px solid var(--MI_THEME-focus);
-		outline-offset: 2px;
-	}
 }
 
 .transition {

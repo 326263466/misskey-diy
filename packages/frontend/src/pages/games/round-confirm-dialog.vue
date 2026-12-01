@@ -71,7 +71,7 @@ onBeforeUnmount(() => settle(false));
 @use '@/styles/dialog.scss' as dialog;
 
 .root {
-	@include dialog.surface;
+	@include dialog.surface($warm: true);
 	margin: auto;
 	width: min(400px, calc(100vw - 32px));
 	max-height: calc(100dvh - 48px);

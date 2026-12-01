@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div>
 	<div :class="$style.label" @click="focus"><slot name="label"></slot></div>
 	<div :class="$style.editor">
-		<div :class="[$style.codeEditorRoot, { [$style.focused]: focused }]">
+		<div :class="$style.codeEditorRoot">
 			<div :class="$style.codeEditorScroller">
 				<textarea
 					ref="inputEl"
@@ -19,8 +19,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					autocomplete="off"
 					wrap="off"
 					spellcheck="false"
-					@focus="focused = true"
-					@blur="focused = false"
 					@keydown="onKeydown($event)"
 					@input="onInput"
 				></textarea>
@@ -61,7 +59,6 @@ const emit = defineEmits<{
 
 const { modelValue } = toRefs(props);
 const v = ref<string>(modelValue.value ?? '');
-const focused = ref(false);
 const changed = ref(false);
 const inputEl = useTemplateRef('inputEl');
 
@@ -172,11 +169,6 @@ watch(v, newValue => {
 	border: solid 1px var(--MI_THEME-panel);
 	transition: border-color 0.1s ease-out;
 	font-family: Consolas, Monaco, Andale Mono, Ubuntu Mono, monospace;
-}
-
-.focused.codeEditorRoot {
-	border-color: var(--MI_THEME-accent) !important;
-	border-radius: 6px;
 }
 
 .codeEditorScroller {

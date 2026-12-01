@@ -5,18 +5,14 @@
 
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { nextTick, ref } from 'vue';
+import { ref } from 'vue';
+import { MFM_TAGS } from '@@/js/const.js';
 import MkMfmFunctionPicker from '@/components/MkMfmFunctionPicker.vue';
 import { i18n } from '@/i18n.js';
 import { mfmFunctionPicker } from '@/utility/mfm-function-picker.js';
 
 const mocks = vi.hoisted(() => ({ popup: vi.fn(), dispose: vi.fn(), close: vi.fn(), finishClose: () => {} }));
 vi.mock('@/os.js', () => ({ popup: mocks.popup }));
-vi.mock('@/store.js', async () => {
-	const { ref } = await import('vue');
-	return { store: { r: { darkMode: ref(false) } } };
-});
-vi.mock('@/utility/external-link.js', () => ({ confirmExternalLink: vi.fn() }));
 vi.mock('@/components/MkModal.vue', async () => {
 	const { defineComponent, h, nextTick, onMounted } = await import('vue');
 	return { default: defineComponent({
@@ -62,63 +58,37 @@ test('an inactive owner does not open a picker', () => {
 	expect(closed).toHaveBeenCalledOnce();
 });
 
-test('all functions are available and text search selects the first localized match', async () => {
+test('opens directly on the list and lets the keyboard reach either end', async () => {
 	const view = render(MkMfmFunctionPicker);
-	const input = view.getByRole('combobox');
-	await nextTick();
-	expect(view.getAllByRole('option')).toHaveLength(23);
-	expect(view.getAllByRole('option')[0].getAttribute('aria-selected')).toBe('true');
-	await waitFor(() => expect(document.activeElement).toBe(view.getByRole('dialog')));
-	await fireEvent.update(input, i18n.ts._mfm._functions.rainbow);
-	expect(view.getAllByRole('option')).toHaveLength(1);
-	await fireEvent.keyDown(input, { key: 'Enter' });
+	const list = view.getByRole('listbox', { name: i18n.ts.addMfmFunction });
+	expect(view.getByRole('dialog', { name: i18n.ts.addMfmFunction })).toBeTruthy();
+	expect(view.queryByText(i18n.ts.addMfmFunction)).toBeNull();
+	expect(view.getAllByRole('button')).toEqual([view.getByRole('button', { name: i18n.ts.close })]);
+	expect(view.container.querySelector('input')).toBeNull();
+	expect(view.getAllByRole('option').map(option => option.textContent)).toEqual(MFM_TAGS.map(tag => i18n.ts._mfm._functions[tag as keyof typeof i18n.ts._mfm._functions]));
+	await waitFor(() => expect(document.activeElement).toBe(list));
+	expect(list.getAttribute('aria-activedescendant')).toBe(view.getByRole('option', { selected: true }).id);
+	await fireEvent.keyDown(list, { key: 'ArrowUp' });
+	expect(view.getByRole('option', { selected: true }).textContent).toBe(i18n.ts._mfm._functions.unixtime);
+	await fireEvent.keyDown(list, { key: 'Home' });
+	expect(view.getByRole('option', { selected: true }).textContent).toBe(i18n.ts._mfm._functions.tada);
+	await fireEvent.keyDown(list, { key: 'End' });
+	await fireEvent.keyDown(list, { key: ' ' });
 	expect(view.emitted().choose).toBeUndefined();
 	mocks.finishClose();
-	expect(view.emitted().choose).toEqual([['rainbow']]);
+	expect(view.emitted().choose).toEqual([['unixtime']]);
 });
 
-test('the font option inserts a supported font parameter and blur stays in the menu', async () => {
+test('clicking the font option inserts a supported font parameter', async () => {
 	const view = render(MkMfmFunctionPicker);
-	const input = view.getByRole('combobox');
-	await fireEvent.update(input, 'blur');
-	expect(view.getAllByRole('option')).toHaveLength(1);
-	expect(view.getByRole('option', { name: i18n.ts._mfm._functions.blur })).toBeTruthy();
-	await fireEvent.update(input, i18n.ts._mfm._functions.font);
-	expect(view.getAllByRole('option')).toHaveLength(1);
-	expect(view.getByRole('option', { name: i18n.ts._mfm._functions.font })).toBeTruthy();
-	await fireEvent.keyDown(input, { key: 'Enter' });
+	await fireEvent.click(view.getByRole('option', { name: i18n.ts._mfm._functions.font }));
 	mocks.finishClose();
 	expect(view.emitted().choose).toEqual([['font.serif']]);
 });
 
-test('help explains ruby syntax and returns to the preserved search without inserting', async () => {
+test('the screen reader close action dismisses without inserting a function', async () => {
 	const view = render(MkMfmFunctionPicker);
-	const input = view.getByRole('combobox');
-	await fireEvent.update(input, 'ruby');
-	await fireEvent.compositionStart(input);
-	await fireEvent.click(view.getByRole('button', { name: i18n.ts.help }));
-	await waitFor(() => expect(view.getByRole('heading', { name: '文字效果使用说明' })).toBeTruthy());
-	expect(view.queryByRole('combobox')).toBeNull();
-	expect(view.container.querySelector('pre code')?.textContent).toContain('$[ruby 汉字 hànzì]');
-	const back = view.getByRole('button', { name: i18n.ts.goBack });
-	expect(document.activeElement).toBe(back);
-	expect(mocks.close).not.toHaveBeenCalled();
-	expect(view.emitted().choose).toBeUndefined();
-	await fireEvent.click(back);
-	const restoredInput = view.getByRole('combobox');
-	expect((restoredInput as HTMLInputElement).value).toBe('ruby');
-	expect(document.activeElement).toBe(restoredInput);
-	expect(view.getAllByRole('option')).toHaveLength(1);
-	await fireEvent.keyDown(restoredInput, { key: 'Enter' });
-	mocks.finishClose();
-	expect(view.emitted().choose).toEqual([['ruby']]);
-});
-
-test('closing help dismisses the picker without inserting a function', async () => {
-	const view = render(MkMfmFunctionPicker);
-	await fireEvent.click(view.getByRole('button', { name: i18n.ts.help }));
 	await fireEvent.click(view.getByRole('button', { name: i18n.ts.close }));
-	expect(mocks.close).toHaveBeenCalledOnce();
 	mocks.finishClose();
 	expect(view.emitted().choose).toBeUndefined();
 	expect(view.emitted().closed).toHaveLength(1);
@@ -126,16 +96,12 @@ test('closing help dismisses the picker without inserting a function', async () 
 
 test('keyboard selection preserves function names and IME confirmation does not insert', async () => {
 	const view = render(MkMfmFunctionPicker);
-	const input = view.getByRole('combobox');
-	await fireEvent.compositionStart(input);
-	await fireEvent.update(input, 'blur');
-	await fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+	const list = view.getByRole('listbox');
+	await fireEvent.keyDown(list, { key: 'Enter', isComposing: true });
 	expect(mocks.close).not.toHaveBeenCalled();
-	await fireEvent.compositionEnd(input);
-	await fireEvent.update(input, '');
-	await fireEvent.keyDown(input, { key: 'ArrowDown' });
+	await fireEvent.keyDown(list, { key: 'ArrowDown' });
 	expect(view.getAllByRole('option')[1].getAttribute('aria-selected')).toBe('true');
-	await fireEvent.keyDown(input, { key: 'Enter' });
+	await fireEvent.keyDown(list, { key: 'Enter' });
 	mocks.finishClose();
 	expect(view.emitted().choose).toEqual([['jelly']]);
 });
@@ -148,7 +114,7 @@ test('owner closure cancels a pending choice and Escape dismisses without insert
 	expect(view.emitted().choose).toBeUndefined();
 	view.unmount();
 	const next = render(MkMfmFunctionPicker);
-	await fireEvent.keyDown(next.getByRole('combobox'), { key: 'Escape' });
+	await fireEvent.keyDown(next.getByRole('listbox'), { key: 'Escape' });
 	mocks.finishClose();
 	expect(next.emitted().choose).toBeUndefined();
 	expect(next.emitted().closed).toHaveLength(1);

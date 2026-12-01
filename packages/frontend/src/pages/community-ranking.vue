@@ -41,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span :class="$style.podiumAvatarFrame"><i v-if="item.rank === 1" class="ti ti-crown" :class="$style.crown" aria-hidden="true"></i><MkAvatar :user="item.user" :link="false" :class="$style.podiumAvatar"/></span>
 							<MkUserName :user="item.user" :class="$style.podiumName"/>
 						</MkA>
-						<div :class="[$style.podiumScore, { [$style.points]: displayedTab.key === 'points' }]" :title="`${formatValue(item.value)} ${displayedTab.unit}`"><i v-if="displayedTab.key === 'points'" class="ti ti-coins" aria-hidden="true"></i><b>{{ formatValue(item.value) }}</b><span>{{ displayedTab.unit }}</span></div>
+						<div :class="[$style.podiumScore, { [$style.points]: displayedTab.key === 'points' }]"><i v-if="displayedTab.key === 'points'" class="ti ti-coins" aria-hidden="true"></i><b>{{ formatValue(item.value) }}</b><span>{{ displayedTab.unit }}</span></div>
 						<div :class="$style.pedestal"><span :aria-label="i18n.tsx._communityRanking.rankLabel({ rank: item.rank })">{{ item.rank }}</span></div>
 					</li>
 				</ol>
@@ -63,7 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, inject, markRaw, onActivated, onDeactivated, onMounted, onUnmounted, ref } from 'vue';
-import { versatileLang } from '@@/js/intl-const.js';
+import { dateTimeFormat, versatileLang } from '@@/js/intl-const.js';
 import MkPagination from '@/components/MkPagination.vue';
 import MkPageHeader from '@/components/global/MkPageHeader.vue';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
@@ -103,8 +103,7 @@ const podium = computed(() => paginator.value.items.value.filter(item => item.ra
 const remaining = computed(() => paginator.value.items.value.filter(item => item.rank > 3));
 const numberFormat = new Intl.NumberFormat(versatileLang, { maximumFractionDigits: 2 });
 const pointsFormat = new Intl.NumberFormat(versatileLang, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const dateFormat = new Intl.DateTimeFormat(versatileLang, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-const updatedAt = computed(() => ranking.value ? dateFormat.format(new Date(ranking.value.updatedAt)) : '');
+const updatedAt = computed(() => ranking.value ? dateTimeFormat.format(new Date(ranking.value.updatedAt)) : '');
 const active = ref(true);
 
 function formatValue(value: number) {
@@ -213,12 +212,12 @@ definePage(() => ({ title: i18n.ts.communityRanking, icon: 'ti ti-trophy' }));
 .tab {
 	flex-shrink: 0;
 	padding: 12px 0;
-	color: var(--MI_THEME-fgTransparentWeak);
+	color: var(--MI_THEME-fg);
 	white-space: nowrap;
 
-	&:hover { text-decoration: none; color: var(--MI_THEME-fg); }
+	&:hover { text-decoration: none; }
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
-	&.selected { --MI-tabUnderlineOpacity: 1; color: var(--MI_THEME-accent); font-weight: bold; }
+	&.selected { --MI-tabUnderlineOpacity: 1; font-weight: bold; }
 }
 .results {
 	--stageHeight: 280px;
@@ -370,7 +369,7 @@ definePage(() => ({ title: i18n.ts.communityRanking, icon: 'ti ti-trophy' }));
 
 	> i { font-size: 36px; }
 	h2 { font-size: 1.1em; }
-	p { font-size: .85em; }
+	p { font-size: var(--MI-emptyStateFontSize); }
 }
 .list {
 	margin: 0;

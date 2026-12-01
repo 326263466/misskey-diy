@@ -4,12 +4,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" :class="$style.root" :embedded="mobileLayout" :tabs="headerTabs" hideTitle tabsInline :swipable="true">
+<PageWithHeader v-model:tab="tab" :embedded="mobileLayout" :tabs="headerTabs" hideTitle tabsInline :swipable="true">
 	<template #[searchSlot]>
-		<form :class="[$style.searchForm, { [$style.mobileSearch]: mobileLayout }]" role="search" @submit.prevent="search">
-			<input v-model="searchQuery" :class="$style.searchInput" type="search" enterkeyhint="search" :aria-label="i18n.ts.search" :placeholder="i18n.ts.search" @keydown="onSearchKeydown($event, search)">
-			<button type="submit" class="_button" :class="$style.searchAction" :aria-label="i18n.ts.search" :disabled="!searchQuery.trim()"><i class="ti ti-search" aria-hidden="true"></i></button>
-		</form>
+		<MkSearchBar v-model="searchQuery" :class="[$style.searchForm, { [$style.mobileSearch]: mobileLayout }]" iconOnly @search="search"/>
 	</template>
 	<div class="_pageBody">
 		<MkResult v-if="!query.trim()" type="empty" :text="i18n.ts._search.placeholder" page/>
@@ -25,6 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import MkSearchBar from '@/components/MkSearchBar.vue';
 import { computed, defineAsyncComponent, inject, KeepAlive, ref, watch } from 'vue';
 import type { Ref } from 'vue';
 import { i18n } from '@/i18n.js';
@@ -34,7 +32,6 @@ import MkInfo from '@/components/MkInfo.vue';
 import { prefer } from '@/preferences.js';
 import { TabPage } from '@/composables/use-tab-page.js';
 import { useRouter } from '@/router.js';
-import { onSearchKeydown } from '@/utility/search-keydown.js';
 import { deviceKind } from '@/utility/device-kind.js';
 
 const props = withDefaults(defineProps<{
@@ -99,16 +96,7 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
-@use '../styles/search.scss' as search;
-
-.root {
-	--MI-pageHeaderTabColor: var(--MI_THEME-fg);
-	--MI-pageHeaderTabActiveColor: var(--MI_THEME-fg);
-	--MI-pageHeaderTabUnderlineDisplay: block;
-}
-
 .searchForm {
-	@include search.container;
 	--MI-searchHeight: 32px;
 	width: clamp(160px, 24vw, 260px);
 	max-width: 100%;
@@ -118,22 +106,6 @@ definePage(() => ({
 	width: auto;
 	margin-inline: var(--MI-margin);
 	margin-bottom: var(--MI-pageHeaderGap);
-}
-
-.searchInput {
-	@include search.input;
-}
-
-.searchAction {
-	@include search.icon;
-	display: grid;
-	place-items: center;
-	width: 28px;
-	height: 28px;
-	font-size: 18px;
-	&:enabled:hover { color: var(--MI_THEME-fg); }
-	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); }
-	&:disabled { opacity: .5; }
 }
 
 </style>

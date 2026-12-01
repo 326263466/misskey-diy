@@ -175,6 +175,9 @@ onUnmounted(() => {
 
 <style lang="scss" module>
 .root {
+	// 统计内容沿用外层卡片的留白，折叠分组无需抵消它。
+	--MI-formGroupInset: 0px;
+
 	&:global {
 		> .item {
 			margin-bottom: 16px;

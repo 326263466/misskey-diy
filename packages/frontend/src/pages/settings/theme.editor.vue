@@ -92,7 +92,6 @@ import { deepClone } from '@/utility/clone.js';
 import * as os from '@/os.js';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
-import { useLeaveGuard } from '@/composables/use-leave-guard.js';
 import { definePage } from '@/page.js';
 import { prefer } from '@/preferences.js';
 
@@ -136,9 +135,6 @@ const theme = ref<Theme>({
 });
 const description = ref<string | null>(null);
 const themeCode = ref<string>('');
-const changed = ref(false);
-
-useLeaveGuard(changed);
 
 function showPreview() {
 	os.pageWindow('/preview');
@@ -173,7 +169,6 @@ function setFgColor(color: typeof fgColors[number]) {
 function apply() {
 	themeCode.value = JSON5.stringify(theme.value, null, '\t');
 	themeManager.previewTheme(theme.value);
-	changed.value = true;
 }
 
 function applyThemeCode() {
@@ -209,7 +204,6 @@ async function saveAs() {
 	} else {
 		prefer.commit('lightTheme', theme.value);
 	}
-	changed.value = false;
 	os.toast(i18n.tsx._theme.installed({ name: theme.value.name }), 'success');
 }
 

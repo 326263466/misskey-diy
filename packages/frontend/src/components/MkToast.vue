@@ -18,7 +18,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		v-show="showing"
 		ref="container"
 		data-toast-host
-		:class="[$style.root, $style[status]]"
+		:data-admin-presentation="adminPresentation || undefined"
+		:class="[$style.root, $style[status], { _adminTheme: adminPresentation }]"
 		:style="{ zIndex: toastZIndex }"
 		:role="status === 'error' ? 'alert' : 'status'"
 		aria-atomic="true"
@@ -35,6 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { useAdminPresentation } from '@/admin/context.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import MkSystemIcon from '@/components/global/MkSystemIcon.vue';
 import { toastZIndex } from '@/os.js';
@@ -47,6 +49,7 @@ const props = withDefaults(defineProps<{
 	status: 'info',
 });
 
+const adminPresentation = useAdminPresentation();
 const emit = defineEmits<{
 	(ev: 'closed'): void;
 }>();

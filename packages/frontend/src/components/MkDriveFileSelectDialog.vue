@@ -9,6 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:width="800"
 	:height="500"
 	:withOkButton="true"
+	:okText="i18n.ts._dialog.confirmSelection"
 	:okButtonDisabled="selected.length === 0"
 	@close="cancel()"
 	@ok="ok()"

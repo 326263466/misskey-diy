@@ -15,11 +15,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.authorTitle">
 					<div :class="$style.authorNameRow">
 						<MkUserNameGroup :user="user">
-							<MkA :class="$style.authorName" :to="userPage(user)"><span v-if="remarkName" :title="`${i18n.ts.name}: ${user.name ?? user.username}`">{{ remarkName }}</span><MkUserName v-else :user="user" :nowrap="true"/></MkA>
+							<MkA :class="$style.authorName" :to="userPage(user)"><MkUserName :user="user" :nowrap="true"/></MkA>
 						</MkUserNameGroup>
 						<MkUserRoles :user="user" compact/>
 					</div>
-					<span :class="$style.authorDescription" :title="authorDescription || i18n.ts.noAccountDescription"><Mfm v-if="authorDescription" :text="authorDescription" :plain="true" :nowrap="true" :author="user"/><template v-else>{{ i18n.ts.noAccountDescription }}</template></span>
+					<span ref="descriptionEl" :class="$style.authorDescription" :title="descriptionClipped ? authorDescription || i18n.ts.noAccountDescription : undefined"><Mfm v-if="authorDescription" :text="authorDescription" :plain="true" :author="user"/><template v-else>{{ i18n.ts.noAccountDescription }}</template></span>
 				</div>
 			</div>
 			<div :class="$style.statistics">
@@ -31,10 +31,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span :class="$style.statisticValue">{{ articleStats ? number(articleStats.articleViewsCount) : '—' }}</span>
 					<span :class="$style.statisticLabel">{{ i18n.ts._article.views }}</span>
 				</div>
-				<MkA v-if="detailedUser && isFollowersVisibleForMe(detailedUser)" :class="$style.statistic" :to="userPage(user, 'followers')">
+				<button v-if="detailedUser && isFollowersVisibleForMe(detailedUser)" type="button" class="_button" :class="$style.statistic" @click="openUserFollowDialog(detailedUser, 'followers')">
 					<span :class="$style.statisticValue">{{ number(detailedUser.followersCount) }}</span>
 					<span :class="$style.statisticLabel">{{ i18n.ts.followers }}</span>
-				</MkA>
+				</button>
 				<div v-else :class="$style.statistic">
 					<span :class="$style.statisticValue">{{ !detailedUser && cachedCard?.followersCount != null ? number(cachedCard.followersCount) : '—' }}</span>
 					<span :class="$style.statisticLabel">{{ i18n.ts.followers }}</span>
@@ -51,7 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.body">
 			<div :class="$style.nameRow">
 				<MkUserNameGroup :user="user">
-					<span :class="$style.name"><span v-if="remarkName" :title="`${i18n.ts.name}: ${user.name ?? user.username}`">{{ remarkName }}</span><MkUserName v-else :user="user" :nowrap="true"/></span>
+					<span :class="$style.name"><MkUserName :user="user" :nowrap="true"/></span>
 				</MkUserNameGroup>
 				<MkUserRoles :user="user" compact/>
 			</div>
@@ -64,7 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import * as Misskey from 'misskey-js';
-import { computed, onMounted, ref, unref, useTemplateRef, watch } from 'vue';
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
 import MkMiniChart from '@/components/MkMiniChart.vue';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import MkUserNameGroup from '@/components/MkUserNameGroup.vue';
@@ -77,11 +77,11 @@ import { prefer } from '@/preferences.js';
 import number from '@/filters/number.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
 import { isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
+import { openUserFollowDialog } from '@/utility/user-follow-dialog.js';
 import { publishUserProfileUpdate, useUserProfile } from '@/composables/use-user-profile.js';
 import { useUserStatistics } from '@/composables/use-user-statistics.js';
 import { useUserStatisticsVisibility } from '@/composables/use-user-statistics-visibility.js';
 import { readAuthorCard, saveAuthorCard } from '@/utility/author-card-cache.js';
-import { useUserRemark } from '@/composables/use-user-remark.js';
 
 const props = withDefaults(defineProps<{
 	user: Misskey.entities.User;
@@ -109,12 +109,20 @@ const authorDescription = computed(() => {
 	const description = detailedUser.value ? detailedUser.value.description : cachedCard.value?.description ?? ('description' in user.value ? user.value.description : null);
 	return typeof description === 'string' ? description.trim().replace(/\s+/gu, ' ') : '';
 });
+const descriptionEl = useTemplateRef('descriptionEl');
+const descriptionClipped = ref(false);
+watch([descriptionEl, authorDescription], ([element], _, onCleanup) => {
+	if (!element) return;
+	const measure = () => { descriptionClipped.value = element.scrollHeight > element.clientHeight; };
+	const observer = new ResizeObserver(measure);
+	observer.observe(element);
+	measure();
+	onCleanup(() => observer.disconnect());
+}, { flush: 'post' });
 const articleStats = ref<Misskey.Endpoints['articles/stats']['res'] | null>(null);
 const rootEl = useTemplateRef('rootEl');
 const statisticsRootEl = computed(() => props.author ? rootEl.value : null);
 useUserStatistics(sourceUser, { active: useUserStatisticsVisibility(statisticsRootEl, computed(() => props.author && !props.preview)) });
-const cardVisible = useUserStatisticsVisibility(rootEl);
-const remarkName = useUserRemark(() => !props.preview && unref(cardVisible) ? user.value.id : null);
 const bannerUrl = computed(() => {
 	const url = detailedUser.value ? detailedUser.value.bannerUrl : cachedCard.value?.bannerUrl;
 	return url && prefer.s.disableShowingAnimatedImages ? getStaticImageUrl(url) : url;
@@ -279,7 +287,7 @@ $bodyInfoHieght: 16px;
 
 .authorTitle {
 	display: grid;
-	grid-template-rows: minmax(22px, auto) 18px;
+	grid-template-rows: minmax(22px, auto) auto;
 	gap: 4px;
 	min-width: 0;
 	width: 100%;
@@ -298,12 +306,15 @@ $bodyInfoHieght: 16px;
 }
 
 .authorDescription {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
 	font-size: 0.9em;
-	line-height: 18px;
+	line-height: 1.4;
 	color: var(--MI_THEME-fgTransparentWeak);
 	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
+	overflow-wrap: anywhere;
 }
 
 .authorBody {
@@ -321,6 +332,8 @@ $bodyInfoHieght: 16px;
 }
 
 .statistic {
+	font: inherit;
+	color: inherit;
 	flex: 1;
 	min-width: 0;
 	display: flex;

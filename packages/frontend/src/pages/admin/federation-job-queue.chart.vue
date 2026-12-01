@@ -35,18 +35,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #suffix>{{ i18n.tsx._queue.nJobs({ n: number(jobs.reduce((a, b) => a + b[1], 0)) }) }}</template>
 
 		<MkPaginationBar v-slot="{ items }" v-model:page="page" :items="jobs">
-			<div v-if="jobs.length > 0" class="_adminTableContainer">
-				<table class="_adminTable">
-					<thead><tr><th scope="col">{{ i18n.ts.instance }}</th><th scope="col" class="_adminTableNumber">{{ i18n.ts.jobQueue }}</th><th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th></tr></thead>
-					<tbody>
-						<tr v-for="job in items" :key="job[0]">
-							<td class="_adminTableMain"><MkA :to="`/instance-info/${job[0]}`" behavior="window">{{ job[0] }}</MkA></td>
-							<td class="_adminTableNumber">{{ i18n.tsx._queue.nJobs({ n: number(job[1]) }) }}</td>
-							<td class="_adminTableActions"><MkA :to="`/instance-info/${job[0]}`" behavior="window" class="_textButton">{{ i18n.ts.details }}</MkA></td>
-						</tr>
-					</tbody>
-				</table>
-			</div>
+			<MkAdminTable v-if="jobs.length > 0" :columns="tableColumns">
+				<tr v-for="job in items" :key="job[0]">
+					<td class="_adminTableMain"><MkA :to="`/instance-info/${job[0]}`" behavior="window">{{ job[0] }}</MkA></td>
+					<td class="_adminTableNumber">{{ i18n.tsx._queue.nJobs({ n: number(job[1]) }) }}</td>
+				</tr>
+			</MkAdminTable>
 			<span v-else style="color: var(--MI_THEME-fgTransparentWeak);">{{ i18n.ts.noJobs }}</span>
 		</MkPaginationBar>
 	</MkFolder>
@@ -54,6 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import MkAdminTable from '@/components/MkAdminTable.vue';
 import { markRaw, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import XChart from './overview.queue.chart.vue';
@@ -65,6 +60,11 @@ import { i18n } from '@/i18n.js';
 import MkFolder from '@/components/MkFolder.vue';
 import MkPaginationBar from '@/components/MkPaginationBar.vue';
 import { genId } from '@/utility/id.js';
+
+const tableColumns = [
+	{ label: i18n.ts.instance },
+	{ label: i18n.ts.jobQueue, labelClassName: '_adminTableNumber' },
+];
 
 const connection = markRaw(useStream().useChannel('queueStats'));
 

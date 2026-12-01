@@ -5,11 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <KeepAlive :max="prefer.s.numberOfPageCache">
-	<Suspense v-if="user">
+	<Suspense v-if="user" :timeout="0">
 		<TabPage :key="contentKey" :component="currentComponent" :identity="contentKey" :isSelected="isContentSelected" :pageProps="contentProps"/>
 		<template #fallback>
-			<MkLoading v-if="currentPage !== 'home'" page fillHeight data-content-loading/>
-			<div v-else data-content-loading></div>
+			<MkLoading page fillHeight data-content-loading/>
 		</template>
 	</Suspense>
 </KeepAlive>

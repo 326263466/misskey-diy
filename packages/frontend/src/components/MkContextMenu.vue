@@ -6,11 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <Teleport :to="fullscreenTarget ?? 'body'" :disabled="fullscreenTarget == null">
 <Transition
-	appear
-	:enterActiveClass="prefer.s.animation ? $style.transition_fade_enterActive : ''"
-	:leaveActiveClass="prefer.s.animation ? $style.transition_fade_leaveActive : ''"
-	:enterFromClass="prefer.s.animation ? $style.transition_fade_enterFrom : ''"
-	:leaveToClass="prefer.s.animation ? $style.transition_fade_leaveTo : ''"
+	name="_popupMotion" :css="prefer.s.animation" appear
 >
 	<div ref="rootEl" v-bind="$attrs" :class="[$style.root, { [$style.fullscreen]: fullscreenTarget != null }]" :style="{ zIndex }" @contextmenu.prevent.stop="() => {}">
 		<MkMenu :items="items" :align="'left'" :guardInitialPointer="guardInitialPointer" @close="emit('closed')"/>
@@ -96,16 +92,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" module>
-.transition_fade_enterActive,
-.transition_fade_leaveActive {
-	transition: opacity 0.1s cubic-bezier(0, 0, 0.2, 1);
-}
-.transition_fade_enterFrom,
-.transition_fade_leaveTo {
-	pointer-events: none;
-	opacity: 0;
-}
-
 .root {
 	position: absolute;
 }

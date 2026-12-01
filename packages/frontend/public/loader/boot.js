@@ -38,6 +38,17 @@
 	document.documentElement.lang = lang;
 
 	async function importAppScript() {
+		const splashTemplate = document.getElementById('splash-template');
+		if (window.history?.state?.misskeyOfflineRecovery) {
+			const state = { ...window.history.state };
+			delete state.misskeyOfflineRecovery;
+			window.history.replaceState(state, '');
+		} else if (splashTemplate && !/^[45]\d\d$/.test(document.title) && window.performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+			const splash = splashTemplate.content.firstElementChild;
+			splashTemplate.replaceWith(splash);
+			window.addEventListener('pagehide', () => splash.remove(), { once: true });
+		}
+
 		await import(CLIENT_ENTRY ? `/vite/${CLIENT_ENTRY.replace('scripts', lang)}` : '/vite/src/_boot_.ts')
 			.catch(async e => {
 				console.error(e);

@@ -7,6 +7,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader contentCard paginationFooter>
 	<template #header-actions>
 		<div class="_adminToolbar _adminHeaderToolbar">
+			<div class="_adminToolbarActions">
+				<MkButton small type="routerLink" to="/admin/abuse-report-notification-recipient">{{ i18n.ts.abuseReportNotificationSettings }}</MkButton>
+			</div>
+		</div>
+	</template>
+	<div class="_pageBody">
+		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
 			<MkSelect v-model="state" :items="stateDef" class="_adminToolbarField" style="--admin-fieldWidth: 120px;">
 				<template #label>{{ i18n.ts.state }}</template>
 			</MkSelect>
@@ -16,12 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkSelect v-model="reporterOrigin" :items="reporterOriginDef" class="_adminToolbarField" style="--admin-fieldWidth: 120px;">
 				<template #label>{{ i18n.ts.reporterOrigin }}</template>
 			</MkSelect>
-			<div class="_adminToolbarActions">
-				<MkButton small type="routerLink" to="/admin/abuse-report-notification-recipient">{{ i18n.ts.abuseReportNotificationSettings }}</MkButton>
-			</div>
 		</div>
-	</template>
-	<div class="_pageBody">
 		<div :class="$style.root" class="_gaps">
 			<MkTip k="abuses">
 				{{ i18n.ts._abuseUserReport.resolveTutorial }}
@@ -29,8 +31,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<div class="_adminPanel">
 				<MkPagination v-slot="{items}" :paginator="paginator" pageEmpty inPageFooter>
-					<div class="_adminTableContainer">
-						<table class="_adminTable" :class="$style.table">
+					<MkAdminTable :tableClass="$style.table" :columns="tableColumns">
+						<template #colgroup>
 							<colgroup>
 								<col :class="$style.userColumn"/>
 								<col :class="$style.statusColumn"/>
@@ -39,19 +41,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<col :class="$style.dateColumn"/>
 								<col :class="$style.actionsColumn"/>
 							</colgroup>
-							<thead>
-								<tr>
-									<th scope="col">{{ i18n.ts._abuseUserReport.reportedUser }}</th>
-									<th scope="col">{{ i18n.ts.state }}</th>
-									<th scope="col">{{ i18n.ts._adminTable.reason }}</th>
-									<th scope="col">{{ i18n.ts.reporter }}</th>
-									<th scope="col">{{ i18n.ts._adminTable.createdAt }}</th>
-									<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
-								</tr>
-							</thead>
+						</template>
+						<template #body>
 							<XAbuseReport v-for="report in items" :key="report.id" :report="report" table @resolved="resolved" @refresh="paginator.reload()"/>
-						</table>
-					</div>
+						</template>
+					</MkAdminTable>
 				</MkPagination>
 			</div>
 		</div>
@@ -60,6 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import MkAdminTable from '@/components/MkAdminTable.vue';
 import { computed, markRaw } from 'vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkPagination from '@/components/MkPagination.vue';
@@ -70,6 +65,15 @@ import { useMkSelect } from '@/composables/use-mkselect.js';
 import MkButton from '@/components/MkButton.vue';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { ABUSE_REPORT_ICON } from '@/utility/abuse-report.js';
+
+const tableColumns = [
+	{ label: i18n.ts._abuseUserReport.reportedUser },
+	{ label: i18n.ts.state },
+	{ label: i18n.ts._adminTable.reason },
+	{ label: i18n.ts.reporter },
+	{ label: i18n.ts._adminTable.createdAt },
+	{ label: i18n.ts.operations, labelClassName: '_adminTableActions' },
+];
 
 const {
 	model: state,

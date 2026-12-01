@@ -6,17 +6,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div
 	v-if="!commentMode"
-	:class="[$style.root, $style.withInitialRows, { [$style.rootMaximized]: maximized, [$style.rootMobile]: mobileLayout, [$style.withChannel]: channel != null, [$style.fixedMode]: fixed, [$style.docked]: docked }]"
+	:class="[$style.root, $style.withInitialRows, { [$style.rootMaximized]: maximized, [$style.rootMobile]: mobileLayout, [$style.withChannel]: channel != null, [$style.fixedMode]: fixed }]"
 	:style="{ '--MI-postForm-initialRows': bodyRows }"
 	@dragover.stop="onDragover"
 	@drop.stop="onDrop"
 	@compositionstart="composing = true"
 	@compositionend="composing = false"
 >
-	<header v-if="!fixed && !docked" :class="$style.header">
+	<header v-if="!fixed" :class="$style.header">
 		<div :class="$style.headerLeft">
 			<slot name="headerLeading">
-				<button v-if="!fixed" v-tooltip="i18n.ts.cancel" :class="$style.cancel" class="_button _iconButton" :aria-label="i18n.ts.cancel" @click="cancel"><i class="ti ti-x"></i></button>
+				<MkCloseButton v-if="!fixed" v-tooltip="i18n.ts.cancel" :class="$style.cancel" :aria-label="i18n.ts.cancel" @click="cancel"/>
 			</slot>
 			<button ref="accountMenuEl" v-click-anime v-tooltip="userName(postAccount ?? $i)" class="_button" :class="$style.accountButton" :aria-label="i18n.ts.account" :disabled="isEditing || redPacket != null" @click="openAccountMenu">
 				<img :class="$style.avatar" :src="getUserAvatar(postAccount ?? $i).avatarUrl" alt="" style="border-radius: 100%;"/>
@@ -24,12 +24,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div v-if="!commentMode" :class="$style.headerRight">
 			<template v-if="!(props.channel != null && fixed)">
-				<button v-if="targetChannel == null || canChooseChannel" ref="visibilityButton" :class="['_button', $style.headerRightItem, $style.visibility]" :aria-label="visibilityLabel" :disabled="isEditing || targetChannel != null || redPacketConfirming || pendingRedPacketPost != null" @click="setVisibility()">
+				<button v-if="targetChannel == null" ref="visibilityButton" type="button" :class="['_button', $style.headerRightItem, $style.visibility]" :aria-label="visibilityLabel" aria-haspopup="menu" :disabled="visibilityLocked" @click="openVisibilityMenu">
 					<span v-tooltip="visibilityLabel" :class="$style.visibilityIcon">
-						<i v-if="visibility === 'public'" class="ti ti-world"></i>
-						<i v-if="visibility === 'home'" class="ti ti-home"></i>
-						<i v-if="visibility === 'followers'" class="ti ti-lock"></i>
-						<i v-if="visibility === 'specified'" class="ti ti-mail"></i>
+						<i :class="visibilityIcon" aria-hidden="true"></i>
 					</span>
 					<span :class="$style.headerRightButtonText">{{ i18n.ts._visibility[visibility] }}</span>
 				</button>
@@ -48,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i v-else class="ti ti-arrows-maximize"></i>
 			</button>
 			<button ref="otherSettingsButton" v-tooltip="i18n.ts.other" class="_button" :class="$style.headerRightItem" :aria-label="i18n.ts.other" :disabled="posting || posted || redPacketConfirming || pendingRedPacketPost != null" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
-			<button v-if="!commentMode && !fixed && !docked" ref="submitButtonEl" v-click-anime class="_button" :class="$style.submit" :disabled="!canPost" data-testid="post-form-submit" @click="post">
+			<button v-click-anime class="_button" :class="$style.submit" :disabled="!canPost" data-testid="post-form-submit" @click="post">
 				<div :class="$style.submitInner">
 					<i v-if="posted" class="ti ti-check"></i>
 					<MkEllipsis v-else-if="posting"/>
@@ -60,19 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.body">
 		<MkNoteSimple v-if="renoteTargetNote && renoteTargetNote.id !== replyTargetNote?.id" :class="$style.targetNote" :note="renoteTargetNote" compact/>
 		<div v-if="quoteId" :class="$style.withQuote"><i class="ti ti-quote"></i> {{ i18n.ts.quoteAttached }}<button v-if="!isEditing" v-tooltip="i18n.ts.remove" class="_button _iconButton" :aria-label="i18n.ts.remove" @click="quoteId = null; renoteTargetNote = null;"><i class="ti ti-x"></i></button></div>
-		<div v-if="!commentMode && visibility === 'specified'" :class="$style.toSpecified">
-			<span style="margin-right: 8px;">{{ i18n.ts._postForm.visibleUsers }}</span>
-			<div :class="$style.visibleUsers">
-				<span v-for="u in visibleUsers" :key="u.id" :class="$style.visibleUser">
-					<MkAcct :user="u"/>
-					<button v-if="!isEditing" v-tooltip="i18n.ts.remove" class="_button _iconButton" :aria-label="i18n.ts.remove" style="padding: 4px 8px;" @click="removeVisibleUser(u.id)"><i class="ti ti-x"></i></button>
-				</span>
-				<button v-if="!isEditing" v-tooltip="i18n.ts.add" class="_buttonPrimary" :aria-label="i18n.ts.add" style="padding: 4px; border-radius: 8px;" @click="addVisibleUser"><i class="ti ti-plus ti-fw"></i></button>
-			</div>
-		</div>
-		<MkInfo v-if="!docked && !commentMode && !store.r.tips.value.postForm" :class="$style.showHowToUse" closable @close="closeTip('postForm')">
-			<button class="_textButton" @click="showTour">{{ i18n.ts._postForm.showHowToUse }}</button>
-		</MkInfo>
+		<MkPostFormRecipients v-if="visibility === 'specified'" v-model="visibleUsers" :readOnly="isEditing" :disabled="visibilityLocked"/>
 		<MkInfo v-if="scheduledAt != null" :class="$style.scheduledAt">
 			<I18n :src="i18n.ts.scheduleToPostOnX" tag="span">
 				<template #x>
@@ -83,10 +68,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkInfo v-if="hasNotSpecifiedMentions" warn :class="$style.hasNotSpecifiedMentions">{{ i18n.ts.notSpecifiedMentionWarning }}<template v-if="!isEditing"> <button class="_textButton" @click="addMissingMention()">{{ i18n.ts.add }}</button></template></MkInfo>
 		<div :class="$style.textOuter">
 			<MkPostFormInput ref="bodyInput" v-model="text" :toolbar="false" :autocomplete="false" :inputClass="$style.text" :rows="bodyRows" :maxLength="maxTextLength" :textLength="textLength" :disabled="posting || posted || redPacketConfirming || pendingRedPacketPost != null" :readonly="textAreaReadOnly" :placeholder="placeholder" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd">
-				<template #[metadataSlot]>
+				<template #footer>
 					<div :class="$style.channelRow">
 						<div :class="$style.channelField">
-							<template v-if="(channel == null || docked || isEditing) && (canChooseChannel || targetChannel || isEditing)">
+							<template v-if="(channel == null || timelineComposer || isEditing) && (canChooseChannel || targetChannel || isEditing)">
 								<span v-if="targetChannel" :class="[$style.channelChip, $style.channelSelected]">
 									<button v-if="canChooseChannel" ref="channelButtonEl" type="button" class="_button" :class="$style.channelLabel" :disabled="posting || posted || redPacketConfirming || pendingRedPacketPost != null" :aria-label="`${i18n.ts.selectChannel}: ${targetChannel.name}`" aria-haspopup="dialog" :aria-expanded="channelPickerOpen" data-testid="post-form-channel" @click="openChannelPicker"><i :class="navigationIcons.channels" aria-hidden="true"></i><span :class="$style.channelName">{{ targetChannel.name }}</span></button>
 									<span v-else data-testid="post-form-channel-readonly" :class="$style.channelLabel" :title="i18n.ts._channelPicker.description"><i :class="navigationIcons.channels" aria-hidden="true"></i><span :class="$style.channelName">{{ targetChannel.name }}</span></span>
@@ -99,7 +84,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</template>
 						</div>
 						<div :class="$style.topicField">
-							<button v-if="docked" type="button" class="_button" :class="$style.topicPicker" :disabled="posting || posted || redPacketConfirming || pendingRedPacketPost != null" :aria-label="i18n.ts.hashtags" aria-haspopup="dialog" :aria-expanded="topicsOpen" @click="openTopics"><i class="ti ti-hash" aria-hidden="true"></i><span>{{ i18n.ts.hashtags }}<span v-if="!withHashtags"> ({{ i18n.ts.optional }})</span></span><i class="ti ti-plus" aria-hidden="true"></i></button>
 							<MkPostFormTopics ref="topicsEl" v-model="hashtags" v-model:enabled="withHashtags" :class="$style.topics" :disabled="!pageActive || !activated || posting || posted || redPacketConfirming || pendingRedPacketPost != null" @openChange="topicsOpen = $event" @empty="focusTopics"/>
 						</div>
 					</div>
@@ -129,9 +113,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</section>
 		<MkInfo v-if="pendingRedPacketPost" :class="$style.existingPoll">{{ i18n.ts._redPacket.pendingLocked }}</MkInfo>
 	</div>
-	<footer ref="footerEl" :class="$style.footer">
+	<footer :class="$style.footer">
 		<div :class="$style.footerLeft">
-			<button v-if="fixed || docked" ref="accountMenuEl" v-click-anime v-tooltip="userName(postAccount ?? $i)" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.account" :disabled="isEditing || redPacket != null" @click="openAccountMenu">
+			<button v-if="fixed" ref="accountMenuEl" v-click-anime v-tooltip="userName(postAccount ?? $i)" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.account" :disabled="isEditing || redPacket != null" @click="openAccountMenu">
 				<img :class="$style.footerAvatar" :src="getUserAvatar(postAccount ?? $i).avatarUrl" alt=""/>
 			</button>
 			<button v-tooltip="i18n.ts.attachFile" type="button" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.attachFile" aria-haspopup="menu" :disabled="fileSelectionDisabled" @click="chooseAttachment"><i class="ti ti-upload" aria-hidden="true"></i></button>
@@ -142,15 +126,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-if="showAddMfmFunction" v-tooltip="i18n.ts.addMfmFunction" :class="['_button', $style.footerButton]" :aria-label="i18n.ts.addMfmFunction" :disabled="posting || posted || redPacketConfirming || pendingRedPacketPost != null" @click="insertMfmFunction"><i :class="navigationIcons.mfm" aria-hidden="true"></i></button>
 				<button v-if="postFormActions.length > 0" v-tooltip="i18n.ts.plugins" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.plugins" :disabled="posting || posted || redPacketConfirming || pendingRedPacketPost != null" @click="showActions"><i class="ti ti-plug" aria-hidden="true"></i></button>
 			</template>
-			<button v-if="docked" v-tooltip="i18n.ts.emoji" :class="['_button', $style.footerButton]" :aria-label="i18n.ts.emoji" :disabled="posting || posted || redPacketConfirming || pendingRedPacketPost != null" @click="insertEmoji"><i class="ti ti-mood-happy" aria-hidden="true"></i></button>
-			<button v-if="docked && (targetChannel == null || canChooseChannel)" ref="visibilityButton" v-tooltip="visibilityLabel" type="button" class="_button" :class="$style.footerButton" :aria-label="visibilityLabel" :disabled="isEditing || targetChannel != null || redPacketConfirming || pendingRedPacketPost != null" @click="setVisibility()"><i :class="visibility === 'public' ? 'ti ti-world' : visibility === 'home' ? 'ti ti-home' : visibility === 'followers' ? 'ti ti-lock' : 'ti ti-mail'" aria-hidden="true"></i></button>
-			<button v-if="docked" ref="otherSettingsButton" v-tooltip="i18n.ts.other" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.other" aria-haspopup="menu" :disabled="posting || posted || redPacketConfirming || pendingRedPacketPost != null" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
 		</div>
 		<div :class="$style.footerRight">
-			<button v-if="docked" type="button" class="_button" :class="$style.discard" :disabled="posting || posted || redPacketConfirming || pendingRedPacketPost != null" @click="cancel">{{ i18n.ts.discard }}</button>
-			<button v-if="fixed && !docked" ref="otherSettingsButton" v-tooltip="i18n.ts.other" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.other" aria-haspopup="menu" :disabled="posting || posted || redPacketConfirming || pendingRedPacketPost != null" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
-			<button v-if="!docked" v-tooltip="i18n.ts.emoji" :class="['_button', $style.footerButton]" :aria-label="i18n.ts.emoji" :disabled="posting || posted || redPacketConfirming || pendingRedPacketPost != null" @click="insertEmoji"><i class="ti ti-mood-happy" aria-hidden="true"></i></button>
-			<button v-if="!commentMode && (fixed || docked)" ref="submitButtonEl" v-click-anime class="_button" :class="$style.submit" :disabled="!canPost" data-testid="post-form-submit" @click="post">
+			<button v-if="fixed" ref="otherSettingsButton" v-tooltip="i18n.ts.other" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.other" aria-haspopup="menu" :disabled="posting || posted || redPacketConfirming || pendingRedPacketPost != null" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
+			<button v-tooltip="i18n.ts.emoji" :class="['_button', $style.footerButton]" :aria-label="i18n.ts.emoji" :disabled="posting || posted || redPacketConfirming || pendingRedPacketPost != null" @click="insertEmoji"><i class="ti ti-mood-happy" aria-hidden="true"></i></button>
+			<button v-if="fixed" v-click-anime class="_button" :class="$style.submit" :disabled="!canPost" data-testid="post-form-submit" @click="post">
 				<div :class="$style.submitInner">
 					<i v-if="posted" class="ti ti-check"></i>
 					<MkEllipsis v-else-if="posting"/>
@@ -159,15 +139,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</button>
 		</div>
 	</footer>
-	<aside v-if="docked && !store.r.tips.value.postForm" :class="$style.onboarding" :aria-label="i18n.ts._postForm.showHowToUse" data-testid="post-form-onboarding">
-		<button type="button" class="_button" :class="$style.onboardingClose" :aria-label="i18n.ts.close" @click="dismissHelp"><kbd aria-hidden="true">esc</kbd><i class="ti ti-x" aria-hidden="true"></i></button>
-		<div :class="$style.onboardingContent">
-			<p>{{ i18n.ts._postForm._howToUse.content_description }}</p>
-			<p>{{ i18n.ts._postForm._howToUse.toolbar_description }}</p>
-			<p>{{ i18n.ts._postForm._howToUse.submit_description }}</p>
-			<button type="button" class="_textButton" @click="showTour">{{ i18n.ts._postForm.showHowToUse }} <i class="ti ti-arrow-right" aria-hidden="true"></i></button>
-		</div>
-	</aside>
 </div>
 <MkCommentComposer
 	v-else
@@ -233,9 +204,11 @@ import type { MenuItem } from '@/types/menu.js';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
 import type { UploaderItem } from '@/composables/use-uploader.js';
 import MkPostFormInput from '@/components/MkPostFormInput.vue';
+import MkPostFormRecipients from '@/components/MkPostFormRecipients.vue';
 import MkCommentComposer from '@/components/MkCommentComposer.vue';
 import { COMMENT_FILE_LIMIT } from '@/types/comments.js';
 import MkButton from '@/components/MkButton.vue';
+import MkCloseButton from '@/components/MkCloseButton.vue';
 import MkPostFormTopics from '@/components/MkPostFormTopics.vue';
 import XPostFormAttaches from '@/components/MkPostFormAttaches.vue';
 import MkPollEditorDialog from '@/components/MkPollEditorDialog.vue';
@@ -271,14 +244,11 @@ import { globalEvents } from '@/events.js';
 import { checkDragDataType, getDragData } from '@/drag-and-drop.js';
 import { useUploader } from '@/composables/use-uploader.js';
 import { createDraftSession } from '@/utility/draft-session.js';
-import { startTour } from '@/utility/tour.js';
-import { closeTip } from '@/tips.js';
 import { getNoteTopics } from '@/utility/note-topics.js';
 import { MAX_TOPICS, parseTopics, uniqueTopics } from '@/utility/topic-picker.js';
 import { getUserAvatar } from '@/utility/get-user-avatar.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
 import { deviceKind } from '@/utility/device-kind.js';
-import { readLegacyPostText } from '@/utility/legacy-post-content.js';
 
 const $i = ensureSignin();
 
@@ -288,7 +258,7 @@ const props = withDefaults(defineProps<PostFormProps & {
 	freezeAfterPosted?: boolean;
 	mock?: boolean;
 	canMaximize?: boolean;
-	docked?: boolean;
+	timelineComposer?: boolean;
 	sessionPersisted?: boolean;
 	commentMode?: boolean;
 	// 评论下方展开的回复框：不显示头像，提交按钮为“回复”。
@@ -303,8 +273,7 @@ const props = withDefaults(defineProps<PostFormProps & {
 // 最大化后要撑满窗口，必须由外层对话框放开宽高限制，所以状态跟父组件共享
 const maximized = defineModel<boolean>('maximized', { default: false });
 const initialRows = computed(() => Number.isInteger(props.initialRows) && props.initialRows! > 0 ? props.initialRows : undefined);
-const metadataSlot = computed(() => props.docked ? 'header' : 'footer');
-const bodyRows = computed(() => props.docked ? 1 : initialRows.value ?? 2);
+const bodyRows = computed(() => initialRows.value ?? 2);
 const pageActive = inject(DI.pageActive, ref(true));
 const mobileLayout = inject<Readonly<Ref<boolean>>>('mobileLayout', computed(() => deviceKind === 'smartphone' || window.innerWidth <= 500));
 const activated = ref(true);
@@ -335,9 +304,6 @@ const channelButtonEl = useTemplateRef('channelButtonEl');
 const channelPickerOpen = ref(false);
 let disposeChannelPicker: (() => void) | undefined;
 const visibilityButton = useTemplateRef('visibilityButton');
-let disposeVisibilityPicker: (() => void) | undefined;
-let visibilityPickerOpen = false;
-let userSelection: AbortController | undefined;
 let driveSelection: AbortController | undefined;
 let disposeRedPacketDialog: (() => void) | undefined;
 const redPacketDialogOpen = ref(false);
@@ -345,8 +311,6 @@ let redPacketSelection: AbortController | undefined;
 const redPacketOwnerActive = computed(() => !disposed && pageActive.value && activated.value);
 const otherSettingsButton = useTemplateRef('otherSettingsButton');
 const accountMenuEl = useTemplateRef('accountMenuEl');
-const footerEl = useTemplateRef('footerEl');
-const submitButtonEl = useTemplateRef('submitButtonEl');
 
 const posting = ref(false);
 const posted = ref(false);
@@ -375,6 +339,7 @@ const showAddMfmFunction = ref(prefer.s.enableQuickAddMfmFunction);
 watch(showAddMfmFunction, () => prefer.commit('enableQuickAddMfmFunction', showAddMfmFunction.value));
 const localOnly = ref(props.initialLocalOnly ?? (prefer.s.rememberNoteVisibility ? store.s.localOnly : prefer.s.defaultNoteLocalOnly));
 const visibility = ref(props.initialVisibility ?? (prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility));
+const visibilityIcon = computed(() => ({ public: 'ti ti-world', home: 'ti ti-home', followers: 'ti ti-lock', specified: 'ti ti-mail' })[visibility.value]);
 const visibilityLabel = computed(() => `${i18n.ts.visibility}: ${i18n.ts._visibility[visibility.value]}`);
 const visibleUsers = ref<Misskey.entities.UserLite[]>([]);
 if (props.initialVisibleUsers) {
@@ -391,6 +356,7 @@ const justEndedComposition = ref(false);
 const renoteTargetNote: ShallowRef<PostFormProps['renote'] | null> = shallowRef(editingNote?.renote ?? props.renote ?? props.initialNote?.renote);
 const replyTargetNote: ShallowRef<PostFormProps['reply'] | null> = shallowRef(editingNote?.reply ?? props.reply ?? props.initialNote?.reply);
 const targetChannel = shallowRef(editingNote?.channel ?? props.channel ?? replyTargetNote.value?.channel ?? props.initialNote?.channel);
+const visibilityLocked = computed(() => isEditing || targetChannel.value != null || posting.value || posted.value || redPacketConfirming.value || pendingRedPacketPost.value != null || menuCloseRequested.value);
 const draftHasReply = ref(false);
 const canChooseChannel = computed(() => editingNote
 	? editingNote.replyId == null && editingNote.renoteId == null && ['public', 'home'].includes(editingNote.visibility)
@@ -794,10 +760,8 @@ watch([pageActive, activated], ([active, mounted]) => {
 	closeChannelPicker();
 	closePollDialog();
 	closeScheduleDialog();
-	closeVisibilityPicker();
 	activeEmojiPicker?.close();
 	redPacketSelection?.abort();
-	userSelection?.abort();
 	driveSelection?.abort();
 }, { flush: 'sync' });
 
@@ -882,37 +846,28 @@ function updateFileName(file: Misskey.entities.DriveFile, name: Misskey.entities
 	files.value[files.value.findIndex(x => x.id === file.id)].name = name;
 }
 
-function closeVisibilityPicker() {
-	visibilityPickerOpen = false;
-	disposeVisibilityPicker?.();
-	disposeVisibilityPicker = undefined;
+function visibilityItems(): MenuItem[] {
+	return Misskey.noteVisibilities.map(value => {
+		const disabled = computed(() => visibilityLocked.value || (value === 'public' && $i.isSilenced) || (value !== 'specified' && replyTargetNote.value?.visibility === 'specified'));
+		return {
+			type: 'radioOption',
+			text: i18n.ts._visibility[value],
+			caption: i18n.ts._visibility[`${value}Description`],
+			active: computed(() => visibility.value === value),
+			disabled,
+			closeOnSelect: true,
+			action: () => {
+				if (disabled.value) return;
+				visibility.value = value;
+				if (prefer.s.rememberNoteVisibility) store.set('visibility', value);
+			},
+		};
+	});
 }
 
-function setVisibility(anchorElement: HTMLElement | null = visibilityButton.value) {
-	if (isEditing || posting.value || posted.value || visibilityPickerOpen || !pageActive.value || !activated.value) return;
-	if (targetChannel.value) {
-		visibility.value = 'public';
-		localOnly.value = true; // TODO: チャンネルが連合するようになった折には消す
-		return;
-	}
-
-	visibilityPickerOpen = true;
-	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkVisibilityPicker.vue')), {
-		currentVisibility: visibility.value,
-		isSilenced: $i.isSilenced,
-		anchorElement,
-		...(replyTargetNote.value ? { isReplyVisibilitySpecified: replyTargetNote.value.visibility === 'specified' } : {}),
-	}, {
-		changeVisibility: v => {
-			if (!visibilityPickerOpen || !pageActive.value || !activated.value) return;
-			visibility.value = v;
-			if (prefer.s.rememberNoteVisibility) {
-				store.set('visibility', visibility.value);
-			}
-		},
-		closed: closeVisibilityPicker,
-	});
-	disposeVisibilityPicker = dispose;
+function openVisibilityMenu() {
+	if (visibilityLocked.value || !visibilityButton.value) return;
+	void os.popupMenu(visibilityItems(), visibilityButton.value, { closeRequested: visibilityLocked });
 }
 
 async function toggleLocalOnly() {
@@ -1011,19 +966,15 @@ function showOtherSettings() {
 
 	const menuItems: MenuItem[] = [];
 
-	if (props.fixed || props.docked || mobileLayout.value) {
-		if ((props.fixed || props.docked) && (targetChannel.value == null || canChooseChannel.value)) {
+	if (props.fixed || mobileLayout.value) {
+		if (props.fixed && targetChannel.value == null) {
 			menuItems.push({
-				icon: visibility.value === 'public' ? 'ti ti-world'
-					: visibility.value === 'home' ? 'ti ti-home'
-						: visibility.value === 'followers' ? 'ti ti-lock'
-							: 'ti ti-mail',
+				type: 'parent',
+				icon: visibilityIcon.value,
 				text: i18n.ts.visibility,
 				caption: i18n.ts._visibility[visibility.value],
-				disabled: isEditing || targetChannel.value != null || redPacketConfirming.value || pendingRedPacketPost.value != null,
-				action: () => {
-					setVisibility(otherSettingsButton.value);
-				},
+				disabled: visibilityLocked,
+				children: visibilityItems,
 			});
 		}
 		if (targetChannel.value == null && visibility.value !== 'specified' && redPacket.value == null && !editingNote?.redPacket) {
@@ -1086,7 +1037,7 @@ function showOtherSettings() {
 		if ($i.policies.scheduledNoteLimit > 0) {
 			menuItems.push({
 				icon: 'ti ti-calendar-time',
-				text: i18n.ts.schedulePost + '...',
+				text: i18n.ts.schedulePost,
 				action: () => {
 					schedule();
 				},
@@ -1096,13 +1047,13 @@ function showOtherSettings() {
 
 	menuItems.push({ type: 'divider' }, {
 		icon: 'ti ti-trash',
-		text: i18n.ts.reset,
+		text: i18n.ts._postForm.resetContent,
 		danger: true,
 		action: async () => {
 			if (props.mock) return;
 			const { canceled } = await os.confirm({
 				type: 'question',
-				text: i18n.ts.resetAreYouSure,
+				text: isEditing ? i18n.ts._postForm.restoreContentConfirm : i18n.ts._postForm.clearContentConfirm,
 			});
 			if (canceled) return;
 			if (isEditing) {
@@ -1123,34 +1074,6 @@ function pushVisibleUser(user: Misskey.entities.UserLite) {
 	if (!visibleUsers.value.some(u => u.username === user.username && u.host === user.host)) {
 		visibleUsers.value.push(user);
 	}
-}
-
-async function selectComposerUser(options: { localOnly?: boolean; includeSelf?: boolean } = {}) {
-	if (!pageActive.value || !activated.value) return null;
-	userSelection?.abort();
-	const request = userSelection = new AbortController();
-	try {
-		return await os.selectUser({ ...options, signal: request.signal });
-	} finally {
-		if (userSelection === request) userSelection = undefined;
-	}
-}
-
-async function addVisibleUser() {
-	if (isEditing) return;
-	const user = await selectComposerUser();
-	if (user && pageActive.value && activated.value) {
-		pushVisibleUser(user);
-
-		if (!text.value.toLowerCase().includes(`@${user.username.toLowerCase()}`)) {
-			text.value = `@${Misskey.acct.toString(user)} ${text.value}`;
-		}
-	}
-}
-
-function removeVisibleUser(id: string) {
-	if (isEditing) return;
-	visibleUsers.value = visibleUsers.value.filter(u => u.id !== id);
 }
 
 function clear() {
@@ -1190,11 +1113,6 @@ function clear() {
 }
 
 function onKeydown(ev: KeyboardEvent) {
-	if (ev.key === 'Escape' && !justEndedComposition.value && !ev.isComposing && dismissHelp()) {
-		ev.preventDefault();
-		ev.stopPropagation();
-		return;
-	}
 	if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey) && canPost.value) post();
 
 	// justEndedComposition.value is for Safari, which keyDown occurs after compositionend.
@@ -1333,9 +1251,9 @@ type StoredEditDraft = {
 		text: string;
 		files: Misskey.entities.DriveFile[];
 		reactionAcceptance: typeof reactionAcceptance.value;
-		channel?: typeof targetChannel.value;
-		withHashtags?: boolean;
-		hashtags?: string;
+		channel: typeof targetChannel.value;
+		withHashtags: boolean;
+		hashtags: string;
 	};
 };
 
@@ -1384,7 +1302,7 @@ function deleteDraft() {
 }
 
 const hasContent = computed(() => text.value !== '' || files.value.length > 0 || poll.value != null || redPacket.value != null ||
-	quoteId.value != null || renoteTargetNote.value != null || hashtags.value.trim() !== '' || scheduledAt.value != null);
+	quoteId.value != null || renoteTargetNote.value != null || hashtags.value.trim() !== '' || scheduledAt.value != null || (visibility.value === 'specified' && visibleUsers.value.length > 0));
 
 async function saveServerDraft(options: {
 	isActuallyScheduled?: boolean;
@@ -1669,7 +1587,7 @@ async function submitPost(ev?: PointerEvent) {
 		if (redPacket.value && redPacketRequestRejected(err)) pendingRedPacketPost.value = null;
 		saveDraft();
 		if (!isAccountSessionErrorHandled(err)) {
-			const message = isBlockedRelationError(err) ? i18n.ts.blockedRelation : [err?.message, err?.id].filter(value => typeof value === 'string' && value).join('\n') || i18n.ts.somethingHappened;
+			const message = err?.code === 'CHANNEL_MEMBERSHIP_REQUIRED' ? i18n.ts._homeCircles.membershipRequired : isBlockedRelationError(err) ? i18n.ts.blockedRelation : [err?.message, err?.id].filter(value => typeof value === 'string' && value).join('\n') || i18n.ts.somethingHappened;
 			os.toast(redPacket.value ? redPacketError(err) : message, 'error');
 		}
 	});
@@ -1893,63 +1811,6 @@ function cancelSchedule() {
 	scheduledAt.value = null;
 }
 
-function showTour() {
-	const steps: Parameters<typeof startTour>[0] = [];
-	if (textareaEl.value != null) {
-		steps.push({
-			element: textareaEl.value,
-			title: i18n.ts._postForm._howToUse.content_title,
-			description: i18n.ts._postForm._howToUse.content_description,
-		});
-	}
-	if (footerEl.value != null) {
-		steps.push({
-			element: footerEl.value,
-			title: i18n.ts._postForm._howToUse.toolbar_title,
-			description: i18n.ts._postForm._howToUse.toolbar_description,
-		});
-	}
-	if (accountMenuEl.value != null) {
-		steps.push({
-			element: accountMenuEl.value,
-			title: i18n.ts._postForm._howToUse.account_title,
-			description: i18n.ts._postForm._howToUse.account_description,
-		});
-	}
-	if (visibilityButton.value != null) {
-		steps.push({
-			element: visibilityButton.value,
-			title: i18n.ts._postForm._howToUse.visibility_title,
-			description: i18n.ts._postForm._howToUse.visibility_description,
-		});
-	}
-	if (otherSettingsButton.value != null) {
-		steps.push({
-			element: otherSettingsButton.value,
-			title: i18n.ts._postForm._howToUse.menu_title,
-			description: i18n.ts._postForm._howToUse.menu_description,
-		});
-	}
-	if (submitButtonEl.value != null) {
-		steps.push({
-			element: submitButtonEl.value,
-			title: i18n.ts._postForm._howToUse.submit_title,
-			description: i18n.ts._postForm._howToUse.submit_description,
-		});
-	}
-	if (steps.length === 0) return;
-
-	startTour(steps).then(() => {
-		closeTip('postForm');
-	});
-}
-
-function dismissHelp() {
-	if (!props.docked || store.r.tips.value.postForm) return false;
-	closeTip('postForm');
-	return true;
-}
-
 function restoreEditingNote() {
 	if (!editingNote) return;
 	text.value = editingText;
@@ -2021,7 +1882,7 @@ onMounted(() => {
 
 	nextTick(async () => {
 		if (disposed) return;
-		if (props.docked && props.resumeDraft) {
+		if (props.timelineComposer && props.resumeDraft) {
 			restoreComposerDraft(props.resumeDraft);
 			watchForDraft();
 			return;
@@ -2036,12 +1897,12 @@ onMounted(() => {
 			const independentDrafts = Object.keys(localStorage).filter(key => key.startsWith(independentDraftPrefix)).flatMap(key => {
 				try {
 					const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as StoredEditDraft | null;
-					if (saved?.editSource) saved.editSource.text = readLegacyPostText(saved.editSource);
-					if (saved?.data) saved.data.text = readLegacyPostText(saved.data) ?? '';
-					return [saved];
+					return saved?.editSource && Array.isArray(saved.editSource.fileIds) &&
+						typeof saved.data?.text === 'string' && Array.isArray(saved.data.files) && 'channel' in saved.data &&
+						typeof saved.data.withHashtags === 'boolean' && typeof saved.data.hashtags === 'string' ? [saved] : [];
 				} catch { return []; }
 			});
-			const draft = independentDrafts.filter((candidate): candidate is StoredEditDraft => candidate != null && matchesEditSource(candidate.editSource)).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0];
+			const draft = independentDrafts.filter(candidate => matchesEditSource(candidate.editSource)).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0];
 			// 仅恢复同一版本的草稿，避免覆盖更新后的帖子。
 			if (!props.instant && !props.mock && draftSession && draft != null && matchesEditSource(draft.editSource)) {
 				await draftSession.restore(draft.sessionId);
@@ -2051,11 +1912,11 @@ onMounted(() => {
 					draftSession.markPersisted();
 				}
 				text.value = draft.data.text;
-				files.value = deepClone((draft.data.files ?? []).filter(Boolean));
+				files.value = deepClone(draft.data.files);
 				reactionAcceptance.value = draft.data.reactionAcceptance;
-				if (canChooseChannel.value && 'channel' in draft.data) targetChannel.value = draft.data.channel ?? null;
-				withHashtags.value = draft.data.withHashtags ?? false;
-				hashtags.value = draft.data.hashtags ?? '';
+				if (canChooseChannel.value) targetChannel.value = draft.data.channel;
+				withHashtags.value = draft.data.withHashtags;
+				hashtags.value = draft.data.hashtags;
 				saveDraft();
 			}
 			nextTick(() => watchForDraft());
@@ -2092,7 +1953,7 @@ onMounted(() => {
 			reactionAcceptance.value = init.reactionAcceptance;
 		}
 	}).then(() => {
-		if (disposed || !props.docked || props.mock) return;
+		if (disposed || !props.timelineComposer || props.mock) return;
 		stopSessionWatch = watch(composerDraft, draft => {
 			if (!disposed) emit('sessionChange', draft);
 		}, { deep: true, immediate: true, flush: 'sync' });
@@ -2103,9 +1964,7 @@ onBeforeUnmount(() => {
 	stopSessionWatch?.();
 	activated.value = false;
 	disposed = true;
-	closeVisibilityPicker();
 	redPacketSelection?.abort();
-	userSelection?.abort();
 	driveSelection?.abort();
 	closePollDialog();
 	closeScheduleDialog();
@@ -2152,8 +2011,8 @@ async function canClose(useHistory = true) {
 
 function onBeforeUnload(event: BeforeUnloadEvent) {
 	const hasUnpersistedInput = pollDialogOpen.value || scheduleDialogOpen.value || composing.value || imeText.value !== '';
-	if (props.docked && props.sessionPersisted && !hasUnpersistedInput && !posting.value && !redPacketDialogOpen.value && !redPacketConfirming.value && uploader.allItemsUploaded.value) return;
-	if (!activated.value || !props.docked && !pageActive.value || props.mock || posted.value || !hasUnpersistedInput && !redPacketDialogOpen.value && !(isEditing ? hasUnsavedEdit.value : hasContent.value) && uploader.allItemsUploaded.value) return;
+	if (props.timelineComposer && props.sessionPersisted && !hasUnpersistedInput && !posting.value && !redPacketDialogOpen.value && !redPacketConfirming.value && uploader.allItemsUploaded.value) return;
+	if (!activated.value || !pageActive.value || props.mock || posted.value || !hasUnpersistedInput && !redPacketDialogOpen.value && !(isEditing ? hasUnsavedEdit.value : hasContent.value) && uploader.allItemsUploaded.value) return;
 	event.preventDefault();
 	event.returnValue = '';
 }
@@ -2161,7 +2020,6 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
 window.addEventListener('beforeunload', onBeforeUnload);
 
 defineExpose({
-	dismissHelp,
 	busy: computed(() => posting.value || redPacketConfirming.value || redPacketDialogOpen.value),
 	clear,
 	focus,
@@ -2174,32 +2032,6 @@ defineExpose({
 @use '../styles/toolbar-icon.scss';
 
 .body, .channelField, .topicField { display: contents; }
-.discard { padding: 8px; }
-.onboarding {
-	position: absolute;
-	display: flex;
-	flex-direction: column;
-	z-index: 2;
-	box-sizing: border-box;
-	bottom: 4.2rem;
-	right: 16px;
-	width: 60%;
-	max-height: 50%;
-	overflow: auto;
-	border-radius: max(20px, var(--MI-radius));
-	background: var(--MI_THEME-panel);
-	color: var(--MI_THEME-fg);
-	box-shadow: 0 3px 24px var(--MI_THEME-shadow);
-	font-size: 1em;
-	line-height: 1.6;
-	text-align: start;
-	p { margin: 0 0 16px; }
-}
-.onboardingContent { padding: 0 32px 32px; }
-.onboardingClose { position: sticky; top: 0; align-self: flex-end; display: flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 8px; border-radius: var(--MI-radius); background: var(--MI_THEME-panel); color: var(--MI_THEME-fgTransparentWeak); kbd { font: inherit; } }
-.onboardingClose:hover { color: var(--MI_THEME-fg); }
-.onboardingClose:focus-visible { outline: 2px solid var(--MI_THEME-focus); }
-.topicPicker { display: inline-flex; align-items: center; gap: var(--MI-iconTextGap); padding: 8px; color: var(--MI_THEME-fgTransparentWeak); border-radius: var(--MI-radius); }
 
 .root {
 	// 外层统一承担四边留白，正文、话题和工具栏共用同一条边线。
@@ -2209,7 +2041,7 @@ defineExpose({
 	--MI-postForm-inputPadding: 12px;
 	--MI-postForm-inputPaddingBlock: 10px;
 	--MI-postForm-channelHeight: max(24px, calc((1em - 1px) * 1.25 + 6px));
-	// 正文聚焦时只换边框颜色，不改变输入区尺寸。
+	// 保持输入区尺寸，正文聚焦不添加边线。
 	--MI-postForm-inputBorder: transparent;
 	box-sizing: border-box;
 	position: relative;
@@ -2218,10 +2050,6 @@ defineExpose({
 	container-type: inline-size;
 	padding: var(--MI-postForm-spacing);
 	border-radius: var(--MI-cardRadius);
-
-	&:has(.text:focus) {
-		--MI-postForm-inputBorder: var(--MI-inputFocusBorder);
-	}
 }
 
 // 最大化时让正文区吃掉剩余高度：操作栏是最后一个子元素，正文撑开后它自然钉在底部，
@@ -2270,8 +2098,9 @@ defineExpose({
 .accountButton { display: grid; place-items: center; flex-shrink: 0; border-radius: 8px; &:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; } }
 
 .cancel {
+	width: auto;
+	height: auto;
 	padding: 8px;
-	color: var(--MI_THEME-fgTransparentWeak);
 }
 
 .avatar {
@@ -2466,26 +2295,6 @@ defineExpose({
 	color: var(--MI_THEME-accent);
 }
 
-.toSpecified {
-	padding: 6px 0;
-	margin-bottom: 8px;
-	overflow: auto;
-	white-space: nowrap;
-}
-
-.visibleUsers {
-	display: inline;
-	top: -1px;
-	font-size: 14px;
-}
-
-.visibleUser {
-	margin-right: 14px;
-	padding: 8px 0 8px 8px;
-	border-radius: 8px;
-	background: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.1));
-}
-
 // 提示条上方的间距来自 header 的 margin-bottom（也就是 --MI-postForm-gap），
 // 所以下方必须取同一个变量，否则同一条提示的上下留白会不对称
 .hasNotSpecifiedMentions {
@@ -2494,12 +2303,6 @@ defineExpose({
 
 .scheduledAt {
 	margin: 0 0 var(--MI-postForm-gap);
-}
-
-.root .showHowToUse {
-	margin: 0 0 var(--MI-postForm-gap);
-	padding: 4px var(--MI-postForm-inputPadding);
-	border-radius: var(--MI-cardRadius);
 }
 
 .textOuter .text {
@@ -2534,16 +2337,12 @@ defineExpose({
 		position: absolute;
 		z-index: -1;
 		inset: 0;
-		// 透明边框常驻，聚焦时只换颜色，避免出现 1px 的位移
+		// 透明边框常驻，避免输入区尺寸变化。
 		border: solid 1px var(--MI-postForm-inputBorder);
 		border-radius: var(--MI-cardRadius);
 		background: var(--MI-inputFill);
 		pointer-events: none;
 	}
-}
-
-.textOuter:focus-within::before {
-	border-color: var(--MI-inputFocusBorder);
 }
 
 .textOuter {
@@ -2574,7 +2373,7 @@ defineExpose({
 	field-sizing: content;
 }
 
-.withInitialRows:not(.rootMaximized):not(.docked) > .body > .textOuter {
+.withInitialRows:not(.rootMaximized) > .body > .textOuter {
 	min-height: 0;
 
 	.text {
@@ -2584,7 +2383,7 @@ defineExpose({
 }
 
 // 频道内没有频道选择浮层，仍预留同等底部空间，避免输入区比时间线矮一截。
-.withInitialRows.withChannel:not(.rootMaximized):not(.docked) > .body > .textOuter {
+.withInitialRows.withChannel:not(.rootMaximized) > .body > .textOuter {
 	--MI-postForm-footerHeight: calc(var(--MI-postForm-channelHeight) + var(--MI-postForm-metaGap));
 }
 
@@ -2892,63 +2691,4 @@ button.channelChip {
 	}
 }
 
-.docked {
-	--MI-postForm-spacing: 16px;
-	--MI-postForm-inputPadding: 16px;
-	min-height: 0;
-	height: 100%;
-	padding: 0;
-	border-radius: 0;
-	overflow: visible;
-
-	> .body { display: flex; flex: 1; flex-direction: column; min-height: 0; padding-inline: var(--MI-postForm-spacing); overflow: auto; overscroll-behavior: contain; }
-	> .body > * { flex-shrink: 0; }
-	// Full-width editor rows own their inset; other rows inherit the body's inset once.
-	> .body > .textOuter { width: calc(100% + 2 * var(--MI-postForm-spacing)); margin-inline: calc(-1 * var(--MI-postForm-spacing)); }
-	> .body > .textOuter { flex: 1 0 auto; min-height: min-content; }
-	.textOuter { --MI-postForm-footerHeight: 0px; }
-	.textOuter::before { background: transparent; border: 0; border-radius: 0; }
-	> .body > .textOuter .text { min-height: calc(1lh + 16px); height: auto; field-sizing: fixed; overflow: auto; padding: 8px 16px; padding-inline-end: calc(9ch + 32px); font-size: 1.14em; line-height: 1.5; }
-	.channelRow { position: static; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; gap: 0; height: auto; min-height: 48px; padding: 0; border-bottom: var(--MI-divider); font-size: 1.14em; pointer-events: auto; }
-	.channelField, .topicField { display: flex; align-items: center; min-width: 0; }
-	.channelField { border-right: var(--MI-divider); }
-	.channelChip { flex: 1; min-width: 0; max-width: 100%; min-height: 48px; padding: 12px 16px; border-radius: 0; background: transparent; color: var(--MI_THEME-fgTransparentWeak); font-size: 1em; }
-	button.channelChip:is(:hover, :focus-visible, [aria-expanded="true"]):not(:disabled) { background: transparent; }
-	.channelName { flex: 1; text-align: start; }
-	.channelArrow { margin-left: auto; transform: rotate(90deg); }
-	.channelArrowOpen { transform: rotate(-90deg); }
-	.channelLabel { align-self: stretch; font-weight: 600; }
-	.topicField { position: relative; flex-wrap: wrap; }
-	.topicPicker { display: flex; flex: 1 0 100%; align-self: stretch; min-width: 0; min-height: 48px; padding: 12px 16px; border-radius: 0; text-align: start; }
-	.topicPicker > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.topicPicker:focus-visible, .discard:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
-	.topics { max-width: 100%; margin: 0 16px 8px; }
-	.textOuter :global(._inputCounter) { bottom: 8px; right: 16px; }
-	.textOuter > div { min-height: 0; }
-	> .footer { position: relative; gap: 8px; min-height: 40px; margin: 0; padding: 8px 16px max(8px, env(safe-area-inset-bottom)); border-top: var(--MI-divider); align-items: center; }
-	.footerLeft { display: flex; align-items: center; overflow-x: auto; scrollbar-width: none; }
-	.footerRight { display: flex; align-items: center; flex: 0 0 auto; gap: 4px; direction: ltr; }
-	.footerButton { flex: 0 0 32px; height: 36px; }
-	.footerAvatar { width: 22px; height: 22px; }
-	.submit { align-self: center; height: 40px; margin: 0; }
-	.submitInner { min-width: 80px; padding: 0 14px; border-radius: 999px; line-height: 40px; background: var(--MI_THEME-accent); }
-	.discard { order: 1; white-space: nowrap; }
-	.submit { order: 2; }
-	&.rootMobile { padding-top: 0; }
-	&.rootMobile .footer { flex-wrap: wrap; padding: 0; gap: 0; }
-	&.rootMobile .footerLeft { flex: 1 0 100%; box-sizing: border-box; padding: 0 8px; }
-	&.rootMobile .footerButton { flex-basis: 36px; height: 44px; }
-	&.rootMobile .footerRight { flex: 1 0 100%; justify-content: flex-end; gap: 4px; box-sizing: border-box; padding: 4px 8px max(8px, env(safe-area-inset-bottom)); border-top: var(--MI-divider); }
-	&.rootMobile .channelRow { grid-template-columns: minmax(0, 1fr) auto; }
-	&.rootMobile .topicField { flex-wrap: nowrap; }
-	&.rootMobile .topicPicker { flex: 0 0 auto; gap: 8px; }
-	&.rootMobile .topicPicker > span { display: none; }
-	&.rootMobile .topicPicker > i:last-child { display: none; }
-	&.rootMobile .topics { max-width: 140px; margin: 0 8px 0 0; }
-	&.rootMobile .onboarding { bottom: calc(108px + env(safe-area-inset-bottom)); right: 12px; width: calc(100% - 24px); max-height: min(50%, calc(100% - 120px - env(safe-area-inset-bottom))); }
-	&.rootMobile .onboardingContent { padding: 0 20px 20px; }
-	&.rootMobile .discard { padding-inline: 6px; font-size: .9em; }
-	&.rootMobile .submitInner { min-width: 64px; padding-inline: 12px; background: transparent; color: var(--MI_THEME-accent); font-weight: 700; }
-	&.rootMobile .submit:not(:disabled):hover > .submitInner { background: var(--MI_THEME-accentedBg); }
-}
 </style>

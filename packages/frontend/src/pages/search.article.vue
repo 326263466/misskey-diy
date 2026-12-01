@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div ref="results">
 	<MkPagination v-if="submittedQuery" :paginator="paginator" pageEmpty>
-		<template #empty><div :class="$style.state" role="status"><i class="ti ti-search" aria-hidden="true"></i>{{ i18n.ts.nothing }}</div></template>
+		<template #empty><div :class="$style.state" role="status"><i class="ti ti-search" aria-hidden="true"></i><span class="_emptyStateText">{{ i18n.ts.nothing }}</span></div></template>
 		<template #loading><div :class="$style.state"><MkLoading inline showLabel/></div></template>
 		<template #default="{ items }">
 			<div :class="$style.grid">

@@ -4,9 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader :embedded="mobileLayout" :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader :embedded="mobileLayout" :actions="headerActions">
 	<div class="_pageBody">
-		<MkStreamingNotesTimeline
+		<MkError v-if="error" page @retry="fetchList"/>
+		<MkStreamingNotesTimeline v-else
 			ref="tlEl" :key="listId"
 			pageEmpty
 			src="list"
@@ -23,7 +24,7 @@ import type { Ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { definePage } from '@/page.js';
+import { definePage, usePageResourceError } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
 import { deviceKind } from '@/utility/device-kind.js';
@@ -36,12 +37,21 @@ const props = defineProps<{
 }>();
 
 const list = ref<Misskey.entities.UserList | null>(null);
+const error = ref<unknown>(null);
+usePageResourceError(error, 'NO_SUCH_LIST');
 
-watch(() => props.listId, async () => {
-	list.value = await misskeyApi('users/lists/show', {
-		listId: props.listId,
-	});
-}, { immediate: true });
+async function fetchList() {
+	const listId = props.listId;
+	error.value = null;
+	try {
+		const result = await misskeyApi('users/lists/show', { listId });
+		if (props.listId === listId) list.value = result;
+	} catch (err) {
+		if (props.listId === listId) error.value = err;
+	}
+}
+
+watch(() => props.listId, fetchList, { immediate: true });
 
 function settings() {
 	router.push('/my/lists/:listId', {
@@ -57,10 +67,9 @@ const headerActions = computed(() => list.value ? [{
 	handler: settings,
 }] : []);
 
-const headerTabs = computed(() => []);
-
 definePage(() => ({
 	title: list.value ? list.value.name : i18n.ts.lists,
+	documentTitle: list.value?.name ?? null,
 	icon: 'ti ti-users-group',
 }));
 </script>

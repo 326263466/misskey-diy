@@ -47,14 +47,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.itemInner">
 			<span :class="$style.itemIcon">
 				<i :class="navigationIcons.notifications" aria-hidden="true"></i>
-				<span v-if="$i.hasUnreadNotification || $i.hasUnreadAnnouncement" :class="$style.itemIndicator"><i class="_indicatorCircle"></i></span>
+				<span v-if="$i.hasUnreadNotification" :class="$style.itemIndicator"><i class="_indicatorCircle"></i></span>
 			</span>
 		</div>
 		<span :class="$style.itemText">{{ i18n.ts.notifications }}</span>
-	</button>
-	<button v-else type="button" :class="[$style.item, { [$style.active]: pageActive('/announcements') }]" class="_button" :aria-label="i18n.ts.announcements" :aria-current="pageActive('/announcements') ? 'page' : undefined" @click="mainRouter.pushByPath('/announcements')">
-		<div :class="$style.itemInner"><span :class="$style.itemIcon"><i :class="navigationIcons.announcements" aria-hidden="true"></i></span></div>
-		<span :class="$style.itemText">{{ i18n.ts.announcements }}</span>
 	</button>
 
 	<button v-if="$i" type="button" :class="$style.item" class="_button" :aria-label="i18n.ts.widgets" :aria-expanded="widgetsShowing" @click="widgetsShowing = true">
@@ -67,9 +63,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.itemInner"><span :class="$style.itemIcon"><i class="ti ti-login-2" aria-hidden="true"></i></span></div>
 		<span :class="$style.itemText">{{ i18n.ts.login }}</span>
 	</button>
-	<button v-if="showPost && postAvailable && !drawerMenuShowing && !widgetsShowing" type="button" class="_button" :class="$style.post" :aria-label="homeActive ? i18n.ts._article.publish : i18n.ts._postForm.post" @click="mainRouter.pushByPath(homeActive ? '/articles/new' : '/compose')">
+	<a v-if="showPost && homeActive && !drawerMenuShowing && !widgetsShowing" href="/articles/new" target="_blank" rel="noopener noreferrer" class="_button" :class="$style.post" :aria-label="i18n.ts._postForm.writeArticle">
 		<i class="ti ti-plus" aria-hidden="true"></i>
-	</button>
+	</a>
 </nav>
 </template>
 
@@ -103,7 +99,6 @@ const chatIcon = useTemplateRef('chatIcon');
 useGlobalEvent('chatPoked', () => nudgeChatEntry(chatIcon.value));
 const homeActive = computed(() => !props.chatOpen && (currentPath.value === '/' || currentPath.value.startsWith('/articles/category/') || currentPath.value.startsWith('/articles/tag/')));
 const pageHasSearch = computed(() => hasGlobalSearch.value || pageActive('/search') || homeActive.value && $i != null);
-const postAvailable = computed(() => !props.chatOpen && (homeActive.value || pathActive('/timeline')));
 
 function pageActive(path: string): boolean {
 	return !props.chatOpen && pathActive(path);
@@ -131,7 +126,8 @@ const menuIndicated = computed(() => {
 	z-index: 10;
 	padding: 3px;
 	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr));
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
 	height: var(--MI-mobileFooterHeight);
 	max-width: 460px;
 	margin-inline: auto;

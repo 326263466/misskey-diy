@@ -4,14 +4,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader contentCard>
 	<div v-if="error != null" class="_pageBody">
-		<MkResult type="error" page/>
+		<MkError page @retry="fetchList"/>
 	</div>
 	<div v-else-if="list" class="_pageBody">
 		<div v-if="list" :class="$style.members">
 			<div :class="$style.member_text">{{ i18n.ts.members }}</div>
-			<div class="_gaps_s">
+			<MkError v-if="membersFailed" @retry="fetchList"/>
+			<div v-else class="_gaps_s">
 				<div v-for="user in users" :key="user.id" :class="$style.userItem">
 					<MkA :class="$style.userItemBody" :to="`${userPage(user)}`">
 						<MkUserCardMini :user="user"/>
@@ -30,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { watch, computed, ref } from 'vue';
+import { watch, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -38,7 +39,7 @@ import { userPage } from '@@/js/user.js';
 import { i18n } from '@/i18n.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import MkButton from '@/components/MkButton.vue';
-import { definePage } from '@/page.js';
+import { definePage, usePageResourceError } from '@/page.js';
 import { likeBurst } from '@/utility/confetti.js';
 
 const props = defineProps<{
@@ -47,27 +48,36 @@ const props = defineProps<{
 
 const list = ref<Misskey.entities.UsersListsShowResponse | null>(null);
 const error = ref<unknown | null>(null);
+usePageResourceError(error, 'NO_SUCH_LIST');
+const membersFailed = ref(false);
 const users = ref<Misskey.entities.UserDetailed[]>([]);
 let requestId = 0;
 
 async function fetchList(): Promise<void> {
 	const request = ++requestId;
 	error.value = null;
+	membersFailed.value = false;
 	if (list.value?.id !== props.listId) {
 		list.value = null;
 		users.value = [];
 	}
+	let result: Misskey.entities.UsersListsShowResponse;
 	try {
-		const result = await misskeyApi('users/lists/show', { listId: props.listId, forPublic: true });
-		if (request !== requestId) return;
-		const members = result.userIds?.length ? await misskeyApi('users/show', { userIds: result.userIds }) : [];
-		if (request !== requestId) return;
-		// 成员也准备好后再结束首屏加载，避免先出现空白列表。
-		users.value = members;
-		list.value = result;
+		result = await misskeyApi('users/lists/show', { listId: props.listId, forPublic: true });
 	} catch (err) {
 		if (request === requestId) error.value = err;
+		return;
 	}
+	if (request !== requestId) return;
+	try {
+		const members = result.userIds?.length ? await misskeyApi('users/show', { userIds: result.userIds }) : [];
+		if (request !== requestId) return;
+		users.value = members;
+	} catch {
+		if (request !== requestId) return;
+		membersFailed.value = true;
+	}
+	list.value = result;
 }
 
 function like(event: MouseEvent) {
@@ -106,12 +116,9 @@ async function create() {
 
 watch(() => props.listId, fetchList, { immediate: true });
 
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
-
 definePage(() => ({
 	title: list.value ? list.value.name : i18n.ts.lists,
+	documentTitle: list.value?.name ?? null,
 	icon: 'ti ti-list',
 }));
 </script>

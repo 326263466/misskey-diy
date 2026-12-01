@@ -4,12 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="400" :height="480" :autoHeight="true" @close="close" @esc="close" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :width="400" :height="480" :loading="paginator.total.value == null && !paginator.error.value" closeButtonRight @close="close" @esc="close" @closed="emit('closed')">
 	<template #header>{{ count == null ? i18n.ts._likes.title : i18n.tsx._likes.titleWithCount({ n: count }) }}</template>
 	<div :class="$style.content">
 		<MkPagination :paginator="paginator" :pullToRefresh="false" :paged="false" compactLoadMore>
-			<template #loading><MkLoading style="padding: 0;"/></template>
-			<template #empty><MkResult type="empty" :text="i18n.ts.noUsers" :class="$style.empty"/></template>
+			<template #loading></template>
+			<template #empty><MkResult type="empty" :text="i18n.ts.noUsers" :class="$style.empty" static/></template>
 			<template #default="{ items }">
 				<div :class="$style.users">
 					<div v-for="like in items" :key="like.id" :class="$style.user">
@@ -56,19 +56,26 @@ function descriptionOf(user: Misskey.entities.UserDetailed): string {
 	return user.description?.split('\n').find(line => line.trim() !== '')?.trim() ?? '';
 }
 
-function close(): void { dialogEl.value?.close(); }
+function close(): void {
+	dialogEl.value?.close();
+	paginator.invalidate({ preserveState: true });
+}
 </script>
 
 <style lang="scss" module>
-.content { padding: var(--MI-cardPadding, 18px); }
-.empty { padding: 0; }
+.content { padding: calc(var(--MI-marginHalf) * 1.5) var(--MI-cardPadding); }
+.empty {
+	box-sizing: border-box;
+	justify-content: center;
+	padding: var(--MI-marginHalf) 0;
+}
 .users { display: flex; flex-direction: column; }
 .user {
 	display: flex;
 	align-items: center;
-	gap: 12px;
+	gap: var(--MI-marginHalf);
 	min-width: 0;
-	padding: 12px 0;
+	padding: calc(var(--MI-marginHalf) * 1.25) 0;
 	border-bottom: var(--MI-divider);
 	&:first-child { padding-top: 0; }
 	&:last-child { padding-bottom: 0; border-bottom: 0; }
@@ -76,13 +83,13 @@ function close(): void { dialogEl.value?.close(); }
 .identity {
 	display: flex;
 	align-items: center;
-	gap: 12px;
+	gap: var(--MI-marginHalf);
 	flex: 1;
 	min-width: 0;
 	text-decoration: none;
 	&:hover .name { color: var(--MI_THEME-link); }
 }
-.avatar { flex-shrink: 0; width: 44px; height: 44px; }
+.avatar { flex-shrink: 0; width: 36px; height: 36px; }
 .names { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .name { font-weight: bold; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sub {

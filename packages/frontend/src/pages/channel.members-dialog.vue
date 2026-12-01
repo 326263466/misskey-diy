@@ -5,12 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- 布局与帖子点赞弹窗（MkLikesDialog）保持一致。 -->
 <template>
-<MkModalWindow ref="dialog" :width="400" :height="480" headerIcon="ti ti-users" :autoHeight="true" @close="close" @esc="close" @closed="emit('closed')">
+<MkModalWindow ref="dialog" :width="400" :height="480" :loading="paginator.total.value == null && !paginator.error.value" headerIcon="ti ti-users" @close="close" @esc="close" @closed="emit('closed')">
 	<template #header>{{ count == null ? i18n.ts._channel.members : i18n.tsx._channel.membersWithCount({ n: count }) }}</template>
 	<div :class="$style.content">
 		<MkPagination :paginator="paginator" :pullToRefresh="false" :paged="false" compactLoadMore>
 			<template #loading><MkLoading style="padding: 0;"/></template>
-			<template #empty><MkResult type="empty" :text="i18n.ts.noUsers" :class="$style.empty"/></template>
+			<template #empty><MkResult type="empty" :text="i18n.ts.noUsers" :class="$style.empty" static/></template>
 			<template #default="{ items }">
 				<div :class="$style.users">
 					<div v-for="user in items" :key="user.id" :class="$style.user">
@@ -66,7 +66,7 @@ function descriptionOf(user: Misskey.entities.UserDetailed): string {
 	return user.description?.split('\n').find(line => line.trim() !== '')?.trim() ?? '';
 }
 
-function close(): void { dialog.value?.close(); }
+function close(): void { dialog.value?.close(); paginator.invalidate({ preserveState: true }); }
 </script>
 
 <style lang="scss" module>

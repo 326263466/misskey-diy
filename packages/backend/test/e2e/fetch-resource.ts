@@ -7,7 +7,7 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { beforeAll, beforeEach, describe, test } from 'vitest';
-import { api, channel, clip, galleryPost, page, play, post, signup, simpleGet, uploadFile } from '../utils.js';
+import { api, channel, clip, galleryPost, page, play, post, relativeFetch, signup, simpleGet, uploadFile } from '../utils.js';
 import type { SimpleGetResponse } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
@@ -77,6 +77,61 @@ describe('Webリソース', () => {
 		return res.body.querySelector('meta[' + superkey + '="' + key + '"]')?.attributes.content;
 	};
 
+	const staticNotFound = async (param: Request): Promise<SimpleGetResponse> => {
+		const res = await notFound(param);
+		assert.strictEqual(res.type, HTML);
+		assert.strictEqual(res.body.querySelector('title')?.text, '404');
+		assert.ok(res.body.querySelector('main[data-page-status="404"] h1')?.text.trim());
+		assert.ok(res.body.querySelector('style')?.text.includes('.mk-not-found'));
+		assert.ok(res.body.querySelector('style')?.text.includes('--MI_THEME-bg:'));
+		assert.strictEqual(res.body.querySelector('head link[rel="expect"][blocking="render"]')?.getAttribute('href'), '#status-ready');
+		assert.ok(res.body.querySelector('body > main + template#status-ready'));
+		assert.ok(res.body.querySelector('head > script[data-document-theme]')?.text.trim());
+		assert.strictEqual(res.body.querySelector('script[src], script:not([data-document-theme]), link[rel="stylesheet"], #splash-template, #splash'), null);
+		return res;
+	};
+
+	test('访客门禁先于路由匹配，开放浏览时才向游客返回静态 404', async () => {
+		const previous = (await api('admin/meta', {}, alice)).body.loginRequired;
+		try {
+			for (const loginRequired of [false, true]) {
+				assert.strictEqual((await api('admin/update-meta', { loginRequired }, alice)).status, 204);
+				const path = '/timeline1/?tab=details';
+				if (loginRequired) {
+					const home = await ok({ path: '/' });
+					const siteName = metaTag(home, 'og:site_name', 'property');
+					for (const [address, label] of [['/', '首页'], ['/timeline', '时间线']]) {
+						const response = await ok({ path: address });
+						assert.strictEqual(response.body.querySelector('title')?.getAttribute('data-member-title'), `${label} - ${siteName}`);
+					}
+					for (const restricted of [path, '/welcome', '/admin/nonexistent', '/notes/missing']) {
+						const response = await ok({ path: restricted, accept: PREFER_HTML });
+						assert.strictEqual(response.body.querySelector('title')?.text, home.body.querySelector('title')?.text);
+						assert.ok(response.body.querySelector('#splash-template'));
+						assert.strictEqual(response.body.querySelector('#misskey_clientCtx, [data-page-status]'), null);
+					}
+					for (const allowed of ['/terms-of-service', '/privacy-policy', '/about']) {
+						assert.notStrictEqual((await ok({ path: allowed })).body.querySelector('title')?.text, home.body.querySelector('title')?.text);
+					}
+				} else {
+					const missing = await staticNotFound({ path, accept: PREFER_HTML });
+					assert.match(missing.body.querySelector('main img').getAttribute('src'), /^data:image\/png;base64,/);
+					await staticNotFound({ path: '/welcome' });
+				}
+				const { headers } = await relativeFetch(path, { method: 'HEAD' });
+				assert.strictEqual(headers.get('x-misskey-error-page'), loginRequired ? null : 'unknown-route');
+				assert.strictEqual(headers.get('cache-control'), 'private, no-store');
+				assert.match(headers.get('vary') ?? '', /\bCookie\b/i);
+
+				const note = await ok({ path: `/notes/${alicesPost.id}`, accept: PREFER_HTML });
+				assert.ok(note.body.querySelector('#splash-template'));
+				assert.strictEqual(metaTag(note, 'misskey:note-id'), loginRequired ? undefined : alicesPost.id);
+			}
+		} finally {
+			assert.strictEqual((await api('admin/update-meta', { loginRequired: previous }, alice)).status, 204);
+		}
+	});
+
 	test('uses the same site suffix in the first HTML response for standalone tools and embeds', async () => {
 		const home = await ok({ path: '/', accept: PREFER_HTML });
 		const site = metaTag(home, 'og:site_name', 'property');
@@ -115,7 +170,6 @@ describe('Webリソース', () => {
 
 	describe.each([
 		{ path: '/', type: HTML },
-		{ path: '/docs/ja-JP/about', type: HTML }, // "指定されたURLに該当するページはありませんでした。"
 		{ path: '/api-doc', type: HTML },
 		{ path: '/api.json', type: JSON_UTF8 },
 		{ path: '/api-console', type: HTML },
@@ -135,11 +189,9 @@ describe('Webリソース', () => {
 		{ path: '/fluent-emoji/2764-fe0f-200d-1f525.png', type: 'image/png' },
 	])('$path', (p) => {
 		test('がGETできる。', async () => await ok({ ...p }));
-
-		// 注意: Webページが200で取得できても、実際のHTMLが正しく表示できるとは限らない
-		//      例えば、 /@xxx/pages/yyy に存在しないIDを渡した場合、HTTPレスポンスではエラーを区別できない
-		//      こういったアサーションはフロントエンドE2EやAPI Endpointのテストで担保する。
 	});
+
+	test('旧文档地址返回静态 404', async () => await staticNotFound({ path: '/docs/ja-JP/about' }));
 
 	describe.each([
 		{ path: '/twemoji/2764.png' },
@@ -228,9 +280,9 @@ describe('Webリソース', () => {
 				// TODO twitter:creatorの検証
 				// TODO <link rel="me" ...>の検証
 			});
-			test('はHTMLとしてGETできる。(存在しないIDでも。)', async () => await ok({
+			test('不存在的用户返回静态 404', async () => await staticNotFound({
 				path: path('xxxxxxxxxx'),
-				type: HTML,
+				accept,
 			}));
 			test.todo('HTMLとしてGETできる。(リモートユーザーでもリダイレクトせず)');
 		});
@@ -294,7 +346,7 @@ describe('Webリソース', () => {
 			// TODO twitter:creatorの検証
 		});
 
-		test('はGETできる。(存在しないIDでも。)', async () => await ok({
+		test('不存在的 Page 返回静态 404', async () => await staticNotFound({
 			path: path(alice.username, 'xxxxxxxxxx'),
 		}));
 	});
@@ -339,7 +391,7 @@ describe('Webリソース', () => {
 	});
 
 	describe('/users/inbox', () => {
-		test('がGETできる。(POST専用だけど4xx/5xxにならずHTMLが返ってくる)', async () => await ok({
+		test('仅接收 POST 的 inbox 没有网页', async () => await staticNotFound({
 			path: '/inbox',
 		}));
 
@@ -349,7 +401,7 @@ describe('Webリソース', () => {
 	describe('/users/:id/inbox', () => {
 		const path = (id: string): string => `/users/${id}/inbox`;
 
-		test('がGETできる。(POST専用だけど4xx/5xxにならずHTMLが返ってくる)', async () => await ok({
+		test('仅接收 POST 的用户 inbox 没有网页', async () => await staticNotFound({
 			path: path(alice.id),
 		}));
 
@@ -393,9 +445,8 @@ describe('Webリソース', () => {
 			});
 
 			test('不存在的帖子地址返回 HTML 404', async () => {
-				const res = await notFound({ path: path('xxxxxxxxxx'), accept });
-				assert.strictEqual(res.type, HTML);
-				assert.strictEqual(res.body.querySelector('title').text, `404 - ${metaTag(res, 'og:site_name', 'property')}`);
+				const res = await staticNotFound({ path: path('xxxxxxxxxx'), accept });
+				assert.strictEqual(res.body.querySelector('title').text, '404');
 				assert.strictEqual(metaTag(res, 'robots'), 'noindex');
 			});
 
@@ -455,7 +506,7 @@ describe('Webリソース', () => {
 			const article = await page(bob, {
 				name: 'article-with-title',
 				title,
-				content: [{ type: 'markdown', text: 'Reading notes' }],
+				content: [{ id: 'body', type: 'markdown', text: 'Reading notes' }],
 			});
 			const articlePath = `/articles/${article.id}`;
 			const res = await ok({ path: articlePath, accept: PREFER_HTML });
@@ -469,6 +520,10 @@ describe('Webリソース', () => {
 				assert.strictEqual(restricted.body.querySelector('title').text, `文章 - ${site}`);
 				assert.strictEqual(restricted.body.querySelector('#misskey_clientCtx'), null);
 				assert.notStrictEqual(metaTag(restricted, 'og:title', 'property'), title);
+				const legacy = await ok({ path: `/@${bob.username}/pages/${article.name}`, accept: PREFER_HTML });
+				assert.ok(legacy.body.querySelector('#splash-template'));
+				assert.strictEqual(metaTag(legacy, 'misskey:page-id'), undefined);
+				assert.notStrictEqual(metaTag(legacy, 'og:title', 'property'), title);
 			} finally {
 				assert.strictEqual((await api('i/update', { requireSigninToViewContents: false }, bob)).status, 200);
 			}
@@ -491,7 +546,7 @@ describe('Webリソース', () => {
 			// TODO twitter:creatorの検証
 		});
 
-		test('がGETできる。(存在しないIDでも。)', async () => await ok({
+		test('不存在的 Play 返回静态 404', async () => await staticNotFound({
 			path: path('xxxxxxxxxx'),
 		}));
 	});
@@ -511,7 +566,7 @@ describe('Webリソース', () => {
 			// TODO profile.noCrawleの検証
 		});
 
-		test('がGETできる。(存在しないIDでも。)', async () => await ok({
+		test('不存在的便签夹返回静态 404', async () => await staticNotFound({
 			path: path('xxxxxxxxxx'),
 		}));
 	});
@@ -531,7 +586,7 @@ describe('Webリソース', () => {
 			// TODO twitter:creatorの検証
 		});
 
-		test('がGETできる。(存在しないIDでも。)', async () => await ok({
+		test('不存在的作品返回静态 404', async () => await staticNotFound({
 			path: path('xxxxxxxxxx'),
 		}));
 	});
@@ -548,7 +603,7 @@ describe('Webリソース', () => {
 			// TODO ogタグの検証
 		});
 
-		test('がGETできる。(存在しないIDでも。)', async () => await ok({
+		test('不存在的频道返回静态 404', async () => await staticNotFound({
 			path: path('xxxxxxxxxx'),
 		}));
 	});

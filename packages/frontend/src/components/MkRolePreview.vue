@@ -38,7 +38,7 @@ import { computed, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkA from '@/components/global/MkA.vue';
 import { i18n } from '@/i18n.js';
-import { useImagePreload } from '@/composables/use-image-preload.js';
+import { useImagePreload } from '@@/js/image-visibility.js';
 
 const props = withDefaults(defineProps<{
 	role: Misskey.entities.Role | Misskey.entities.IResponse['roles'][number];

@@ -256,11 +256,9 @@ const profile = reactive({
 });
 const booleanSaving = reactive({ isCat: false, isBot: false });
 
-async function updateProfile(patch: Misskey.entities.IUpdateRequest, showFeedback = true) {
+async function updateProfile(patch: Misskey.entities.IUpdateRequest) {
 	try {
-		const user = await misskeyApi('i/update', patch, $i.token);
-		if (showFeedback) os.toast(i18n.ts.saved, 'success');
-		return user;
+		return await misskeyApi('i/update', patch, $i.token);
 	} catch (error) {
 		if (!isAccountSessionErrorHandled(error)) {
 			const messages: Record<string, string> = {
@@ -313,7 +311,7 @@ for (const field of ['isCat', 'isBot'] as const) {
 		requested = value;
 		booleanSaving[field] = true;
 		enqueueProfileSave(async () => {
-			const user = await updateProfile({ [field]: value }, false);
+			const user = await updateProfile({ [field]: value });
 			updateCurrentAccount({ id: user.id, [field]: user[field] });
 			restore(user[field] ?? false);
 			claimAchievement('profileFilled');
@@ -334,7 +332,7 @@ const {
 	websiteLabel: i18n.ts._profile.website,
 	getFields: () => $i.fields,
 	save: async update => {
-		const user = await updateProfile({ fields: update }, false);
+		const user = await updateProfile({ fields: update });
 		updateCurrentAccount({ id: user.id, fields: user.fields, verifiedLinks: user.verifiedLinks });
 	},
 });
@@ -551,10 +549,6 @@ function changeBanner(ev: PointerEvent) {
 		action: () => done(null).catch(() => {}),
 	}], ev.currentTarget ?? ev.target);
 }
-
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: i18n.ts.profile,

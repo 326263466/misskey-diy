@@ -15,8 +15,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<h1 :class="$style.name"><Mfm :text="post.title" :plain="true"/></h1>
 						<div :class="$style.meta">
 							<span v-tooltip="i18n.ts.numberOfLikes"><i class="ti ti-heart" aria-hidden="true"></i>{{ post.likedCount }}</span>
-							<span><i class="ti ti-clock" aria-hidden="true"></i><MkTime :time="post.createdAt"/></span>
-							<button type="button" class="_textButton" :class="$style.metaButton" @click="share()"><i class="ti ti-share" aria-hidden="true"></i>{{ i18n.ts.share }}</button>
+							<span><i class="ti ti-clock" aria-hidden="true"></i><MkTime :time="post.createdAt" mode="detail"/></span>
+							<button type="button" class="_textButton" :class="$style.metaButton" @click="share()"><i :class="navigationIcons.share" aria-hidden="true"></i>{{ i18n.ts.share }}</button>
 							<span v-if="post.isSensitive" :class="$style.warn">{{ i18n.ts.sensitive }}</span>
 						</div>
 					</div>
@@ -39,7 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkContainer :class="$style.sideCard">
 						<template #header>{{ i18n.ts.author }}</template>
 						<div :class="$style.sideBody">
-							<MkA :to="userPage(post.user)" :class="$style.owner" :title="post.user.name ?? post.user.username">
+							<MkA :to="userPage(post.user)" :class="$style.owner">
 								<MkAvatar :user="post.user" :class="$style.ownerAvatar" :link="false"/>
 								<MkUserName :user="post.user" :class="$style.ownerName"/>
 							</MkA>
@@ -76,7 +76,8 @@ import MkContainer from '@/components/MkContainer.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkGalleryPostPreview from '@/components/MkGalleryPostPreview.vue';
 import { i18n } from '@/i18n.js';
-import { definePage } from '@/page.js';
+import { navigationIcons } from '@/navigation-icons.js';
+import { definePage, usePageResourceError } from '@/page.js';
 import { $i } from '@/i.js';
 import { openShareDialog } from '@/utility/share-dialog.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
@@ -97,20 +98,22 @@ const sidebarEl = useTemplateRef('sidebarEl');
 const narrow = usePageNavigationNarrow(layoutEl);
 const post = ref<Misskey.entities.GalleryPost | null>(null);
 const error = ref<any>(null);
+usePageResourceError(error, 'NO_SUCH_POST');
 const isOwner = computed(() => $i != null && post.value != null && $i.id === post.value.userId);
 const otherPostsPaginator = markRaw(new PagedPaginator('users/gallery/posts', {
 	computedParams: computed(() => post.value ? { userId: post.value.user.id } : undefined),
 }));
 
 function fetchPost() {
+	const postId = props.postId;
 	error.value = null;
 	post.value = null;
 	misskeyApi('gallery/posts/show', {
-		postId: props.postId,
+		postId,
 	}).then(_post => {
-		post.value = _post;
+		if (props.postId === postId) post.value = _post;
 	}).catch(_error => {
-		error.value = _error;
+		if (props.postId === postId) error.value = _error;
 	});
 }
 
@@ -216,6 +219,7 @@ watch(() => props.postId, fetchPost, { immediate: true });
 
 definePage(() => ({
 	title: post.value ? post.value.title : i18n.ts.gallery,
+	documentTitle: post.value?.title ?? null,
 	...post.value ? {
 		avatar: post.value.user,
 	} : { icon: 'ti ti-library-photo' },

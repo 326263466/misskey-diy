@@ -461,7 +461,6 @@ async function save() {
 			script: script.value,
 			visibility: visibility.value,
 		});
-		os.toast(i18n.ts._play.created, 'success');
 		router.push('/play/:id/edit', {
 			params: {
 				id: created.id,
@@ -504,7 +503,6 @@ async function del() {
 	await os.apiWithDialog('flash/delete', {
 		flashId: flash.value.id,
 	});
-	os.toast(i18n.ts._play.deleted, 'success');
 	globalEvents.emit('flashDeleted', flash.value.id);
 	router.push('/play');
 }

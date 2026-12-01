@@ -6,6 +6,7 @@
 import type { NotesRepository, MiUser } from '@/models/_.js';
 import type { QueryService } from '@/core/QueryService.js';
 import type { NoteEntityService } from '@/core/entities/NoteEntityService.js';
+import { MiNoteLike } from '@/models/NoteLike.js';
 import { countNoteComments, createNoteCommentsQuery } from '@/misc/note-comments.js';
 
 export async function paginateNoteComments(
@@ -17,7 +18,7 @@ export async function paginateNoteComments(
 		noteId: string;
 		page: number;
 		pageSize: number;
-		sort: 'newest' | 'oldest';
+		sort: 'newest' | 'oldest' | 'hot';
 		recursive?: boolean;
 		includeQuotes?: boolean;
 		anchorId?: string;
@@ -33,8 +34,18 @@ export async function paginateNoteComments(
 		const candidates = options.recursive
 			? 'SELECT id FROM comment_tree WHERE "sourceId" = :commentSource AND id <> :commentSource'
 			: `SELECT candidate.id FROM visible_comments candidate INNER JOIN comment_sources source ON source.id = :commentSource WHERE ${sourceCondition}`;
+		// 在可见候选集上排名，定位和翻页复用同一顺序；同一人的多个表情只计一次。
+		const hotLikes = options.sort === 'hot'
+			? manager.getRepository(MiNoteLike).createQueryBuilder('hotLike').select('COUNT(*)').where('hotLike.noteId = candidate.id')
+			: null;
+		if (hotLikes && viewer) queryService.generateBlockedUserQuery(hotLikes, viewer, 'hotLike.userId');
+		if (hotLikes) scope.setParameters(hotLikes.getParameters());
+		const order = hotLikes
+			? `((${hotLikes.getQuery()})
+				+ (SELECT COUNT(DISTINCT hot_reaction."userId") FROM note_reaction hot_reaction WHERE hot_reaction."noteId" = candidate.id)) DESC, candidate.id DESC`
+			: `candidate.id ${options.sort === 'oldest' ? 'ASC' : 'DESC'}`;
 		scope.addCommonTableExpression(candidates, 'comment_candidates')
-			.addCommonTableExpression(`SELECT id, ROW_NUMBER() OVER (ORDER BY id ${options.sort === 'oldest' ? 'ASC' : 'DESC'})::integer AS position FROM comment_candidates`, 'ranked_comments')
+			.addCommonTableExpression(`SELECT candidate.id, ROW_NUMBER() OVER (ORDER BY ${order})::integer AS position FROM comment_candidates candidate`, 'ranked_comments')
 			.addCommonTableExpression(`SELECT COUNT(*)::integer AS total,
 				LEAST(COALESCE((SELECT CEIL(position::numeric / :commentPageSize)::integer FROM ranked_comments WHERE id = :commentAnchor), :commentPage),
 					GREATEST(1, CEIL(COUNT(*)::numeric / :commentPageSize)))::integer AS page FROM ranked_comments`, 'comment_pagination');

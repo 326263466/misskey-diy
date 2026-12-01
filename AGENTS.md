@@ -8,6 +8,12 @@
 
 面向人工 contributor 的一般规范（Issue / PR 的提交方式、ActivityPub 扩展等）见 [CONTRIBUTING.md](CONTRIBUTING.md)。本文件只聚焦于 AI 在**编写、修复和交付代码**时不应逾越的事项。
 
+## 本分支的语言与文案
+
+- **简体中文优先**：`locales/zh-CN.yml` 是 Crowdin 翻译源；`packages/i18n/src/zh-cn.ts` 是分支的简中文案覆盖。类型生成和运行时均合并这两处，以本仓库的实现和 `crowdin.yml` 为准，不沿用上游的日语优先规则。
+- 文案保持简短并说明实际操作与结果。简中按钮优先使用“退出账号”“保存修改”“确认选择”等动词加对象；其他语言遵循本地表达习惯，已经自然的 “Cancel”“Save” 等不强行扩写。确认提示先说明操作，再说明必要的影响或能否撤销。复用并修改已有词条，只在缺少对应含义时新增。
+- 新键优先添加到简中文案源，保留已有键名和 `{name}` 等占位符。各语言翻译保持相同含义，不用英文或中文批量覆盖其他语言的已有译文。
+
 ---
 
 ## 绝对禁止的事项
@@ -23,9 +29,10 @@
      返回 `SPDX: OK` 后不再进行额外目视确认。
    - `packages/misskey-js` 使用 MIT 许可，不统一添加 AGPL 头；遵循子包的 `package.json`、`LICENSE` 和既有文件头。
 
-2. **不得手动修改 `locales/ja-JP.yml` 以外的 locale YAML**
-   - 其他语言文件（`en-US.yml` 等除 `ja-JP.yml` 外的全部文件）是 Crowdin 的自动分发目标。手动编辑会在下次同步时被覆盖丢失
-   - 依据：[locales/README.md](locales/README.md) 和 [crowdin.yml](crowdin.yml)（`ja-JP.yml` → `locales/%locale%.yml` 的同步配置）
+2. **未经用户明确要求，不得手动修改 `locales/zh-CN.yml` 以外的 locale YAML**
+   - 其他语言文件是 Crowdin 的自动分发目标；常规分支补充可维护于 `packages/i18n/src/index.ts` 的翻译层。
+   - 用户明确要求多语言文案调整时，可以编辑相应翻译文件；保留键、参数、富文本标记和功能含义，并运行 i18n 构建与验证。交付检查使用 `--allow-translation-edits` 明确标记此次授权，不将其他语言的编辑默认放行。
+   - 依据：[locales/README.md](locales/README.md) 和 [crowdin.yml](crowdin.yml)（`zh-CN.yml` → `locales/%locale%.yml` 的同步配置）。
 
 3. **不得编辑已合并的 migration 文件**
    - 适用于 `packages/backend/migration/{unixMs}-{name}.js` 中已合并到 `develop` / `master` 的文件。
@@ -68,7 +75,7 @@
 2. **backend API 变更时**：运行 `pnpm build-misskey-js-with-types`，将 `packages/misskey-js/src/autogen/` 的差异一并纳入 commit
 3. **entity / migration 变更时**：`pnpm --filter backend check-migrations` 应以 pending DDL 0 项通过 / 新 migration 必须同时实现 `up()` 和 `down()`
 4. **SPDX**：确认 `node scripts/check-spdx.mjs` 返回 `SPDX: OK`。
-5. **locale safety**：确认已 commit、未 commit 和 untracked 的全部变更集合中不存在除 `locales/ja-JP.yml` 外的 locale YAML
+5. **locale safety**：检查已 commit、未 commit 和 untracked 的全部变更集合；简中以外的 locale YAML 需要用户明确授权，并通过 `pnpm --filter i18n build` 和 `pnpm --filter i18n verify`。
 6. **[CHANGELOG](.claude/skills/shipping-misskey-change/references/tasks/changelog-update.md)**：除用户明确要求外不进行编辑。
    如果变更影响用户，只在交接信息中提供一行候选内容。
 

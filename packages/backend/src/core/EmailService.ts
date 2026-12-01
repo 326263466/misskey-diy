@@ -16,6 +16,7 @@ import { LoggerService } from '@/core/LoggerService.js';
 import { bindThis } from '@/decorators.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { escapeHtml } from '@/misc/escape-html.js';
+import brandAssets from '../../assets/brand-assets.json' with { type: 'json' };
 
 @Injectable()
 export class EmailService {
@@ -42,7 +43,7 @@ export class EmailService {
 	public async sendEmail(to: string, subject: string, html: string, text: string) {
 		if (!this.meta.enableEmail) return;
 
-		const iconUrl = `${this.config.url}/static-assets/mi-white.png`;
+		const iconUrl = new URL(brandAssets.faviconPng, this.config.url).href;
 		const emailSettingUrl = `${this.config.url}/settings/email`;
 
 		const enableAuth = this.meta.smtpUser != null && this.meta.smtpUser !== '';

@@ -4,12 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="360" :height="480" :autoHeight="true" headerIcon="ti ti-heart-handshake" @close="close" @esc="close" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :width="360" :height="480" :loading="paginator.total.value == null && !paginator.error.value" headerIcon="ti ti-heart-handshake" @close="close" @esc="close" @closed="emit('closed')">
 	<template #header>{{ paginator.total.value == null ? i18n.ts._tip.history : i18n.tsx._tip.historyWithCount({ n: paginator.total.value.toLocaleString() }) }}</template>
 	<div :class="$style.content">
 		<MkPagination :paginator="paginator" :paged="false" compactLoadMore>
 			<template #loading><MkLoading style="padding: 0;"/></template>
-			<template #empty><MkResult type="empty" :text="i18n.ts._tip.empty" :class="$style.empty"/></template>
+			<template #empty><MkResult type="empty" :text="i18n.ts._tip.empty" :class="$style.empty" static/></template>
 			<template #default="{ items }">
 				<ul :class="$style.list">
 					<li v-for="tip in items" :key="tip.id" :class="$style.item" :data-tone="tipTone(tip.amount)">
@@ -49,7 +49,7 @@ const paginator = markRaw(new PagedPaginator('tips/list', {
 	computedParams: computed(() => ({ targetType: props.targetType, targetId: props.targetId })),
 }));
 
-function close(): void { paginator.invalidate(); dialogEl.value?.close(); }
+function close(): void { dialogEl.value?.close(); paginator.invalidate({ preserveState: true }); }
 
 async function openUserPanel(user: entities.UserLite, event: MouseEvent) {
 	const source = event.currentTarget as HTMLElement;

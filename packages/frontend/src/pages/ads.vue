@@ -118,7 +118,7 @@ definePage(() => ({
 	align-items: end;
 	gap: 24px;
 	padding: 2px 2px 24px;
-	border-bottom: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent);
+	border-bottom: var(--MI-divider);
 
 	> div {
 		min-width: 0;
@@ -206,7 +206,7 @@ definePage(() => ({
 		gap: 12px;
 		min-width: 0;
 		padding: 0 22px;
-		border-left: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent);
+		border-left: var(--MI-divider);
 	}
 
 	> li:first-child {
@@ -328,7 +328,7 @@ definePage(() => ({
 
 	.processList > li {
 		padding: 0 0 18px;
-		border-bottom: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent);
+		border-bottom: var(--MI-divider);
 		border-left: 0;
 	}
 

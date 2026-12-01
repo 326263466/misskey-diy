@@ -259,5 +259,6 @@ const inWindow = inject('inWindow', false);
 	padding: var(--MI-margin);
 	text-align: center;
 	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: var(--MI-emptyStateFontSize);
 }
 </style>

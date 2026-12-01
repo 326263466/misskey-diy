@@ -14,9 +14,9 @@ project-level notice: see .claude/THIRD_PARTY_LICENSES.md (Misskey 内第三方�
 
 Imported into Misskey .claude/ on 2026-05-10.
 The 7-category rubric and output contract are derived from the upstream ECC version (MIT).
-The runtime layer was substantially reimplemented for Misskey: the upstream relies on scripts/harness-audit.js to mechanically score, while this version uses repository-native commands and the SPDX checker, and adds Misskey-specific evaluation axes (SPDX coverage / endpoint-list 注册遗漏 / migration 顺序 / ja-JP.yml 一致性).
+The runtime layer was substantially reimplemented for Misskey: the upstream relies on scripts/harness-audit.js to mechanically score, while this version uses repository-native commands and the SPDX checker, and adds Misskey-specific evaluation axes (SPDX coverage / endpoint-list 注册遗漏 / migration 顺序 / zh-CN.yml 与翻译层一致性).
 
-note: 原 ECC 版使用 scripts/harness-audit.js（专用 Node 脚本）进行机械评分，但 Misskey 不依赖 ECC plugin runtime，因此改写为由 Claude 直接读取文件并评分的手动版本。明确纳入 Misskey 专用的重要评价维度（SPDX 覆盖率 / endpoint-list 注册遗漏 / migration 顺序 / ja-JP.yml 一致性）。
+note: 原 ECC 版使用 scripts/harness-audit.js（专用 Node 脚本）进行机械评分，但 Misskey 不依赖 ECC plugin runtime，因此改写为由 Claude 直接读取文件并评分的手动版本。明确纳入 Misskey 专用的重要评价维度（SPDX 覆盖率 / endpoint-list 注册遗漏 / migration 顺序 / zh-CN.yml 与翻译层一致性）。
 -->
 
 # /harness-audit — Misskey 工具配置检查
@@ -38,7 +38,7 @@ note: 原 ECC 版使用 scripts/harness-audit.js（专用 Node 脚本）进行�
 | 3 | Quality Gates | 变更文件 lint、`/quality-gate`、各类变更的 test / typecheck、与 CI gate 的一致性 |
 | 4 | Memory Persistence | 评价 `.claude/skills/*/SKILL.md` 和 `references/` 的同步状态。项目不采用 `.claude/memory/`（auto-memory 在用户主目录自动管理），因此不以此为评分起点，而从默认 5/10 开始 |
 | 5 | Eval Coverage | `working-on-backend` / `working-on-frontend` 的 testing 参考资料 (backend-testing.md / frontend-testing.md) 覆盖程度、Misskey 专用的 e2e/fed/Storybook/Playwright 应用指南 |
-| 6 | Security Guardrails | SPDX checker、migration 不可改写规则、仅编辑 ja-JP.yml 规则、secrets 检测 |
+| 6 | Security Guardrails | SPDX checker、migration 不可改写规则、简中源与多语言编辑授权、secrets 检测 |
 | 7 | Cost Efficiency | enabledPlugins 的重复和过量、context-budget 的完善、无过量 MCP 注册 |
 
 ## Misskey 专用检查项（评分依据命令）
@@ -50,14 +50,14 @@ note: 原 ECC 版使用 scripts/harness-audit.js（专用 Node 脚本）进行�
 node scripts/check-spdx.mjs
 # → exit 0 (`SPDX: OK`) 时得满分。不做额外目视判断
 
-# 2. [Security Guardrails] 最近是否手动编辑了 ja-JP.yml 以外的 locales
+# 2. [Security Guardrails] 最近是否编辑了 zh-CN.yml 以外的 locales
 #    使用 --pretty=format: 隐藏提交头行，只保留文件名行后再用 grep 筛选。
 #    Crowdin 自动同步 commit 也会更新其他语言的 yml，因此输出很少为 0 行。
-#    有输出时，检查 author / commit message，判断来自 Crowdin 还是手动编辑：
+#    有输出时，检查 author / commit message 和任务授权，判断来自 Crowdin 还是已授权的多语言编辑：
 #    git log --since='30 days ago' --pretty=format:'%h %an %s' -- locales/<file>.yml
 git log --since='30 days ago' --pretty=format: --name-only -- 'locales/*.yml' \
-  | grep -v '^$' | grep -v 'ja-JP.yml' | sort -u
-# → 无输出，或全部为来自 Crowdin 的 commit 时得满分
+  | grep -v '^$' | grep -v '^locales/zh-CN.yml$' | sort -u
+# → 无输出、来自 Crowdin，或有明确用户授权且已通过 i18n build / verify 时得满分
 
 # 3. [Security Guardrails] migration 的 pending DDL 检查 (TypeORM schema builder)
 pnpm --filter backend check-migrations

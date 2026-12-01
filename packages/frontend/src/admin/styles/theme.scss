@@ -1,0 +1,28 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+@use './tokens' as tokens;
+@use './bridge' as bridge;
+
+// 每个弹层自行携带 class，因此 Teleport、全屏及多个路由窗口可以同时存在。
+._adminTheme {
+	@include tokens.light;
+	@include tokens.dimensions;
+	@include bridge.bridge;
+	font-family: var(--admin-font);
+	font-size: var(--admin-fontSize);
+	color: var(--admin-text);
+	accent-color: var(--admin-primary);
+}
+
+html[data-color-scheme='dark'] ._adminTheme {
+	@include tokens.dark;
+}
+
+._adminTheme > ._pageContent {
+	@include bridge.content;
+}
+
+._adminTheme ._buttonRounded { border-radius: var(--admin-radius); }

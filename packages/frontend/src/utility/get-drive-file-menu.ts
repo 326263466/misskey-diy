@@ -65,7 +65,7 @@ function copyUrl(file: Misskey.entities.DriveFile) {
 	copyToClipboard(file.url);
 }
 
-async function deleteFile(file: Misskey.entities.DriveFile) {
+export async function deleteFile(file: Misskey.entities.DriveFile) {
 	const { canceled } = await os.confirm({
 		type: 'warning',
 		title: i18n.tsx.driveFileDeleteConfirm({ name: file.name }),
@@ -73,7 +73,7 @@ async function deleteFile(file: Misskey.entities.DriveFile) {
 		okText: i18n.ts.delete,
 		cancelText: i18n.ts.cancel,
 	});
-	if (canceled) return;
+	if (canceled) return false;
 
 	try {
 		await os.apiWithDialog('drive/files/delete', {
@@ -82,8 +82,10 @@ async function deleteFile(file: Misskey.entities.DriveFile) {
 		os.toast(i18n.ts.deleteSucceeded, 'success');
 
 		globalEvents.emit('driveFilesDeleted', [file]);
+		return true;
 	} catch {
 		// apiWithDialog 已显示失败原因，保留文件供重试。
+		return false;
 	}
 }
 

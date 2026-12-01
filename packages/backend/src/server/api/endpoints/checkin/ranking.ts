@@ -16,7 +16,7 @@ export const meta = {
 			timeZone: { type: 'string', optional: false, nullable: false },
 			today: { type: 'string', optional: false, nullable: false },
 			month: { type: 'string', optional: false, nullable: false },
-			type: { type: 'string', enum: ['consecutive', 'total', 'monthly'], optional: false, nullable: false },
+			type: { type: 'string', enum: ['today', 'consecutive', 'total', 'monthly'], optional: false, nullable: false },
 			items: {
 				type: 'array', optional: false, nullable: false,
 				items: {
@@ -24,6 +24,8 @@ export const meta = {
 					properties: {
 						rank: { type: 'integer', optional: false, nullable: false },
 						days: { type: 'integer', optional: false, nullable: false },
+						checkedInAt: { type: 'string', format: 'date-time', optional: false, nullable: false },
+						checkinPoints: { type: 'number', optional: false, nullable: false, description: 'Total points earned from check-in rewards, excluding makeup and other wallet transactions.' },
 						user: { type: 'object', ref: 'UserDetailedNotMe', optional: false, nullable: false },
 					},
 				},
@@ -42,7 +44,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
-		type: { type: 'string', enum: ['consecutive', 'total', 'monthly'], default: 'consecutive' },
+		type: { type: 'string', enum: ['today', 'consecutive', 'total', 'monthly'], default: 'consecutive' },
 		offset: { type: 'integer', minimum: 0, maximum: 99, default: 0 },
 		limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
 	},

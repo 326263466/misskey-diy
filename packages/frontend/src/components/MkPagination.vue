@@ -6,13 +6,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <component :is="prefer.s.enablePullToRefresh && pullToRefresh ? MkPullToRefresh : 'div'" :refresher="() => paginator.reload()" @contextmenu="onContextmenu">
 	<div ref="content" :class="$style.content" :style="loadingHeight != null ? { minHeight: `${loadingHeight}px` } : undefined" :aria-busy="fetching || undefined" :data-content-loading="pageEmpty && autoLoad && initialLoading ? '' : undefined">
-		<MkPaginationControl v-if="withControl && (feedPaginator || pagePaginator?.controls)" :paginator="paginator" :card="controlCard" :showReload="showReload" :toolbarTarget="controlTarget" :style="{ marginBottom: controlTarget == null ? '10px' : '0' }">
+		<MkPaginationControl v-if="withControl && (feedPaginator || pagePaginator?.controls)" :paginator="paginator" :card="controlCard" :showReload="showReload" :showLoading="showLoading" :toolbarTarget="controlTarget" :style="{ marginBottom: controlTarget == null ? '10px' : '0' }">
 			<template v-if="$slots.controlHeader" #header><slot name="controlHeader"></slot></template>
 		</MkPaginationControl>
 
 		<template v-if="initialLoading">
 			<slot name="loading">
-				<MkLoading v-if="showLoading" :page="pageEmpty"/>
+				<MkLoading v-if="showLoading" :page="pageEmpty" :showLabel="false"/>
 				<div v-else :class="{ [$style.pageState]: pageEmpty }" aria-busy="true"></div>
 			</slot>
 		</template>
@@ -29,6 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:page="pagePaginator.page.value"
 				:pageSize="pagePaginator.pageSize.value"
 				:disabled="fetching || disabled || !active"
+				:loading="showLoading && pagePaginator.pendingAction?.value === 'page'"
 				:inPageFooter="inPageFooter"
 				:simple="simple"
 				:align="align"
@@ -41,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template v-else>
 				<slot v-if="pagePaginator.items.value.length > 0" :items="getItems()" :fetching="fetching"></slot>
 				<div v-if="showPagination && pagePaginator.items.value.length > 0 && pagePaginator.hasMore.value" :class="[$style.loadMore, { [$style.compactLoadMore]: compactLoadMore }]">
-					<MkLoading v-if="fetching && showLoading" inline showLabel/>
+					<MkLoading v-if="pagePaginator.pendingAction?.value === 'append' && showLoading" inline showLabel/>
 					<template v-else-if="pagePaginator.loadMoreError.value">
 						<p v-if="pagePaginator.errorMessage?.value" class="_caption" role="alert">{{ pagePaginator.errorMessage.value }}</p>
 						<MkButton small :disabled="disabled || !active" @click="loadMore">{{ i18n.ts.retry }}</MkButton>
@@ -116,6 +117,7 @@ import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import MkPaginationControl from '@/components/MkPaginationControl.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkPaginationBar from '@/components/MkPaginationBar.vue';
+import { useAdminPresentation } from '@/admin/context.js';
 import { DI } from '@/di.js';
 import * as os from '@/os.js';
 
@@ -138,8 +140,7 @@ const props = withDefaults(defineProps<MkPaginationOptions & { paginator: T }>()
 	compactLoadMore: false,
 });
 
-const adminTableMode = inject('adminTableMode', false);
-const pagedMode = computed(() => props.paged ?? unref(adminTableMode));
+const pagedMode = useAdminPresentation(() => props.paged);
 const feedPaginator = computed(() => props.paginator.kind === 'feed' ? props.paginator as IPaginator : null);
 const pagePaginator = computed(() => props.paginator.kind === 'page' ? props.paginator as IPagedPaginator : null);
 const fetching = computed(() => props.paginator.fetching.value || !!feedPaginator.value && (feedPaginator.value.fetchingOlder.value || feedPaginator.value.fetchingNewer.value));

@@ -4,18 +4,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="game == null || (!game.isEnded && connection == null)"><MkLoading/></div>
+<MkError v-if="error" page @retry="fetchGame"/>
+<div v-else-if="game == null || (!game.isEnded && connection == null)"><MkLoading/></div>
 <GameSetting v-else-if="!game.isStarted" v-model:shareWhenStart="shareWhenStart" :game="game" :connection="connection!"/>
 <GameBoard v-else :game="game" :connection="connection"/>
 </template>
 
 <script lang="ts" setup>
-import { computed, watch, ref, onMounted, shallowRef, onUnmounted } from 'vue';
+import { watch, ref, shallowRef, onUnmounted } from 'vue';
 import * as Misskey from 'misskey-js';
 import GameSetting from './game.setting.vue';
 import GameBoard from './game.board.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { definePage } from '@/page.js';
+import { definePage, usePageResourceError } from '@/page.js';
 import { useStream } from '@/stream.js';
 import { $i } from '@/i.js';
 import { useRouter } from '@/router.js';
@@ -31,12 +32,11 @@ const props = defineProps<{
 }>();
 
 const game = shallowRef<Misskey.entities.ReversiGameDetailed | null>(null);
+const error = shallowRef<unknown>(null);
+usePageResourceError(error, 'NO_SUCH_GAME');
+let request = 0;
 const connection = shallowRef<Misskey.IChannelConnection<Misskey.Channels['reversiGame']> | null>(null);
 const shareWhenStart = ref(false);
-
-watch(() => props.gameId, () => {
-	fetchGame();
-});
 
 function start(_game: Misskey.entities.ReversiGameDetailed) {
 	if (game.value?.isStarted) return;
@@ -52,16 +52,21 @@ function start(_game: Misskey.entities.ReversiGameDetailed) {
 }
 
 async function fetchGame() {
-	const _game = await misskeyApi('reversi/show-game', {
-		gameId: props.gameId,
-	});
-
-	game.value = _game;
-	shareWhenStart.value = false;
-
-	if (connection.value) {
-		connection.value.dispose();
+	const current = ++request;
+	const gameId = props.gameId;
+	error.value = null;
+	game.value = null;
+	connection.value?.dispose();
+	connection.value = null;
+	try {
+		const result = await misskeyApi('reversi/show-game', { gameId });
+		if (current !== request) return;
+		game.value = result;
+	} catch (err) {
+		if (current === request) error.value = err;
+		return;
 	}
+	shareWhenStart.value = false;
 	if (!game.value.isEnded) {
 		connection.value = useStream().useChannel('reversiGame', {
 			gameId: game.value.id,
@@ -88,9 +93,9 @@ useInterval(async () => {
 	if (game.value == null) return;
 	if (game.value.isStarted) return;
 
-	const _game = await misskeyApi('reversi/show-game', {
-		gameId: props.gameId,
-	});
+	const current = request;
+	const _game = await misskeyApi('reversi/show-game', { gameId: props.gameId }).catch(() => null);
+	if (current !== request || _game == null) return;
 
 	if (_game.isStarted) {
 		start(_game);
@@ -102,11 +107,10 @@ useInterval(async () => {
 	afterMounted: true,
 });
 
-onMounted(() => {
-	fetchGame();
-});
+watch(() => props.gameId, fetchGame, { immediate: true });
 
 onUnmounted(() => {
+	request++;
 	if (connection.value) {
 		connection.value.dispose();
 	}

@@ -4,9 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader :embedded="mobileLayout" :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader :embedded="mobileLayout" :actions="headerActions">
 	<div class="_pageBody">
-		<MkStreamingNotesTimeline
+		<MkError v-if="error" page @retry="fetchAntenna"/>
+		<MkStreamingNotesTimeline v-else
 			ref="tlEl" :key="antennaId"
 			pageEmpty
 			src="antenna"
@@ -25,7 +26,7 @@ import type { MenuItem } from '@/types/menu.js';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { definePage } from '@/page.js';
+import { definePage, usePageResourceError } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
 import { antennasCache } from '@/cache.js';
@@ -41,6 +42,8 @@ const props = defineProps<{
 }>();
 
 const antenna = ref<Misskey.entities.Antenna | null>(null);
+const error = ref<unknown>(null);
+usePageResourceError(error, 'NO_SUCH_ANTENNA');
 const tlEl = useTemplateRef('tlEl');
 const pageActive = inject(DI.pageActive, ref(true));
 const activated = ref(true);
@@ -103,11 +106,18 @@ async function chooseAntenna(ev: PointerEvent): Promise<void> {
 	}
 }
 
-watch(() => props.antennaId, async () => {
-	antenna.value = await misskeyApi('antennas/show', {
-		antennaId: props.antennaId,
-	});
-}, { immediate: true });
+async function fetchAntenna() {
+	const antennaId = props.antennaId;
+	error.value = null;
+	try {
+		const result = await misskeyApi('antennas/show', { antennaId });
+		if (props.antennaId === antennaId) antenna.value = result;
+	} catch (err) {
+		if (props.antennaId === antennaId) error.value = err;
+	}
+}
+
+watch(() => props.antennaId, fetchAntenna, { immediate: true });
 
 const headerActions = computed(() => antenna.value ? [{
 	icon: 'ti ti-switch-horizontal',
@@ -119,10 +129,9 @@ const headerActions = computed(() => antenna.value ? [{
 	handler: settings,
 }] : []);
 
-const headerTabs = computed(() => []);
-
 definePage(() => ({
 	title: antenna.value ? antenna.value.name : i18n.ts.antennas,
+	documentTitle: antenna.value?.name ?? null,
 	icon: 'ti ti-rss',
 }));
 </script>

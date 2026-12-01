@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import locales from 'i18n';
+import { formatUserPageTitle } from 'i18n/const';
 import type { Packed } from '@/misc/json-schema.js';
 import type { MiUserProfile } from '@/models/UserProfile.js';
 import type { CommonProps } from '@/server/web/views/_.js';
@@ -64,7 +66,7 @@ export function UserPage(props: CommonProps<{
 	return (
 		<Layout
 			{...props}
-			title={props.user.name ? `${props.user.name} (@${props.user.username})` : `@${props.user.username}`}
+			title={formatUserPageTitle(props.user, locales[props.lang])}
 			desc={props.user.description ?? ''}
 			metaSlot={metaBlock()}
 			ogSlot={ogBlock()}

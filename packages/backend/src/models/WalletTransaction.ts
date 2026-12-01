@@ -9,6 +9,7 @@ import { coinColumn } from './util/coin.js';
 import { MiUser } from './User.js';
 
 export const WALLET_TRANSACTION_TYPES = [
+	'channelAdmissionPayment', 'channelAdmissionIncome',
 	'exchange', 'adminAdjustment',
 	'redPacketSend', 'redPacketClaim', 'redPacketRefund', 'redPacketReservationRelease',
 	'tipSend', 'tipReceive',

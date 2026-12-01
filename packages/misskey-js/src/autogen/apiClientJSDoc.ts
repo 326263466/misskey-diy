@@ -1738,6 +1738,17 @@ declare module '../api.js' {
      *
      * **Credential required**: *Yes* / **Permission**: *write:channels*
      */
+    request<E extends 'channels/invite', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * No description provided.
+     *
+     * **Credential required**: *Yes* / **Permission**: *write:channels*
+     */
     request<E extends 'channels/mute/create', P extends Endpoints[E]['req']>(
       endpoint: E,
       params: P,
@@ -1794,6 +1805,18 @@ declare module '../api.js' {
      * **Credential required**: *No*
      */
     request<E extends 'channels/participants', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * No description provided.
+     *
+     * **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+     * **Credential required**: *Yes*
+     */
+    request<E extends 'channels/purchase', P extends Endpoints[E]['req']>(
       endpoint: E,
       params: P,
       credential?: string | null,
@@ -3606,6 +3629,17 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
+     * Get the signed-in author’s public article count and their number of article comments and post replies.
+     *
+     * **Credential required**: *Yes* / **Permission**: *read:account*
+     */
+    request<E extends 'i/content-counts', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
      * No description provided.
      *
      * **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
@@ -4973,7 +5007,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *Yes* / **Permission**: *read:account*
+     * **Credential required**: *No* / **Permission**: *read:account*
      */
     request<E extends 'products/list', P extends Endpoints[E]['req']>(
       endpoint: E,
@@ -4995,7 +5029,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *Yes* / **Permission**: *read:account*
+     * **Credential required**: *No* / **Permission**: *read:account*
      */
     request<E extends 'products/show', P extends Endpoints[E]['req']>(
       endpoint: E,

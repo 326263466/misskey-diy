@@ -151,30 +151,31 @@ export class AnnouncementService implements OnModuleInit {
 
 	@bindThis
 	public async update(announcement: MiAnnouncement, values: Partial<MiAnnouncement>, moderator?: MiUser): Promise<void> {
+		const changes = {
+			title: values.title,
+			text: values.text,
+			imageUrl: values.imageUrl === '' ? null : values.imageUrl,
+			display: values.display,
+			icon: values.icon,
+			forExistingUsers: values.forExistingUsers,
+			silence: values.silence,
+			needConfirmationToRead: values.needConfirmationToRead,
+			isActive: values.isActive,
+			autoArchiveAt: values.autoArchiveAt,
+		};
+		const fields = Object.entries(changes).filter(([, value]) => value !== undefined);
+		if (fields.length === 0) return;
+
 		// 从更新结果读取最终值，避免读副本返回旧的归档时间。
 		const after: MiAnnouncement | undefined = await this.announcementsRepository.createQueryBuilder().update()
-			.set({
-				updatedAt: new Date(),
-				title: values.title,
-				text: values.text,
-				/* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- 空の文字列の場合、nullを渡すようにするため */
-				imageUrl: values.imageUrl || null,
-				display: values.display,
-				icon: values.icon,
-				forExistingUsers: values.forExistingUsers,
-				silence: values.silence,
-				needConfirmationToRead: values.needConfirmationToRead,
-				isActive: values.isActive,
-				autoArchiveAt: values.autoArchiveAt,
-			})
+			.set({ ...changes, updatedAt: new Date() })
 			.where('id = :id', { id: announcement.id })
+			.andWhere(`(${fields.map(([field]) => `"${field}" IS DISTINCT FROM :${field}`).join(' OR ')})`, Object.fromEntries(fields))
 			.returning('*')
 			.execute()
 			.then((response) => response.raw[0]);
 
-		if (after == null) {
-			throw new EntityNotFoundError(this.announcementsRepository.metadata.target, { id: announcement.id });
-		}
+		if (after == null) return;
 
 		if (announcement.autoArchiveAt?.getTime() !== after.autoArchiveAt?.getTime() || announcement.isActive !== after.isActive) {
 			// 旧任务会被日期校验拒绝，不按旧快照删除任务，避免并发改期丢失最终预约。
@@ -213,7 +214,6 @@ export class AnnouncementService implements OnModuleInit {
 			.update()
 			.set({
 				isActive: false,
-				updatedAt: now,
 			})
 			.where('id = :announcementId', { announcementId })
 			.andWhere('isActive = true')

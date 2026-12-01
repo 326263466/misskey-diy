@@ -7,45 +7,34 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader contentCard paginationFooter>
 	<template #header-actions>
 		<div class="_adminToolbar _adminHeaderToolbar">
-			<MkSelect v-model="filterMethod" :items="filterMethodDef" class="_adminToolbarField">
-				<template #label>{{ i18n.ts._abuseReport._notificationRecipient.recipientType }}</template>
-			</MkSelect>
-			<MkInput v-model="filterText" type="search" class="_adminToolbarField">
-				<template #label>{{ i18n.ts._abuseReport._notificationRecipient.keywords }}</template>
-			</MkInput>
 			<div class="_adminToolbarActions">
-				<MkButton @click="onAddButtonClicked">
+				<MkButton primary @click="onAddButtonClicked">
 					<span class="ti ti-plus" aria-hidden="true"></span> {{ i18n.ts._abuseReport._notificationRecipient.createRecipient }}
 				</MkButton>
 			</div>
 		</div>
 	</template>
 	<div class="_pageBody">
+		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
+			<MkSelect v-model="filterMethod" :items="filterMethodDef" class="_adminToolbarField">
+				<template #label>{{ i18n.ts._abuseReport._notificationRecipient.recipientType }}</template>
+			</MkSelect>
+			<MkInput v-model="filterText" type="search" class="_adminToolbarField">
+				<template #label>{{ i18n.ts._abuseReport._notificationRecipient.keywords }}</template>
+			</MkInput>
+		</div>
 		<div :class="$style.root" class="_gaps_m">
 			<div class="_adminPanel">
 				<MkPaginationBar v-slot="{ items }" v-model:page="page" :items="filteredRecipients" inPageFooter>
-					<div class="_adminTableContainer">
-						<table class="_adminTable">
-							<thead>
-								<tr>
-									<th scope="col">{{ i18n.ts.name }}</th>
-									<th scope="col">{{ i18n.ts._adminTable.channel }}</th>
-									<th scope="col">{{ i18n.ts.recipient }}</th>
-									<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
-								</tr>
-							</thead>
-							<tbody>
-								<XRecipient
-									v-for="r in items"
-									:key="r.id"
-									:entity="r"
-									@edit="onEditButtonClicked"
-									@delete="onDeleteButtonClicked"
-								/>
-								<tr v-if="filteredRecipients.length === 0"><td colspan="4" class="_adminTableEmpty"><MkResult type="empty"/></td></tr>
-							</tbody>
-						</table>
-					</div>
+					<MkAdminTable :columns="tableColumns" :empty="filteredRecipients.length === 0">
+						<XRecipient
+							v-for="r in items"
+							:key="r.id"
+							:entity="r"
+							@edit="onEditButtonClicked"
+							@delete="onDeleteButtonClicked"
+						/>
+					</MkAdminTable>
 				</MkPaginationBar>
 			</div>
 		</div>
@@ -54,6 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
+import MkAdminTable from '@/components/MkAdminTable.vue';
 import { entities } from 'misskey-js';
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
 import XRecipient from './notification-recipient.item.vue';
@@ -66,6 +56,13 @@ import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
+
+const tableColumns = [
+	{ label: i18n.ts.name },
+	{ label: i18n.ts._adminTable.channel },
+	{ label: i18n.ts.recipient },
+	{ label: i18n.ts.operations, labelClassName: '_adminTableActions' },
+];
 
 const recipients = ref<entities.AbuseReportNotificationRecipient[]>([]);
 
@@ -105,6 +102,7 @@ async function onEditButtonClicked(id: string) {
 
 async function onDeleteButtonClicked(id: string) {
 	const res = await os.confirm({
+		admin: true,
 		type: 'warning',
 		title: i18n.ts._abuseReport._notificationRecipient.deleteConfirm,
 	});
@@ -135,6 +133,7 @@ async function showEditor(mode: 'create' | 'edit', id?: string) {
 					dispose();
 				},
 			},
+			{ admin: true },
 		);
 	});
 

@@ -63,6 +63,29 @@ export const Warning = {
 		type: 'warning',
 	},
 } satisfies StoryObj<typeof MkDialog>;
+export const CompactSignout = {
+	...Warning,
+	args: {
+		...Warning.args,
+		compact: true,
+		title: i18n.ts.logoutConfirm,
+		text: i18n.ts.logoutWillClearClientData,
+		showCancelButton: true,
+		okText: i18n.ts.logout,
+		cancelText: i18n.ts._dialog.keepUsing,
+	},
+} satisfies StoryObj<typeof MkDialog>;
+export const AdminConfirmation = {
+	...Base,
+	args: {
+		admin: true,
+		type: 'warning',
+		title: '@alice',
+		text: i18n.ts.suspendConfirm,
+		showCancelButton: true,
+		okText: i18n.ts.suspend,
+	},
+} satisfies StoryObj<typeof MkDialog>;
 export const Info = {
 	...Base,
 	args: {
@@ -147,7 +170,7 @@ export const DialogWithInput = {
 	async play({ canvasElement }) {
 		const canvas = within(canvasElement);
 		await expect(canvasElement).toHaveTextContent(i18n.tsx._dialog.charactersBelow({ current: 0, min: 2 }));
-		const okButton = canvas.getByRole('button', { name: i18n.ts.ok });
+		const okButton = canvas.getByRole('button', { name: i18n.ts._dialog.confirmInput });
 		await expect(okButton).toBeDisabled();
 		const input = canvas.getByRole<HTMLInputElement>('combobox');
 		await waitFor(() => userEvent.hover(input));

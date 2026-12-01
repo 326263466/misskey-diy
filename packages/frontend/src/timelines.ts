@@ -15,6 +15,15 @@ export const basicTimelineTypes = [
 
 export type BasicTimelineType = typeof basicTimelineTypes[number];
 
+export type TimelineTab = 'recommended' | 'latest' | 'following';
+
+export function resolveTimelineTab(queryTab: unknown, savedTab: TimelineTab): TimelineTab {
+	if (queryTab === 'recommended' || queryTab === 'latest') return queryTab;
+	if (!$i) return 'recommended';
+	if (queryTab === 'following') return queryTab;
+	return savedTab === 'following' || savedTab === 'latest' ? savedTab : 'recommended';
+}
+
 export function isBasicTimeline(timeline: string): timeline is BasicTimelineType {
 	return basicTimelineTypes.includes(timeline as BasicTimelineType);
 }

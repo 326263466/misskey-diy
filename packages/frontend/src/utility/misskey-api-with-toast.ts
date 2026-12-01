@@ -75,15 +75,5 @@ export async function misskeyApiWithToast<E extends keyof Endpoints>(endpoint: E
 }
 
 export function misskeyApiWithErrorToast<E extends keyof Endpoints>(endpoint: E, data: Endpoints[E]['req'] & { i?: string | null }, token?: string | null) {
-	const groupMessages: Partial<Record<keyof Endpoints, string>> = {
-		'chat/rooms/create': i18n.ts._chat.roomCreated,
-		'chat/rooms/update': i18n.ts.saved,
-		'chat/rooms/delete': i18n.ts._chat.roomDeleted,
-		'chat/rooms/join': i18n.ts._chat.roomJoined,
-		'chat/rooms/leave': i18n.ts._chat.roomLeft,
-		'chat/rooms/mute': i18n.ts.saved,
-		'chat/rooms/members/update': i18n.ts.saved,
-		'chat/rooms/members/delete': i18n.ts._chat.memberRemoved,
-	};
-	return misskeyApiWithToast(endpoint, data, groupMessages[endpoint] ?? null, token);
+	return misskeyApiWithToast(endpoint, data, null, token);
 }

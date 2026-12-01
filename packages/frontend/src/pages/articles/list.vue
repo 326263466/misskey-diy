@@ -4,23 +4,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="root" class="_pageBody _card" :class="[$style.root, { [$style.mobile]: mobileLayout, [$style.home]: showHighlights }]">
+<div ref="root" class="_pageBody _card" :class="[$style.root, { [$style.mobile]: mobileLayout, [$style.home]: isHome }]">
+	<HomeCircles v-if="isHome" :class="$style.circles"/>
 	<MkStickyContainer :class="$style.card">
 		<template #header>
 			<MkPageHeader hideTitle :embedded="mobileLayout" translucentOnScroll :tabs="tabs" :tab="activeTab" :actions="headerActions" @update:tab="setTab">
-				<template v-if="tag" #actions><span :class="$style.topic" :title="`#${tag}`">#{{ tag }}</span></template>
+				<template v-if="tag" #actions><span :class="$style.topic">#{{ tag }}</span></template>
 			</MkPageHeader>
 		</template>
-		<MkNewContentButton v-if="!recommendations" :items="paginator.queuedAheadItems" :formatLabel="i18n.tsx._article.showNNewArticles" @click="showNewArticles"/>
+		<MkNewContentButton v-if="!recommendations" :items="paginator.queuedAheadItems" :formatLabel="i18n.tsx.showNNewContents" @click="showNewArticles"/>
 		<MkPagination :paginator="paginator" pageEmpty>
 			<template #default>
 				<div class="_cardStack">
 					<MkResult v-if="articles.length === 0" type="empty" page/>
-					<div v-else-if="showHighlights" :class="[$style.highlights, { [$style.fewerHighlights]: articles.length < 3 }]" role="region" :aria-label="i18n.ts.recommended" :tabindex="mobileLayout ? 0 : undefined">
-						<MkArticlePreview v-for="(article, index) in articles.slice(0, 3)" :key="article.id" :article="article" :variant="index === 0 || mobileLayout || articles.length < 3 ? 'featured' : 'compact'" @updated="updateArticle" @unavailable="paginator.removeItem(article.id)"/>
-					</div>
-					<div v-if="articles.length > (showHighlights ? 3 : 0)" :class="$style.list">
-						<MkArticlePreview v-for="article in showHighlights ? articles.slice(3) : articles" :key="article.id" :article="article" @updated="updateArticle" @unavailable="paginator.removeItem(article.id)"/>
+					<div v-else :class="$style.list">
+						<MkArticlePreview v-for="article in articles" :key="article.id" :article="article" @updated="updateArticle" @unavailable="paginator.removeItem(article.id)"/>
 					</div>
 					<MkResult v-if="recommendations?.loadError.value" type="error" :text="recommendations.loadError.value === 'expired' ? i18n.ts.recommendationExpired : undefined">
 						<MkButton rounded @click="recommendations.retry()">{{ recommendations.loadError.value === 'expired' ? i18n.ts.reload : i18n.ts.retry }}</MkButton>
@@ -40,6 +38,7 @@ import type { PageHeaderItem } from '@/types/page-header.js';
 import { useInterval } from '@@/js/use-interval.js';
 import { useDocumentVisibility } from '@@/js/use-document-visibility.js';
 import { getScrollContainer } from '@@/js/scroll.js';
+import HomeCircles from './home-circles.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkArticlePreview from '@/components/MkArticlePreview.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -52,6 +51,8 @@ import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { useScrollToTop } from '@/composables/use-scroll-to-top.js';
 import { flushArticleEngagement } from '@/composables/use-article-engagement.js';
+import { subscribeArticle } from '@/composables/use-article-capture.js';
+import { useQueuedContentCapture } from '@/composables/use-queued-content-capture.js';
 import { prefer } from '@/preferences.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { DI } from '@/di.js';
@@ -63,7 +64,7 @@ const props = defineProps<{ categoryId?: string; tag?: string; tab?: string }>()
 const router = useRouter();
 const mobileLayout = inject<Readonly<Ref<boolean>>>('mobileLayout', computed(() => deviceKind === 'smartphone' || window.innerWidth <= 500));
 const activeTab = computed(() => props.tab === 'latest' ? 'latest' : props.tab === 'following' && !props.categoryId && !props.tag && $i ? 'following' : 'recommended');
-const showHighlights = computed(() => !props.categoryId && !props.tag && activeTab.value === 'recommended');
+const isHome = computed(() => !props.categoryId && !props.tag);
 const categoryPath = computed(() => props.tag ? `/articles/tag/${encodeURIComponent(props.tag)}` : props.categoryId ? `/articles/category/${encodeURIComponent(props.categoryId)}` : '/');
 const tabs = computed(() => [
 	{ key: 'recommended', title: i18n.ts.recommended },
@@ -115,6 +116,12 @@ const restorePending = inject(DI.routeScrollPending, ref(false));
 const activated = ref(true);
 const visibility = useDocumentVisibility();
 const liveActive = computed(() => pageActive.value && activated.value && !restorePending.value && visibility.value === 'visible');
+useQueuedContentCapture(() => paginator.value.queuedAheadItems, () => liveActive.value, article => {
+	return subscribeArticle(article.id, {
+		updated: updateArticle,
+		unavailable: () => paginator.value.removeItem(article.id),
+	});
+});
 const pendingCatchUp = new WeakSet<Paginator<'articles/list'>>();
 const catchingUp = new WeakSet<Paginator<'articles/list'>>();
 const refreshVersions = new WeakMap<Paginator<'articles/list'>, number>();
@@ -220,8 +227,9 @@ definePage(() => ({
 	--MI-stickyTop: calc(var(--MI-articleLayoutHeaderHeight, 0px) - var(--MI-pageScrollReach, 0px));
 	box-sizing: border-box;
 	border-radius: var(--MI-cardRadius);
-	container: articleHome / inline-size;
 }
+
+.circles { margin-bottom: var(--MI-cardGap); }
 
 .card {
 	background: transparent;
@@ -244,63 +252,7 @@ definePage(() => ({
 	> article:last-child { border-bottom-color: transparent; }
 }
 
-.highlights {
-	display: grid;
-	grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-	gap: var(--MI-cardGap);
-
-	> :first-child { grid-row: span 2; }
-
-	&.fewerHighlights {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		> :first-child { grid-row: auto; }
-		&:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
-	}
-
-	&:focus-visible {
-		outline: 2px solid var(--MI_THEME-focus);
-		outline-offset: -2px;
-	}
-}
-
-@container articleHome (max-width: 600px) {
-	.highlights:not(.fewerHighlights) {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		> :first-child { grid-column: 1 / -1; grid-row: auto; }
-	}
-}
-
-@container articleHome (max-width: 480px) {
-	.highlights:not(.fewerHighlights) {
-		grid-template-columns: minmax(0, 1fr);
-	}
-}
-
 .mobile.home {
 	.list { border-radius: 0; }
-
-	.highlights,
-	.highlights.fewerHighlights {
-		grid-template-columns: none;
-		grid-auto-flow: column;
-		grid-auto-columns: 86%;
-		gap: var(--MI-cardGap);
-		padding: 12px;
-		overflow-x: auto;
-		overscroll-behavior-x: contain;
-		scroll-snap-type: x mandatory;
-		scroll-padding-inline: 12px;
-		scrollbar-width: none;
-
-		&::-webkit-scrollbar { display: none; }
-
-		> article {
-			grid-column: auto;
-			grid-row: auto;
-			scroll-snap-align: start;
-		}
-
-		&:has(> :only-child) { grid-auto-columns: 100%; }
-	}
 }
 </style>

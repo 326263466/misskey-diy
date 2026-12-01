@@ -205,7 +205,7 @@ export class ArticleService {
 		page: number;
 		pageSize: number;
 		replyId?: string | null;
-		sort: 'newest' | 'oldest';
+		sort: 'newest' | 'oldest' | 'hot';
 		anchorId?: string;
 	}) {
 		return this.db.transaction('REPEATABLE READ', async manager => {
@@ -223,6 +223,9 @@ export class ArticleService {
 				query.andWhere(`comment.id IN (${descendants.getQuery()})`).setParameters(descendants.getParameters());
 			}
 			const total = options.replyId === undefined ? commentsCount : await query.clone().getCount();
+			const hotScore = options.sort === 'hot'
+				? query.subQuery().select('COUNT(*)').from(MiArticleCommentLike, 'hotLike').where('hotLike.commentId = comment.id').getQuery()
+				: null;
 			let requestedPage = options.page;
 			let anchorRootId: string | null = null;
 			if (options.anchorId) {
@@ -236,11 +239,20 @@ export class ArticleService {
 				} else if (!await query.clone().andWhere('comment.id = :anchorId', { anchorId }).getExists()) {
 					throw new ArticleService.NoSuchCommentError();
 				}
-				const preceding = await query.clone().andWhere(`comment.id ${options.sort === 'oldest' ? '<' : '>'} :positionId`, { positionId: anchorId }).getCount();
+				const precedingQuery = query.clone();
+				if (hotScore) {
+					const anchorScore = await manager.getRepository(MiArticleCommentLike).countBy({ commentId: anchorId });
+					precedingQuery.andWhere(`(${hotScore} > :anchorScore OR (${hotScore} = :anchorScore AND comment.id > :positionId))`, { anchorScore, positionId: anchorId });
+				} else {
+					precedingQuery.andWhere(`comment.id ${options.sort === 'oldest' ? '<' : '>'} :positionId`, { positionId: anchorId });
+				}
+				const preceding = await precedingQuery.getCount();
 				requestedPage = Math.floor(preceding / options.pageSize) + 1;
 			}
 			const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / options.pageSize)));
-			const comments = await query.orderBy('comment.id', options.sort === 'oldest' ? 'ASC' : 'DESC')
+			if (hotScore) query.addSelect(hotScore, 'comment_hot_score').orderBy('comment_hot_score', 'DESC').addOrderBy('comment.id', 'DESC');
+			else query.orderBy('comment.id', options.sort === 'oldest' ? 'ASC' : 'DESC');
+			const comments = await query
 				.skip((page - 1) * options.pageSize).take(options.pageSize).getMany();
 			return { items: await this.packComments(comments, article, viewer, manager), total, commentsCount, page, pageSize: options.pageSize, anchorRootId };
 		});

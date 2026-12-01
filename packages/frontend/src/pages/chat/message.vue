@@ -21,7 +21,7 @@ import * as Misskey from 'misskey-js';
 import XMessage from './XMessage.vue';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { definePage } from '@/page.js';
+import { definePage, usePageResourceError } from '@/page.js';
 
 const props = defineProps<{
 	messageId: string;
@@ -29,18 +29,19 @@ const props = defineProps<{
 
 const initializing = ref(true);
 const message = ref<Misskey.entities.ChatMessage | null>();
-const error = ref(false);
+const error = ref<unknown>(null);
+usePageResourceError(error, 'NO_SUCH_MESSAGE');
 
 async function initialize() {
 	initializing.value = true;
-	error.value = false;
+	error.value = null;
 
 	try {
 		message.value = await misskeyApi('chat/messages/show', {
 			messageId: props.messageId,
 		});
-	} catch {
-		error.value = true;
+	} catch (err) {
+		error.value = err;
 	} finally {
 		initializing.value = false;
 	}

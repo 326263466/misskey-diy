@@ -147,13 +147,18 @@ function getNoteEmbedCodeMenu(note: Misskey.entities.Note, text: string): MenuIt
 	};
 }
 
+export type NoteMenuOptions = {
+	includeShare?: boolean;
+	includeClip?: boolean;
+};
+
 export function getNoteMenu(props: {
 	note: Misskey.entities.Note;
 	translation: Ref<Misskey.entities.NotesTranslateResponse | null>;
 	translating: Ref<boolean>;
 	currentClip?: Misskey.entities.Clip | null;
 	currentAntenna?: Misskey.entities.Antenna | null;
-}) {
+}, options: NoteMenuOptions = {}) {
 	const appearNote = getAppearNote(props.note) ?? props.note;
 	const link = appearNote.url ?? appearNote.uri;
 
@@ -299,50 +304,43 @@ export function getNoteMenu(props: {
 
 	const menuItems: MenuItem[] = [];
 
-	if ($i) {
-		const statePromise = misskeyApi('notes/state', {
-			noteId: appearNote.id,
-		});
-
-		if (props.currentClip?.userId === $i.id) {
-			menuItems.push({
-				icon: 'ti ti-backspace',
-				text: i18n.ts.unclip,
-				danger: true,
-				action: unclip,
-			}, { type: 'divider' });
-		}
-
+	if ($i && props.currentClip?.userId === $i.id) {
 		menuItems.push({
-			icon: 'ti ti-copy',
-			text: i18n.ts.copyContent,
-			action: copyContent,
-		}, getCopyNoteLinkMenu(appearNote, i18n.ts.copyLink), {
-			icon: 'ti ti-share',
-			text: i18n.ts.share,
-			action: () => shareNote(appearNote),
-		});
+			icon: 'ti ti-backspace',
+			text: i18n.ts.unclip,
+			danger: true,
+			action: unclip,
+		}, { type: 'divider' });
+	}
 
-		if (link) {
-			menuItems.push({
-				icon: 'ti ti-link',
-				text: i18n.ts.copyRemoteLink,
-				action: () => {
-					copyToClipboard(link);
-				},
-			}, {
-				icon: 'ti ti-external-link',
-				text: i18n.ts.showOnRemote,
-				action: () => {
-					window.open(link, '_blank', 'noopener');
-				},
-			});
-		} else {
-			const embedMenu = getNoteEmbedCodeMenu(appearNote, i18n.ts.embed);
-			if (embedMenu != null) {
-				menuItems.push(embedMenu);
-			}
-		}
+	menuItems.push({
+		icon: 'ti ti-copy',
+		text: i18n.ts.copyContent,
+		action: copyContent,
+	}, getCopyNoteLinkMenu(appearNote, i18n.ts.copyLink));
+	if (options.includeShare !== false) menuItems.push({
+		icon: navigationIcons.share,
+		text: i18n.ts.share,
+		action: () => shareNote(appearNote),
+	});
+
+	if (link) {
+		menuItems.push({
+			icon: 'ti ti-link',
+			text: i18n.ts.copyRemoteLink,
+			action: () => { copyToClipboard(link); },
+		}, {
+			icon: 'ti ti-external-link',
+			text: i18n.ts.showOnRemote,
+			action: () => { window.open(link, '_blank', 'noopener'); },
+		});
+	} else {
+		const embedMenu = getNoteEmbedCodeMenu(appearNote, i18n.ts.embed);
+		if (embedMenu != null) menuItems.push(embedMenu);
+	}
+
+	if ($i) {
+		const statePromise = misskeyApi('notes/state', { noteId: appearNote.id });
 
 		if ((prefer.s['experimental.enableWebTranslatorApi'] && isInBrowserTranslationAvailable) || ($i.policies.canUseTranslator && instance.translatorAvailable)) {
 			menuItems.push({
@@ -377,7 +375,7 @@ export function getNoteMenu(props: {
 			});
 		}
 
-		menuItems.push({
+		if (options.includeClip !== false) menuItems.push({
 			type: 'parent',
 			icon: 'ti ti-bookmarks',
 			text: i18n.ts.clip,
@@ -437,6 +435,7 @@ export function getNoteMenu(props: {
 					const channelChildMenu = [] as MenuItem[];
 
 					const channel = await misskeyApi('channels/show', { channelId: appearNote.channel!.id });
+					if (!channel.canRead) return [];
 
 					if (channel.pinnedNoteIds.includes(appearNote.id)) {
 						channelChildMenu.push({
@@ -497,37 +496,6 @@ export function getNoteMenu(props: {
 				danger: true,
 				action: removeFromAntenna,
 			});
-		}
-	} else {
-		menuItems.push({
-			icon: 'ti ti-copy',
-			text: i18n.ts.copyContent,
-			action: copyContent,
-		}, getCopyNoteLinkMenu(appearNote, i18n.ts.copyLink), {
-			icon: 'ti ti-share',
-			text: i18n.ts.share,
-			action: () => shareNote(appearNote),
-		});
-
-		if (link != null) {
-			menuItems.push({
-				icon: 'ti ti-link',
-				text: i18n.ts.copyRemoteLink,
-				action: () => {
-					copyToClipboard(link);
-				},
-			}, {
-				icon: 'ti ti-external-link',
-				text: i18n.ts.showOnRemote,
-				action: () => {
-					window.open(link, '_blank', 'noopener');
-				},
-			});
-		} else {
-			const embedMenu = getNoteEmbedCodeMenu(appearNote, i18n.ts.embed);
-			if (embedMenu != null) {
-				menuItems.push(embedMenu);
-			}
 		}
 	}
 
@@ -683,10 +651,12 @@ export function getRenoteMenu(props: {
 			children: async () => {
 				const channels = await favoritedChannelsCache.fetch();
 				return channels.filter((channel) => {
+					if (!channel.canPost) return false;
 					if (!appearNote.channelId) return true;
 					return channel.id !== appearNote.channelId;
 				}).map((channel) => ({
 					text: channel.name,
+					caption: channel.listingType === 'free' ? undefined : i18n.ts._homeCircles[channel.listingType],
 					action: () => {
 						const el = props.renoteButton.value;
 						if (el && prefer.s.animation) {

@@ -201,17 +201,25 @@ export function useRouteScrollRestoration(rootRef: Ref<HTMLElement | null | unde
 				}
 				// 列表加载不阻塞启动遮罩，但恢复滚动仍须等待内容和布局就绪。
 				const loading = Array.from(currentRoot.querySelectorAll<HTMLElement>('[data-splash-gate], [data-content-loading]')).some(visible);
-				if (complete && ++passes >= 2 && !loading) {
-					settledEntry = navigation.entryId;
-					stop();
-				} else if (complete) schedule();
-				else retryTimer = window.setTimeout(schedule, 80);
+				if (loading) {
+					// 下载时间不计入定位期限，内容变化时由 observer 唤醒。
+					if (timer != null) window.clearTimeout(timer);
+					timer = null;
+					passes = 0;
+					return;
+				}
+				timer ??= window.setTimeout(cancel, 2000);
+				if (!complete) {
+					passes = 0;
+					retryTimer = window.setTimeout(schedule, 80);
+				} else if (++passes >= 2) cancel();
+				else schedule();
 			};
 			const schedule = () => {
 				if (frame == null) frame = window.requestAnimationFrame(attempt);
 			};
 			observer = new MutationObserver(schedule);
-			observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'data-route-active'] });
+			observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'inert', 'data-route-active', 'data-splash-gate', 'data-content-loading'] });
 			resizeObserver = new ResizeObserver(schedule);
 			resizeObserver.observe(root);
 			const cancelOnInput = () => cancel();
@@ -219,8 +227,6 @@ export function useRouteScrollRestoration(rootRef: Ref<HTMLElement | null | unde
 			cancelListeners = () => {
 				for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) root.removeEventListener(event, cancelOnInput);
 			};
-			// 缓存逐出或锚点失效时只恢复现有范围，不撑高页面或无限请求分页。
-			timer = window.setTimeout(() => { settledEntry = navigation.entryId; stop(); }, 2000);
 			schedule();
 		});
 	}

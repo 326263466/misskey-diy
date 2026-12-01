@@ -121,6 +121,10 @@ export default [
 				allowUsingIterationVar: false,
 			}],
 			'vue/no-ref-as-operand': 'error',
+			'vue/no-restricted-static-attribute': ['error', {
+				element: 'input', key: 'type', value: '/^(date|time|datetime-local)$/i',
+				message: 'Use MkInput or MkDatePicker for date and time selection.',
+			}],
 			'vue/no-multi-spaces': ['error', {
 				ignoreProperties: false,
 			}],

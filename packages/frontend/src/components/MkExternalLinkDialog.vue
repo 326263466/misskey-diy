@@ -4,31 +4,31 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="modal" preferType="dialog" zPriority="high" :returnFocusTo="returnFocusTo" @click="cancel" @esc="cancel" @closed="emit('closed')">
-	<div class="_dialogSurface" :class="$style.root" role="dialog" aria-modal="true" :aria-labelledby="titleId" :aria-describedby="descriptionId">
-		<div :class="$style.heading">
-			<span :class="$style.iconBadge">
-				<i class="ti ti-alert-triangle" :class="$style.icon" aria-hidden="true"></i>
-			</span>
-			<h2 :id="titleId" :class="$style.title">{{ i18n.ts._externalLink.title }}</h2>
-		</div>
+<MkModalWindow ref="modal" :width="400" :height="600" autoHeight closeButtonRight zPriority="high" :returnFocusTo="returnFocusTo" :ariaDescribedby="descriptionId" @close="cancel" @closed="emit('closed')">
+	<template #header>
+		<i class="ti ti-alert-triangle" :class="$style.icon" aria-hidden="true"></i>
+		{{ i18n.ts._externalLink.title }}
+	</template>
+	<div :class="$style.content">
 		<section :class="$style.destination" class="_selectable" dir="ltr">
-			<strong :class="$style.linkTitle" :title="displayTitle">{{ displayTitle }}</strong>
-			<p :class="$style.url" :title="url">{{ url }}</p>
+			<strong :class="$style.linkTitle">{{ displayTitle }}</strong>
+			<p :class="$style.url">{{ url }}</p>
 		</section>
 		<p :id="descriptionId" :class="$style.description">{{ i18n.ts._externalLink.description }}</p>
+	</div>
+	<template #footer>
 		<div :class="$style.actions">
 			<MkButton type="a" :href="url" target="_blank" rel="nofollow noopener noreferrer" rounded @click="cancel">{{ i18n.ts._externalLink.continue }}<i class="ti ti-external-link" :class="$style.newTab" aria-hidden="true"></i></MkButton>
 			<MkButton primary rounded autofocus @click="cancel">{{ i18n.ts._externalLink.stay }}</MkButton>
 		</div>
-	</div>
-</MkModal>
+	</template>
+</MkModalWindow>
 </template>
 
 <script lang="ts" setup>
 import { computed, useId, useTemplateRef } from 'vue';
 import { i18n } from '@/i18n.js';
-import MkModal from '@/components/MkModal.vue';
+import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkButton from '@/components/MkButton.vue';
 
 const props = defineProps<{
@@ -42,7 +42,6 @@ const emit = defineEmits<{
 }>();
 
 const modal = useTemplateRef('modal');
-const titleId = useId();
 const descriptionId = useId();
 const host = computed(() => new URL(props.url).host);
 const displayTitle = computed(() => props.linkTitle?.trim() || host.value);
@@ -55,55 +54,17 @@ function cancel(): void {
 <style lang="scss" module>
 @use '@/styles/dialog.scss' as dialog;
 
-.root {
-	@include dialog.surface;
-	position: relative;
-	margin: auto;
-	width: 500px;
-	max-width: calc(100vw - 32px);
-	box-sizing: border-box;
+.content {
 	padding: var(--MI-cardPadding);
-	color: var(--MI_THEME-fg);
-	overflow: hidden;
-}
-
-.heading {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-}
-
-.iconBadge {
-	display: grid;
-	place-items: center;
-	flex: none;
-	width: 38px;
-	height: 38px;
-	border-radius: 12px;
-	background: color-mix(in srgb, var(--MI_THEME-warn) 14%, var(--MI_THEME-panel));
-	color: var(--MI_THEME-warn);
 }
 
 .icon {
-	font-size: 20px;
-	line-height: 1;
-}
-
-.title {
-	flex: 1;
-	min-width: 0;
-	margin: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 1.15em;
-	font-weight: bold;
-	line-height: 1.4;
+	color: var(--MI_THEME-warn);
+	margin-inline-end: var(--MI-marginHalf);
 }
 
 // 标题最多显示一行，地址最多显示两行；悬停仍可核对完整内容。
 .destination {
-	margin-top: 18px;
 	padding: 14px 16px;
 	overflow-wrap: anywhere;
 	unicode-bidi: isolate;
@@ -143,18 +104,9 @@ function cancel(): void {
 // 主按钮放在最右侧，默认焦点仍在“留在本站”。
 .actions {
 	@include dialog.actions;
-	margin-top: 22px;
 }
 
 .newTab {
 	margin-left: 4px;
-}
-
-@media (max-width: 480px) {
-	.iconBadge {
-		width: 34px;
-		height: 34px;
-		border-radius: 10px;
-	}
 }
 </style>

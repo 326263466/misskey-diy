@@ -12,7 +12,7 @@ import { FETCH_TIMEOUT_MS } from '@/const.js';
 import type { Locale } from 'i18n';
 
 function resolveNotificationLang(value: unknown): string {
-	return typeof value === 'string' && _LANGS_.some(([code]) => code === value) ? value : 'zh-CN';
+	return typeof value === 'string' && Object.hasOwn(_OFFLINE_MESSAGES_, value) ? value : 'zh-CN';
 }
 
 class SwLang {

@@ -85,6 +85,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (channel == null) {
 				throw new ApiError(meta.errors.noSuchChannel);
 			}
+			if (!await this.noteEntityService.canReadChannel(channel.id, me?.id ?? null)) return [];
 
 			if (me) this.activeUsersChart.read(me);
 

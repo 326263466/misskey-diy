@@ -123,7 +123,7 @@ async function showNotifyMenu(user: Misskey.entities.UserDetailed, ev: PointerEv
 				notify: user.notify === 'normal' ? 'none' : 'normal',
 			}).then(() => {
 				user.notify = user.notify === 'normal' ? 'none' : 'normal';
-				os.toast(i18n.ts.saved, 'success');
+				void notifyUserPaginator.reload();
 			}, () => {}); // 失败提示由 apiWithDialog 处理
 		},
 	}], ev.currentTarget ?? ev.target);
@@ -163,7 +163,6 @@ async function updateReceiveConfig(type: typeof notificationTypes[number], value
 		},
 	}).then(i => {
 		$i.notificationRecieveConfig = i.notificationRecieveConfig;
-		os.toast(i18n.ts.saved, 'success');
 	}, () => {}); // 失败提示由 apiWithDialog 处理
 }
 

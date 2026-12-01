@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="$slots.actions || (!thin_ && narrow && !hideTitle && !tabsInline) || (actions && actions.length > 0)" :class="[$style.buttons, { [$style.customActions]: $slots.actions }]">
 				<slot name="actions"></slot>
 				<template v-for="action in actions">
-					<MkButton :class="$style.button" small :active="action.highlighted" :danger="action.danger" :wait="action.loading" :minWait="400" :aria-label="action.text" @click.stop="action.handler" @touchstart="preventDrag"><i :class="action.icon" aria-hidden="true"></i><template v-if="action.text"> {{ action.text }}</template></MkButton>
+					<MkButton :class="$style.button" small :active="action.highlighted" :danger="action.danger" :wait="action.loading" :aria-label="action.text" @click.stop="action.handler" @touchstart="preventDrag"><i :class="action.icon" aria-hidden="true"></i><template v-if="action.text"> {{ action.text }}</template></MkButton>
 				</template>
 			</div>
 		</div>
@@ -223,8 +223,6 @@ onUnmounted(() => {
 
 .root {
 	@include page-header.surface;
-
-	:global(._tabUnderline)::after { display: var(--MI-pageHeaderTabUnderlineDisplay, none); }
 
 	// 既定はカード（パネル）と同じ不透明色。下にコンテンツが潜り込んだ時だけ半透明+ぼかし
 	background: var(--MI_THEME-panel);
@@ -422,9 +420,7 @@ onUnmounted(() => {
 	padding-inline: .5rem;
 }
 
-.customActions > :global(._button),
-.customActions :global(._adminHeaderToolbar) > :global(._button),
-.customActions :global(._adminToolbarActions) > :global(._button) {
+.customActions > :global(._button) {
 	@include page-header.control;
 }
 

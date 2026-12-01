@@ -36,7 +36,11 @@ export async function copyNoteLink(note: Misskey.entities.Note): Promise<void> {
 	if (await copyShareLink(data.url)) {
 		os.toast(i18n.ts.copiedToClipboard, 'success');
 	} else {
-		// Keep a selectable link available even when browser clipboard access fails.
-		openShareDialog(data);
+		// Manual copying belongs to the explicit copy action, not the share panel.
+		await os.alert({
+			type: 'error',
+			title: i18n.ts.copyLink,
+			text: `${i18n.ts._share.copyFailed}\n${data.url}`,
+		});
 	}
 }

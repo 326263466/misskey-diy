@@ -82,7 +82,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkTime v-if="withTime" :time="notification.createdAt" :class="$style.headerTime"/>
 		</header>
 		<div :class="$style.body">
-			<div v-if="compact && 'note' in notification" :class="$style.messageQuote" :title="noteSummary">
+			<div v-if="compact && 'note' in notification" :class="$style.messageQuote">
 				<div :class="$style.messageQuoteText"><Mfm :text="noteSummary" :plain="true" :nowrap="false" :author="notification.note.user"/></div>
 			</div>
 			<div v-else-if="notification.type === 'system' && notification.message === 'welcome'" :class="$style.welcome">
@@ -93,7 +93,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div class="_gaps_s" :class="$style.welcomeLinks">
 						<component :is="notificationTarget ? 'span' : MkA" class="_link" to="/about"><i class="ti ti-checkup-list" aria-hidden="true"></i> {{ i18n.ts.serverRules }}</component>
 						<a class="_link" href="https://misskey-hub.net/docs/for-users/" target="_blank" rel="noopener noreferrer"><i class="ti ti-book" aria-hidden="true"></i> {{ i18n.ts._welcome.userGuide }}</a>
-						<component :is="notificationTarget ? 'span' : MkA" class="_link" to="/contact"><i class="ti ti-help-circle" aria-hidden="true"></i> {{ i18n.ts.help }}</component>
+						<component :is="notificationTarget ? 'span' : MkA" class="_link" to="/about#contact"><i class="ti ti-help-circle" aria-hidden="true"></i> {{ i18n.ts.help }}</component>
 					</div>
 					<footer :class="$style.systemNote">
 						<div>{{ i18n.ts.system }}</div>
@@ -105,15 +105,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<component :is="notificationTarget ? 'span' : MkA" class="_link" to="/my/notifications/system">{{ i18n.ts._welcome.readGuide }} <i class="ti ti-arrow-right" aria-hidden="true"></i></component>
 				</template>
 			</div>
-			<component :is="notificationTarget ? 'span' : MkA" v-else-if="notification.type === 'reply'" :to="notification.note.replyId ? `/notes/${notification.note.replyId}#comment-${notification.note.id}` : `/notes/${notification.note.id}`" :class="[$style.text, $style.messageQuote, $style.replyContent]" :title="noteSummary">
+			<component :is="notificationTarget ? 'span' : MkA" v-else-if="notification.type === 'reply'" :to="notification.note.replyId ? `/notes/${notification.note.replyId}#comment-${notification.note.id}` : `/notes/${notification.note.id}`" :class="[$style.text, $style.messageQuote, $style.replyContent]">
 				<span :class="$style.messageQuoteText">“<Mfm :text="noteSummary" :plain="true" :nowrap="false" :author="notification.note.user"/>”</span>
 			</component>
 			<template v-else-if="notification.type === 'mention' || notification.type === 'quote' || notification.type === 'note'">
-				<div :class="$style.contentCard" :title="noteSummary">
+				<div :class="$style.contentCard">
 					<div :class="$style.contentText"><Mfm :text="noteSummary" :plain="true" :nowrap="false" :author="notification.note.user"/></div>
 				</div>
 			</template>
-			<div v-else-if="notification.type === 'pollEnded' || notification.type === 'scheduledNotePosted'" :class="$style.messageQuote" :title="noteSummary">
+			<div v-else-if="notification.type === 'pollEnded' || notification.type === 'scheduledNotePosted'" :class="$style.messageQuote">
 				<div :class="$style.messageQuoteText"><Mfm :text="noteSummary" :plain="true" :nowrap="false" :author="notification.note.user"/></div>
 			</div>
 			<div v-else-if="notification.type === 'roleAssigned'" :class="[$style.text, $style.result]">

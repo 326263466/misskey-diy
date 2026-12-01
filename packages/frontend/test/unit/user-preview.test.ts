@@ -32,6 +32,30 @@ afterEach(() => {
 });
 
 describe('user preview ownership', () => {
+	test('keeps the card open while crossing the gap and closes promptly after leaving it', async () => {
+		source.dispatchEvent(new MouseEvent('mouseover'));
+		await vi.advanceTimersByTimeAsync(180);
+		source.dispatchEvent(new MouseEvent('mouseover'));
+		expect(mocks.popup).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(120);
+		const [, props, events] = mocks.popup.mock.calls[0];
+		source.dispatchEvent(new MouseEvent('mouseleave'));
+		await vi.advanceTimersByTimeAsync(90);
+		events.mouseover();
+		await vi.advanceTimersByTimeAsync(250);
+		expect(props.showing.value).toBe(true);
+		events.mouseleave();
+		await vi.advanceTimersByTimeAsync(150);
+		expect(props.showing.value).toBe(false);
+	});
+	test('never opens when the pointer only passes over the trigger', async () => {
+		source.dispatchEvent(new MouseEvent('mouseover'));
+		await vi.advanceTimersByTimeAsync(80);
+		source.dispatchEvent(new MouseEvent('mouseleave'));
+		await vi.advanceTimersByTimeAsync(500);
+		expect(mocks.popup).not.toHaveBeenCalled();
+	});
+
 	test('closes immediately when its popup requests dismissal after a menu action', async () => {
 		source.dispatchEvent(new MouseEvent('mouseover'));
 		await vi.advanceTimersByTimeAsync(500);

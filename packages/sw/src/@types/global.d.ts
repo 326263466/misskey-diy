@@ -6,7 +6,23 @@
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type FIXME = any;
 
-declare const _LANGS_: string[][];
+declare module '*.webp' {
+	const dataUrl: string;
+	export default dataUrl;
+}
+
+declare const _DOCUMENT_THEME_: { styles: string; script: string };
+declare const _OFFLINE_MESSAGES_: Record<string, {
+	offlineTab: string;
+	unavailableTab: string;
+	title: string;
+	header: string;
+	offlineHint: string;
+	unavailableHint: string;
+	description: string;
+	playFishing: string;
+	retry: string;
+}>;
 declare const _VERSION_: string;
 declare const _ENV_: string;
 declare const _DEV_: boolean;

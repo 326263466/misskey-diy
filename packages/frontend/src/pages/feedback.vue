@@ -42,17 +42,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<div :class="$style.toolbar">
 										<label :class="$style.search"><i class="ti ti-search" aria-hidden="true"></i><input v-model="query" type="search" maxlength="100" :placeholder="i18n.ts._feedback.searchPlaceholder" :aria-label="i18n.ts._feedback.searchPlaceholder" :disabled="listLocked" enterkeyhint="search" @compositionstart="searchComposing = true" @compositionend="searchComposing = false" @keydown="onSearchKeydown"></label>
 										<MkSelect v-model="category" :items="filterCategoryOptions" small :class="$style.select" :disabled="listLocked"><template #label><span :class="$style.selectLabel">{{ i18n.ts._feedback.category }}</span></template></MkSelect>
-										<button type="button" class="_button" :class="$style.iconButton" :title="i18n.ts.reload" :aria-label="i18n.ts.reload" :disabled="listLocked || refreshing" :aria-busy="refreshing || undefined" @click="load()"><MkLoading v-if="refreshing" em/><i v-else class="ti ti-refresh" aria-hidden="true"></i></button>
+										<button type="button" class="_button" :class="$style.iconButton" :title="i18n.ts.reload" :aria-label="i18n.ts.reload" :disabled="listLocked || loading" :aria-busy="loading || undefined" @click="load()"><MkLoading v-if="loading" em/><i v-else class="ti ti-refresh" aria-hidden="true"></i></button>
 									</div>
 								</div>
 							</div>
 						</template>
 						<MkPagination :paginator="paginator" :disabled="listLocked" :autoLoad="!listLocked" :pullToRefresh="false">
 							<template #loading><div :class="$style.empty" role="status"><MkLoading/><p>{{ i18n.ts._feedback.loading }}</p></div></template>
-							<template #error="{ retry }"><div :class="$style.empty" role="alert"><i class="ti ti-cloud-off" :class="$style.emptyIcon" aria-hidden="true"></i><p>{{ i18n.ts._feedback.loadFailed }}</p><MkButton :disabled="listLocked" @click="retry">{{ i18n.ts._feedback.retry }}</MkButton></div></template>
+							<template #error="{ retry }"><MkError :class="$style.empty" role="alert" :text="i18n.ts._feedback.loadFailed" :retryLabel="i18n.ts._feedback.retry" :retryDisabled="listLocked" @retry="retry"/></template>
 							<template #empty><div :class="$style.empty">
 								<div :class="$style.emptyArtwork"><i :class="filtered ? 'ti ti-search' : 'ti ti-message-plus'" aria-hidden="true"></i></div>
-								<p :class="$style.emptyTitle">{{ filtered ? i18n.ts._feedback.noResults : i18n.ts._feedback.emptyTitle }}</p><p>{{ filtered ? i18n.ts._feedback.noResultsDescription : i18n.ts._feedback.emptyDescription }}</p>
+								<p :class="$style.emptyTitle">{{ filtered ? i18n.ts._feedback.noResults : i18n.ts._feedback.emptyTitle }}</p><p class="_emptyStateText">{{ filtered ? i18n.ts._feedback.noResultsDescription : i18n.ts._feedback.emptyDescription }}</p>
 								<MkButton v-if="filtered" :disabled="listLocked" @click="resetFilters">{{ i18n.ts._feedback.resetFilters }}</MkButton>
 							</div></template>
 							<template #default>
@@ -60,7 +60,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<div :class="$style.itemSummary">
 										<MkAvatar :user="item.user" :class="$style.feedAvatar"/>
 										<div :class="$style.itemBody">
-												<h3 :class="$style.feedHeading"><div :class="$style.feedAuthor"><MkA :to="userPage(item.user)" :class="$style.author"><MkUserName :user="item.user"/></MkA><MkTime :time="item.createdAt"/></div><span :class="$style.statusBadge"><i :class="statusIcon(item.status)" aria-hidden="true"></i>{{ statusLabel(item.status) }}</span></h3>
+												<h3 :class="$style.feedHeading"><div :class="$style.feedAuthor"><MkA :to="userPage(item.user)" :class="$style.author"><MkUserName :user="item.user"/></MkA><MkTime :time="item.createdAt"/></div><MkStatusTag :type="statusTags[item.status].type" :icon="statusTags[item.status].icon">{{ statusTags[item.status].label }}</MkStatusTag></h3>
 											<Mfm :text="item.description" :author="item.user" class="_selectable" :class="[$style.preview, $style.formattedText]"/>
 											<MkMediaList v-if="item.files.length" :mediaList="item.files"/>
 											<div :class="$style.metadata">
@@ -87,7 +87,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 												</form>
 												<div v-else :id="`${id}-response-${item.id}`" class="_selectable" :class="[$style.responseContent, { [$style.muted]: !item.response && !item.responseFiles.length }]"><Mfm v-if="item.response" :text="item.response" :class="$style.formattedText"/><template v-else-if="!item.responseFiles.length">{{ i18n.ts._feedback.noResponse }}</template></div>
 												<MkMediaList v-if="responseId !== item.id && item.responseFiles.length" :mediaList="item.responseFiles"/>
-												<small>{{ i18n.ts._feedback.updatedAt }} <MkTime :key="item.updatedAt" :time="item.updatedAt" mode="absolute"/></small>
+												<small>{{ i18n.ts._feedback.updatedAt }} <MkTime :key="item.updatedAt" :time="item.updatedAt" mode="absolute" precision="minute"/></small>
 											</div>
 											<p v-if="errorId === item.id" role="alert" :class="$style.detailError">{{ detailError }}</p>
 										</div>
@@ -124,6 +124,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import MkStatusTag from '@/components/MkStatusTag.vue';
 import { computed, markRaw, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
 import { CONTENT_LIMITS } from 'misskey-js';
 import type { entities } from 'misskey-js';
@@ -142,7 +143,6 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
-import { useLoadingIndicator } from '@/composables/use-loading-indicator.js';
 import { useSearchQuery } from '@/composables/use-search-query.js';
 import { userPage } from '@@/js/user.js';
 import * as os from '@/os.js';
@@ -160,19 +160,20 @@ const categories = [
 	{ key: 'feature', label: i18n.ts._feedback.feature, icon: 'ti ti-bulb' },
 	{ key: 'other', label: i18n.ts._feedback.other, icon: 'ti ti-message-circle' },
 ] as const;
-const statuses = [
-	{ key: 'open', label: i18n.ts._feedback.open, icon: 'ti ti-circle-dotted' },
-	{ key: 'inProgress', label: i18n.ts._feedback.inProgress, icon: 'ti ti-progress' },
-	{ key: 'resolved', label: i18n.ts._feedback.resolved, icon: 'ti ti-circle-check' },
-	{ key: 'closed', label: i18n.ts._feedback.closed, icon: 'ti ti-circle-minus' },
-] as const;
+const statusTags = {
+	open: { key: 'open', type: 'warning', label: i18n.ts._feedback.open, icon: 'ti ti-circle-dotted' },
+	inProgress: { key: 'inProgress', type: 'primary', label: i18n.ts._feedback.inProgress, icon: 'ti ti-progress' },
+	resolved: { key: 'resolved', type: 'success', label: i18n.ts._feedback.resolved, icon: 'ti ti-circle-check' },
+	closed: { key: 'closed', type: 'info', label: i18n.ts._feedback.closed, icon: 'ti ti-circle-minus' },
+} as const;
+const statuses = Object.values(statusTags);
 const guides = [
 	{ icon: 'ti ti-search', text: i18n.ts._feedback.guideSearch },
 	{ icon: 'ti ti-list-details', text: i18n.ts._feedback.guideDetails },
 	{ icon: 'ti ti-circle-check', text: i18n.ts._feedback.guideProgress },
 ];
-const statusLabel = (value: Status) => statuses.find(s => s.key === value)?.label;
-const statusIcon = (value: Status) => statuses.find(s => s.key === value)?.icon;
+const statusLabel = (value: Status) => statusTags[value].label;
+
 const categoryLabel = (value: Category) => categories.find(c => c.key === value)?.label;
 const categoryIcon = (value: Category) => categories.find(c => c.key === value)?.icon;
 const canModerate = $i?.isAdmin || $i?.isModerator;
@@ -196,7 +197,6 @@ const paginator = markRaw(new PagedPaginator('feedback/list', {
 }));
 const items = paginator.items;
 const loading = paginator.fetching;
-const refreshing = useLoadingIndicator(loading);
 
 let disposed = false;
 const draftCategory = ref<Category>('bug');
@@ -333,7 +333,6 @@ async function saveReply(item: Feedback) {
 		responseInputs.value?.[0]?.submitted();
 		responseId.value = null;
 		editResponse.value = '';
-		os.toast(i18n.ts.saved, 'success');
 		await load();
 	} catch (error) {
 		if (!disposed && !isAccountSessionErrorHandled(error)) os.toast(i18n.ts._feedback.updateFailed, 'error');
@@ -383,7 +382,6 @@ async function remove(item: Feedback) {
 		const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._feedback.deleteConfirm });
 		if (canceled || disposed) return;
 		await misskeyApi('feedback/delete', { feedbackId: item.id });
-		os.toast(i18n.ts.deleteSucceeded, 'success');
 		await load();
 	} catch {
 		detailError.value = i18n.ts._feedback.deleteFailed;
@@ -532,9 +530,8 @@ definePage(() => ({ title: i18n.ts._feedback.title, icon: 'ti ti-messages', need
 }
 
 .scope { display: flex; }
-.scope button { padding-block: 12px; color: var(--MI_THEME-fgTransparent); font-weight: 600; }
-.scope button:hover:not(:disabled) { color: var(--MI_THEME-fg); }
-.scope button.scopeActive { --MI-tabUnderlineOpacity: 1; color: var(--MI_THEME-accent); }
+.scope button { padding-block: 12px; color: var(--MI_THEME-fg); font-weight: 600; }
+.scope button.scopeActive { --MI-tabUnderlineOpacity: 1; }
 // 选中指示条贴合底部 1px 分割线。
 // “我的反馈”是筛选项，与排序分开摆放。
 .mineToggle { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; color: var(--MI_THEME-fgTransparent); font-weight: 600; }
@@ -568,20 +565,6 @@ definePage(() => ({ title: i18n.ts._feedback.title, icon: 'ti ti-messages', need
 .feedAuthor { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .feedAuthor > :last-child { color: var(--MI_THEME-fgTransparentWeak); font-size: .9em; }
 .author { max-width: 100%; overflow: hidden; color: var(--MI_THEME-fg); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-
-.statusBadge {
-	display: inline-flex;
-	flex-shrink: 0;
-	align-items: center;
-	gap: 4px;
-	padding: 3px 10px;
-	border-radius: 999px;
-	background: color-mix(in srgb, var(--MI-statusColor) 12%, transparent);
-	color: var(--MI-statusColor);
-	font-size: .9em;
-	font-weight: 600;
-	line-height: 1.5;
-}
 
 .formattedText { display: block; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .preview { margin: 8px 0; color: var(--MI_THEME-fg); line-height: 1.75; }
@@ -619,7 +602,7 @@ definePage(() => ({ title: i18n.ts._feedback.title, icon: 'ti ti-messages', need
 .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 300px; padding: var(--MI-cardPadding); text-align: center; }
 .emptyTitle { margin: 18px 0 0; font-size: 1.15em; font-weight: 700; }
 .empty p { margin: 8px 0 20px; color: var(--MI_THEME-fgTransparentWeak); line-height: 1.7; }
-.emptyIcon { color: var(--MI_THEME-fgTransparentWeak); font-size: 36px; }
+
 .emptyArtwork { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); font-size: 34px; }
 // 侧栏
 .sideCard { padding: var(--MI-cardPadding); border-radius: var(--MI-cardRadius); background: var(--MI_THEME-panel); }

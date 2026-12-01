@@ -16,12 +16,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div v-if="categories.length > 0" ref="categoryArea" :class="[$style.categoryArea, { [$style.hasMoreCategories]: categoriesOverflow || categoriesExpanded }]" :style="{ '--categoryColumns': categoryColumnCount, '--categoryOffset': `${categoryOffset}px`, '--categoryTop': `${categoryTop}px` }" @pointerenter="hoverCategories" @pointerleave="leaveCategories" @focusout="onCategoryFocusout" @keydown.esc.stop.prevent="closeCategories(true)">
 							<div :id="categoryListId" ref="categoryList" :class="$style.categoryList" role="group" :aria-label="i18n.ts._marketplace.categoryLabel">
 								<div :class="$style.chips">
-									<button v-for="value in categories.slice(0, visibleCategoryCount)" :key="value" type="button" class="_button" :class="[$style.chip, { [$style.active]: category === value }]" :title="value" :aria-pressed="category === value" @click="category = category === value ? null : value"><span>{{ value }}</span></button>
+									<button v-for="value in categories.slice(0, visibleCategoryCount)" :key="value" type="button" class="_button" :class="[$style.chip, { [$style.active]: category === value }]" :aria-pressed="category === value" @click="category = category === value ? null : value"><span>{{ value }}</span></button>
 								</div>
 								<div v-if="categoriesOverflow" :class="[$style.categoryMore, { [$style.categoriesInstant]: categoriesInstant }]" :inert="!categoriesExpanded" :aria-hidden="!categoriesExpanded">
 									<div :class="$style.categoryMoreInner">
 										<div ref="moreCategoryList" :class="$style.chips">
-											<button v-for="value in categories.slice(visibleCategoryCount)" :key="value" type="button" class="_button" :class="[$style.chip, { [$style.active]: category === value }]" :title="value" :aria-pressed="category === value" @click="category = category === value ? null : value"><span>{{ value }}</span></button>
+											<button v-for="value in categories.slice(visibleCategoryCount)" :key="value" type="button" class="_button" :class="[$style.chip, { [$style.active]: category === value }]" :aria-pressed="category === value" @click="category = category === value ? null : value"><span>{{ value }}</span></button>
 										</div>
 									</div>
 								</div>
@@ -33,14 +33,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<div :class="$style.searchRow">
 						<button ref="searchToggle" type="button" class="_button" :class="$style.searchToggle" :aria-label="i18n.ts._marketplace.search" :aria-expanded="mobileSearchOpen" :aria-controls="searchFormId" @click="openMobileSearch"><i class="ti ti-search" aria-hidden="true"></i></button>
-						<form :id="searchFormId" :class="$style.search" role="search" :aria-label="i18n.ts._marketplace.search" @submit.prevent="search" @keydown.esc="closeMobileSearch">
-							<div :class="$style.searchField">
-								<i class="ti ti-search" :class="$style.searchIcon" aria-hidden="true"></i>
-								<input ref="searchInput" v-model="searchQuery" :class="$style.searchInput" type="search" maxlength="100" enterkeyhint="search" :placeholder="i18n.ts._marketplace.search" :aria-label="i18n.ts._marketplace.search" @keydown="onSearchKeydown($event, search)">
-							</div>
-							<button type="submit" class="_button" :class="$style.searchButton" :disabled="searchQuery.trim() === ''">{{ i18n.ts.search }}</button>
-							<button type="button" class="_button" :class="$style.searchClose" :aria-label="i18n.ts.close" @click="closeMobileSearch"><i class="ti ti-x" aria-hidden="true"></i></button>
-						</form>
+						<MkSearchBar :id="searchFormId" ref="searchInput" v-model="searchQuery" :class="$style.search" :placeholder="i18n.ts._marketplace.search" :maxLength="100" @search="search" @keydown.esc="closeMobileSearch">
+							<template #append><button type="button" class="_button" :class="$style.searchClose" :aria-label="i18n.ts.close" @click="closeMobileSearch"><i class="ti ti-x" aria-hidden="true"></i></button></template>
+						</MkSearchBar>
 						<button type="button" class="_button" :class="[$style.sortButton, { [$style.active]: sort !== 'latest' }]" :aria-label="`${i18n.ts.sort}: ${sortLabel}`" aria-haspopup="menu" :aria-expanded="sortMenuOpen" @click="showSortMenu">
 							<i class="ti ti-arrows-sort" aria-hidden="true"></i>
 							<span>{{ sortLabel }}</span>
@@ -57,7 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<p>{{ i18n.ts._marketplace.pendingResult }}</p>
 				<p>{{ i18n.tsx._marketplace.pendingSummary({ name: pendingPurchase.name, quantity: pendingPurchase.request.quantity, amount: (pendingPurchase.request.expectedPrice * pendingPurchase.request.quantity).toLocaleString() }) }}</p>
 			</div>
-			<MkButton :disabled="purchasing" :wait="purchasing" @click="retryPurchase">{{ i18n.ts._marketplace.retryPurchase }}</MkButton>
+			<MkButton :disabled="purchasing || !currentAccount()" :wait="purchasing" @click="retryPurchase">{{ i18n.ts._marketplace.retryPurchase }}</MkButton>
 		</div>
 		<p v-if="purchaseError" role="alert" :class="[$style.feedback, $style.error]"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{ purchaseError }}</p>
 		<div v-if="storageError" role="alert" :class="[$style.feedback, $style.error]">
@@ -66,7 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 
 		<section v-if="props.productId" :aria-busy="loading || purchasing">
-			<div v-if="loading && !currentProduct" :class="$style.stateCard" role="status" data-content-loading>{{ i18n.ts.loading }}</div>
+			<MkLoading v-if="loading && !currentProduct" :class="$style.stateCard" page data-content-loading/>
 			<div v-else-if="loadError" role="alert" :class="$style.stateCard"><MkInfo warn>{{ i18n.ts._marketplace.loadFailed }}</MkInfo><MkButton small @click="load">{{ i18n.ts.retry }}</MkButton></div>
 			<XProductDetail
 				v-else-if="currentProduct"
@@ -98,14 +93,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-else :class="$style.glyph" aria-hidden="true"><i :class="icon(product)"></i></span>
 							<span :class="$style.visualBadges">
 								<span :class="$style.typeBadge"><i :class="icon(product)" aria-hidden="true"></i>{{ product.category || typeName(product) }}</span>
-								<span v-if="badge" :class="[$style.statusBadge, $style[badge.tone]]">{{ badge.label }}</span>
+								<MkStatusTag v-if="badge" :type="badge.type">{{ badge.label }}</MkStatusTag>
 							</span>
 						</MkA>
 						<div :class="$style.body">
-							<h2><MkA :to="`/products/${encodeURIComponent(product.id)}`" :title="product.name">{{ product.name }}</MkA></h2>
-							<p v-if="product.description" :class="$style.desc" :title="product.description">{{ product.description }}</p>
+							<h2><MkA :to="`/products/${encodeURIComponent(product.id)}`">{{ product.name }}</MkA></h2>
+							<p v-if="product.description" :class="$style.desc">{{ product.description }}</p>
 							<div :class="$style.cardMeta">
-								<span v-if="badge?.tone !== 'badgeWarn'"><i class="ti ti-package" aria-hidden="true"></i> {{ stockInfo(product) }}</span>
+								<span v-if="badge?.type !== 'warning'"><i class="ti ti-package" aria-hidden="true"></i> {{ stockInfo(product) }}</span>
 								<span><i :class="product.type === 'physical' ? 'ti ti-truck-delivery' : 'ti ti-bolt'" aria-hidden="true"></i> {{ product.type === 'physical' ? i18n.ts._marketplace.physicalDelivery : i18n.ts._marketplace.automaticDelivery }}</span>
 							</div>
 							<footer :class="$style.footer">
@@ -122,26 +117,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import type { StatusTagType } from '@/components/MkStatusTag.vue';
+import MkStatusTag from '@/components/MkStatusTag.vue';
+import MkSearchBar from '@/components/MkSearchBar.vue';
 import { computed, inject, markRaw, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import XProductDetail from './product-detail.vue';
-import XPurchaseDialog from './shop.purchase-dialog.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkPageHeader from '@/components/global/MkPageHeader.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkA from '@/components/global/MkA.vue';
 import MkPagination from '@/components/MkPagination.vue';
-import { ensureSignin } from '@/i.js';
+import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
-import { definePage } from '@/page.js';
+import { definePage, usePageResourceError } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { DI } from '@/di.js';
-import { onSearchKeydown } from '@/utility/search-keydown.js';
 import { useRouter } from '@/router.js';
+import { pleaseLogin } from '@/utility/please-login.js';
+import { confirmPayment } from '@/utility/payment-confirmation.js';
+import { toCoinUnits } from '@/utility/coins.js';
 
 type Product = entities.ProductsListResponse['items'][number];
 type PendingPurchase = {
@@ -150,17 +149,20 @@ type PendingPurchase = {
 	type: Product['type'];
 };
 const props = defineProps<{ productId?: string }>();
-const account = ensureSignin();
+const account = $i ? { id: $i.id, username: $i.username, token: $i.token } : null;
+const sessionValid = ref(true);
 const router = useRouter();
-const storageKey = `order-purchase:${account.id}` as const;
+const storageKey = account ? `order-purchase:${account.id}` as const : null;
 const pageActive = inject(DI.pageActive, ref(true));
 const detailProduct = ref<Product | null>(null);
-const points = ref(0);
+const points = ref<number | null>(null);
 const quantities = ref<Record<string, number>>(Object.create(null));
 const failedImages = ref<Record<string, boolean>>(Object.create(null));
 const detailLoading = ref(false);
 const purchasing = ref(false);
 const detailLoadError = ref(false);
+const productRouteError = ref<unknown>(null);
+usePageResourceError(productRouteError, 'NO_SUCH_MARKETPLACE_PRODUCT');
 const purchaseError = ref('');
 const storageError = ref(false);
 const pendingPurchase = ref<PendingPurchase | null>(null);
@@ -168,7 +170,7 @@ const query = ref('');
 const searchQuery = ref('');
 const mobileSearchOpen = ref(false);
 const searchFormId = useId();
-const searchInput = useTemplateRef<HTMLInputElement>('searchInput');
+const searchInput = useTemplateRef('searchInput');
 const searchToggle = useTemplateRef<HTMLButtonElement>('searchToggle');
 const sort = ref<'latest' | 'priceAsc' | 'priceDesc'>('latest');
 const sortMenuOpen = ref(false);
@@ -190,9 +192,27 @@ const filtered = computed(() => query.value !== '' || productType.value !== 'all
 let active = true;
 let disposed = false;
 let confirming = false;
+let confirmationController: AbortController | null = null;
 let loadGeneration = 0;
 
+function currentAccount(): boolean {
+	if (!account || !sessionValid.value || $i?.id !== account.id || $i.token !== account.token) return false;
+	try {
+		const raw = miLocalStorage.getItem('account');
+		const saved = raw == null ? null : JSON.parse(raw) as { id?: unknown; token?: unknown } | null;
+		return saved?.id === account.id && saved?.token === account.token;
+	} catch { return false; }
+}
+
+function checkAccount() {
+	if (account && !currentAccount()) {
+		sessionValid.value = false;
+		cancelConfirmation();
+	}
+}
+
 function readPending(): PendingPurchase | null {
+	if (storageKey == null) return null;
 	const raw = miLocalStorage.getItem(storageKey);
 	if (raw === null) return null;
 	const saved = JSON.parse(raw) as PendingPurchase;
@@ -221,6 +241,7 @@ function restorePending() {
 }
 
 function clearPending(requestId: string) {
+	if (storageKey == null) return;
 	try {
 		if (readPending()?.request.requestId === requestId) miLocalStorage.removeItem(storageKey);
 		restorePending();
@@ -347,7 +368,7 @@ async function openMobileSearch() {
 	closeCategories();
 	mobileSearchOpen.value = true;
 	await nextTick();
-	if (mobileSearchOpen.value && searchInput.value?.getClientRects().length) searchInput.value.focus({ preventScroll: true });
+	if (mobileSearchOpen.value) searchInput.value?.focus({ preventScroll: true });
 }
 
 async function closeMobileSearch(event?: MouseEvent | KeyboardEvent) {
@@ -379,10 +400,10 @@ async function showSortMenu(ev: MouseEvent) {
 	}
 }
 
-function statusBadge(product: Product): { label: string; tone: string } | null {
-	if (product.remainingStock === 0) return { label: i18n.ts._marketplace.soldOut, tone: 'badgeDanger' };
-	if (product.remainingStock !== null && product.remainingStock <= 5) return { label: i18n.tsx._marketplace.stockRemaining({ count: product.remainingStock }), tone: 'badgeWarn' };
-	if (product.perUserLimit > 0) return { label: i18n.tsx._marketplace.limited({ count: product.perUserLimit }), tone: 'badgeAccent' };
+function statusBadge(product: Product): { label: string; type: StatusTagType } | null {
+	if (product.remainingStock === 0) return { label: i18n.ts._marketplace.soldOut, type: 'danger' };
+	if (product.remainingStock !== null && product.remainingStock <= 5) return { label: i18n.tsx._marketplace.stockRemaining({ count: product.remainingStock }), type: 'warning' };
+	if (product.perUserLimit > 0) return { label: i18n.tsx._marketplace.limited({ count: product.perUserLimit }), type: 'primary' };
 	return null;
 }
 
@@ -422,7 +443,7 @@ function setQuantity(product: Product, value: number | Event) {
 }
 
 function canPurchase(product: Product): boolean {
-	return active && pageActive.value && !product.isOwner && !pendingPurchase.value && !storageError.value && !loadError.value && !loading.value && product.maxQuantity > 0 && getQuantity(product) <= product.maxQuantity && points.value >= product.price * getQuantity(product) && !purchasing.value;
+	return active && pageActive.value && !product.isOwner && !pendingPurchase.value && !storageError.value && !loadError.value && !loading.value && product.maxQuantity > 0 && getQuantity(product) <= product.maxQuantity && (account == null || currentAccount() && points.value != null && points.value >= product.price * getQuantity(product)) && !purchasing.value;
 }
 
 function purchaseLabel(product: Product) {
@@ -430,25 +451,27 @@ function purchaseLabel(product: Product) {
 	if (product.unavailableReason === 'sold-out') return i18n.ts._marketplace.soldOut;
 	if (product.unavailableReason === 'purchase-limit') return i18n.ts._marketplace.reachedLimit;
 	if (product.maxQuantity === 0) return i18n.ts._marketplace.unavailable;
-	if (points.value < product.price * getQuantity(product)) return i18n.ts._marketplace.insufficientPoints;
+	if (account && (points.value ?? 0) < product.price * getQuantity(product)) return i18n.ts._marketplace.insufficientPoints;
 	return i18n.ts._marketplace.redeemNow;
 }
 
 function load() { return props.productId ? loadDetail() : paginator.reload(); }
 
-async function loadDetail() {
-	if (!active || !pageActive.value) return;
+async function loadDetail(opening = false) {
+	const productId = props.productId;
+	if (!productId || !active || !pageActive.value) return;
 	const generation = ++loadGeneration;
 	detailLoading.value = true;
 	detailLoadError.value = false;
-	const productId = props.productId;
+	productRouteError.value = null;
 	try {
 		const [, detail] = await Promise.all([
 			paginator.reload(),
-			productId ? misskeyApi('products/show', { productId }).catch((error: { code?: string }) => {
-				if (error.code === 'NO_SUCH_MARKETPLACE_PRODUCT') return null;
+			misskeyApi('products/show', { productId }).catch(error => {
+				if (opening && !pendingPurchase.value && active && pageActive.value && generation === loadGeneration) productRouteError.value = error;
+				if (error?.code === 'NO_SUCH_MARKETPLACE_PRODUCT') return null;
 				throw error;
-			}) : Promise.resolve(null),
+			}),
 		]);
 		if (!active || !pageActive.value || generation !== loadGeneration) return;
 		detailProduct.value = detail;
@@ -475,6 +498,10 @@ function purchaseErrorMessage(cause: unknown): string {
 
 async function purchase(product: Product) {
 	if (!props.productId || confirming || !canPurchase(product)) return;
+	if (account == null) {
+		await pleaseLogin();
+		return;
+	}
 	if (!navigator.locks || !crypto.randomUUID) {
 		purchaseError.value = i18n.ts._marketplace.securePurchaseUnavailable;
 		return;
@@ -484,30 +511,43 @@ async function purchase(product: Product) {
 		name: product.name, type: product.type,
 		request: { productId: product.id, quantity: getQuantity(product), expectedPrice: product.price, expectedVersion: product.version, requestId: crypto.randomUUID() },
 	};
+	const payer = { id: account.id, username: account.username, token: account.token };
+	const controller = new AbortController();
+	confirmationController = controller;
+	let savedSession: string | null = null;
+	const current = () => {
+		try {
+			return !controller.signal.aborted && active && pageActive.value && props.productId === pending.request.productId && currentAccount() && miLocalStorage.getItem('account') === savedSession;
+		} catch { return false; }
+	};
 	try {
+		savedSession = miLocalStorage.getItem('account');
 		const { quantity, expectedPrice } = pending.request;
-		const confirmed = await new Promise<boolean>(resolve => {
-			const { dispose } = os.popup(XPurchaseDialog, {
-				name: pending.name,
-				type: pending.type,
-				imageUrl: product.imageUrl,
-				quantity,
-				price: expectedPrice,
-				points: points.value,
-				returnFocusTo: window.document.activeElement instanceof HTMLElement ? window.document.activeElement : undefined,
-			}, {
-				done: resolve,
-				closed: () => { dispose(); resolve(false); },
-			});
+		const confirmed = await confirmPayment({
+			title: pending.name,
+			amount: toCoinUnits(expectedPrice) * quantity / 100,
+			account: payer,
+			recipient: product.seller ? `@${product.seller.username}` : i18n.ts._marketplace.unavailableSeller,
+			description: pending.type === 'physical' ? i18n.ts._marketplace.physicalDelivery : i18n.ts._marketplace.automaticDelivery,
+			details: [
+				{ label: i18n.ts._marketplace.quantity, value: quantity.toLocaleString() },
+				{ label: i18n.ts._marketplace.productPrice, value: `${expectedPrice.toLocaleString()} ${i18n.ts._wallet.currencyPoints}` },
+			],
+			isCurrent: current,
+			signal: controller.signal,
 		});
-		if (!confirmed || !active || !pageActive.value) return;
+		if (!confirmed || !current()) return;
 		purchasing.value = true;
-		await withPurchaseLock(() => submit(pending, false));
-	} catch (cause) { purchaseError.value = purchaseErrorMessage(cause); } finally { confirming = false; purchasing.value = false; }
+		await withPurchaseLock(async () => { if (current()) await submit(pending, false, payer.token); });
+	} catch (cause) { purchaseError.value = purchaseErrorMessage(cause); } finally {
+		if (confirmationController === controller) confirmationController = null;
+		confirming = false;
+		purchasing.value = false;
+	}
 }
 
 async function retryPurchase() {
-	if (!active || !pageActive.value || confirming || purchasing.value || !pendingPurchase.value) return;
+	if (!currentAccount() || !active || !pageActive.value || confirming || purchasing.value || !pendingPurchase.value) return;
 	const pending = pendingPurchase.value;
 	purchasing.value = true;
 	try {
@@ -516,6 +556,7 @@ async function retryPurchase() {
 }
 
 async function withPurchaseLock(action: () => Promise<void>) {
+	if (storageKey == null) return;
 	// 同一账户的多个标签页串行保存请求，避免互相覆盖未确认的扣款。
 	if (!navigator.locks) {
 		purchaseError.value = i18n.ts._marketplace.securePurchaseUnavailable;
@@ -524,8 +565,8 @@ async function withPurchaseLock(action: () => Promise<void>) {
 	await navigator.locks.request(storageKey, action);
 }
 
-async function submit(pending: PendingPurchase, retrying: boolean) {
-	if (!active || !pageActive.value) return;
+async function submit(pending: PendingPurchase, retrying: boolean, token = account?.token) {
+	if (storageKey == null || !active || !pageActive.value || !currentAccount()) return;
 	restorePending();
 	if (storageError.value) return;
 	if (retrying ? pendingPurchase.value?.request.requestId !== pending.request.requestId : pendingPurchase.value != null) return;
@@ -538,13 +579,14 @@ async function submit(pending: PendingPurchase, retrying: boolean) {
 	}
 	purchaseError.value = '';
 	try {
-		const result = await misskeyApi('orders/purchase', { ...pending.request });
+		const result = await misskeyApi('orders/purchase', { ...pending.request }, token);
 		// 离开后被销毁的页面不消费回执，重新进入时仍可用原请求取回发货内容。
-		if (disposed) return;
+		if (disposed || !currentAccount()) return;
 		clearPending(pending.request.requestId);
 		points.value = result.points;
 		if (active && pageActive.value) router.pushByPath(`/orders/${encodeURIComponent(result.orderId)}/result`);
 	} catch (cause) {
+		if (!currentAccount()) return;
 		const code = (cause as { code?: string } | null)?.code ?? '';
 		// 这些错误发生在事务中的幂等查询之后，可确定未成交；认证或限流失败不能证明旧请求未扣款。
 		const rejectedAfterLookup = ['MARKETPLACE_INSUFFICIENT_POINTS', 'NO_SUCH_MARKETPLACE_PRODUCT', 'MARKETPLACE_PRODUCT_CHANGED', 'MARKETPLACE_LIMIT_EXCEEDED', 'MARKETPLACE_SELLER_BALANCE_LIMIT', 'PLATFORM_BALANCE_LIMIT'].includes(code);
@@ -552,30 +594,38 @@ async function submit(pending: PendingPurchase, retrying: boolean) {
 		if (rejectedAfterLookup || (!retrying && rejectedBeforePurchase)) clearPending(pending.request.requestId);
 		if (!disposed) purchaseError.value = purchaseErrorMessage(cause);
 	} finally {
-		if (active) await load();
+		if (active && currentAccount()) await load();
 	}
 }
 
 function refresh() {
+	checkAccount();
 	if (!active || !pageActive.value || purchasing.value || loading.value) return;
 	restorePending();
 	void load();
 }
 
 function refreshOnActivation() {
+	checkAccount();
 	if (!active || !pageActive.value || purchasing.value || loading.value) return;
 	restorePending();
 	if (props.productId) void loadDetail();
 }
 
-function onStorage(event: StorageEvent) { if (event.key === storageKey || event.key === null) refresh(); }
+function onStorage(event: StorageEvent) {
+	if (event.key === 'account' || event.key === null) checkAccount();
+	if (event.key === storageKey || event.key === null) refresh();
+}
 
 function invalidateLoad() { loadGeneration++; detailLoading.value = false; paginator.invalidate(); }
 
-function deactivate() { active = false; invalidateLoad(); }
+function cancelConfirmation() { confirmationController?.abort(); confirmationController = null; }
 
-watch(pageActive, value => { if (value) refreshOnActivation(); else invalidateLoad(); });
-watch(() => props.productId, productId => { invalidateLoad(); if (productId) void loadDetail(); }, { immediate: true });
+function deactivate() { active = false; cancelConfirmation(); invalidateLoad(); }
+
+watch(pageActive, value => { if (value) refreshOnActivation(); else { cancelConfirmation(); invalidateLoad(); } });
+watch(() => [$i?.id, $i?.token], checkAccount, { flush: 'sync' });
+watch(() => props.productId, productId => { cancelConfirmation(); invalidateLoad(); if (productId) void loadDetail(true); }, { immediate: true });
 onMounted(() => {
 	window.addEventListener('focus', refresh);
 	window.addEventListener('online', refresh);
@@ -591,12 +641,10 @@ onBeforeUnmount(() => {
 	window.removeEventListener('storage', onStorage);
 	categoryResizeObserver?.disconnect();
 });
-definePage(() => ({ title: currentProduct.value?.name ?? i18n.ts._marketplace.title, icon: 'ti ti-shopping-bag' }));
+definePage(() => ({ title: currentProduct.value?.name ?? i18n.ts._marketplace.title, documentTitle: props.productId ? currentProduct.value?.name ?? null : undefined, icon: 'ti ti-shopping-bag' }));
 </script>
 
 <style lang="scss" module>
-@use '../styles/search.scss' as search;
-
 .root {
 	container-type: inline-size;
 	max-width: var(--MI-pageWidth);
@@ -667,35 +715,6 @@ definePage(() => ({ title: currentProduct.value?.name ?? i18n.ts._marketplace.ti
 	min-width: 0;
 	height: var(--MI-searchHeight);
 	font-size: 1rem;
-}
-
-.searchField {
-	@include search.container;
-	flex: 1;
-	gap: 6px;
-	padding: 0 10px;
-	border: var(--MI-divider);
-	border-radius: 999px;
-	background: var(--MI_THEME-panel);
-}
-
-.searchIcon {
-	@include search.icon;
-}
-
-.searchInput {
-	@include search.input;
-}
-
-.searchButton {
-	@include search.button;
-	min-width: 60px;
-	height: var(--MI-searchHeight);
-	border-radius: var(--MI-radius);
-	background: transparent;
-	color: var(--MI_THEME-fgTransparentWeak);
-	font-weight: normal;
-	&:enabled:hover { background: var(--MI_THEME-panelHighlight); }
 }
 
 .searchToggle, .searchClose {
@@ -916,10 +935,8 @@ definePage(() => ({ title: currentProduct.value?.name ?? i18n.ts._marketplace.ti
 
 .glyph { display: grid; place-items: center; color: var(--MI_THEME-accent); font-size: 40px; }
 .visualBadges { position: absolute; inset: 8px 8px auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
-.typeBadge, .statusBadge { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 7px; box-sizing: border-box; border-radius: 999px; color: var(--MI_THEME-fg); background: color-mix(in srgb, var(--MI_THEME-panel) 82%, transparent); backdrop-filter: blur(12px) saturate(1.4); -webkit-backdrop-filter: blur(12px) saturate(1.4); box-shadow: 0 2px 8px color-mix(in srgb, var(--MI_THEME-fg) 10%, transparent); font-size: .75em; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
-.badgeDanger { color: var(--MI_THEME-error); }
-.badgeWarn { color: var(--MI_THEME-infoWarnFg); }
-.badgeAccent { color: var(--MI_THEME-accent); }
+.typeBadge { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 7px; box-sizing: border-box; border-radius: 999px; color: var(--MI_THEME-fg); background: color-mix(in srgb, var(--MI_THEME-panel) 82%, transparent); backdrop-filter: blur(12px) saturate(1.4); -webkit-backdrop-filter: blur(12px) saturate(1.4); box-shadow: 0 2px 8px color-mix(in srgb, var(--MI_THEME-fg) 10%, transparent); font-size: .75em; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+
 .soldOut .visual > img { opacity: .65; }
 
 .body {

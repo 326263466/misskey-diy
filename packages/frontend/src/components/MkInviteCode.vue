@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <tr v-if="table">
-	<td class="_adminTableMain"><span class="_adminTableText _selectableAtomic _monospace" :title="invite.code">{{ invite.code }}</span></td>
+	<td class="_adminTableMain"><span class="_adminTableText _selectableAtomic _monospace">{{ invite.code }}</span></td>
 	<td>
 		<span v-if="invite.used" class="_adminTableStatus">{{ i18n.ts.used }}</span>
 		<span v-else-if="isExpired" class="_adminTableStatus" style="--admin-statusColor: var(--MI_THEME-error)">{{ i18n.ts.expired }}</span>
@@ -26,17 +26,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span v-else-if="invite.used">{{ i18n.ts.unknown }} ({{ i18n.ts.waitingForMailAuth }})</span>
 		<span v-else class="_adminTableSecondary">{{ i18n.ts.unused }}</span>
 	</td>
-	<td v-if="moderator"><MkTime :time="invite.createdAt" mode="date"/></td>
+	<td v-if="moderator"><MkTime :time="invite.createdAt" mode="absolute"/></td>
 	<td>
-		<MkTime v-if="invite.expiresAt && !invite.used" :time="invite.expiresAt" mode="date"/>
+		<MkTime v-if="invite.expiresAt && !invite.used" :time="invite.expiresAt" mode="absolute"/>
 		<span v-else-if="!invite.used" class="_adminTableSecondary">{{ i18n.ts.noExpirationDate }}</span>
 		<span v-else class="_adminTableSecondary">{{ i18n.ts.none }}</span>
 	</td>
-	<td><MkTime v-if="invite.usedAt" :time="invite.usedAt" mode="date"/><span v-else class="_adminTableSecondary">-</span></td>
+	<td><MkTime v-if="invite.usedAt" :time="invite.usedAt" mode="absolute"/><span v-else class="_adminTableSecondary">-</span></td>
 	<td class="_adminTableActions">
 		<div class="_adminTableTools">
 			<MkCopyButton v-if="!invite.used && !isExpired" class="_textButton" :text="invite.code" textOnly/>
-			<button v-if="!invite.used || moderator" type="button" class="_button _textButton" style="color: var(--MI_THEME-error)" @click="deleteCode()"> {{ i18n.ts.delete }}</button>
+			<button v-if="!invite.used || moderator" type="button" class="_button _textButton" style="color: var(--MI_THEME-error)" :disabled="deleting" @click="deleteCode()"> {{ i18n.ts.delete }}</button>
 		</div>
 	</td>
 </tr>
@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #footer>
 		<div class="_buttons">
 			<MkCopyButton v-if="!invite.used && !isExpired" :text="invite.code" primary/>
-			<MkButton v-if="!invite.used || moderator" danger rounded @click="deleteCode()"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
+			<MkButton v-if="!invite.used || moderator" danger rounded :disabled="deleting" @click="deleteCode()"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
 		</div>
 	</template>
 
@@ -96,7 +96,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref, onScopeDispose } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkFolder from '@/components/MkFolder.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -118,14 +118,22 @@ const isExpired = computed(() => {
 	return props.invite.expiresAt && new Date(props.invite.expiresAt) < new Date();
 });
 
-function deleteCode() {
-	// 失败提示由 apiWithDialog 处理，失败时保留列表项
-	os.apiWithDialog('invite/delete', {
-		inviteId: props.invite.id,
-	}).then(() => {
-		os.toast(i18n.ts.deleteSucceeded, 'success');
-		emits('deleted', props.invite.id);
-	}, () => {});
+const deleting = ref(false);
+let disposed = false;
+onScopeDispose(() => { disposed = true; });
+
+async function deleteCode() {
+	if (deleting.value) return;
+	const { id, code } = props.invite;
+	deleting.value = true;
+	try {
+		const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx.deleteAreYouSure({ x: code }), okText: i18n.ts.delete });
+		if (canceled || disposed || props.invite.id !== id) return;
+		await os.apiWithDialog('invite/delete', { inviteId: id });
+		emits('deleted', id);
+	} catch { /* apiWithDialog 显示错误。 */ } finally {
+		deleting.value = false;
+	}
 }
 
 </script>

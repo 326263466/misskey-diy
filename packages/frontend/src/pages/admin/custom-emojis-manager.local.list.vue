@@ -12,25 +12,26 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<label :class="$style.selectAll"><input type="checkbox" :class="$style.checkbox" :checked="allVisibleSelected" :indeterminate="someVisibleSelected && !allVisibleSelected" :disabled="operationBusy || loading || !canInteract || visibleItems.length === 0" @change="toggleVisibleSelection"/>{{ i18n.ts._customEmojisManager.selectAll }}</label>
 		<div class="_adminToolbarActions">
 			<MkButton small :disabled="operationBusy || loading || !canInteract || visibleItems.length === 0" aria-haspopup="dialog" :aria-expanded="bulkEditorOpening" @click="openBulkEditor"><i class="ti ti-table" aria-hidden="true"></i> {{ i18n.ts.edit }} ({{ visibleItems.length }})</MkButton>
-			<MkButton small primary :disabled="operationBusy || loading || !canInteract || editingItem != null || updatedItems.length === 0 || updateInvalid" @click="onUpdateButtonClicked">{{ i18n.ts.update }} ({{ updatedItems.length }})</MkButton>
-			<MkButton small danger :disabled="operationBusy || loading || !canInteract || editingItem != null || selectedIds.size === 0" @click="onDeleteButtonClicked">{{ i18n.ts.delete }} ({{ selectedIds.size }})</MkButton>
-			<MkButton small :disabled="operationBusy || !canInteract || editingItem != null || (drafts.size === 0 && selectedIds.size === 0)" @click="onResetButtonClicked">{{ i18n.ts.reset }}</MkButton>
+			<MkButton small danger :disabled="operationBusy || loading || !canInteract || editingItem != null || selectedIds.size === 0" @click="deleteEmojis([...selectedIds])">{{ i18n.ts.delete }} ({{ selectedIds.size }})</MkButton>
 			<MkButton v-tooltip.noDelay="i18n.ts._customEmojisManager._gridCommon.copySelectionRows" small iconOnly :disabled="selectedIds.size === 0 || !canInteract" :aria-label="i18n.ts._customEmojisManager._gridCommon.copySelectionRows" @click="copySelectedRows"><i class="ti ti-copy" aria-hidden="true"></i></MkButton>
-			<MkButton v-tooltip.noDelay="i18n.ts.reload" small iconOnly :wait="loading" :minWait="400" :disabled="operationBusy || !canInteract" :aria-label="i18n.ts.reload" @click="refreshCustomEmojis"><i class="ti ti-refresh" aria-hidden="true"></i></MkButton>
+			<MkButton v-tooltip.noDelay="i18n.ts.reload" small iconOnly :wait="loading" :disabled="operationBusy || !canInteract" :aria-label="i18n.ts.reload" @click="refreshCustomEmojis"><i class="ti ti-refresh" aria-hidden="true"></i></MkButton>
 			<MkButton v-tooltip.noDelay="i18n.ts._customEmojisManager._gridCommon.registrationLogs" small iconOnly :disabled="!canInteract" :aria-label="i18n.ts._customEmojisManager._gridCommon.registrationLogs" @click="logsOpening = true"><i class="ti ti-notes" aria-hidden="true"></i></MkButton>
 		</div>
 	</Teleport>
 	<MkPagination :paginator="paginator" :disabled="operationBusy || !canInteract" :autoLoad="!operationBusy" :pullToRefresh="false">
 		<template #empty><MkResult type="empty" :text="i18n.ts._customEmojisManager._local._list.emojisNothing"/></template>
 		<template #default><ul :class="$style.gallery" :aria-label="i18n.ts._customEmojisManager._local.tabTitleList">
-			<li v-for="item in visibleItems" :key="item.id" :class="[$style.emojiItem, { [$style.changedItem]: drafts.has(item.id), [$style.selectedItem]: selectedIds.has(item.id), [$style.invalidItem]: validationErrors.get(item.id) != null }]" @contextmenu="onRowContextMenu(item, $event)">
+			<li v-for="item in visibleItems" :key="item.id" :class="[$style.emojiItem, { [$style.selectedItem]: selectedIds.has(item.id), [$style.invalidItem]: validationErrors.get(item.id) != null }]" @contextmenu="onRowContextMenu(item, $event)">
 				<input type="checkbox" :class="[$style.checkbox, $style.itemCheckbox]" :checked="selectedIds.has(item.id)" :disabled="operationBusy || loading || !canInteract" :aria-label="`${i18n.ts.delete}: ${item.name}`" @change="toggleSelection(item.id, $event)"/>
 				<button type="button" class="_button" :class="$style.preview" :disabled="operationBusy || loading || !canInteract" :aria-label="`${i18n.ts.details}: ${item.name}`" aria-haspopup="dialog" @click="openEditor(item, $event, true)"><img :src="item.url" :alt="item.name" loading="lazy"/></button>
 				<div :class="$style.itemBody">
-					<button type="button" class="_button _monospace" :class="$style.itemName" :disabled="operationBusy || loading || !canInteract" :title="item.name" aria-haspopup="dialog" @click="openEditor(item, $event, true)">{{ item.name }}</button>
-					<span :class="$style.category" :title="item.category || i18n.ts.uncategorized">{{ item.category || i18n.ts.uncategorized }}</span>
-					<div :class="$style.statuses"><span v-if="item.isSensitive" class="_adminTableStatus" style="--admin-statusColor: var(--MI_THEME-warn)">{{ i18n.ts.sensitive }}</span><span v-if="item.localOnly" class="_adminTableStatus">{{ i18n.ts.localOnly }}</span><span v-if="drafts.has(item.id)" class="_adminTableStatus">{{ i18n.ts.draft }}</span></div>
-					<div :class="$style.itemActions"><MkButton small :disabled="operationBusy || loading || !canInteract" aria-haspopup="dialog" @click="openEditor(item, $event)">{{ i18n.ts.edit }}</MkButton><button type="button" class="_button _textButton" :disabled="operationBusy || loading || !canInteract" aria-haspopup="dialog" @click="openEditor(item, $event, true)">{{ i18n.ts.details }}</button></div>
+					<button type="button" class="_button _monospace" :class="$style.itemName" :disabled="operationBusy || loading || !canInteract" aria-haspopup="dialog" @click="openEditor(item, $event, true)">{{ item.name }}</button>
+					<span :class="$style.category">{{ item.category || i18n.ts.uncategorized }}</span>
+					<div :class="$style.statuses"><span v-if="item.isSensitive" class="_adminTableStatus" style="--admin-statusColor: var(--MI_THEME-warn)">{{ i18n.ts.sensitive }}</span><span v-if="item.localOnly" class="_adminTableStatus">{{ i18n.ts.localOnly }}</span></div>
+					<div :class="$style.itemActions">
+						<MkButton small :disabled="operationBusy || loading || !canInteract" aria-haspopup="dialog" @click="openEditor(item, $event)">{{ i18n.ts.edit }}</MkButton>
+						<MkButton small danger :disabled="operationBusy || loading || !canInteract" aria-haspopup="dialog" @click="deleteEmojis([item.id])">{{ i18n.ts.delete }}</MkButton>
+					</div>
 					<p v-if="validationErrors.get(item.id)" :class="$style.validationError">{{ validationErrors.get(item.id) }}</p>
 				</div>
 			</li>
@@ -39,14 +40,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </div>
 <Teleport to="#misskey-popups" defer>
 	<XSearch v-if="searchWindowOpening" :query="searchQuery" @queryUpdated="searchQuery = $event" @search="onSearchRequest" @closed="onSearchClosed"/>
-	<MkModalWindow v-if="bulkEditorOpening" ref="bulkEditorWindow" :width="820" :height="620" autoHeight :closeOnBackdrop="false" @close="closeBulkEditor" @esc="closeBulkEditor" @closed="onBulkEditorClosed">
+	<MkModalWindow v-if="bulkEditorOpening" ref="bulkEditorWindow" :width="820" :height="620" autoHeight closeButtonRight :closeOnBackdrop="false" :withCloseButton="!operationBusy" role="dialog" aria-modal="true" :aria-label="i18n.ts.edit" @close="closeBulkEditor" @esc="closeBulkEditor" @closed="onBulkEditorClosed">
 		<template #header>{{ i18n.ts.edit }} ({{ bulkItems.length }})</template>
-		<div :class="$style.bulkEditor"><MkGrid :data="bulkItems" :settings="bulkGridSettings" :class="$style.bulkGrid" v-on="bulkGridEvents"/></div>
-		<template #footer><div class="_buttons"><MkButton small primary :disabled="bulkEditorClosing || !bulkValid || !canInteract" @click="applyBulkEditor">{{ i18n.ts.apply }}</MkButton><MkButton small @click="closeBulkEditor">{{ i18n.ts.cancel }}</MkButton></div></template>
+		<div :class="$style.bulkEditor" :inert="operationBusy"><MkGrid :data="bulkItems" :settings="bulkGridSettings" :class="$style.bulkGrid" v-on="bulkGridEvents"/></div>
+		<template #footer><MkAdminDialogFooter :busy="operationBusy" :disabled="bulkEditorClosing || !bulkValid || !canInteract" @save="applyBulkEditor" @cancel="closeBulkEditor"/></template>
 	</MkModalWindow>
-	<MkModalWindow v-if="editingItem" ref="editorWindow" :width="580" :height="660" autoHeight :closeOnBackdrop="false" @close="closeEditor" @esc="closeEditor" @closed="onEditorClosed">
+	<MkModalWindow v-if="editingItem" ref="editorWindow" :width="580" :height="660" autoHeight closeButtonRight :closeOnBackdrop="false" :withCloseButton="!operationBusy" role="dialog" aria-modal="true" :aria-label="editorReadOnly ? i18n.ts.details : i18n.ts.edit" @close="closeEditor" @esc="closeEditor" @closed="onEditorClosed">
 		<template #header>{{ editorReadOnly ? i18n.ts.details : i18n.ts.edit }} - {{ editingItem.name }}</template>
-		<div class="_spacer _spacerCard _gaps" :class="$style.editor">
+		<div class="_spacer _spacerCard _gaps" :class="$style.editor" :inert="operationBusy">
 			<div :class="$style.editorPreview"><img :src="editingItem.url" :alt="editingItem.name" loading="lazy"/><MkButton v-if="!editorReadOnly" small @click="selectEditorFile">{{ i18n.ts.selectFile }}</MkButton></div>
 			<template v-if="editorReadOnly">
 				<dl :class="$style.details">
@@ -76,7 +77,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<p v-if="editorValidation" :class="$style.validationError" role="alert">{{ editorValidation }}</p>
 			</template>
 		</div>
-		<template #footer><div class="_buttons"><MkButton v-if="!editorReadOnly" small primary :disabled="editorClosing || editorValidation != null" @click="applyEditor">{{ i18n.ts.apply }}</MkButton><MkButton small @click="closeEditor">{{ editorReadOnly ? i18n.ts.close : i18n.ts.cancel }}</MkButton></div></template>
+		<template #footer>
+			<MkButton v-if="editorReadOnly" small @click="closeEditor">{{ i18n.ts.close }}</MkButton>
+			<MkAdminDialogFooter v-else :busy="operationBusy" :disabled="editorClosing || editorValidation != null" @save="applyEditor" @cancel="closeEditor"/>
+		</template>
 	</MkModalWindow>
 	<MkModalWindow v-if="logsOpening" ref="logsWindow" :width="740" :height="580" autoHeight @close="logsWindow?.close()" @esc="logsWindow?.close()" @closed="logsOpening = false">
 		<template #header>{{ i18n.ts._customEmojisManager._gridCommon.registrationLogs }}</template>
@@ -115,6 +119,7 @@ import * as os from '@/os.js';
 import { emptyStrToEmptyArray, emptyStrToNull, emptyStrToUndefined, roleIdsParser } from '@/pages/admin/custom-emojis-manager.impl.js';
 import { validators } from '@/components/grid/cell-validators.js';
 import { copyGridDataToClipboard, removeDataFromGrid } from '@/components/grid/grid-utils.js';
+import MkAdminDialogFooter from '@/components/MkAdminDialogFooter.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -161,19 +166,16 @@ const componentActive = ref(true);
 const canInteract = computed(() => pageActive.value && componentActive.value);
 const operationBusy = ref(false);
 
-// 草稿和删除选择按 ID 保存；翻页、筛选和重新请求只替换当前可见行。
 const originals = ref(new Map<string, EmojiItem>());
-const drafts = ref(new Map<string, EmojiItem>());
 const selectedIds = ref(new Set<string>());
 const visibleIds = ref<string[]>([]);
-const visibleItems = computed(() => visibleIds.value.map(id => drafts.value.get(id) ?? originals.value.get(id)).filter((item): item is EmojiItem => item != null));
+const visibleItems = computed(() => visibleIds.value.map(id => originals.value.get(id)).filter((item): item is EmojiItem => item != null));
 const allVisibleSelected = computed(() => visibleIds.value.length > 0 && visibleIds.value.every(id => selectedIds.value.has(id)));
 const someVisibleSelected = computed(() => visibleIds.value.some(id => selectedIds.value.has(id)));
-const updatedItems = computed(() => [...drafts.value.values()].filter(item => !selectedIds.value.has(item.id)));
 const knownNames = computed(() => {
 	const names = new Map<string, Set<string>>();
 	for (const [id, original] of originals.value) {
-		const name = (drafts.value.get(id) ?? original).name;
+		const name = original.name;
 		const ids = names.get(name) ?? new Set<string>();
 		ids.add(id);
 		names.set(name, ids);
@@ -181,7 +183,6 @@ const knownNames = computed(() => {
 	return names;
 });
 const validationErrors = computed(() => new Map(visibleItems.value.map(item => [item.id, validateItem(item)])));
-const updateInvalid = computed(() => updatedItems.value.some(item => validateItem(item) != null));
 
 const searchQuery = ref<EmojiSearchQuery>({
 	name: null, category: null, aliases: null, type: null, license: null,
@@ -202,13 +203,12 @@ const loading = paginator.fetching;
 watch(paginator.response, result => {
 	if (!result) return;
 	for (const emoji of result.items) {
-		// 不用最新响应覆盖未提交草稿的基线，避免刷新把失败编辑抹掉。
-		if (!drafts.value.has(emoji.id)) originals.value.set(emoji.id, fromEmoji(emoji));
+		originals.value.set(emoji.id, fromEmoji(emoji));
 	}
 	visibleIds.value = result.items.map(emoji => emoji.id);
 	const visible = new Set(visibleIds.value);
 	for (const id of originals.value.keys()) {
-		if (!visible.has(id) && !drafts.value.has(id) && !selectedIds.value.has(id)) originals.value.delete(id);
+		if (!visible.has(id) && !selectedIds.value.has(id)) originals.value.delete(id);
 	}
 });
 
@@ -230,7 +230,6 @@ function editableValue(item: EmojiItem) {
 		name: item.name, url: item.url, fileId: item.fileId, category: item.category, aliases: item.aliases,
 		license: item.license, isSensitive: item.isSensitive, localOnly: item.localOnly,
 		roleIds: item.roleIdsThatCanBeUsedThisEmojiAsReaction.map(role => role.id),
-		omittedUpdateFields: item.omittedUpdateFields?.length ? item.omittedUpdateFields : undefined,
 	});
 }
 
@@ -313,7 +312,7 @@ function copyRows(items: EmojiItem[]) {
 }
 
 function copySelectedRows() {
-	const items = [...originals.value.keys()].filter(id => selectedIds.value.has(id)).map(id => drafts.value.get(id) ?? originals.value.get(id)).filter((item): item is EmojiItem => item != null);
+	const items = [...originals.value.keys()].filter(id => selectedIds.value.has(id)).map(id => originals.value.get(id)).filter((item): item is EmojiItem => item != null);
 	copyRows(items);
 }
 
@@ -333,13 +332,11 @@ function onRowContextMenu(item: EmojiItem, event: PointerEvent) {
 	}], event);
 }
 
-async function onUpdateButtonClicked() {
-	if (operationBusy.value || loading.value || !canInteract.value || editingItem.value || updatedItems.value.length === 0 || updateInvalid.value) return;
+async function saveEmojiChanges(items: EmojiItem[]) {
+	if (operationBusy.value || !canInteract.value) return false;
+	if (items.length === 0) return true;
 	operationBusy.value = true;
 	try {
-		const items = updatedItems.value.map(copyItem);
-		const { canceled } = await os.confirm({ type: 'info', text: i18n.tsx._customEmojisManager._local._list.confirmUpdateEmojisDescription({ count: items.length }) });
-		if (canceled || !canInteract.value) return;
 		const result = await os.promiseDialog(Promise.all(items.map(async item => {
 			try {
 				await misskeyApi('admin/emoji/update', {
@@ -361,25 +358,34 @@ async function onUpdateButtonClicked() {
 			delete saved.fileId;
 			delete saved.omittedUpdateFields;
 			originals.value.set(item.id, saved);
-			drafts.value.delete(item.id);
+			const bulk = bulkItems.value.find(row => row.id === item.id);
+			if (bulk) delete bulk.fileId;
 		}
 		await refreshCustomEmojis();
-		if (!canInteract.value) return;
-		if (result.some(entry => !entry.success)) await os.alert({ type: 'error', title: i18n.ts.somethingHappened, text: i18n.ts._customEmojisManager._gridCommon.alertEmojisRegisterFailedDescription });
-		else os.toast(i18n.ts.saved, 'success');
+		if (!canInteract.value) return false;
+		if (result.some(entry => !entry.success)) {
+			await os.alert({ admin: true, type: 'error', title: i18n.ts.somethingHappened, text: i18n.ts._customEmojisManager._gridCommon.alertEmojisRegisterFailedDescription });
+			return false;
+		}
+		return true;
 	} finally {
 		operationBusy.value = false;
 	}
 }
 
-async function onDeleteButtonClicked() {
-	if (operationBusy.value || loading.value || !canInteract.value || editingItem.value || selectedIds.value.size === 0) return;
+async function deleteEmojis(ids: string[]) {
+	if (operationBusy.value || loading.value || !canInteract.value || editingItem.value || ids.length === 0) return;
 	operationBusy.value = true;
 	try {
-		const ids = [...selectedIds.value];
-		const { canceled } = await os.confirm({ type: 'info', text: i18n.tsx._customEmojisManager._local._list.confirmDeleteEmojisDescription({ count: ids.length }) });
+		const name = ids.length === 1 ? originals.value.get(ids[0])?.name : null;
+		const { canceled } = await os.confirm({
+			admin: true,
+			type: 'warning',
+			text: name ? i18n.tsx.deleteAreYouSure({ x: name }) : i18n.tsx._customEmojisManager._local._list.confirmDeleteEmojisDescription({ count: ids.length }),
+			okText: i18n.ts.delete,
+		});
 		if (canceled || !canInteract.value) return;
-		const items = ids.map(id => drafts.value.get(id) ?? originals.value.get(id)).filter((item): item is EmojiItem => item != null);
+		const items = ids.map(id => originals.value.get(id)).filter((item): item is EmojiItem => item != null);
 		try {
 			await os.promiseDialog(misskeyApi('admin/emoji/delete-bulk', { ids }));
 		} catch (err) {
@@ -389,25 +395,9 @@ async function onDeleteButtonClicked() {
 		requestLogs.value = items.map(item => ({ failed: false, url: item.url, name: item.name }));
 		for (const id of ids) {
 			originals.value.delete(id);
-			drafts.value.delete(id);
 			selectedIds.value.delete(id);
 		}
 		visibleIds.value = visibleIds.value.filter(id => !ids.includes(id));
-		await refreshCustomEmojis();
-		if (canInteract.value) os.toast(i18n.ts.deleteSucceeded, 'success');
-	} finally {
-		operationBusy.value = false;
-	}
-}
-
-async function onResetButtonClicked() {
-	if (operationBusy.value || !canInteract.value || editingItem.value) return;
-	operationBusy.value = true;
-	try {
-		const { canceled } = await os.confirm({ type: 'warning', title: i18n.ts.resetAreYouSure, text: i18n.ts._customEmojisManager._local._list.confirmResetDescription });
-		if (canceled || !canInteract.value) return;
-		drafts.value.clear();
-		selectedIds.value.clear();
 		await refreshCustomEmojis();
 	} finally {
 		operationBusy.value = false;
@@ -509,6 +499,7 @@ const bulkGridSettings: GridSetting = {
 				const current = readBulkRoles(item.roleIdsThatCanBeUsedThisEmojiAsReaction) ?? [];
 				const revision = bulkEditorRevision.value;
 				const result = await os.selectRole({
+					admin: true,
 					initialRoleIds: current.map(role => role.id), title: i18n.ts.rolesThatCanBeUsedThisEmojiAsReaction,
 					infoMessage: i18n.ts.rolesThatCanBeUsedThisEmojiAsReactionEmptyDescription, publicOnly: true,
 				});
@@ -578,6 +569,7 @@ function onBulkGridEvent(event: GridEvent, revision: number) {
 }
 
 function closeBulkEditor() {
+	if (operationBusy.value) return;
 	bulkEditorRevision.value++;
 	bulkEditorClosing.value = true;
 	bulkEditorWindow.value?.close();
@@ -592,15 +584,15 @@ function onBulkEditorClosed() {
 	nextTick(() => { if (canInteract.value && target?.isConnected) target.focus({ preventScroll: true }); });
 }
 
-function applyBulkEditor() {
-	if (!bulkValid.value || bulkEditorClosing.value || !canInteract.value) return;
+async function applyBulkEditor() {
+	if (!bulkValid.value || bulkEditorClosing.value || !canInteract.value || operationBusy.value) return;
+	const changed: EmojiItem[] = [];
+	const revision = bulkEditorRevision.value;
 	for (const bulk of bulkItems.value) {
 		const base = bulkEditorBase.get(bulk.id);
-		const original = originals.value.get(bulk.id);
+		const original = originals.value.get(bulk.id) ?? base;
 		if (!base || !original) continue;
-		if (bulk.checked) selectedIds.value.add(bulk.id);
-		else selectedIds.value.delete(bulk.id);
-		if (validateBulkItem(bulk) != null) continue;
+		if (bulk.checked) continue;
 		// 清空的网格值不提交该字段，也撤销此前草稿中的该字段修改。
 		const item: EmojiItem = {
 			...base, url: String(bulk.url), name: String(bulk.name), category: typeof bulk.category === 'string' ? bulk.category : original.category,
@@ -612,8 +604,12 @@ function applyBulkEditor() {
 			type: typeof bulk.type === 'string' ? bulk.type : null,
 			omittedUpdateFields: optionalUpdateFields.filter(field => bulk[field] === undefined),
 		};
-		if (editableValue(item) === editableValue(original)) drafts.value.delete(item.id);
-		else drafts.value.set(item.id, item);
+		if (editableValue(item) !== editableValue(original)) changed.push(item);
+	}
+	if (!await saveEmojiChanges(changed) || revision !== bulkEditorRevision.value) return;
+	for (const bulk of bulkItems.value) {
+		if (bulk.checked) selectedIds.value.add(bulk.id);
+		else selectedIds.value.delete(bulk.id);
 	}
 	closeBulkEditor();
 }
@@ -638,6 +634,7 @@ function openEditor(item: EmojiItem, event: MouseEvent, readOnly = false) {
 }
 
 function closeEditor() {
+	if (operationBusy.value) return;
 	editorRevision++;
 	editorClosing.value = true;
 	editorWindow.value?.close();
@@ -655,15 +652,14 @@ function onEditorClosed() {
 	});
 }
 
-function applyEditor() {
+async function applyEditor() {
 	const item = editingItem.value;
 	if (!item || editorReadOnly.value || editorClosing.value || !canInteract.value || validateItem(item) != null) return;
 	const original = originals.value.get(item.id);
 	if (!original) return;
-	const previous = drafts.value.get(item.id) ?? original;
-	item.omittedUpdateFields = item.omittedUpdateFields?.filter(field => item[field] === previous[field]);
-	if (editableValue(item) === editableValue(original)) drafts.value.delete(item.id);
-	else drafts.value.set(item.id, copyItem(item));
+	const revision = editorRevision;
+	if (editableValue(item) !== editableValue(original) && !await saveEmojiChanges([copyItem(item)])) return;
+	if (revision !== editorRevision || editingItem.value !== item) return;
 	closeEditor();
 }
 
@@ -691,6 +687,7 @@ async function selectEditorRoles() {
 	const revision = editorRevision;
 	const selection = ++roleSelectionRevision;
 	const result = await os.selectRole({
+		admin: true,
 		initialRoleIds: item.roleIdsThatCanBeUsedThisEmojiAsReaction.map(role => role.id),
 		title: i18n.ts.rolesThatCanBeUsedThisEmojiAsReaction, infoMessage: i18n.ts.rolesThatCanBeUsedThisEmojiAsReactionEmptyDescription, publicOnly: true,
 	});
@@ -742,7 +739,6 @@ onUnmounted(() => { componentActive.value = false; cancelLoad(); });
 	overflow: clip;
 
 	&:hover { border-color: var(--MI_THEME-inputBorderHover); }
-	&.changedItem { border-color: var(--MI_THEME-accent); }
 	&.selectedItem { background: var(--MI_THEME-accentedBg); border-color: var(--MI_THEME-accent); }
 	&.invalidItem { border-color: var(--MI_THEME-error); }
 }

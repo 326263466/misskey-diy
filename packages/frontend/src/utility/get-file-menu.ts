@@ -11,6 +11,23 @@ import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import * as os from '@/os.js';
 import type { MenuItem } from '@/types/menu.js';
 
+export async function setFileSensitivity(file: Misskey.entities.DriveFile, isSensitive: boolean) {
+	const { canceled } = await os.confirm({
+		type: 'warning',
+		title: file.name,
+		text: isSensitive ? i18n.ts.markAsSensitiveConfirm : i18n.ts.unmarkAsSensitiveConfirm,
+	});
+	if (canceled) return null;
+
+	try {
+		const updated = await os.apiWithDialog('drive/files/update', { fileId: file.id, isSensitive });
+		os.toast(updated.isSensitive ? i18n.ts.markedAsSensitive : i18n.ts.unmarkedAsSensitive, 'success');
+		return updated;
+	} catch {
+		return null; // apiWithDialog 已显示错误。
+	}
+}
+
 /** 添付ファイルなど、公開ファイル用のメニュー */
 export function getFileMenu(file: Misskey.entities.DriveFile, onHideStateUpdated?: (newState: boolean) => void): MenuItem[] {
 	const menuItems: MenuItem[] = [];
@@ -30,28 +47,12 @@ export function getFileMenu(file: Misskey.entities.DriveFile, onHideStateUpdated
 			text: file.isSensitive ? i18n.ts.unmarkAsSensitive : i18n.ts.markAsSensitive,
 			icon: 'ti ti-eye-exclamation',
 			danger: true,
-			action: async () => {
-				const { canceled } = await os.confirm({
-					type: 'warning',
-					text: file.isSensitive ? i18n.ts.unmarkAsSensitiveConfirm : i18n.ts.markAsSensitiveConfirm,
-				});
-
-				if (canceled) return;
-
-				const isSensitive = !file.isSensitive;
-				// 失败提示由 apiWithDialog 处理
-				os.apiWithDialog('drive/files/update', {
-					fileId: file.id,
-					isSensitive,
-				}).then(() => {
-					os.toast(isSensitive ? i18n.ts.markedAsSensitive : i18n.ts.unmarkedAsSensitive, 'success');
-				}, () => {});
-			},
+			action: () => setFileSensitivity(file, !file.isSensitive),
 		});
 	}
 
 	const details: MenuItem[] = [];
-	if ($i?.id === file.userId) {
+	if ($i && $i.id === file.userId) {
 		details.push({
 			type: 'link',
 			text: i18n.ts._fileViewer.title,
@@ -70,11 +71,13 @@ export function getFileMenu(file: Misskey.entities.DriveFile, onHideStateUpdated
 	}
 
 	if (details.length > 0) {
-		menuItems.push({ type: 'divider' }, ...details);
+		if (menuItems.length > 0) menuItems.push({ type: 'divider' });
+		menuItems.push(...details);
 	}
 
 	if (prefer.s.devMode) {
-		menuItems.push({ type: 'divider' }, {
+		if (menuItems.length > 0) menuItems.push({ type: 'divider' });
+		menuItems.push({
 			icon: 'ti ti-hash',
 			text: i18n.ts.copyFileId,
 			action: () => {

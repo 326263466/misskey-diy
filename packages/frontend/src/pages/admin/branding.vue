@@ -8,30 +8,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_pageBody">
 		<SearchMarker path="/admin/branding" :label="i18n.ts.branding" :keywords="['branding']" icon="ti ti-paint">
 			<div class="_gaps_m">
-				<SearchMarker :keywords="['entrance', 'welcome', 'landing', 'front', 'home', 'page', 'style']">
-					<MkRadios
-						v-model="entrancePageStyle"
-						:options="[
-							{ value: 'classic', label: i18n.ts.classic },
-							{ value: 'simple', label: i18n.ts._serverSettings.entrancePageStyleSimple },
-						]"
-					>
-						<template #label><SearchLabel>{{ i18n.ts._serverSettings.entrancePageStyle }}</SearchLabel></template>
-					</MkRadios>
-				</SearchMarker>
-
-				<SearchMarker :keywords="['timeline']">
-					<MkSwitch v-model="showTimelineForVisitor">
-						<template #label><SearchLabel>{{ i18n.ts._serverSettings.showTimelineForVisitor }}</SearchLabel></template>
-					</MkSwitch>
-				</SearchMarker>
-
-				<SearchMarker :keywords="['activity', 'activities']">
-					<MkSwitch v-model="showActivitiesForVisitor">
-						<template #label><SearchLabel>{{ i18n.ts._serverSettings.showActivitiesForVisitor }}</SearchLabel></template>
-					</MkSwitch>
-				</SearchMarker>
-
 				<SearchMarker :keywords="['logo', 'icon', 'image']">
 					<MkInput v-model="iconUrl" type="url">
 						<template #prefix><i class="ti ti-link"></i></template>
@@ -80,7 +56,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkInput>
 				</SearchMarker>
 
-				<SearchMarker :keywords="['background', 'image']">
+				<SearchMarker :keywords="['image']">
 					<MkInput v-model="backgroundImageUrl" type="url">
 						<template #prefix><i class="ti ti-link"></i></template>
 						<template #label><SearchLabel>{{ i18n.ts._brandingImages.background }}</SearchLabel></template>
@@ -188,17 +164,8 @@ import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkButton from '@/components/MkButton.vue';
 import MkColorInput from '@/components/MkColorInput.vue';
-import MkRadios from '@/components/MkRadios.vue';
-import MkSwitch from '@/components/MkSwitch.vue';
 
 const meta = await misskeyApi('admin/meta');
-
-// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-const entrancePageStyle = ref<Misskey.entities.MetaClientOptions['entrancePageStyle']>(meta.clientOptions.entrancePageStyle ?? 'classic');
-// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-const showTimelineForVisitor = ref<Misskey.entities.MetaClientOptions['showTimelineForVisitor']>(meta.clientOptions.showTimelineForVisitor ?? true);
-// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-const showActivitiesForVisitor = ref<Misskey.entities.MetaClientOptions['showActivitiesForVisitor']>(meta.clientOptions.showActivitiesForVisitor ?? true);
 
 const iconUrl = ref(meta.iconUrl);
 const app192IconUrl = ref(meta.app192IconUrl);
@@ -229,7 +196,6 @@ let formRevision = 0;
 let disposed = false;
 
 watch([
-	entrancePageStyle, showTimelineForVisitor, showActivitiesForVisitor,
 	iconUrl, app192IconUrl, app512IconUrl, bannerUrl, backgroundImageUrl, themeColor,
 	defaultLightTheme, defaultDarkTheme, serverErrorImageUrl, infoImageUrl, notFoundImageUrl,
 	repositoryUrl, feedbackUrl, manifestJsonOverride,
@@ -254,7 +220,7 @@ async function chooseImage(event: PointerEvent, name: keyof typeof imageFields) 
 		// 手填链接或重新选图后，旧选择结果不再写回。
 		if (disposed || imageSelections.get(field) !== selection || file == null) return;
 		if (!file.type.startsWith('image/')) {
-			await os.alert({ type: 'error', text: i18n.ts._brandingImages.imageOnly });
+			await os.alert({ admin: true, type: 'error', text: i18n.ts._brandingImages.imageOnly });
 			return;
 		}
 		field.value = file.url;
@@ -271,7 +237,7 @@ async function save() {
 	try {
 		manifest = manifestJsonOverride.value === '' ? '{}' : JSON.stringify(JSON5.parse(manifestJsonOverride.value));
 	} catch {
-		await os.alert({ type: 'error', title: i18n.ts.invalidParamError, text: i18n.ts._brandingImages.invalidManifest });
+		await os.alert({ admin: true, type: 'error', title: i18n.ts.invalidParamError, text: i18n.ts._brandingImages.invalidManifest });
 		return;
 	}
 
@@ -279,16 +245,11 @@ async function save() {
 	saving.value = true;
 	try {
 		await os.apiWithDialog('admin/update-meta', {
-			clientOptions: {
-				entrancePageStyle: entrancePageStyle.value,
-				showTimelineForVisitor: showTimelineForVisitor.value,
-				showActivitiesForVisitor: showActivitiesForVisitor.value,
-			},
 			iconUrl: iconUrl.value === '' ? null : iconUrl.value,
 			app192IconUrl: app192IconUrl.value === '' ? null : app192IconUrl.value,
 			app512IconUrl: app512IconUrl.value === '' ? null : app512IconUrl.value,
 			bannerUrl: bannerUrl.value === '' ? null : bannerUrl.value,
-			backgroundImageUrl: backgroundImageUrl.value === '' ? null : backgroundImageUrl.value,
+			backgroundImageUrl: backgroundImageUrl.value?.trim() || null,
 			themeColor: themeColor.value === '' ? null : themeColor.value,
 			defaultLightTheme: defaultLightTheme.value === '' ? null : defaultLightTheme.value,
 			defaultDarkTheme: defaultDarkTheme.value === '' ? null : defaultDarkTheme.value,

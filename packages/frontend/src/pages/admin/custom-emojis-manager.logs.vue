@@ -12,37 +12,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkSwitch>
 			<MkButton small :disabled="items.length === 0" @click="openCopyWindow(items)"><i class="ti ti-copy" aria-hidden="true"></i> {{ i18n.ts._customEmojisManager._gridCommon.copySelectionRanges }}</MkButton>
 		</div>
-		<div v-if="items.length > 0" class="_adminTableContainer" tabindex="0" :aria-label="i18n.ts._customEmojisManager._gridCommon.registrationLogs">
-			<table class="_adminTable" :class="$style.table">
+		<MkAdminTable v-if="items.length > 0" :ariaLabel="i18n.ts._customEmojisManager._gridCommon.registrationLogs" :tableClass="$style.table" :columns="tableColumns">
+			<template #colgroup>
 				<colgroup>
 					<col :class="$style.nameColumn"/>
 					<col :class="$style.stateColumn"/>
 					<col :class="$style.errorColumn"/>
-					<col :class="$style.actionsColumn"/>
 				</colgroup>
-				<thead>
-					<tr>
-						<th scope="col">{{ i18n.ts.name }}</th>
-						<th scope="col">{{ i18n.ts.state }}</th>
-						<th scope="col">{{ i18n.ts._customEmojisManager._logs.log }}</th>
-						<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
-					</tr>
-				</thead>
-				<tbody>
-					<tr v-for="(log, index) in items" :key="`${page}-${index}`">
-						<td>
-							<div class="_adminTableIdentity">
-								<img :src="log.url" class="_adminTableImage" :alt="log.name"/>
-								<div><span :class="$style.ellipsis" :title="log.name">{{ log.name }}</span></div>
-							</div>
-						</td>
-						<td><span class="_adminTableStatus" :style="{ '--admin-statusColor': log.failed ? 'var(--MI_THEME-error)' : 'var(--MI_THEME-success)' }">{{ log.failed ? i18n.ts._customEmojisManager._logs.failed : i18n.ts.done }}</span></td>
-						<td><span class="_selectable _adminTableText" :title="log.error ?? undefined">{{ log.error || '-' }}</span></td>
-						<td class="_adminTableActions"><MkCopyButton class="_textButton" :text="[String(log.failed), log.url, log.name, log.error ?? ''].join('\t')" textOnly/></td>
-					</tr>
-				</tbody>
-			</table>
-		</div>
+			</template>
+			<tr v-for="(log, index) in items" :key="`${page}-${index}`">
+				<td>
+					<div class="_adminTableIdentity">
+						<img :src="log.url" class="_adminTableImage" :alt="log.name"/>
+						<div><span :class="$style.ellipsis">{{ log.name }}</span></div>
+					</div>
+				</td>
+				<td><span class="_adminTableStatus" :style="{ '--admin-statusColor': log.failed ? 'var(--MI_THEME-error)' : 'var(--MI_THEME-success)' }">{{ log.failed ? i18n.ts._customEmojisManager._logs.failed : i18n.ts.done }}</span></td>
+				<td>
+					<div :class="$style.logMessage">
+						<span class="_selectable _adminTableText">{{ log.error || '-' }}</span>
+						<MkCopyButton :text="[String(log.failed), log.url, log.name, log.error ?? ''].join('\t')" :label="`${i18n.ts.copy} · ${log.name}`" iconOnly textOnly/>
+					</div>
+				</td>
+			</tr>
+		</MkAdminTable>
 		<MkResult v-else type="empty" :class="{ [$style.modalEmpty]: inModal }" :text="logs.length === 0 ? i18n.ts._customEmojisManager._logs.logNothing : i18n.ts._customEmojisManager._logs.failureLogNothing"/>
 	</MkPaginationBar>
 	<Teleport to="#misskey-popups" defer>
@@ -55,6 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
+import MkAdminTable from '@/components/MkAdminTable.vue';
 import { computed, ref, watch } from 'vue';
 import type { RequestLogItem } from '@/pages/admin/custom-emojis-manager.impl.js';
 import type { GridSetting } from '@/components/grid/grid.js';
@@ -66,6 +60,12 @@ import MkSwitch from '@/components/MkSwitch.vue';
 import MkGrid from '@/components/grid/MkGrid.vue';
 import { i18n } from '@/i18n.js';
 import { copyGridDataToClipboard } from '@/components/grid/grid-utils.js';
+
+const tableColumns = [
+	{ label: i18n.ts.name },
+	{ label: i18n.ts.state },
+	{ label: i18n.ts._customEmojisManager._logs.log },
+];
 
 const props = defineProps<{
 	logs: RequestLogItem[];
@@ -139,7 +139,12 @@ watch([() => props.logs, showingSuccessLogs], () => { currentPage.value = 1; });
 .nameColumn { width: 190px; }
 .stateColumn { width: 90px; }
 .errorColumn { width: 240px; }
-.actionsColumn { width: 80px; }
+
+.logMessage {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
 
 .ellipsis {
 	display: block;

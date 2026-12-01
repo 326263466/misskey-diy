@@ -35,9 +35,6 @@ export type RedPacketDraft = {
 	count: number;
 	message: string;
 	password?: string | null;
-	expiresInHours: number;
-	/** 仅用于恢复历史预约请求，新建红包不接受预约。 */
-	startsAt?: string;
 	requestId: string;
 	coverId?: RedPacketCoverId;
 	coverFileId?: string | null;
@@ -123,11 +120,6 @@ export class RedPacketService implements OnApplicationBootstrap, OnApplicationSh
 			!Number.isSafeInteger(draft.count) || draft.count < 1 || draft.count > 100 ||
 			!isCoinAmount(draft.totalCoins) || draft.totalCoins < 1 || draft.totalCoins > 1000 || units < draft.count ||
 			(draft.mode === 'equal' && units % draft.count !== 0) ||
-			!Number.isSafeInteger(draft.expiresInHours) || draft.expiresInHours < 1 || draft.expiresInHours > 24 ||
-			(draft.startsAt == null ? draft.expiresInHours !== 24 :
-				typeof draft.startsAt !== 'string' || draft.startsAt.length > 40 ||
-				!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(draft.startsAt) ||
-				!Number.isFinite(Date.parse(draft.startsAt))) ||
 			(draft.kind !== 'group' && draft.mode !== 'equal' && draft.password == null) ||
 			(draft.coverId != null && !redPacketCoverIds.includes(draft.coverId)) ||
 			typeof draft.message !== 'string' || [...draft.message].length > 18 ||
@@ -144,7 +136,7 @@ export class RedPacketService implements OnApplicationBootstrap, OnApplicationSh
 			(draft.kind !== 'group' && (draft.count !== 1 || !['recipients', 'room'].includes(draft.audience) || recipients.length !== 1)) ||
 			(draft.audience === 'recipients' && draft.count > recipients.length)) throw new RedPacketService.InvalidDraftError();
 		if (draft.password != null && (typeof draft.password !== 'string' ||
-			[...draft.password].length > 32 || !draft.password.trim() || /[\r\n]/.test(draft.password) ||
+			[...draft.password].length > 18 || !draft.password.trim() || /[\r\n]/.test(draft.password) ||
 			draft.mode !== 'random' || draft.audience === 'public' ||
 			(draft.audience === 'recipients' && (recipients.length !== 1 || draft.count !== 1)))) {
 			throw new RedPacketService.InvalidDraftError();
@@ -159,8 +151,8 @@ export class RedPacketService implements OnApplicationBootstrap, OnApplicationSh
 	private async assertSameDraft(packet: MiRedPacket, draft: RedPacketDraft): Promise<void> {
 		if (packet.kind !== draft.kind || packet.audience !== draft.audience || (packet.roomId ?? null) !== (draft.roomId ?? null) ||
 			packet.recipientIdsHash !== this.recipientIdsHash(draft) || packet.mode !== draft.mode || packet.totalCoins !== draft.totalCoins || packet.count !== draft.count ||
-			(packet.startsAt?.getTime() ?? null) !== (draft.startsAt == null ? null : Date.parse(draft.startsAt)) ||
-			packet.message !== draft.message.trim() || packet.expiresInHours !== draft.expiresInHours || packet.coverId !== (draft.coverId ?? 'classic') || (packet.coverFileId ?? null) !== (draft.coverFileId ?? null)) {
+			packet.startsAt != null || packet.expiresInHours !== 24 ||
+			packet.message !== draft.message.trim() || packet.coverId !== (draft.coverId ?? 'classic') || (packet.coverFileId ?? null) !== (draft.coverFileId ?? null)) {
 			throw new RedPacketService.RequestIdConflictError();
 		}
 		if ((packet.password ?? null) !== (draft.password?.trim() ?? null)) throw new RedPacketService.RequestIdConflictError();
@@ -176,8 +168,6 @@ export class RedPacketService implements OnApplicationBootstrap, OnApplicationSh
 			await this.assertSameDraft(existing, draft);
 			return (await this.summarizeMany([existing], new Map(), me))[0];
 		}
-		// 先允许旧请求按 requestId 恢复，避免响应丢失后重复扣款。
-		if (draft.startsAt != null || draft.expiresInHours !== 24 || (draft.password != null && [...draft.password.trim()].length > 18)) throw new RedPacketService.InvalidDraftError();
 		try {
 			const packet = await this.db.transaction(async em => {
 				const createdAt = Date.now();

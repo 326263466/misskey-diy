@@ -40,6 +40,7 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		channelId: { type: 'string', format: 'misskey:id' },
+		detail: { type: 'boolean', default: true },
 	},
 	required: ['channelId'],
 } as const;
@@ -61,7 +62,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchChannel);
 			}
 
-			return await this.channelEntityService.pack(channel, me, true);
+			return await this.channelEntityService.pack(channel, me, ps.detail);
 		});
 	}
 }

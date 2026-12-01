@@ -25,12 +25,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div :class="$style.conversationViewport">
 			<div :class="$style.conversationList" tabindex="0" :aria-label="i18n.ts._chat.history">
-				<MkChatHistories :key="historiesVersion" all compact hideLoading :selectedTo="selectedTo" :query="query"/>
+				<MkChatHistories :key="historiesVersion" all compact :selectedTo="selectedTo" :query="query"/>
 			</div>
 		</div>
 	</aside>
 	<main :class="$style.content">
-		<NestedRouterView :initialRoute="initialRoute" hideLoading/>
+		<NestedRouterView :initialRoute="initialRoute"/>
 	</main>
 </div>
 <div v-if="showFullPageWindowControls" :class="$style.windowControls">

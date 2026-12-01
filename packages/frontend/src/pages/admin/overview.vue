@@ -75,30 +75,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<section :class="$style.panel" :aria-labelledby="`${id}-queues`">
 				<header :class="$style.panelHeader"><h2 :id="`${id}-queues`">{{ i18n.ts._dashboard.backgroundJobs }}</h2><MkA to="/admin/job-queue" class="_link">{{ i18n.ts.details }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA></header>
 				<div v-if="queues == null" :class="$style.loading"><span v-if="failed.queues">{{ i18n.ts.unavailable }}</span><MkLoading v-else/></div>
-				<div v-else :class="$style.tableContainer">
-					<table class="_adminTable" :class="$style.table">
-						<thead>
-							<tr>
-								<th scope="col">{{ i18n.ts._adminTable.queue }}</th>
-								<th scope="col">{{ i18n.ts.state }}</th>
-								<th scope="col" class="_adminTableNumber">{{ i18n.ts._queue.failed }}</th>
-								<th scope="col" class="_adminTableNumber">{{ i18n.ts._queue.active }}</th>
-								<th scope="col" class="_adminTableNumber">{{ i18n.ts._queue.waiting }}</th>
-								<th scope="col" class="_adminTableNumber">{{ i18n.ts._queue.delayed }}</th>
-							</tr>
-						</thead>
-						<tbody>
-							<tr v-for="queue in visibleQueues" :key="queue.name">
-								<th scope="row">{{ i18n.ts._queue._types[queue.name] }}</th>
-								<td><span :class="[$style.badge, { [$style.paused]: queue.isPaused }]">{{ queue.isPaused ? i18n.ts._dashboard.paused : i18n.ts.enabled }}</span></td>
-								<td class="_adminTableNumber" :class="{ [$style.attention]: queue.counts.failed > 0 }">{{ number(queue.counts.failed) }}</td>
-								<td class="_adminTableNumber">{{ number(queue.counts.active) }}</td>
-								<td class="_adminTableNumber">{{ number(queue.counts.waiting) }}</td>
-								<td class="_adminTableNumber">{{ number(queue.counts.delayed) }}</td>
-							</tr>
-						</tbody>
-					</table>
-				</div>
+				<MkAdminTable v-else :class="$style.tableContainer" :tableClass="$style.table" :columns="tableColumns">
+					<tr v-for="queue in visibleQueues" :key="queue.name">
+						<th scope="row">{{ i18n.ts._queue._types[queue.name] }}</th>
+						<td><MkStatusTag :type="queue.isPaused ? 'warning' : 'success'">{{ queue.isPaused ? i18n.ts._dashboard.paused : i18n.ts.enabled }}</MkStatusTag></td>
+						<td class="_adminTableNumber" :class="{ [$style.attention]: queue.counts.failed > 0 }">{{ number(queue.counts.failed) }}</td>
+						<td class="_adminTableNumber">{{ number(queue.counts.active) }}</td>
+						<td class="_adminTableNumber">{{ number(queue.counts.waiting) }}</td>
+						<td class="_adminTableNumber">{{ number(queue.counts.delayed) }}</td>
+					</tr>
+				</MkAdminTable>
 				<p :class="$style.footnote">{{ i18n.ts._dashboard.queueHint }}</p>
 			</section>
 
@@ -141,6 +127,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import MkStatusTag from '@/components/MkStatusTag.vue';
+import MkAdminTable from '@/components/MkAdminTable.vue';
 import { computed, onBeforeUnmount, ref, shallowRef, useId } from 'vue';
 import type { entities } from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
@@ -161,6 +149,15 @@ import bytes from '@/filters/bytes.js';
 import { $i, iAmAdmin } from '@/i.js';
 import { chartColors } from '@/utility/echarts.js';
 import { ABUSE_REPORT_ICON } from '@/utility/abuse-report.js';
+
+const tableColumns = [
+	{ label: i18n.ts._adminTable.queue },
+	{ label: i18n.ts.state },
+	{ label: i18n.ts._queue.failed, labelClassName: '_adminTableNumber' },
+	{ label: i18n.ts._queue.active, labelClassName: '_adminTableNumber' },
+	{ label: i18n.ts._queue.waiting, labelClassName: '_adminTableNumber' },
+	{ label: i18n.ts._queue.delayed, labelClassName: '_adminTableNumber' },
+];
 
 const id = useId();
 const isEmpty = (x: string | null) => x == null || x === '';
@@ -265,13 +262,13 @@ definePage(() => ({ title: i18n.ts.dashboard, icon: 'ti ti-dashboard' }));
 .heroCopy p { margin: 8px 0 0; color: var(--MI_THEME-fgTransparent); font-size: 1em; line-height: 1.5; }
 // 欢迎插画延伸到统计卡后方，文字和卡片仍按正常文档流排布。
 .heroVisual { position: absolute; right: 24px; bottom: -64px; width: 340px; height: 180px; pointer-events: none; }
-.heroPlatform { position: absolute; inset: 98px 0 0; border: 12px solid color-mix(in srgb, var(--MI_THEME-accent) 12%, var(--MI_THEME-panel)); border-radius: 50%; background: color-mix(in srgb, var(--MI_THEME-accent) 5%, var(--MI_THEME-panel)); transform: rotate(-8deg); }
-.heroTile { position: absolute; display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--MI_THEME-accent) 12%, var(--MI_THEME-panel)); border-radius: 8px; background: linear-gradient(145deg, var(--MI_THEME-panel), color-mix(in srgb, var(--MI_THEME-accent) 10%, var(--MI_THEME-panel))); color: var(--MI_THEME-accent); }
+.heroPlatform { position: absolute; inset: 98px 0 0; border: 12px solid var(--MI_THEME-panelHighlight); border-radius: 50%; background: var(--MI_THEME-panel); transform: rotate(-8deg); }
+.heroTile { position: absolute; display: grid; place-items: center; border: var(--MI-divider); border-radius: 8px; background: var(--MI_THEME-panel); color: var(--MI_THEME-fgTransparentWeak); }
 .heroTileMain { left: 78px; top: 12px; width: 160px; height: 116px; padding-top: 12px; box-sizing: border-box; transform: perspective(480px) rotateY(-16deg) rotateX(8deg) rotate(-5deg); font-size: 4em; }
 .heroWindowBar { position: absolute; inset: 10px 12px auto; display: flex; gap: 4px; }
-.heroWindowBar > span { width: 4px; height: 4px; border-radius: 50%; background: color-mix(in srgb, var(--MI_THEME-accent) 35%, var(--MI_THEME-panel)); }
+.heroWindowBar > span { width: 4px; height: 4px; border-radius: 50%; background: var(--MI_THEME-divider); } // divider-exempt: decorative window control dots
 .heroTileUsers { left: 16px; bottom: 40px; width: 54px; height: 52px; transform: rotate(-10deg); font-size: 2.1em; }
-.heroTileShield { right: 14px; top: 4px; width: 54px; height: 56px; transform: rotate(8deg); font-size: 2.2em; color: color-mix(in srgb, var(--MI_THEME-accent) 45%, var(--MI_THEME-success)); }
+.heroTileShield { right: 14px; top: 4px; width: 54px; height: 56px; transform: rotate(8deg); font-size: 2.2em; }
 .heroTileServer { right: 14px; bottom: 26px; width: 68px; height: 48px; transform: rotate(-6deg); font-size: 2.2em; }
 .heroStats { position: relative; z-index: 1; }
 .columns { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: stretch; gap: var(--MI-cardGap); }
@@ -287,9 +284,9 @@ definePage(() => ({ title: i18n.ts.dashboard, icon: 'ti ti-dashboard' }));
 .shortcutsPanel .panelHeader { min-height: 40px; padding-bottom: 6px; }
 .shortcuts { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; padding: 0 var(--MI-cardPadding) var(--MI-cardPadding); }
 .shortcut { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 6px 4px; border-radius: 6px; color: var(--MI_THEME-fg); text-align: center; font-size: .95em; line-height: 1.5; }
-.shortcutIcon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 8px; background: color-mix(in srgb, var(--MI_THEME-accent) 7%, var(--MI_THEME-panel)); color: var(--MI_THEME-accent); font-size: 1.85em; }
-.shortcut:nth-child(3n) .shortcutIcon { color: color-mix(in srgb, var(--MI_THEME-accent) 45%, var(--MI_THEME-success)); background: color-mix(in srgb, var(--MI_THEME-success) 7%, var(--MI_THEME-panel)); }
+.shortcutIcon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 8px; background: var(--MI_THEME-panelHighlight); color: var(--MI_THEME-fgTransparent); font-size: 1.85em; }
 .shortcut:hover { background: var(--MI_THEME-buttonHoverBg); text-decoration: none; }
+.shortcut:hover .shortcutIcon { color: var(--MI_THEME-accent); }
 .shortcut:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
 .distribution { display: flex; flex: 1; align-items: center; gap: 16px; padding: 8px var(--MI-cardPadding) var(--MI-cardPadding); }
 .donut { position: relative; flex: 0 1 50%; max-width: 184px; height: 184px; min-width: 0; }
@@ -335,8 +332,7 @@ definePage(() => ({ title: i18n.ts.dashboard, icon: 'ti ti-dashboard' }));
 .table th:first-child { text-align: start; padding-inline-start: 20px; }
 .table tbody tr:hover { background: var(--MI_THEME-buttonHoverBg); }
 .table tbody tr:last-child > * { border-bottom: none; }
-.badge { padding: 3px 6px; border-radius: 3px; color: var(--MI_THEME-success); background: color-mix(in srgb, var(--MI_THEME-success) 8%, transparent); font-size: .9em; }
-.paused { color: var(--MI_THEME-warn); background: color-mix(in srgb, var(--MI_THEME-warn) 8%, transparent); }
+
 .attention, .error { color: var(--MI_THEME-error); }
 .error { margin: 0; font-size: .85em; }
 .footnote { margin: 0; padding: var(--MI-cardPadding); border-top: var(--MI-divider); color: var(--MI_THEME-fgTransparentWeak); font-size: .85em; line-height: 1.6; }

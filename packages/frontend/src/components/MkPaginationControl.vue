@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton v-if="canFilter" :aria-label="i18n.ts.filter" :small="headerMode" :iconOnly="!headerMode" :transparent="!headerMode" :rounded="!headerMode" :active="filterOpened" @click="filterOpened = !filterOpened"><i class="ti ti-filter" aria-hidden="true"></i><template v-if="headerMode"> {{ i18n.ts.filter }}</template></MkButton>
 			<MkButton :aria-label="dateLabel" :small="headerMode" :iconOnly="!headerMode" :transparent="!headerMode" :rounded="!headerMode" :active="date != null" @click="selectDate"><i class="ti ti-calendar-clock" aria-hidden="true"></i><template v-if="headerMode"> {{ i18n.ts._datePicker.date }}</template></MkButton>
 			<MkButton v-if="date != null" :aria-label="i18n.ts.clear" :small="headerMode" :iconOnly="!headerMode" :transparent="!headerMode" :rounded="!headerMode" @click="setDate(null)"><i class="ti ti-x" aria-hidden="true"></i><template v-if="headerMode"> {{ i18n.ts.clear }}</template></MkButton>
-			<MkButton v-if="showReload" :aria-label="i18n.ts.reload" :wait="paginator.fetching.value" :minWait="400" :small="headerMode" :iconOnly="!headerMode" :transparent="!headerMode" :rounded="!headerMode" @click="paginator.reload()"><i class="ti ti-refresh" aria-hidden="true"></i><template v-if="headerMode"> {{ i18n.ts.reload }}</template></MkButton>
+			<MkButton v-if="showReload" :aria-label="i18n.ts.reload" :disabled="paginator.fetching.value" :wait="showLoading && refreshing === paginator" :small="headerMode" :iconOnly="!headerMode" :transparent="!headerMode" :rounded="!headerMode" @click="reload"><i class="ti ti-refresh" aria-hidden="true"></i><template v-if="headerMode"> {{ i18n.ts.reload }}</template></MkButton>
 		</div>
 	</div>
 
@@ -28,11 +28,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup generic="T extends IPaginator | IPagedPaginator">
-import { computed, inject, onActivated, onDeactivated, ref, watch, useTemplateRef } from 'vue';
+import { computed, inject, onActivated, onDeactivated, ref, shallowRef, watch, useTemplateRef } from 'vue';
 import type { IPaginator } from '@/utility/paginator.js';
 import type { IPagedPaginator } from '@/utility/paged-paginator.js';
 import MkButton from '@/components/MkButton.vue';
 import { getScrollContainer } from '@@/js/scroll.js';
+import { dateOnlyFormat } from '@@/js/intl-const.js';
 import { i18n } from '@/i18n.js';
 import MkDialog from '@/components/MkDialog.vue';
 import * as os from '@/os.js';
@@ -49,6 +50,7 @@ const props = withDefaults(defineProps<{
 	card?: boolean;
 	inHeader?: boolean;
 	showReload?: boolean;
+	showLoading?: boolean;
 	toolbarTarget?: HTMLElement | null;
 }>(), {
 	canFilter: false,
@@ -57,10 +59,24 @@ const props = withDefaults(defineProps<{
 	card: false,
 	inHeader: false,
 	showReload: true,
+	showLoading: true,
 	toolbarTarget: null,
 });
 
 const filterOpened = ref(props.filterOpened);
+const refreshing = shallowRef<T | null>(null);
+
+async function reload() {
+	const paginator = props.paginator;
+	if (refreshing.value === paginator || paginator.fetching.value) return;
+	refreshing.value = paginator;
+	try {
+		await paginator.reload();
+	} finally {
+		if (refreshing.value === paginator) refreshing.value = null;
+	}
+}
+
 const headerMode = computed(() => props.inHeader || props.toolbarTarget != null);
 const pageActive = inject(DI.pageActive, ref(true));
 const componentActive = ref(true);
@@ -117,7 +133,7 @@ const searchLabel = computed(() => feedPaginator.value?.searchQuery.value
 	: i18n.ts.search);
 const dateLabel = computed(() => date.value == null
 	? i18n.ts.dateAndTime
-	: `${i18n.ts.dateAndTime}: ${formatDateTimeString(new Date(date.value), 'yyyy-MM-dd')}`);
+	: `${i18n.ts.dateAndTime}: ${dateOnlyFormat.format(new Date(date.value))}`);
 
 function setDate(value: number | null, paginator: T = props.paginator) {
 	if (paginator.kind === 'page') {

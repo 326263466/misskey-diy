@@ -3,51 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-:root {
-	--MI-pageBackdropOpacity: 0.5;
-	--MI-pageBackdropHeight: auto;
-
-	@media (max-width: 500px) {
-		--MI-pageBackdropOpacity: 0.35;
-		--MI-pageBackdropHeight: 420px;
-	}
-}
-
-html[data-color-scheme=dark] {
-	--MI-pageBackdropOpacity: 0.18;
-}
-
-// 页面画布负责淡彩背景，内部滚动视口透出同一图层，卡片仍使用主题面板色。
 ._pageBackdrop {
 	--MI-pageViewportBg: transparent;
 	position: relative;
 	isolation: isolate;
 	overflow: clip;
 	background-color: var(--MI_THEME-bg);
-
-	&::before {
-		content: "";
-		position: absolute;
-		inset: 0 0 auto;
-		height: var(--MI-pageBackdropHeight);
-		aspect-ratio: 96 / 45;
-		z-index: -1;
-		pointer-events: none;
-		// 使用参考页面的 96 × 45 图片，让原图保留不均匀的淡彩色块。
-		// 来源：https://static.7b2.com/wp-content/uploads/2021/12/005z6tdJly1fpx86mrr6mj31hc0p00w1.jpg
-		background-image:
-			linear-gradient(transparent 40%, var(--MI_THEME-bg) 100%),
-			url('../../assets/page-background.jpg');
-		background-size: 100% 100%;
-		background-repeat: no-repeat;
-		filter: var(--MI-blur, blur(10px));
-		transform: scale(1.08);
-		opacity: var(--MI-pageBackdropOpacity);
-	}
-
-	@media (forced-colors: active) {
-		&::before {
-			display: none;
-		}
-	}
 }

@@ -7,6 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import Redis from 'ioredis';
 import { Brackets, In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
+import { collectMutedIds, mutingCacheOptions } from '@/core/muting-cache.js';
 import type { ChannelMutingRepository, ChannelsRepository, MiChannel, MiChannelMuting, MiUser } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { GlobalEvents, GlobalEventService } from '@/core/GlobalEventService.js';
@@ -30,8 +31,7 @@ export class ChannelMutingService {
 		private globalEventService: GlobalEventService,
 	) {
 		this.mutingChannelsCache = new RedisKVCache<Set<string>>(this.redisClient, 'channelMutingChannels', {
-			lifetime: 1000 * 60 * 30, // 30m
-			memoryCacheLifetime: 1000 * 60, // 1m
+			...mutingCacheOptions,
 			fetcher: async (userId) => {
 				const now = new Date();
 				const mutings = await this.channelMutingRepository.createQueryBuilder('channel_muting')
@@ -39,29 +39,7 @@ export class ChannelMutingService {
 					.where('channel_muting.userId = :userId', { userId })
 					.andWhere('(channel_muting.expiresAt IS NULL OR channel_muting.expiresAt > :now)', { now })
 					.getMany();
-				const value = new Set(mutings.map(x => x.channelId)) as Set<string> & { nextExpiry?: number | null };
-				value.nextExpiry = mutings.reduce<number | null>((earliest, muting) => {
-					if (muting.expiresAt == null) return earliest;
-					const expiresAt = muting.expiresAt.getTime();
-					return earliest == null || expiresAt < earliest ? expiresAt : earliest;
-				}, null);
-				return value;
-			},
-			validator: (value) => {
-				const nextExpiry = (value as Set<string> & { nextExpiry?: number | null }).nextExpiry;
-				return nextExpiry !== undefined && (nextExpiry == null || nextExpiry > Date.now());
-			},
-			toRedisConverter: (value) => JSON.stringify({
-				ids: Array.from(value),
-				nextExpiry: (value as Set<string> & { nextExpiry?: number | null }).nextExpiry ?? null,
-			}),
-			fromRedisConverter: (value) => {
-				const parsed = JSON.parse(value) as string[] | { ids?: string[]; nextExpiry?: number | null };
-				if (Array.isArray(parsed)) return new Set(parsed);
-				if (!Array.isArray(parsed.ids)) return undefined;
-				const result = new Set(parsed.ids) as Set<string> & { nextExpiry?: number | null };
-				result.nextExpiry = parsed.nextExpiry ?? null;
-				return result;
+				return collectMutedIds(mutings, muting => muting.channelId);
 			},
 		});
 

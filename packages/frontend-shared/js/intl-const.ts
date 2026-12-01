@@ -33,6 +33,13 @@ try {
 	});
 }
 export const dateTimeFormat = _dateTimeFormat;
+export const dateTimeMinuteFormat = new Intl.DateTimeFormat(dateTimeFormat.resolvedOptions().locale, {
+	year: 'numeric',
+	month: 'numeric',
+	day: 'numeric',
+	hour: 'numeric',
+	minute: 'numeric',
+});
 
 let _dateFormat: Intl.DateTimeFormat;
 try {
@@ -52,6 +59,15 @@ try {
 	});
 }
 export const dateOnlyFormat = _dateFormat;
+export const timeOnlyFormat = new Intl.DateTimeFormat(dateTimeFormat.resolvedOptions().locale, {
+	hour: 'numeric',
+	minute: 'numeric',
+	second: 'numeric',
+});
+export const timeOnlyMinuteFormat = new Intl.DateTimeFormat(dateTimeFormat.resolvedOptions().locale, {
+	hour: 'numeric',
+	minute: 'numeric',
+});
 
 export const timeZone = dateTimeFormat.resolvedOptions().timeZone;
 

@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div ref="layoutEl" class="_pageBody" :class="[$style.layout, { [$style.withSidebar]: !narrow, [$style.withPostFooter]: $i }]">
-	<PageWithHeader :embedded="mobileLayout" pageScroll :class="$style.main" :actions="headerActions" :tabs="headerTabs">
+	<PageWithHeader :embedded="mobileLayout" pageScroll :class="$style.main" :actions="headerActions">
 		<template #header-actions>
 			<MkPaginationControl :paginator="paginator" inHeader/>
 		</template>
@@ -32,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #header>{{ i18n.ts.popularTags }}</template>
 			<ol :class="$style.tagList">
 				<li v-for="(item, index) in popularTags" :key="item.tag">
-					<MkA :to="`/tags/${encodeURIComponent(item.tag)}`" :class="$style.tagItem" :title="item.tag">
+					<MkA :to="`/tags/${encodeURIComponent(item.tag)}`" :class="$style.tagItem">
 						<span :class="[$style.rank, { [$style.top]: index < 3 }]" aria-hidden="true">{{ index + 1 }}</span>
 						<span :class="$style.tagText">
 							<span :class="$style.tagName">#{{ item.tag }}</span>
@@ -124,8 +124,6 @@ const headerActions = computed<PageHeaderItem[]>(() => [{
 		}], ev.currentTarget ?? ev.target);
 	},
 }]);
-
-const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: props.tag,

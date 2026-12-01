@@ -1,0 +1,8 @@
+<!--
+SPDX-FileCopyrightText: syuilo and misskey-project
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+	<path d="M7 5H17L21 11L12 20L3 11Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+	<path d="M7 10.7H9.83L12 12.872L14.172 10.7H17L12 15.7Z"/>
+</svg>

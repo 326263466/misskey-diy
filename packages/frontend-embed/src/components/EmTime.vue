@@ -4,18 +4,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<time :title="absolute" :class="{ [$style.old1]: colored && (ago > 60 * 60 * 24 * 90), [$style.old2]: colored && (ago > 60 * 60 * 24 * 180) }">
+<time :datetime="datetime" :title="!invalid && (mode === 'relative' || precision === 'minute') ? absolute : undefined" :class="{ [$style.old1]: colored && (ago > 60 * 60 * 24 * 90), [$style.old2]: colored && (ago > 60 * 60 * 24 * 180) }">
 	<template v-if="invalid">{{ i18n.ts._ago.invalid }}</template>
 	<template v-else-if="mode === 'relative'">{{ relative }}</template>
-	<template v-else-if="mode === 'absolute'">{{ absolute }}</template>
-	<template v-else-if="mode === 'detail'">{{ absolute }} ({{ relative }})</template>
+	<template v-else-if="mode === 'absolute'">{{ displayAbsolute }}</template>
+	<template v-else-if="mode === 'detail'">{{ displayAbsolute }} ({{ relative }})</template>
 </time>
 </template>
 
 <script lang="ts" setup>
 import { computed } from 'vue';
 import { i18n } from '@/i18n.js';
-import { dateTimeFormat } from '@@/js/intl-const.js';
+import { dateTimeFormat, dateTimeMinuteFormat } from '@@/js/intl-const.js';
 import { parseTime, formatRelativeTime } from '@@/js/relative-time.js';
 import { useLowresTime } from '@@/js/use-lowres-time.js';
 
@@ -23,16 +23,20 @@ const props = withDefaults(defineProps<{
 	time: Date | string | number | null;
 	origin?: Date | null;
 	mode?: 'relative' | 'absolute' | 'detail';
+	precision?: 'minute' | 'second';
 	colored?: boolean;
 }>(), {
 	origin: null,
 	mode: 'relative',
+	precision: 'second',
 });
 
 // eslint-disable-next-line vue/no-setup-props-reactivity-loss
 const _time = computed(() => parseTime(props.time));
 const invalid = computed(() => Number.isNaN(_time.value));
 const absolute = computed(() => (!invalid.value ? dateTimeFormat.format(_time.value) : i18n.ts._ago.invalid));
+const displayAbsolute = computed(() => !invalid.value && props.precision === 'minute' ? dateTimeMinuteFormat.format(_time.value) : absolute.value);
+const datetime = computed(() => invalid.value ? undefined : new Date(_time.value).toISOString());
 
 // 10秒ごとの再計算のたびに作り直さないよう、インスタンスごとに一度だけ作る
 const relativeTimeLocale = {
@@ -47,10 +51,9 @@ const now = computed(() => (props.origin ? props.origin.getTime() : actualNow.va
 // eslint-disable-next-line vue/no-setup-props-reactivity-loss
 const ago = computed(() => (now.value - _time.value) / 1000/*ms*/);
 
-const relative = computed<string>(() => {
-	if (props.mode === 'absolute') return ''; // absoluteではrelativeを使わないので計算しない
+const relative = computed(() => {
+	if (props.mode === 'absolute') return '';
 	if (invalid.value) return i18n.ts._ago.invalid;
-
 	return formatRelativeTime(ago.value, relativeTimeLocale);
 });
 </script>

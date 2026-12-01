@@ -12,6 +12,7 @@ export const checkinStatusSchema = {
 		today: { type: 'string', optional: false, nullable: false },
 		month: { type: 'string', optional: false, nullable: false },
 		checkedInToday: { type: 'boolean', optional: false, nullable: false },
+		todayPoints: { type: 'number', optional: false, nullable: true, description: 'Points credited for today’s check-in. Null if the reward was not recorded in the ledger.' },
 		totalDays: { type: 'integer', optional: false, nullable: false },
 		consecutiveDays: { type: 'integer', optional: false, nullable: false },
 		lastCheckinDate: { type: 'string', optional: false, nullable: true },

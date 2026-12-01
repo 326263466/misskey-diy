@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader contentCard>
 	<div class="_pageBody">
 		<div class="_gaps_m">
 			<div class="_gaps_m">
@@ -33,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
 import JSON5 from 'json5';
 import type { Endpoints } from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
@@ -87,10 +87,6 @@ function onEndpointChange() {
 		body.value = JSON5.stringify(endpointBody, null, 2);
 	});
 }
-
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: i18n.ts._apiConsole.title,

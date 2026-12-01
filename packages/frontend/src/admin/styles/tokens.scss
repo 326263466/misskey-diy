@@ -1,0 +1,50 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// 后台自己的配色。只有明暗模式跟随客户端，颜色值不读取客户端主题。
+@mixin light {
+	--admin-canvas: #f4f6f9;
+	--admin-surface: #ffffff;
+	--admin-surfaceRaised: #ffffff;
+	--admin-surfaceMuted: #f7f8fa;
+	--admin-text: #303133;
+	--admin-muted: #606266;
+	--admin-subtle: #73767d;
+	--admin-border: #dcdfe6;
+	--admin-primary: #2563eb;
+	--admin-onPrimary: #ffffff;
+	--admin-success: #16834a;
+	--admin-warning: #996500;
+	--admin-danger: #ce304a;
+	--admin-shadow: rgb(15 23 42 / 16%);
+	--admin-scrim: rgb(15 23 42 / 42%);
+}
+
+@mixin dark {
+	--admin-canvas: #151922;
+	--admin-surface: #202630;
+	--admin-surfaceRaised: #29313e;
+	--admin-surfaceMuted: #252d39;
+	--admin-text: #e5e9f0;
+	--admin-muted: #b2bdcb;
+	--admin-subtle: #95a3b8;
+	--admin-border: #414c5c;
+	--admin-primary: #7aa7ff;
+	--admin-onPrimary: #12223f;
+	--admin-success: #6ad39a;
+	--admin-warning: #e8be68;
+	--admin-danger: #ff8fa0;
+	--admin-shadow: rgb(0 0 0 / 40%);
+	--admin-scrim: rgb(0 0 0 / 56%);
+}
+
+@mixin dimensions {
+	--admin-font: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+	--admin-fontSize: 14px;
+	--admin-radius: 4px;
+	--admin-cardRadius: 6px;
+	--admin-space: 16px;
+	--admin-controlHeight: 36px;
+}

@@ -1,6 +1,6 @@
 ---
 name: working-on-frontend
-description: Use whenever editing or adding code under `packages/frontend/`, or editing `locales/ja-JP.yml` for frontend-facing UI text — including Vue 3 SFCs (`Mk*` components), i18n keys (`i18n.ts.<key>` / `i18n.tsx.<key>()`), SCSS Modules, theme/CSS variables, `os.*` UI helpers, and Storybook stories. Covers `<script setup lang="ts">` conventions, type-only defineProps, `ja-JP.yml`-only locale editing (other locale yml files are Crowdin-managed and must not be edited), and accessibility. Must be consulted before any frontend or UI-locale change to avoid CI failures, lost translations, and reviewer pushback. This is NOT waived by having already invoked brainstorming, writing-plans, or any other upstream skill — invoke this at implementation time regardless of what preceded it.
+description: Use before editing Misskey frontend Vue components, styles, Storybook, or UI translations. Covers SFC conventions, theme variables, accessibility, and this branch's Chinese-first i18n workflow. Other locale YAML changes require an explicit multilingual editing request.
 ---
 
 # working-on-frontend
@@ -16,7 +16,7 @@ SKILL.md 正文仅作为 references 的索引。具体步骤和规范应 Read �
 按任务组织的完整检查清单。添加新内容时读取。
 
 - 新增或修改 `Mk*` Vue 组件：[references/tasks/adding-mk-component.md](references/tasks/adding-mk-component.md)。
-- 新增或修改 i18n 键，即编辑 `locales/ja-JP.yml`：[references/tasks/adding-i18n-key.md](references/tasks/adding-i18n-key.md)。
+- 新增或修改 i18n 键，即编辑 `locales/zh-CN.yml` 或分支简中文案覆盖：[references/tasks/adding-i18n-key.md](references/tasks/adding-i18n-key.md)。
 
 ## 通用知识 (knowledge)
 

@@ -31,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.actions">
 		<button v-if="!embedded" type="button" class="_textButton" @click="emit('update:modelValue', ''); emit('close')">{{ i18n.ts.clear }}</button>
 		<button v-if="type !== 'time'" type="button" class="_textButton" @click="backToToday">{{ i18n.ts.today }}</button>
-		<button v-if="!embedded && type !== 'date'" type="button" class="_button" :class="$style.confirm" :disabled="!valid" @click="confirm">{{ i18n.ts.ok }}</button>
+		<button v-if="!embedded && type !== 'date'" type="button" class="_button" :class="$style.confirm" :disabled="!valid" @click="confirm">{{ i18n.ts._dialog.confirmSelection }}</button>
 	</div>
 </section>
 </template>

@@ -87,7 +87,7 @@ export function NotePage(props: CommonProps<{
 	return (
 		<Layout
 			{...props}
-			title={locales['zh-CN'].noteDetails}
+			title={locales[props.lang].noteDetails}
 			desc={summary}
 			metaSlot={metaBlock()}
 			ogSlot={ogBlock()}

@@ -38,9 +38,7 @@ function showMenu(host: string, id: string, ev: PointerEvent) {
 	}, {
 		text: i18n.ts.remove,
 		icon: 'ti ti-trash',
-		action: () => removeAccount(host, id).then(() => {
-			os.toast(i18n.ts.removed, 'success');
-		}, () => {
+		action: () => removeAccount(host, id).catch(() => {
 			os.toast(i18n.ts.somethingHappened, 'error');
 		}),
 	}];
@@ -59,11 +57,7 @@ function addAccount(ev: PointerEvent) {
 }
 
 function addExistingAccount() {
-	getAccountWithSigninDialog().then((res) => {
-		if (res != null) {
-			os.toast(i18n.ts.added, 'success');
-		}
-	});
+	void getAccountWithSigninDialog();
 }
 
 function createAccount() {

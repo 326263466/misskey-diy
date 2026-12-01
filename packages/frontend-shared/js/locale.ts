@@ -14,3 +14,10 @@ export let locale: Locale = await window.fetch(`/assets/locales/${lang}.${versio
 export function updateLocale(newLocale: Locale): void {
 	locale = newLocale;
 }
+
+export function syncPageLanguageCookie(language: string): void {
+	const cookie = `mi-lang=${encodeURIComponent(language)}`;
+	if (!window.document.cookie.split('; ').includes(cookie)) {
+		window.document.cookie = `${cookie}; Path=/; Max-Age=31536000; SameSite=Lax`;
+	}
+}

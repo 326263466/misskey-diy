@@ -9,6 +9,7 @@ import { prefersReducedMotion } from '@@/js/config.js';
 import { hemisphere } from '@@/js/intl-const.js';
 import type { DeviceKind } from '@/utility/device-kind.js';
 import type { TIPS } from '@/tips.js';
+import type { TimelineTab } from '@/timelines.js';
 import { Pizzax } from '@/lib/pizzax.js';
 import { DEFAULT_DEVICE_KIND } from '@/utility/device-kind.js';
 
@@ -47,11 +48,8 @@ export const store = markRaw(new Pizzax('base', {
 	tl: {
 		where: 'deviceAccount',
 		default: {
-			src: 'local' as 'home' | 'local' | 'social' | 'global' | `list:${string}`,
-			tab: null as 'recommended' | 'latest' | 'following' | null,
-			userList: null as Misskey.entities.UserList | null,
+			tab: 'recommended' as TimelineTab,
 			filter: {
-				withReplies: true,
 				withRenotes: true,
 				withSensitive: true,
 				onlyFiles: false,

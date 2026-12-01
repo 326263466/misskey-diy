@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import tinycolor from 'tinycolor2';
 import lightTheme from '@@/themes/_light.json5';
+import { compileThemeProps, getThemePropKeys } from './theme-compiler.js';
 import type { BundledTheme } from 'shiki/themes';
 
 export type Theme = {
@@ -28,28 +28,7 @@ export type Theme = {
 
 export type CompiledTheme = Record<string, string>;
 
-const MAX_THEME_REFERENCE_DEPTH = 8;
-
-const derivedTextProps = {
-	fgTransparent: ':alpha<0.75<@fg',
-	fgTransparentWeak: ':alpha<0.5<@fg',
-	fgTransparentVeryWeak: ':alpha<0.3<@fg',
-};
-const derivedAccentProps = {
-	accentHover: ':lighten<5<@accent',
-	accentActive: ':darken<5<@accent',
-	chartAccent: '@accent',
-};
-
-// Themes may override each derived color with a literal or another theme expression.
-export const themeProps = [
-	...Object.keys(lightTheme.props).filter(key => !key.startsWith('X')),
-	...Object.keys(derivedTextProps),
-	...Object.keys(derivedAccentProps),
-	// 可选菜单令牌只由指定主题提供，切换主题时会移除，不改变其他主题。
-	'menuItemRadius',
-	'menuPanelRadius',
-];
+export const themeProps = getThemePropKeys(lightTheme.props);
 
 export const getBuiltinThemes = () => Promise.all(
 	[
@@ -76,82 +55,8 @@ export const getBuiltinThemes = () => Promise.all(
 	].map(name => import(`@@/themes/${name}.json5`).then(({ default: _default }): Theme => _default)),
 );
 
-function getThemeReferenceColor(theme: Theme, key: string, stack: string[], depth: number): tinycolor.Instance {
-	if (depth >= MAX_THEME_REFERENCE_DEPTH) {
-		throw new Error('Theme reference limit exceeded');
-	}
-
-	if (stack.includes(key)) {
-		throw new Error('Theme contains circular references');
-	}
-
-	const nextValue = theme.props[key];
-	if (typeof nextValue !== 'string') {
-		throw new Error(`Theme references missing property: ${key}`);
-	}
-
-	return getColor(theme, nextValue, [...stack, key], depth + 1);
-}
-
-function getColor(theme: Theme, val: string, stack: string[] = [], depth = 0): tinycolor.Instance {
-	if (val[0] === '@') { // ref (prop)
-		return getThemeReferenceColor(theme, val.substring(1), stack, depth);
-	} else if (val[0] === '$') { // ref (const)
-		return getThemeReferenceColor(theme, val, stack, depth);
-	} else if (val[0] === ':') { // func
-		if (depth >= MAX_THEME_REFERENCE_DEPTH) {
-			throw new Error('Theme reference limit exceeded');
-		}
-
-		const parts = val.split('<');
-		const funcTxt = parts.shift();
-		const argTxt = parts.shift();
-
-		if (funcTxt && argTxt) {
-			const func = funcTxt.substring(1);
-			const arg = parseFloat(argTxt);
-			const color = getColor(theme, parts.join('<'), stack, depth + 1);
-
-			switch (func) {
-				case 'darken': return color.darken(arg);
-				case 'lighten': return color.lighten(arg);
-				case 'alpha': return color.setAlpha(arg);
-				case 'hue': return color.spin(arg);
-				case 'saturate': return color.saturate(arg);
-			}
-		}
-	}
-
-	// other case
-	return tinycolor(val);
-}
-
 export function compile(theme: Theme): CompiledTheme {
-	const props = {} as CompiledTheme;
-	// Resolve defaults before references so existing expressions can refer to derived fields.
-	// Preserve partial-theme compilation and never mutate a saved or imported theme object.
-	const resolvedTheme = {
-		...theme,
-		props: {
-			...(typeof theme.props.fg === 'string' ? derivedTextProps : {}),
-			...(typeof theme.props.accent === 'string' ? derivedAccentProps : {}),
-			...theme.props,
-		},
-	};
-
-	for (const [k, v] of Object.entries(resolvedTheme.props)) {
-		if (k.startsWith('$')) continue; // ignore const
-
-		props[k] = v.startsWith('"') ? v.replace(/^"\s*/, '') : genValue(getColor(resolvedTheme, v));
-	}
-
-	return Object.fromEntries(
-		Object.entries(props).filter(([key]) => themeProps.includes(key)),
-	) as CompiledTheme;
-}
-
-function genValue(c: tinycolor.Instance): string {
-	return c.toRgbString();
+	return compileThemeProps(theme.props, themeProps);
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

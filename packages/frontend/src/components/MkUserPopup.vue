@@ -5,10 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <Transition
-	:enterActiveClass="prefer.s.animation ? $style.transition_popup_enterActive : ''"
-	:leaveActiveClass="prefer.s.animation ? $style.transition_popup_leaveActive : ''"
-	:enterFromClass="prefer.s.animation ? $style.transition_popup_enterFrom : ''"
-	:leaveToClass="prefer.s.animation ? $style.transition_popup_leaveTo : ''"
+	name="_popupMotion" :css="prefer.s.animation"
 	appear @afterLeave="emit('closed')"
 >
 	<div
@@ -16,12 +13,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		ref="rootEl"
 		:class="$style.root"
 		class="_popup _shadow"
-		:style="{ zIndex, top: top + 'px', left: left + 'px', transformOrigin: origin }"
+		:style="{ zIndex, top: position && `${position.top}px`, left: position && `${position.left}px`, maxHeight: position?.maxHeight != null ? `${position.maxHeight}px` : undefined, visibility: position ? undefined : 'hidden' }"
 		:role="interactive ? 'dialog' : undefined"
-		:aria-label="interactive ? (user ? (remarkName ?? userName(user)) : i18n.ts.userInfo) : undefined"
+		:aria-label="interactive ? (user ? userName(user) : i18n.ts.userInfo) : undefined"
 		:tabindex="interactive ? -1 : undefined"
 		@mouseover="!interactive && emit('mouseover')"
-		@mouseleave="!interactive && !menuShown && !remarkEditing && emit('mouseleave')"
+		@mouseleave="!interactive && !menuShown && emit('mouseleave')"
 	>
 		<MkError v-if="error" @retry="fetchUser()"/>
 		<div v-else-if="user != null">
@@ -29,8 +26,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<img v-if="user.bannerUrl" class="_imageBackground" :src="prefer.s.disableShowingAnimatedImages ? getStaticImageUrl(user.bannerUrl) : user.bannerUrl" alt=""/>
 			</div>
 			<div :class="$style.actions">
-				<MkFollowButton v-if="user.id !== $i?.id" :user="user" :class="[$style.action, $style.follow]" @update:user="sourceUser = $event"/>
-				<button v-tooltip="i18n.ts.more" class="_button" :class="[$style.action, $style.menu]" :aria-label="i18n.ts.more" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+				<MkFollowButton v-if="user.id !== $i?.id" :user="user" class="_imageOverlayButton" :class="[$style.action, $style.follow]" @update:user="sourceUser = $event"/>
+				<button v-tooltip="i18n.ts.more" type="button" class="_button _imageOverlayButton" :class="[$style.action, $style.menu]" :aria-label="i18n.ts.more" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 			</div>
 			<div :class="$style.main">
 				<MkA :to="userPage(user)" :class="$style.avatarLink">
@@ -39,8 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.title">
 					<div :class="$style.nameRow">
 						<MkUserNameGroup :user="user" :class="$style.profileName">
-							<button v-if="remarkName" type="button" class="_button" :class="$style.name" :disabled="remarkLoading || remarkSaving" :title="`${i18n.ts.name}: ${user.name ?? user.username}`" :aria-label="`${i18n.ts._userIdentity.editRemarkName}: ${remarkName}`" @click="editRemarkName">{{ remarkName }}</button>
-							<MkA v-else :class="$style.name" :to="userPage(user)"><MkUserName :user="user" :nowrap="true"/></MkA>
+							<MkA :class="$style.name" :to="userPage(user)"><MkUserName :user="user" :nowrap="true"/></MkA>
 						</MkUserNameGroup>
 						<MkUserRoles :user="user" compact/>
 					</div>
@@ -58,16 +54,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkA :class="$style.statusItem" :to="userPage(user, 'notes')">
 						<b>{{ number(user.notesCount) }}</b>{{ i18n.ts.notes }}
 					</MkA>
-					<MkA v-if="isFollowingVisibleForMe(user)" :class="$style.statusItem" :to="userPage(user, 'following')">
+					<button v-if="isFollowingVisibleForMe(user)" type="button" class="_button" :class="$style.statusItem" @click="showFollowDialog('following')">
 						<b>{{ number(user.followingCount) }}</b>{{ i18n.ts.following }}
-					</MkA>
-					<MkA v-if="isFollowersVisibleForMe(user)" :class="$style.statusItem" :to="userPage(user, 'followers')">
+					</button>
+					<button v-if="isFollowersVisibleForMe(user)" type="button" class="_button" :class="$style.statusItem" @click="showFollowDialog('followers')">
 						<b>{{ number(user.followersCount) }}</b>{{ i18n.ts.followers }}
-					</MkA>
+					</button>
 				</div>
 			</div>
 		</div>
-		<div v-else>
+		<div v-else :class="$style.loading">
 			<MkLoading/>
 		</div>
 	</div>
@@ -75,7 +71,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import MkUserWork from '@/components/MkUserWork.vue';
@@ -84,20 +80,21 @@ import MkUserRoles from '@/components/MkUserRoles.vue';
 import { userName, userPage } from '@@/js/user.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { calcPopupPosition } from '@/utility/popup-position.js';
+import { calcDropdownPosition } from '@/utility/menu-position.js';
+import type { MenuSide } from '@/utility/menu-position.js';
 import { getUserMenu } from '@/utility/get-user-menu.js';
 import number from '@/filters/number.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
+import { openUserFollowDialog } from '@/utility/user-follow-dialog.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
 import { useUserStatistics } from '@/composables/use-user-statistics.js';
 import { useUserStatisticsVisibility } from '@/composables/use-user-statistics-visibility.js';
 import { useUserProfile } from '@/composables/use-user-profile.js';
 import { usePopupDismissal } from '@/composables/use-popup-dismissal.js';
 import { captureUserRemarkAccount, isUserRemarkAccountCurrent } from '@/composables/use-user-remark.js';
-import { useUserRemarkEditor } from '@/composables/use-user-remark-editor.js';
 
 const props = withDefaults(defineProps<{
 	showing: boolean;
@@ -121,42 +118,30 @@ const zIndex = os.claimZIndex('middle');
 const rootEl = useTemplateRef('rootEl');
 const sourceUser = ref<Misskey.entities.UserDetailed | null>(null);
 const user = useUserProfile(sourceUser);
-const remarkEditor = useUserRemarkEditor(() => user.value?.id, () => props.showing);
-const { name: remarkName, loading: remarkLoading, failed: remarkFailed, saving: remarkSaving, editing: remarkEditing, edit: editRemarkName } = remarkEditor;
 useUserStatistics(sourceUser, { active: useUserStatisticsVisibility(rootEl, computed(() => props.showing)) });
-const top = ref(0);
-const left = ref(0);
-const origin = ref('center top');
+const position = shallowRef<{ top: number; left: number; side: MenuSide; maxHeight: number | null }>();
 const error = ref(false);
 let menuShown = false;
 let keepOpenAfterMenu = false;
 let profileRevision = 0;
 
-watch(remarkEditing, editing => {
-	if (props.interactive || !props.showing) return;
-	if (editing) emit('mouseover');
-	else resumeHoverDismissal();
-}, { flush: 'sync' });
+function showFollowDialog(type: 'following' | 'followers'): void {
+	const target = user.value;
+	if (!props.showing || target == null) return;
+	emit('close');
+	openUserFollowDialog(target, type);
+}
 
 function resumeHoverDismissal(): void {
 	if (props.interactive) return;
 	void nextTick(() => {
-		if (props.showing && !menuShown && !remarkEditing.value && rootEl.value && !rootEl.value.matches(':hover') && !props.source.matches(':hover')) emit('mouseleave');
+		if (props.showing && !menuShown && rootEl.value && !rootEl.value.matches(':hover') && !props.source.matches(':hover')) emit('mouseleave');
 	});
 }
 
 function showMenu(ev: PointerEvent) {
 	if (!props.showing || user.value == null || menuShown) return;
-	const actions = remarkEditor.captureActions();
-	const { menu, cleanup } = getUserMenu(user.value, undefined, {
-		profileRemark: {
-			name: remarkName.value,
-			busy: remarkLoading.value || remarkSaving.value,
-			failed: remarkFailed.value,
-			edit: () => { keepOpenAfterMenu = true; void actions.edit(); },
-			retry: () => { keepOpenAfterMenu = true; void actions.retry().finally(resumeHoverDismissal); },
-		},
-	});
+	const { menu, cleanup } = getUserMenu(user.value);
 	menuShown = true;
 	keepOpenAfterMenu = false;
 	let actioned = false;
@@ -202,25 +187,29 @@ async function fetchUser() {
 
 watch(() => [props.q, props.showing] as const, ([, showing]) => {
 	profileRevision++;
+	if (!showing) return;
+	position.value = undefined;
 	sourceUser.value = null;
 	error.value = false;
-	if (showing) void fetchUser();
+	void fetchUser();
 }, { immediate: true, flush: 'sync' });
 
 function setPosition() {
-	if (rootEl.value == null) return;
-
-	const result = calcPopupPosition(rootEl.value, {
-		anchorElement: props.source,
-		direction: 'bottom',
-		align: 'center',
-		innerMargin: 8,
+	const card = rootEl.value;
+	if (!card || !props.showing || !props.source.isConnected) return;
+	const anchor = props.source.getBoundingClientRect();
+	const visual = window.visualViewport;
+	const viewport = { width: visual?.width ?? window.innerWidth, height: visual?.height ?? window.innerHeight, offsetTop: visual?.offsetTop ?? 0, offsetLeft: visual?.offsetLeft ?? 0 };
+	// 资料未返回时用空间较大的一侧，避免按加载提示的高度选边，随后又翻转。
+	const moreRoomBelow = viewport.height + viewport.offsetTop - anchor.bottom > anchor.top - viewport.offsetTop;
+	const initialSide = position.value?.side ?? (user.value == null && !error.value && moreRoomBelow ? 'bottom' : 'top');
+	const { left, top, side, maxHeight } = calcDropdownPosition({ width: card.offsetWidth, height: card.scrollHeight }, anchor, viewport, {
+		initialSide, initialAlign: 'center', allowSideFlip: false, keepAnchorVisible: true,
 	});
-
-	top.value = result.top;
-	left.value = result.left;
-	origin.value = result.transformOrigin;
+	position.value = { left: left + window.scrollX, top: top + window.scrollY, side, maxHeight };
 }
+
+watch([() => props.q, () => user.value != null, error], setPosition, { flush: 'post' });
 
 function onOutsideClick(event: MouseEvent) {
 	if (!props.showing || !props.closeOnBackdrop) return;
@@ -258,18 +247,18 @@ usePopupDismissal({
 	onClickOutside: onOutsideClick,
 });
 
-// 卡片内容是异步填充的，高度会变，需要重新判断上下翻转
-const ro = new ResizeObserver(() => {
-	setPosition();
-});
+const ro = new ResizeObserver(setPosition);
 
 onMounted(() => {
+	if (!props.showing) { emit('closed'); return; }
 	if (rootEl.value) ro.observe(rootEl.value);
+	ro.observe(props.source);
 	setPosition();
 	window.addEventListener('resize', setPosition);
 	window.addEventListener('scroll', setPosition, true);
+	window.visualViewport?.addEventListener('resize', setPosition);
+	window.visualViewport?.addEventListener('scroll', setPosition);
 	nextTick(() => {
-		setPosition();
 		if (props.interactive) rootEl.value?.focus({ preventScroll: true });
 	});
 });
@@ -278,25 +267,25 @@ onUnmounted(() => {
 	ro.disconnect();
 	window.removeEventListener('resize', setPosition);
 	window.removeEventListener('scroll', setPosition, true);
+	window.visualViewport?.removeEventListener('resize', setPosition);
+	window.visualViewport?.removeEventListener('scroll', setPosition);
 });
 </script>
 
 <style lang="scss" module>
-.transition_popup_enterActive,
-.transition_popup_leaveActive {
-	transition: opacity 0.15s, transform 0.15s !important;
-}
-.transition_popup_enterFrom,
-.transition_popup_leaveTo {
-	opacity: 0;
-	transform: scale(0.9);
-}
-
 .root {
 	position: absolute;
-	width: 300px;
-	overflow: clip;
-	transform-origin: center top;
+	box-sizing: border-box;
+	width: min(300px, calc(100vw - 32px));
+	max-height: calc(100dvh - 32px);
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+
+.loading {
+	display: grid;
+	place-items: center;
+	min-height: min(14rem, calc(100dvh - 32px));
 }
 
 .banner {
@@ -406,6 +395,8 @@ onUnmounted(() => {
 
 .statusItem {
 	color: var(--MI_THEME-fgTransparentWeak);
+	font: inherit;
+	text-align: inherit;
 
 	b {
 		margin-right: 4px;
@@ -429,7 +420,6 @@ onUnmounted(() => {
 	gap: 6px;
 }
 
-// 横幅上的按钮比默认尺寸小一号；关注按钮的状态配色由 MkFollowButton 统一提供。
 .actions > .action.action {
 	height: 26px;
 	border-radius: 999px;
@@ -446,21 +436,5 @@ onUnmounted(() => {
 	place-items: center;
 	width: 26px;
 	font-size: 14px;
-	color: var(--MI_THEME-fg);
-	background: var(--MI_THEME-buttonBg);
-	transition: background-color .15s ease;
-
-	&:hover {
-		background: var(--MI_THEME-buttonHoverBg);
-	}
-
-	&:focus-visible {
-		outline: 2px solid var(--MI_THEME-focus);
-		outline-offset: 2px;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.actions > .menu.menu { transition: none; }
 }
 </style>

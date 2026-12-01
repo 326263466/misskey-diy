@@ -4,81 +4,68 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="$style.signinRoot">
-	<Transition
-		mode="out-in"
-		:enterActiveClass="$style.transition_enterActive"
-		:leaveActiveClass="$style.transition_leaveActive"
-		:enterFromClass="$style.transition_enterFrom"
-		:leaveToClass="$style.transition_leaveTo"
-
-		:inert="waiting"
-	>
+<div :class="$style.signinRoot" :aria-busy="waiting">
+	<div :inert="waiting">
 		<XInput
 			v-if="page === 'input'"
-			key="input"
+			ref="credentialsForm"
+			v-model:password="password"
 			:message="message"
 			:openOnRemote="openOnRemote"
-			:initialUsername="initialUsername"
-
-			@usernameSubmitted="onUsernameSubmitted"
-			@passkeyClick="onPasskeyLogin"
-		/>
-
-		<XPassword
-			v-else-if="page === 'password'"
-			key="password"
-			ref="passwordPageEl"
-
-			:user="userInfo"
 			:username="username"
-			:needCaptcha="needCaptcha"
+			:passwordStep="passwordStep"
+			:usernameNotFound="usernameNotFound"
+			:waiting="waiting"
+			:hideForgotPassword="hideForgotPassword"
+			:submitLabel="submitLabel"
 
-			@passwordSubmitted="onPasswordSubmitted"
-		/>
+			@update:username="changeUsername"
+			@submit="tryLogin"
+			@passkeyClick="onPasskeyLogin"
+		>
+			<template v-if="$slots.navigation" #navigation><slot name="navigation"></slot></template>
+		</XInput>
 
 		<XTotp
 			v-else-if="page === 'totp'"
-			key="totp"
 
 			@totpSubmitted="onTotpSubmitted"
 		/>
 
 		<XPasskey
 			v-else-if="page === 'passkey'"
-			key="passkey"
 
-			:credentialRequest="credentialRequest!"
+			:credentialRequest="credentialRequest"
+			:refreshChallenge="getPasskeyChallenge"
+			:verifying="waiting"
 			:isPerformingPasswordlessLogin="doingPasskeyFromInputPage"
 
 			@done="onPasskeyDone"
+			@back="returnToCredentials"
 			@useTotp="onUseTotp"
 		/>
-	</Transition>
-	<div v-if="waiting" :class="$style.waitingRoot">
+	</div>
+	<div v-if="waiting && page !== 'passkey'" :class="$style.waitingRoot">
 		<MkLoading/>
 	</div>
 </div>
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue';
+import { onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
 import type { PublicKeyCredentialRequestOptionsJSON, AuthenticationResponseJSON } from '@simplewebauthn/browser';
 import type { OpenOnRemoteOptions } from '@/utility/please-login.js';
-import type { PwResponse } from '@/components/MkSignin.password.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { showSuspendedDialog } from '@/utility/show-suspended-dialog.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 
 import XInput from '@/components/MkSignin.input.vue';
-import XPassword from '@/components/MkSignin.password.vue';
 import XTotp from '@/components/MkSignin.totp.vue';
 import XPasskey from '@/components/MkSignin.passkey.vue';
 import { login } from '@/accounts.js';
-import { instance } from '@/instance.js';
 
 const emit = defineEmits<{
 	(ev: 'login', v: Misskey.entities.SigninFlowResponse & { finished: true }): void;
@@ -89,22 +76,27 @@ const props = withDefaults(defineProps<{
 	message?: string,
 	openOnRemote?: OpenOnRemoteOptions,
 	initialUsername?: string;
+	hideForgotPassword?: boolean;
+	submitLabel?: string;
 }>(), {
 	autoSet: false,
 	message: '',
 	openOnRemote: undefined,
 	initialUsername: undefined,
+	submitLabel: undefined,
 });
 
-const page = ref<'input' | 'password' | 'totp' | 'passkey'>('input');
+const page = ref<'input' | 'totp' | 'passkey'>('input');
 const waiting = ref(false);
 
-const passwordPageEl = useTemplateRef('passwordPageEl');
-const needCaptcha = ref(false);
-
-const userInfo = ref<null | Misskey.entities.UserDetailed>(null);
-const username = ref('');
+const credentialsForm = useTemplateRef('credentialsForm');
+const passwordStep = ref<'password' | 'captcha' | null>(null);
+const username = ref(props.initialUsername ?? '');
+const usernameNotFound = ref(false);
 const password = ref('');
+const requests = new AbortController();
+onBeforeUnmount(() => requests.abort());
+defineExpose({ waiting });
 
 //#region Passkey Passwordless
 const credentialRequest = shallowRef<PublicKeyCredentialRequestOptionsJSON | null>(null);
@@ -112,29 +104,36 @@ const passkeyContext = ref('');
 const doingPasskeyFromInputPage = ref(false);
 
 function onPasskeyLogin(): void {
-	if (browserSupportsWebAuthn()) {
-		doingPasskeyFromInputPage.value = true;
-		waiting.value = true;
-		misskeyApi('signin-with-passkey', {})
-			.then((res) => {
-				passkeyContext.value = res.context ?? '';
-				credentialRequest.value = res.option;
-
-				page.value = 'passkey';
-				waiting.value = false;
-			})
-			.catch(onSigninApiError);
+	if (waiting.value) return;
+	if (!browserSupportsWebAuthn()) {
+		os.alert({ type: 'error', text: i18n.ts._2fa.securityKeyNotSupported });
+		return;
 	}
+	doingPasskeyFromInputPage.value = true;
+	credentialRequest.value = null;
+	page.value = 'passkey';
+}
+
+async function getPasskeyChallenge(signal: AbortSignal): Promise<PublicKeyCredentialRequestOptionsJSON> {
+	if (doingPasskeyFromInputPage.value) {
+		const response = await misskeyApi('signin-with-passkey', {}, undefined, signal);
+		if (!signal.aborted) passkeyContext.value = response.context;
+		return response.option;
+	}
+	const response = await misskeyApi('signin-flow', { username: username.value, password: password.value }, undefined, signal);
+	if (!response.finished && response.next === 'passkey') return response.authRequest;
+	throw new Error(i18n.ts.passkeyVerificationFailed);
 }
 
 function onPasskeyDone(credential: AuthenticationResponseJSON): void {
-	waiting.value = true;
-
+	if (page.value !== 'passkey' || waiting.value) return;
 	if (doingPasskeyFromInputPage.value) {
+		waiting.value = true;
 		misskeyApi('signin-with-passkey', {
 			credential: credential,
 			context: passkeyContext.value,
-		}).then((res) => {
+		}, undefined, requests.signal).then((res) => {
+			if (requests.signal.aborted) return;
 			if (res.signinResponse == null) {
 				onSigninApiError();
 				return;
@@ -154,126 +153,64 @@ function onPasskeyDone(credential: AuthenticationResponseJSON): void {
 function onUseTotp(): void {
 	page.value = 'totp';
 }
+
+function returnToCredentials() {
+	page.value = 'input';
+	doingPasskeyFromInputPage.value = false;
+	passkeyContext.value = '';
+	credentialRequest.value = null;
+}
 //#endregion
 
-async function onUsernameSubmitted(value: string) {
-	waiting.value = true;
+function changeUsername(value: string) {
 	username.value = value;
-
-	userInfo.value = instance.loginRequired ? null : await misskeyApi('users/show', {
-		username: value,
-	}).catch(() => null);
-
-	await tryLogin({
-		username: value,
-	});
-}
-
-async function onPasswordSubmitted(pw: PwResponse) {
-	waiting.value = true;
-	password.value = pw.password;
-
-	if (!username.value) {
-		await os.alert({
-			type: 'error',
-			title: i18n.ts.noSuchUser,
-			text: i18n.ts.signinFailed,
-		});
-		waiting.value = false;
-		return;
-	} else {
-		await tryLogin({
-			username: username.value,
-			password: pw.password,
-			'hcaptcha-response': pw.captcha.hCaptchaResponse,
-			'm-captcha-response': pw.captcha.mCaptchaResponse,
-			'g-recaptcha-response': pw.captcha.reCaptchaResponse,
-			'turnstile-response': pw.captcha.turnstileResponse,
-			'testcaptcha-response': pw.captcha.testcaptchaResponse,
-		});
-	}
+	usernameNotFound.value = false;
+	passwordStep.value = null;
+	password.value = '';
 }
 
 async function onTotpSubmitted(token: string) {
-	waiting.value = true;
-
-	if (!username.value) {
-		await os.alert({
-			type: 'error',
-			title: i18n.ts.noSuchUser,
-			text: i18n.ts.signinFailed,
-		});
-		waiting.value = false;
-		return;
-	} else {
-		await tryLogin({
-			username: username.value,
-			password: password.value,
-			token,
-		});
-	}
+	await tryLogin({ username: username.value, password: password.value, token });
 }
 
-async function tryLogin(req: Partial<Misskey.entities.SigninFlowRequest>): Promise<Misskey.entities.SigninFlowResponse> {
-	const _req = {
-		username: req.username ?? username.value,
-		...req,
-	};
-
-	function assertIsSigninFlowRequest(x: Partial<Misskey.entities.SigninFlowRequest>): x is Misskey.entities.SigninFlowRequest {
-		return x.username != null;
-	}
-
-	if (!assertIsSigninFlowRequest(_req)) {
-		throw new Error('Invalid request');
-	}
-
-	return await misskeyApi('signin-flow', _req).then(async (res) => {
+async function tryLogin(req: Misskey.entities.SigninFlowRequest) {
+	if (waiting.value || !req.username) return;
+	waiting.value = true;
+	usernameNotFound.value = false;
+	try {
+		const res = await misskeyApi('signin-flow', req, undefined, requests.signal);
+		if (requests.signal.aborted || req.username !== username.value) return;
 		if (res.finished) {
 			emit('login', res);
 			await onLoginSucceeded(res);
-		} else {
-			switch (res.next) {
-				case 'captcha': {
-					needCaptcha.value = true;
-					page.value = 'password';
-					break;
-				}
-				case 'password': {
-					needCaptcha.value = false;
-					page.value = 'password';
-					break;
-				}
-				case 'totp': {
-					page.value = 'totp';
-					break;
-				}
-				case 'passkey': {
-					if (browserSupportsWebAuthn()) {
-						credentialRequest.value = res.authRequest;
-						page.value = 'passkey';
-					} else {
-						page.value = 'totp';
-					}
-					break;
-				}
-			}
-
-			if (doingPasskeyFromInputPage.value === true) {
-				doingPasskeyFromInputPage.value = false;
-				page.value = 'input';
-				password.value = '';
-			}
-			passwordPageEl.value?.resetCaptcha();
-			nextTick(() => {
-				waiting.value = false;
-			});
+			return;
 		}
-		return res;
-	}).catch((err) => {
-		onSigninApiError(err);
-		return Promise.reject(err);
-	});
+
+		switch (res.next) {
+			case 'captcha':
+			case 'password': {
+				passwordStep.value = res.next;
+				break;
+			}
+			case 'totp': {
+				page.value = 'totp';
+				break;
+			}
+			case 'passkey': {
+				if (browserSupportsWebAuthn()) {
+					credentialRequest.value = res.authRequest;
+					page.value = 'passkey';
+				} else {
+					page.value = 'totp';
+				}
+				break;
+			}
+		}
+	} catch (err) {
+		if (req.username === username.value) onSigninApiError(err);
+	} finally {
+		waiting.value = false;
+	}
 }
 
 async function onLoginSucceeded(res: Misskey.entities.SigninFlowResponse & { finished: true }) {
@@ -283,15 +220,15 @@ async function onLoginSucceeded(res: Misskey.entities.SigninFlowResponse & { fin
 }
 
 function onSigninApiError(err?: any): void {
+	if (requests.signal.aborted) return;
 	const id = err?.id ?? null;
 
 	switch (id) {
 		case '6cc579cc-885d-43d8-95c2-b8c7fc963280': {
-			os.alert({
-				type: 'error',
-				title: i18n.ts.loginFailed,
-				text: i18n.ts.noSuchUser,
-			});
+			page.value = 'input';
+			passwordStep.value = null;
+			password.value = '';
+			usernameNotFound.value = true;
 			break;
 		}
 		case '932c904e-9460-45b7-9ce6-7ed33be7eb2c': {
@@ -359,44 +296,17 @@ function onSigninApiError(err?: any): void {
 			os.alert({
 				type: 'error',
 				title: i18n.ts.loginFailed,
-				text: JSON.stringify(err),
+				text: i18n.ts.signinFailed,
 			});
 		}
 	}
 
-	if (doingPasskeyFromInputPage.value === true) {
-		doingPasskeyFromInputPage.value = false;
-		page.value = 'input';
-		password.value = '';
-	}
-	passwordPageEl.value?.resetCaptcha();
-	nextTick(() => {
-		waiting.value = false;
-	});
+	credentialsForm.value?.resetCaptcha();
+	waiting.value = false;
 }
-
-onBeforeUnmount(() => {
-	username.value = '';
-	password.value = '';
-	needCaptcha.value = false;
-	userInfo.value = null;
-});
 </script>
 
 <style lang="scss" module>
-.transition_enterActive,
-.transition_leaveActive {
-	transition: opacity 0.3s cubic-bezier(0,0,.35,1), transform 0.3s cubic-bezier(0,0,.35,1);
-}
-.transition_enterFrom {
-	opacity: 0;
-	transform: translateX(50px);
-}
-.transition_leaveTo {
-	opacity: 0;
-	transform: translateX(-50px);
-}
-
 .signinRoot {
 	overflow-x: hidden;
 	overflow-x: clip;

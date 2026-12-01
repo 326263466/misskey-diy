@@ -50,17 +50,7 @@ export class NoteDraftEntityService implements OnModuleInit {
 
 	@bindThis
 	public async packAttachedFiles(fileIds: MiNote['fileIds'], packedFiles: Map<MiNote['fileIds'][number], Packed<'DriveFile'> | null>): Promise<Packed<'DriveFile'>[]> {
-		const missingIds = [];
-		for (const id of fileIds) {
-			if (!packedFiles.has(id)) missingIds.push(id);
-		}
-		if (missingIds.length) {
-			const additionalMap = await this.driveFileEntityService.packManyByIdsMap(missingIds);
-			for (const [k, v] of additionalMap) {
-				packedFiles.set(k, v);
-			}
-		}
-		return fileIds.map(id => packedFiles.get(id)).filter(x => x != null);
+		return this.noteEntityService.packAttachedFiles(fileIds, packedFiles);
 	}
 
 	@bindThis

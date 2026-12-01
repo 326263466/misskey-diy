@@ -11,10 +11,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkAvatar :user="$i" :class="$style.avatar" imageOnly/>
 			</MkA>
 			<span v-else :class="$style.account" aria-hidden="true"><i class="ti ti-user-circle" :class="$style.guestAvatar"></i></span>
-			<form :class="$style.search" role="search" @submit.prevent="search">
-				<button type="submit" class="_button" :class="$style.searchAction" :aria-label="i18n.ts.search" :disabled="!searchQuery.trim()"><i class="ti ti-search" aria-hidden="true"></i></button>
-				<input v-model="searchQuery" :class="$style.searchInput" type="search" enterkeyhint="search" :placeholder="i18n.ts._search.placeholder" :aria-label="i18n.ts.search" @keydown="onSearchKeydown($event, search)">
-			</form>
+			<MkSearchBar v-model="searchQuery" :class="$style.search" iconOnly :ariaLabel="i18n.ts.search" :placeholder="i18n.ts._search.placeholder" @search="search"/>
+			<MkA to="/shop" :class="$style.market"><i class="ti ti-shopping-cart" aria-hidden="true"></i>{{ i18n.ts._marketplace.title }}</MkA>
 		</div>
 		<nav class="_tabList" :class="$style.categoryNavigation" :aria-label="i18n.ts._article.categories">
 			<MkA class="_button _tabUnderline" :class="[$style.category, { [$style.active]: !activeCategory && !activeTag, _tabUnderlineAnimated: prefer.s.animation }]" to="/" :aria-current="!activeCategory && !activeTag ? 'page' : undefined">{{ i18n.ts._article.allCategories }}</MkA>
@@ -32,6 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import MkSearchBar from '@/components/MkSearchBar.vue';
 import { computed, inject, provide, ref, useId, useTemplateRef, watch } from 'vue';
 import type { Ref } from 'vue';
 import type { PageMetadata } from '@/page.js';
@@ -42,7 +41,6 @@ import { useRouter } from '@/router.js';
 import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
 import { deviceKind } from '@/utility/device-kind.js';
-import { onSearchKeydown } from '@/utility/search-keydown.js';
 import { prefer } from '@/preferences.js';
 import { DI } from '@/di.js';
 
@@ -90,8 +88,6 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 </script>
 
 <style lang="scss" module>
-@use '../../styles/search.scss' as search;
-
 .root {
 	display: flex;
 	flex-direction: column;
@@ -145,32 +141,16 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 }
 
 .search {
-	@include search.container;
 	--MI-searchHeight: var(--MI-mobileSearchHeight);
 	flex: 1;
-	padding-left: 4px;
 }
 
-.searchInput {
-	@include search.input;
-}
-
-.searchAction {
-	@include search.icon;
-	display: grid;
-	place-items: center;
-	width: 44px;
-	height: 100%;
-	border-radius: calc(var(--MI-radius) / 2);
-
-	&:enabled:hover {
-		background: var(--MI_THEME-buttonHoverBg);
-	}
-
-	&:focus-visible {
-		outline: 2px solid var(--MI_THEME-focus);
-		outline-offset: -2px;
-	}
+.market {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	min-height: var(--MI-mobileTouchTarget);
+	gap: 4px;
 }
 
 .categoryNavigation {
@@ -192,12 +172,11 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 	justify-content: center;
 	flex-shrink: 0;
 	min-height: var(--MI-mobileTabHeight);
-	color: var(--MI_THEME-fgTransparentWeak);
+	color: var(--MI_THEME-fg);
 	white-space: nowrap;
 
 	&:hover {
 		text-decoration: none;
-		color: var(--MI_THEME-fg);
 	}
 
 	&:focus-visible {
@@ -207,7 +186,6 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 
 	&.active {
 		--MI-tabUnderlineOpacity: 1;
-		color: var(--MI_THEME-fg);
 		font-weight: bold;
 	}
 }
@@ -227,4 +205,5 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 	min-width: 0;
 	min-height: 0;
 }
+
 </style>

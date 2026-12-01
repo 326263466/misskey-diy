@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkCommentThread v-if="note != null && !blocked && !deleted" :nested="depth > 1" :paginator="detail && depth === 1 && !muted ? replyPaginator : null" :active="pageActive" @collapse="emit('collapse')">
-	<MkComment :id="`comment-${note.id}`" ref="rootEl" :user="note.user" :createdAt="note.createdAt" :authorId="threadAuthor?.id" :child="depth > 1" :replyTo="replyTo" :repliesCount="captured?.repliesCount ?? 0" :likedCount="captured?.likeCount ?? 0" :isLiked="captured?.isLiked" :replyOpen="replyOpen" :likeDisabled="liking" :menuOpen="menuOpen" menu @reply="toggleReply" @like="toggleLike" @menu="showMenu">
+	<MkComment :id="`comment-${note.id}`" ref="rootEl" :user="note.user" :createdAt="note.createdAt" :authorId="threadAuthor?.id" :child="depth > 1" :replyTo="replyTo" :repliesCount="captured?.repliesCount ?? 0" :likedCount="captured?.likeCount ?? 0" :isLiked="captured?.isLiked" :replyOpen="replyOpen" :likeDisabled="liking" menu @reply="toggleReply" @like="toggleLike" @menu="showMenu">
 		<template v-if="muted" #muted>
 			<button type="button" class="_button" @click="muted = false"><I18n :src="i18n.ts.userSaysSomething" tag="small"><template #name><MkUserName :user="note.user"/></template></I18n></button>
 		</template>
@@ -125,7 +125,6 @@ function replyTargetOf(reply: Misskey.entities.Note): Misskey.entities.Note | nu
 
 const muted = ref<boolean | ReturnType<typeof checkWordMute>>(props.note && $i ? checkWordMute(props.note, $i, $i.mutedWords) : false);
 const blocked = computed(() => props.note != null && isNoteBlocked(props.note));
-const menuOpen = ref(false);
 const deleted = ref(props.note?.isDeleted === true);
 watch(() => props.note?.isDeleted, value => {
 	if (value) markDeleted();
@@ -184,12 +183,7 @@ async function showMenu(ev: PointerEvent): Promise<void> {
 	}, {
 		icon: 'ti ti-trash', text: i18n.ts.delete, danger: true, action: deleteComment,
 	}] : [getAbuseReportMenu({ type: 'note', note })];
-	menuOpen.value = true;
-	try {
-		await os.popupMenu(menu, anchor);
-	} finally {
-		menuOpen.value = false;
-	}
+	await os.popupMenu(menu, anchor);
 }
 
 let disposed = false;

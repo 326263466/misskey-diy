@@ -5,11 +5,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader v-model:tab="tab" contentCard paginationFooter :tabs="headerTabs">
-	<template #header-actions>
+	<template v-if="iAmAdmin" #header-actions>
 		<div class="_adminToolbar _adminHeaderToolbar">
 			<div class="_adminToolbarActions">
 				<MkButton small @click="openBaseRoleDialog($event)"><i class="ti ti-adjustments" aria-hidden="true"></i> {{ i18n.ts._role.baseRole }}</MkButton>
-				<MkButton small @click="create"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts._role.new }}</MkButton>
+				<MkButton small primary @click="openDialog('edit', null, $event)"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts._role.new }}</MkButton>
 			</div>
 		</div>
 	</template>
@@ -17,58 +17,46 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div class="_gaps">
 			<div class="_adminPanel">
 				<MkPaginationBar :key="tab" v-slot="{ items }" :items="tabRoles" inPageFooter>
-						<div class="_adminTableContainer">
-							<table class="_adminTable">
-								<thead>
-									<tr>
-										<th scope="col">{{ i18n.ts._adminTable.role }}</th>
-										<th scope="col">{{ i18n.ts.description }}</th>
-										<th scope="col">{{ i18n.ts._role.permission }}</th>
-										<th scope="col">{{ i18n.ts.visibility }}</th>
-										<th scope="col" class="_adminTableNumber">{{ i18n.ts._adminTable.members }}</th>
-										<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
-									</tr>
-								</thead>
-								<tbody>
-									<tr v-if="tabRoles.length === 0">
-										<td colspan="6" class="_adminTableEmpty"><MkResult type="empty"/></td>
-									</tr>
-									<tr v-for="role in items" :key="role.id">
-										<td class="_adminTableMain">
-											<button type="button" class="_button _adminTableIdentity" :class="$style.roleName" :style="{ '--role-color': role.color ?? 'var(--MI_THEME-fgTransparentWeak)' }" @click="openRole(`/admin/roles/${role.id}`)">
-												<img v-if="role.iconUrl" :class="$style.roleBadge" :src="role.iconUrl" alt="" loading="lazy" decoding="async"/>
-												<i v-else-if="role.isAdministrator" class="ti ti-crown" aria-hidden="true"></i>
-												<i v-else-if="role.isModerator" class="ti ti-shield" aria-hidden="true"></i>
-												<i v-else class="ti ti-user" aria-hidden="true"></i>
-												<span class="_adminTableText" :title="role.name"><Mfm :text="role.name" :plain="true" :nowrap="true"/></span>
-											</button>
-										</td>
-										<td><span class="_adminTableText" :title="role.description"><Mfm v-if="role.description" :text="role.description" :plain="true" :nowrap="true"/><span v-else>-</span></span></td>
-										<td>{{ role.isAdministrator ? i18n.ts.administrator : role.isModerator ? i18n.ts.moderator : i18n.ts.normal }}</td>
-										<td>
-											<span class="_adminTableStatus" :style="{ '--admin-statusColor': role.isPublic ? 'var(--MI_THEME-success)' : 'var(--MI_THEME-fgTransparentWeak)' }">
-												<i :class="role.isPublic ? 'ti ti-world' : 'ti ti-lock'" aria-hidden="true"></i> {{ role.isPublic ? i18n.ts.public : i18n.ts.private }}
-											</span>
-										</td>
-										<td class="_adminTableNumber">{{ role.target === 'manual' ? number(role.usersCount) : '?' }}</td>
-										<td class="_adminTableActions">
-											<div class="_adminTableTools">
-												<button type="button" class="_button _textButton" @click="openRole(`/admin/roles/${role.id}`)">{{ i18n.ts.details }}</button>
-												<button type="button" class="_button _textButton" @click="openRole(`/admin/roles/${role.id}/edit`)">{{ i18n.ts.edit }}</button>
-											</div>
-										</td>
-									</tr>
-								</tbody>
-							</table>
-						</div>
+						<MkAdminTable :columns="tableColumns" :empty="tabRoles.length === 0">
+							<tr v-for="role in items" :key="role.id">
+								<td class="_adminTableMain">
+									<button type="button" class="_button _adminTableIdentity" :class="$style.roleName" :style="{ '--role-color': role.color ?? 'var(--MI_THEME-fgTransparentWeak)' }" @click="os.pageWindow(`/admin/roles/${role.id}`)">
+										<img v-if="role.iconUrl" :class="$style.roleBadge" :src="role.iconUrl" alt="" loading="lazy" decoding="async"/>
+										<i v-else-if="role.isAdministrator" class="ti ti-crown" aria-hidden="true"></i>
+										<i v-else-if="role.isModerator" class="ti ti-shield" aria-hidden="true"></i>
+										<i v-else class="ti ti-user" aria-hidden="true"></i>
+										<span class="_adminTableText"><Mfm :text="role.name" :plain="true" :nowrap="true"/></span>
+									</button>
+								</td>
+								<td><span class="_adminTableText"><Mfm v-if="role.description" :text="role.description" :plain="true" :nowrap="true"/><span v-else>-</span></span></td>
+								<td>{{ role.isAdministrator ? i18n.ts.administrator : role.isModerator ? i18n.ts.moderator : i18n.ts.normal }}</td>
+								<td>
+									<span class="_adminTableStatus" :style="{ '--admin-statusColor': role.isPublic ? 'var(--MI_THEME-success)' : 'var(--MI_THEME-fgTransparentWeak)' }">
+										<i :class="role.isPublic ? 'ti ti-world' : 'ti ti-lock'" aria-hidden="true"></i> {{ role.isPublic ? i18n.ts.public : i18n.ts.private }}
+									</span>
+								</td>
+								<td class="_adminTableNumber">{{ role.target === 'manual' ? number(role.usersCount) : '?' }}</td>
+								<td v-if="showActions" class="_adminTableActions">
+									<div class="_adminTableTools">
+										<button v-if="canEditRoleMembers(role)" type="button" class="_button _textButton" aria-haspopup="dialog" @click="openDialog('members', role, $event)">{{ i18n.ts._role.manageMembers }}</button>
+										<button v-if="iAmAdmin" type="button" class="_button _textButton" aria-haspopup="dialog" @click="openDialog('edit', role, $event)">{{ i18n.ts._role.edit }}</button>
+									</div>
+								</td>
+							</tr>
+						</MkAdminTable>
 				</MkPaginationBar>
 			</div>
 		</div>
 	</div>
 </PageWithHeader>
 <Teleport to="#misskey-popups" defer>
+	<RoleEditorDialog v-if="dialogMode === 'edit'" :role="dialogRole ?? undefined" :target="tab" :returnFocusTo="dialogTrigger" @saved="refreshRoles" @closed="dialogMode = null"/>
+	<RoleMembershipDialog v-if="dialogMode === 'members' && dialogRole" :subject="{ kind: 'role', role: dialogRole }" :returnFocusTo="dialogTrigger" @updated="refreshRoles" @closed="dialogMode = null"/>
 	<MkModalWindow
 		v-if="baseRoleDialogOpen"
+		ref="baseDialog"
+		closeButtonRight
+		:withCloseButton="!savingBase"
 		:width="640"
 		:height="720"
 		autoHeight
@@ -78,28 +66,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 		tabindex="-1"
 		aria-modal="true"
 		:aria-label="i18n.ts._role.baseRole"
+		@close="closeBase"
 		@closed="onBaseRoleDialogClosed"
 	>
 		<template #header>{{ i18n.ts._role.baseRole }}</template>
-		<div class="_gaps_s" :class="$style.baseRoleDialog">
+		<div class="_gaps_s" :class="$style.baseRoleDialog" :inert="savingBase">
 			<MkInput v-model="baseRoleQ" type="search" :placeholder="i18n.ts.search">
 				<template #prefix><i class="ti ti-search"></i></template>
 			</MkInput>
 			<XPolicyEditor v-model:rolePolicies="policies" :isBaseRole="true" :roleQuery="baseRoleQ"/>
 		</div>
 		<template #footer>
-			<MkButton primary @click="updateBaseRole">{{ i18n.ts.save }}</MkButton>
+			<MkAdminDialogFooter :busy="savingBase" @cancel="closeBase" @save="updateBaseRole"/>
 		</template>
 	</MkModalWindow>
 </Teleport>
 </template>
 
 <script lang="ts" setup>
-import { computed, reactive, ref, inject, watch, onActivated, onDeactivated, nextTick } from 'vue';
+import MkAdminTable from '@/components/MkAdminTable.vue';
+import { computed, ref, shallowRef, useTemplateRef, inject, watch, onActivated, onDeactivated, nextTick } from 'vue';
 import MkInput from '@/components/MkInput.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
-import MkPageWindow from '@/components/MkPageWindow.vue';
+import type { entities } from 'misskey-js';
+import MkAdminDialogFooter from '@/components/MkAdminDialogFooter.vue';
+import RoleEditorDialog from './roles.editor-dialog.vue';
+import RoleMembershipDialog from './roles.membership-dialog.vue';
 import MkPaginationBar from '@/components/MkPaginationBar.vue';
 import XPolicyEditor from './roles.policy-editor.vue';
 import * as os from '@/os.js';
@@ -110,7 +103,16 @@ import { instance, fetchInstance } from '@/instance.js';
 import { deepClone } from '@/utility/clone.js';
 import number from '@/filters/number.js';
 import { DI } from '@/di.js';
+import { iAmAdmin } from '@/i.js';
+import { canEditRoleMembers } from '@/composables/use-admin-account-actions.js';
+import { rolesCache } from '@/cache.js';
 
+const dialogMode = ref<'edit' | 'members' | null>(null);
+const dialogRole = shallowRef<entities.Role | null>(null);
+const dialogTrigger = shallowRef<HTMLElement | null>(null);
+const baseDialog = useTemplateRef('baseDialog');
+const savingBase = ref(false);
+const policies = ref(deepClone(instance.policies));
 const baseRoleQ = ref('');
 const baseRoleDialogOpen = ref(false);
 const pageActive = inject(DI.pageActive, ref(true));
@@ -120,6 +122,8 @@ let baseRoleFocusTarget: HTMLElement | null = null;
 function openBaseRoleDialog(event: PointerEvent) {
 	if (!pageActive.value || !componentActive.value) return;
 	baseRoleFocusTarget = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+	policies.value = deepClone(instance.policies);
+	baseRoleQ.value = '';
 	baseRoleDialogOpen.value = true;
 }
 
@@ -134,6 +138,7 @@ function onBaseRoleDialogClosed() {
 }
 
 function dismissBaseRoleDialog() {
+	dialogMode.value = null;
 	baseRoleFocusTarget = null;
 	baseRoleDialogOpen.value = false;
 }
@@ -150,31 +155,51 @@ onDeactivated(() => {
 const roles = ref(await misskeyApi('admin/roles/list'));
 const tab = ref<'manual' | 'conditional'>('manual');
 const tabRoles = computed(() => roles.value.filter(role => role.target === tab.value));
+const showActions = computed(() => iAmAdmin || tabRoles.value.some(canEditRoleMembers));
 
-const policies = reactive(deepClone(instance.policies));
+const tableColumns = computed(() => [
+	{ label: i18n.ts._adminTable.role },
+	{ label: i18n.ts.description },
+	{ label: i18n.ts._role.permission },
+	{ label: i18n.ts.visibility },
+	{ label: i18n.ts._adminTable.members, labelClassName: '_adminTableNumber' },
+	...(showActions.value ? [{ label: i18n.ts.operations, labelClassName: '_adminTableActions' }] : []),
+]);
+
+function closeBase() {
+	if (!savingBase.value) baseDialog.value?.close();
+}
 
 async function updateBaseRole() {
-	await os.apiWithDialog('admin/roles/update-default-policies', {
-		//@ts-expect-error misskey-js側の型定義が不十分
-		policies,
-	});
-	os.toast(i18n.ts.saved, 'success');
-	fetchInstance(true);
+	if (savingBase.value) return;
+	savingBase.value = true;
+	try {
+		await os.apiWithDialog('admin/roles/update-default-policies', {
+			// @ts-expect-error The generated schema omits current policy properties.
+			policies: deepClone(policies.value),
+		});
+		os.toast(i18n.ts.saved, 'success');
+		baseDialog.value?.close();
+		await fetchInstance(true);
+	} catch {
+		// Keep the draft when saving fails.
+	} finally {
+		savingBase.value = false;
+	}
 }
 
-function create() {
-	openRole('/admin/roles/new');
+function openDialog(mode: 'edit' | 'members', role: entities.Role | null, event: MouseEvent) {
+	dialogTrigger.value = event.currentTarget as HTMLElement;
+	dialogRole.value = role;
+	dialogMode.value = mode;
 }
 
-function openRole(path: string) {
-	const { dispose } = os.popup(MkPageWindow, { initialPath: path }, {
-		closed: () => {
-			dispose();
-			misskeyApi('admin/roles/list').then(result => {
-				roles.value = result;
-			}, () => {});
-		},
-	});
+async function refreshRoles() {
+	try {
+		roles.value = await rolesCache.fetch();
+	} catch {
+		os.toast(i18n.ts.somethingHappened, 'error');
+	}
 }
 
 const headerTabs = computed(() => [{

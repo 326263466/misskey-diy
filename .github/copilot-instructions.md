@@ -33,7 +33,8 @@
   CI 与 skill 通过同一个 `scripts/check-spdx.mjs` 判断 SPDX 是否合格，因此 code review 中不要重复进行目视检查。
   CI 使用 `--ci` 检查 SPDX 行是否存在，默认模式还会检查 `.vue` / `.html` 的注释形式。
 
-- **不要编辑 `locales/ja-JP.yml` 以外的 locale YAML**。其他语言文件 (`en-US.yml` 等所有 `ja-JP.yml` 以外的文件) 是 Crowdin 自动分发目标，手动编辑会在下次同步时被覆盖丢失。
+- **本分支简体中文优先**：`locales/zh-CN.yml` 是 Crowdin 翻译源，类型和运行时还会合并 `packages/i18n/src/zh-cn.ts`。未经用户明确要求，不编辑其他 locale YAML；用户明确要求多语言调整时，可修改对应译文，保留键、参数和功能含义，并构建、验证 i18n。
+- **文案说明操作与结果**：简中按钮优先用“退出账号”“保存修改”“确认选择”等具体动作；其他语言遵循本地表达习惯，自然的 “Cancel”“Save” 等不强行扩写。提示只补充必要的影响与撤销条件，已合适的名称和术语保留。复用已有词条，只有缺少对应含义时才新增。
 - **不要编辑已合并 migration**。绝对不要修改 `packages/backend/migration/{timestamp}-*.js` 中已进入 `develop` / `master` 的文件。需要修改 schema 时，用新 timestamp 创建新文件，并实现 `up()` 和 `down()`。
 - **不要将 secrets / 认证信息提交到仓库** (`.config/*.yml` 的生产值、`.env` 文件、API token、private key 等)。
 
@@ -59,7 +60,7 @@
 4. `node scripts/check-spdx.mjs` 返回 `SPDX: OK`
 5. 除非用户明确要求，不编辑 `CHANGELOG.md`。
    影响用户的变更只在交接信息中提供一行候选内容
-6. 检查已 commit、未 commit 和 untracked 变更的集合，确认没有 `locales/ja-JP.yml` 以外的 locale YAML
+6. 检查已 commit、未 commit 和 untracked 变更的集合；简中以外的 locale YAML 需要用户明确授权，并通过 i18n 构建、验证。授权的多语言调整使用 `node scripts/check-shipping.mjs --allow-translation-edits`。
 
 ## Validation 命令
 

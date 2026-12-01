@@ -28,25 +28,38 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue';
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import { CONTENT_LIMITS } from 'misskey-js';
 import type { entities } from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
-import { ensureSignin } from '@/i.js';
+import { $i, ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { isCoinAmount } from '@/utility/coins.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { transferError } from '@/utility/transfer.js';
 import { createPendingRequestChannel } from '@/utility/wallet.js';
+import { confirmPayment } from '@/utility/payment-confirmation.js';
 import * as os from '@/os.js';
 
 const props = defineProps<{ signal: AbortSignal }>();
 const emit = defineEmits<{ (event: 'sent'): void; (event: 'closed'): void }>();
 const dialogEl = useTemplateRef('dialogEl');
-const account = ensureSignin();
+const { id, username, token } = ensureSignin();
+const account = { id, username, token };
+
+function storedSession(): string | null {
+	try {
+		const saved = miLocalStorage.getItemAsJson('account');
+		return JSON.stringify([saved?.id ?? null, saved?.token ?? null]);
+	} catch { return null; }
+}
+
+const openingSession = storedSession();
+const currentAccount = () => $i?.id === account.id && $i.token === account.token
+	&& openingSession === JSON.stringify([account.id, account.token]) && storedSession() === openingSession;
 const storageKey = `wallet-transfer:${account.id}` as const;
 const recipient = ref<{ id: string; username: string } | null>(null);
 const amount = ref(1);
@@ -122,15 +135,23 @@ async function selectRecipient() {
 }
 
 async function send() {
-	if (!active.value || busy.value || closing.value || storageError.value || (!pending.value && !canSend.value)) return;
+	if (!active.value || !currentAccount() || busy.value || closing.value || storageError.value || (!pending.value && !canSend.value)) return;
 	if (!navigator.locks || (!pending.value && !crypto.randomUUID)) { os.toast(i18n.ts._marketplace.securePurchaseUnavailable, 'error'); return; }
 	const expectedRequestId = pending.value?.requestId;
 	const draft = { recipientId: recipient.value!.id, amount: amount.value, message: message.value };
+	const recipientName = `@${recipient.value!.username}`;
+	const isCurrent = () => active.value && !closing.value && currentAccount();
 	busy.value = true;
 	try {
+		if (expectedRequestId == null && !await confirmPayment({
+			title: i18n.ts._transfer.title, amount: draft.amount, account, recipient: recipientName,
+			...(draft.message ? { details: [{ label: i18n.ts._transfer.message, value: draft.message }] } : {}),
+			isCurrent, signal: lifecycleController.signal,
+		})) return;
+		if (!isCurrent()) return;
 		// 锁覆盖落盘、发送和按 ID 清理；广播只通知重读，不传请求或凭据。
 		await navigator.locks.request(storageKey, { signal: lifecycleController.signal }, async () => {
-			if (!active.value || closing.value || !restorePending()) return;
+			if (!isCurrent() || !restorePending()) return;
 			if (expectedRequestId != null ? pending.value?.requestId !== expectedRequestId : pending.value != null) return;
 			const retrying = pending.value != null;
 			const request = pending.value ?? { ...draft, requestId: crypto.randomUUID() };
@@ -178,7 +199,15 @@ function dismiss() {
 
 if (props.signal.aborted) deactivate();
 else props.signal.addEventListener('abort', deactivate, { once: true });
+watch(() => [$i?.id, $i?.token], () => { if (!currentAccount()) deactivate(); }, { flush: 'sync' });
+
+function onAccountStorageChange(event: StorageEvent) {
+	if ((event.key === 'account' || event.key == null) && !currentAccount()) deactivate();
+}
+
+window.addEventListener('storage', onAccountStorageChange);
 onBeforeUnmount(() => {
+	window.removeEventListener('storage', onAccountStorageChange);
 	props.signal.removeEventListener('abort', deactivate);
 	deactivate();
 	// 已发送请求仍需广播真实结果，等串行任务结束后再释放频道。

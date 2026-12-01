@@ -90,10 +90,6 @@ defineExpose({
 
 	.note {
 		position: relative;
-
-		&:active {
-			background: color-mix(in srgb, var(--MI_THEME-panelHighlight) 72%, var(--MI_THEME-panel));
-		}
 	}
 }
 

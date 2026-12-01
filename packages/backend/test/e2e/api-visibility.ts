@@ -10,6 +10,7 @@ import { describe, beforeAll, beforeEach, afterAll, test, vi } from 'vitest';
 import { IdService } from '@/core/IdService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { MiNote } from '@/models/Note.js';
+import { MiChannel } from '@/models/Channel.js';
 import { MiPage } from '@/models/Page.js';
 import { MiUser } from '@/models/User.js';
 import type { MiLocalUser } from '@/models/User.js';

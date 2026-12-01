@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<section data-popup-boundary class="_dialogSurface" :class="[$style.dialog, { [$style.drawer]: type === 'drawer' }]" role="dialog" aria-modal="true" :aria-labelledby="`${id}-title`" :aria-busy="busy">
 		<header :class="$style.header">
 			<h2 :id="`${id}-title`" :class="$style.dialogTitle"><i class="ti ti-notes" aria-hidden="true"></i> {{ i18n.ts._article.drafts }}</h2>
-			<button type="button" class="_button" :class="$style.closeButton" :disabled="busy" :aria-label="i18n.ts.close" @click="requestClose"><i class="ti ti-x" aria-hidden="true"></i></button>
+			<MkCloseButton :class="$style.closeButton" :disabled="busy" @click="requestClose"/>
 		</header>
 		<div :class="$style.body">
 			<div class="_tabList" :class="$style.tabs" role="tablist" :aria-label="i18n.ts._article.drafts">
@@ -68,6 +68,7 @@ import type { entities } from 'misskey-js';
 import type { StoredArticleDraft } from '@/utility/article-drafts.js';
 import MkModal from '@/components/MkModal.vue';
 import MkButton from '@/components/MkButton.vue';
+import MkCloseButton from '@/components/MkCloseButton.vue';
 import { i18n } from '@/i18n.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { prefer } from '@/preferences.js';
@@ -160,12 +161,8 @@ defineExpose({ close });
 }
 
 .closeButton {
-	display: grid;
-	place-items: center;
 	width: 36px;
 	height: 36px;
-	border-radius: var(--MI-cardRadius);
-	&:hover { background: var(--MI_THEME-buttonHoverBg); }
 }
 
 .body {
@@ -183,13 +180,12 @@ defineExpose({ close });
 
 .tab {
 	padding: 12px 0;
-	color: var(--MI_THEME-fgTransparentWeak);
+	color: var(--MI_THEME-fg);
 	font-weight: 600;
 }
 
 .activeTab {
 	--MI-tabUnderlineOpacity: 1;
-	color: var(--MI-dialogInk);
 }
 
 .cloudPanel {

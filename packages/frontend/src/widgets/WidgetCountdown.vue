@@ -44,8 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</template>
 		<div v-else :class="$style.empty">
-			<i class="ti ti-calendar-time" :class="$style.emptyIcon"></i>
-			<p>{{ i18n.ts._widgetCountdown.empty }}</p>
+			<p class="_emptyStateText">{{ i18n.ts._widgetCountdown.empty }}</p>
 			<MkButton small primary @click="editCountdown">{{ i18n.ts._widgetCountdown.set }}</MkButton>
 		</div>
 	</div>
@@ -261,18 +260,6 @@ defineExpose<WidgetComponentExpose>({ name, configure, id: props.widget?.id ?? n
 		margin: 14px 0 18px;
 		color: var(--MI_THEME-fgTransparentWeak);
 	}
-}
-
-.emptyIcon {
-	display: grid;
-	place-items: center;
-	width: 48px;
-	height: 48px;
-	border: var(--MI-dividerWidth) solid color-mix(in srgb, var(--MI_THEME-accent) 20%, var(--MI-dividerColor));
-	border-radius: var(--MI-radius);
-	font-size: 1.7em;
-	color: var(--MI_THEME-accent);
-	background: color-mix(in srgb, var(--MI_THEME-accent) 8%, var(--MI_THEME-panel));
 }
 
 .finished {

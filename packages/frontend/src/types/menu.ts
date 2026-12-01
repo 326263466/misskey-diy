@@ -98,6 +98,8 @@ export interface MenuRadioOption extends MenuBase {
 	action: MenuAction;
 	active?: boolean | ComputedRef<boolean>;
 	hidden?: boolean | ComputedRef<boolean>;
+	disabled?: MaybeRef<boolean>;
+	closeOnSelect?: boolean;
 }
 
 export interface MenuComponent<T extends Component = any> extends MenuBase {
@@ -108,6 +110,7 @@ export interface MenuComponent<T extends Component = any> extends MenuBase {
 
 export interface MenuParent extends TextMenuBase {
 	type: 'parent';
+	disabled?: MaybeRef<boolean>;
 	truncateCaption?: boolean;
 	children: MenuItem[] | (() => Promise<MenuItem[]> | MenuItem[]);
 }

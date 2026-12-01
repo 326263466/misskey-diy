@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader contentCard>
 	<template #header-actions>
 		<MkSelect v-model="direction" small :class="$style.filter" :items="directions" :disabled="paginator.fetching.value || busy"><template #label>{{ i18n.ts._transfer.history }}</template></MkSelect>
-		<MkButton small :disabled="paginator.fetching.value || busy" :wait="paginator.fetching.value" :minWait="400" @click="paginator.reload()"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.reload }}</MkButton>
+		<MkButton small :disabled="paginator.fetching.value || busy" :wait="paginator.fetching.value" @click="paginator.reload()"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.reload }}</MkButton>
 		<MkButton small :disabled="transferDialogOpen" aria-haspopup="dialog" @click="createTransfer"><i class="ti ti-arrows-exchange" aria-hidden="true"></i> {{ i18n.ts._transfer.title }}</MkButton>
 	</template>
 	<section class="_gaps" :class="$style.root">

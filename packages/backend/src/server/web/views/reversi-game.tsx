@@ -30,7 +30,7 @@ export function ReversiGamePage(props: CommonProps<{
 	return (
 		<Layout
 			{...props}
-			title={getPageTitle('/reversi', locales['zh-CN'])}
+			title={getPageTitle('/reversi', locales[props.lang])}
 			desc={description}
 			ogSlot={ogBlock()}
 		>

@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<slot :items="visibleItems" :page="current" :pageSize="pageSize"></slot>
 	<Teleport v-if="active" :to="footerTarget ?? 'body'" :disabled="footerTarget == null">
 	<nav v-if="showPagination && items.length > 0 && pageCount > 1" class="_pagination" :class="[$style.root, { [$style.simple]: simple, [$style.inPageFooter]: footerTarget != null, [$style.start]: align === 'start', [$style.center]: align === 'center' }]" :aria-label="i18n.tsx._comment.page({ page: current })" :aria-busy="busy">
+		<MkLoading v-if="loading" inline em/>
 		<template v-if="!simple">
 			<span :class="$style.total">{{ totalText }}</span>
 			<MkSelect :modelValue="pageSize" :items="sizeItems" :class="$style.size" :disabled="busy" @update:modelValue="changeSize">
@@ -42,6 +43,7 @@ const props = withDefaults(defineProps<{
 	items: T[];
 	total?: number;
 	disabled?: boolean;
+	loading?: boolean;
 	/** 只显示翻页按钮和页码，不显示总数和条数选择。 */
 	simple?: boolean;
 	/** 分页在容器中的水平位置。 */

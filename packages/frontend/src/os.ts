@@ -5,14 +5,14 @@
 
 // TODO: なんでもかんでもos.tsに突っ込むのやめたいのでよしなに分割する
 
-import { markRaw, ref, reactive, defineAsyncComponent, nextTick, computed } from 'vue';
+import { markRaw, ref, reactive, unref, defineAsyncComponent, nextTick, computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { Component, CSSProperties, MaybeRef, Ref } from 'vue';
 import type { ComponentEmit, ComponentProps as CP } from 'vue-component-type-helpers';
 import type { Form, GetFormResultType } from '@/utility/form.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { MenuAlign, MenuSide } from '@/utility/menu-position.js';
-import type { PostFormDialogController, PostFormProps } from '@/types/post-form.js';
+import type { PostFormProps } from '@/types/post-form.js';
 import type { UploaderFeatures } from '@/composables/use-uploader.js';
 import type { MkSelectItem } from '@/components/MkSelect.vue';
 import type { OptionValue } from '@/types/option-value.js';
@@ -24,7 +24,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
 import { isBlockedRelationError } from '@/utility/user-blocking.js';
-import MkPostFormDialog from '@/components/MkPostFormDialog.vue';
+import { timelinePostRequest } from '@/utility/post-composer-session.js';
 import MkWaitingDialog from '@/components/MkWaitingDialog.vue';
 import MkPageWindow from '@/components/MkPageWindow.vue';
 import MkToast from '@/components/MkToast.vue';
@@ -38,6 +38,8 @@ import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
 import { focusParent } from '@/utility/focus.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
 import { deviceKind } from '@/utility/device-kind.js';
+import { popout } from '@/utility/popout.js';
+import { isAdminPresentationAnchor } from '@/admin/context.js';
 import { mainRouter } from '@/router.js';
 
 export const openingWindowsCount = ref(0);
@@ -48,7 +50,7 @@ export const apiWithDialog = (<E extends keyof Misskey.Endpoints>(
 	data: Misskey.Endpoints[E]['req'] & { i?: string | null },
 	token?: string | null | undefined,
 	customErrors?: ApiWithDialogCustomErrors,
-	options?: { toastOnInternalError?: boolean },
+	options?: PopupPresentationOptions & { toastOnInternalError?: boolean },
 ) => {
 	const promise = misskeyApi<void, E>(endpoint, data, token);
 	promiseDialog(promise, null, async (err) => {
@@ -59,11 +61,12 @@ export const apiWithDialog = (<E extends keyof Misskey.Endpoints>(
 			title = i18n.ts.internalServerError;
 			text = i18n.ts.internalServerErrorDescription;
 			if (options?.toastOnInternalError) {
-				toast([title, text].join('\n'), 'error');
+				toast([title, text].join('\n'), 'error', options);
 				return;
 			}
 			const date = new Date().toISOString();
 			const { result } = await actions({
+				admin: options?.admin,
 				type: 'error',
 				title,
 				text,
@@ -103,7 +106,7 @@ export const apiWithDialog = (<E extends keyof Misskey.Endpoints>(
 			title = customErrors[err.id].title;
 			text = customErrors[err.id].text;
 		}
-		toast([title, text].filter(Boolean).join('\n'), 'error');
+		toast([title, text].filter(Boolean).join('\n'), 'error', options);
 	});
 
 	return promise;
@@ -114,6 +117,7 @@ export function promiseDialog<T extends Promise<any>>(
 	onSuccess?: ((res: Awaited<T>) => void) | null,
 	onFailure?: ((err: Misskey.api.APIError) => void) | null,
 	text?: string,
+	presentation?: PromiseDialogOptions,
 ): T {
 	const showing = ref(true);
 
@@ -126,6 +130,7 @@ export function promiseDialog<T extends Promise<any>>(
 			onFailure(err);
 		} else if (!isAccountSessionErrorHandled(err)) {
 			alert({
+				admin: presentation?.admin,
 				type: 'error',
 				text: err,
 			});
@@ -137,16 +142,21 @@ export function promiseDialog<T extends Promise<any>>(
 			success: false,
 			showing: showing,
 			text: text,
+			loadingVariant: presentation?.loadingVariant ?? 'bars',
 		}, {
 			closed: () => dispose(),
-		});
+		}, { admin: presentation?.admin });
 	}
 
 	return promise;
 }
 
 let popupIdCount = 0;
+export type PopupPresentationOptions = { admin?: boolean };
+export type PromiseDialogOptions = PopupPresentationOptions & { loadingVariant?: 'bars' | 'spinner' };
+
 export const popups = ref<{
+	admin: boolean;
 	id: number;
 	component: Component;
 	props: Record<string, any>;
@@ -195,6 +205,7 @@ export function popup<T extends Component>(
 	component: T,
 	props: ComponentProps<T>,
 	events: Partial<ComponentEmitsObject<T>> = {},
+	presentation: PopupPresentationOptions = {},
 ): { dispose: () => void } {
 	markRaw(component);
 
@@ -205,6 +216,7 @@ export function popup<T extends Component>(
 		});
 	};
 	const state = {
+		admin: presentation.admin ?? isAdminPresentationAnchor('anchorElement' in props ? unref(props.anchorElement) : undefined),
 		component,
 		props,
 		events,
@@ -223,50 +235,66 @@ export async function popupAsyncWithDialog<T extends Component>(
 	props: ComponentProps<T>,
 	events: Partial<ComponentEmitsObject<T>> = {},
 	signal?: AbortSignal,
+	presentation: PopupPresentationOptions = {},
 ): Promise<{ dispose: () => void }> {
 	signal?.throwIfAborted();
+	const admin = presentation.admin ?? isAdminPresentationAnchor('anchorElement' in props ? unref(props.anchorElement) : undefined);
 	let component: T;
-	let closeWaiting = () => { };
-
-	const timer = window.setTimeout(() => {
-		closeWaiting = waiting();
-	}, 100); // コンポーネントがキャッシュされている場合にもwaitingが表示されて画面がちらつくのを防止するためにラグを追加
-	const stopWaiting = () => { window.clearTimeout(timer); closeWaiting(); };
-	signal?.addEventListener('abort', stopWaiting, { once: true });
+	const stopWaiting = waiting({ admin });
+	const onAbort = () => stopWaiting();
+	signal?.addEventListener('abort', onAbort, { once: true });
 
 	try {
 		component = await componentFetching;
 		signal?.throwIfAborted();
 	} catch (err) {
 		if (!signal?.aborted) alert({
+			admin,
 			type: 'error',
 			title: i18n.ts.somethingHappened,
 			text: 'CODE: ASYNC_COMP_LOAD_FAIL',
 		});
 		throw err;
 	} finally {
-		signal?.removeEventListener('abort', stopWaiting);
+		signal?.removeEventListener('abort', onAbort);
 		stopWaiting();
 	}
 
-	return popup(component, props, events);
+	return popup(component, props, events, { admin });
 }
 
-export function pageWindow(path: string, options?: { plainCanvas?: boolean }) {
-	if (!mainRouter.checkBeforeNavigate(path)) return;
+export function pageWindow(path: string, options?: { plainCanvas?: boolean }, sourceRouter = mainRouter) {
 	if (deviceKind === 'smartphone' || window.innerWidth <= 500) {
 		mainRouter.pushByPath(path, 'forcePage');
 		return;
 	}
-	const { dispose } = popup(MkPageWindow, {
-		initialPath: path,
-		plainCanvas: options?.plainCanvas,
-	}, {
-		closed: () => dispose(),
+	sourceRouter.withEntryPermission(path, documentPath => {
+		if (documentPath) {
+			void openBrowserWindow(documentPath);
+			return;
+		}
+		const { dispose } = popup(MkPageWindow, {
+			initialPath: path,
+			plainCanvas: options?.plainCanvas,
+		}, {
+			closed: () => dispose(),
+		});
 	});
 }
 
-function showToast(message: string, status: 'info' | 'success' | 'warning' | 'error', onClosed?: () => void): { dispose: () => void } {
+export async function openBrowserWindow(path: string, popoutFrom?: HTMLElement): Promise<boolean> {
+	// Restore user activation when a slow permission check outlives the original click.
+	if (navigator.userActivation?.isActive === false) {
+		const action = popoutFrom ? i18n.ts.popout : i18n.ts.openInNewTab;
+		const { canceled } = await confirm({ type: 'question', text: action, okText: action });
+		if (canceled) return false;
+	}
+	if (popoutFrom) popout(path, popoutFrom);
+	else window.open(path, '_blank', 'noopener');
+	return true;
+}
+
+function showToast(message: string, status: 'info' | 'success' | 'warning' | 'error', onClosed?: () => void, presentation?: PopupPresentationOptions): { dispose: () => void } {
 	const previousToasts = popups.value.filter(item => item.component === MkToast);
 	popups.value = popups.value.filter(item => item.component !== MkToast);
 	for (const previous of previousToasts) previous.events.closed?.();
@@ -276,7 +304,7 @@ function showToast(message: string, status: 'info' | 'success' | 'warning' | 'er
 		status,
 	}, {
 		closed: close,
-	});
+	}, presentation);
 
 	function close(): void {
 		if (closed) return;
@@ -288,11 +316,12 @@ function showToast(message: string, status: 'info' | 'success' | 'warning' | 'er
 	return { dispose: close };
 }
 
-export function toast(message: string, status: 'info' | 'success' | 'warning' | 'error' = 'info') {
-	return showToast(message, status);
+export function toast(message: string, status: 'info' | 'success' | 'warning' | 'error' = 'info', presentation?: PopupPresentationOptions) {
+	return showToast(message, status, undefined, presentation);
 }
 
 export function alert(props: {
+	admin?: boolean;
 	closeOnBackdrop?: boolean;
 	type?: 'error' | 'info' | 'success' | 'warning' | 'waiting' | 'question';
 	title?: string;
@@ -310,6 +339,8 @@ export function alert(props: {
 }
 
 export function confirm(props: {
+	admin?: boolean;
+	compact?: boolean;
 	closeOnBackdrop?: boolean;
 	useHistory?: boolean;
 	type: 'error' | 'info' | 'success' | 'warning' | 'waiting' | 'question';
@@ -339,6 +370,7 @@ type ActionsAction = {
 };
 
 export function actions<const T extends ActionsAction[]>(props: {
+	admin?: boolean;
 	closeOnBackdrop?: boolean;
 	type: 'error' | 'info' | 'success' | 'warning' | 'waiting' | 'question';
 	title?: string;
@@ -367,6 +399,7 @@ export function actions<const T extends ActionsAction[]>(props: {
 
 // default が指定されていたら result は null になり得ないことを保証する overload function
 export function inputText(props: {
+	admin?: boolean;
 	closeOnBackdrop?: boolean;
 	type?: 'text' | 'email' | 'password' | 'url' | 'search';
 	title?: string;
@@ -379,6 +412,7 @@ export function inputText(props: {
 }): Promise<MkDialogReturnType<string>>;
 // min lengthが指定されてたら result は null になり得ないことを保証する overload function
 export function inputText(props: {
+	admin?: boolean;
 	closeOnBackdrop?: boolean;
 	type?: 'text' | 'email' | 'password' | 'url' | 'search';
 	title?: string;
@@ -390,6 +424,7 @@ export function inputText(props: {
 	maxLength?: number;
 }): Promise<MkDialogReturnType<string>>;
 export function inputText(props: {
+	admin?: boolean;
 	closeOnBackdrop?: boolean;
 	type?: 'text' | 'email' | 'password' | 'url' | 'search';
 	title?: string;
@@ -401,6 +436,7 @@ export function inputText(props: {
 	maxLength?: number;
 }): Promise<MkDialogReturnType<string | null>>;
 export function inputText(props: {
+	admin?: boolean;
 	closeOnBackdrop?: boolean;
 	type?: 'text' | 'email' | 'password' | 'url' | 'search';
 	title?: string;
@@ -413,6 +449,7 @@ export function inputText(props: {
 }): Promise<MkDialogReturnType<string | null>> {
 	return new Promise(resolve => {
 		const { dispose } = popup(MkDialog, {
+			admin: props.admin,
 			closeOnBackdrop: props.closeOnBackdrop,
 			title: props.title,
 			text: props.text,
@@ -435,6 +472,7 @@ export function inputText(props: {
 
 // default が指定されていたら result は null になり得ないことを保証する overload function
 export function inputNumber(props: {
+	admin?: boolean;
 	closeOnBackdrop?: boolean;
 	title?: string;
 	text?: string;
@@ -443,6 +481,7 @@ export function inputNumber(props: {
 	default: number;
 }): Promise<MkDialogReturnType<number>>;
 export function inputNumber(props: {
+	admin?: boolean;
 	closeOnBackdrop?: boolean;
 	title?: string;
 	text?: string;
@@ -451,6 +490,7 @@ export function inputNumber(props: {
 	default?: number | null;
 }): Promise<MkDialogReturnType<number | null>>;
 export function inputNumber(props: {
+	admin?: boolean;
 	closeOnBackdrop?: boolean;
 	title?: string;
 	text?: string;
@@ -460,6 +500,7 @@ export function inputNumber(props: {
 }): Promise<MkDialogReturnType<number | null>> {
 	return new Promise(resolve => {
 		const { dispose } = popup(MkDialog, {
+			admin: props.admin,
 			closeOnBackdrop: props.closeOnBackdrop,
 			title: props.title,
 			text: props.text,
@@ -479,6 +520,7 @@ export function inputNumber(props: {
 }
 
 export function inputDatetime(props: {
+	admin?: boolean;
 	closeOnBackdrop?: boolean;
 	title?: string;
 	text?: string;
@@ -487,6 +529,7 @@ export function inputDatetime(props: {
 }): Promise<MkDialogReturnType<Date>> {
 	return new Promise(resolve => {
 		const { dispose } = popup(MkDialog, {
+			admin: props.admin,
 			closeOnBackdrop: props.closeOnBackdrop,
 			title: props.title,
 			text: props.text,
@@ -520,6 +563,7 @@ export function authenticateDialog(): Promise<{
 }
 
 export function select<C extends OptionValue, D extends C | null = null>(props: {
+	admin?: boolean;
 	closeOnBackdrop?: boolean;
 	title?: string;
 	text?: string;
@@ -528,6 +572,7 @@ export function select<C extends OptionValue, D extends C | null = null>(props: 
 }): Promise<MkDialogReturnType<Exclude<D, undefined> extends null ? C | null : C>> {
 	return new Promise(resolve => {
 		const { dispose } = popup(MkDialog, {
+			admin: props.admin,
 			closeOnBackdrop: props.closeOnBackdrop,
 			title: props.title,
 			text: props.text,
@@ -545,13 +590,13 @@ export function select<C extends OptionValue, D extends C | null = null>(props: 
 }
 
 // 成功反馈统一用 toast，不再弹出需等待关闭的对勾弹窗；调用方应尽量传入说明结果的文案。
-export function success(message: string = i18n.ts.operationSucceeded): Promise<void> {
+export function success(message: string = i18n.ts.operationSucceeded, presentation?: PopupPresentationOptions): Promise<void> {
 	return new Promise(resolve => {
-		showToast(message, 'success', resolve);
+		showToast(message, 'success', resolve, presentation);
 	});
 }
 
-export function waiting(options: { text?: string } = {}) {
+export function waiting(options: { text?: string; admin?: boolean } = {}) {
 	window.document.body.setAttribute('inert', 'true');
 
 	const showing = ref(true);
@@ -578,28 +623,29 @@ export function waiting(options: { text?: string } = {}) {
 			window.document.body.removeAttribute('inert');
 			dispose();
 		},
-	});
+	}, { admin: options.admin });
 
 	return done;
 }
 
-export function form<F extends Form>(title: string, f: F, options: { closeOnBackdrop?: boolean } = {}): Promise<{ canceled: true, result?: undefined } | { canceled?: false, result: GetFormResultType<F> }> {
+export function form<F extends Form>(title: string, f: F, options: { closeOnBackdrop?: boolean; admin?: boolean } = {}): Promise<{ canceled: true, result?: undefined } | { canceled?: false, result: GetFormResultType<F> }> {
+	const { admin, ...formOptions } = options;
 	return new Promise(resolve => {
-		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkFormDialog.vue')), { title, form: f, ...options }, {
+		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkFormDialog.vue')), { title, form: f, ...formOptions }, {
 			done: result => {
 				resolve(result as { canceled?: false, result: GetFormResultType<F> });
 			},
 			closed: () => dispose(),
-		});
+		}, { admin });
 	});
 }
 
-type SelectUserOptions = { title?: string; includeSelf?: boolean; localOnly?: boolean; excludeUserIds?: string[]; candidates?: Misskey.entities.UserLite[] };
+type SelectUserOptions = { admin?: boolean; title?: string; includeSelf?: boolean; localOnly?: boolean; excludeUserIds?: string[]; candidates?: Misskey.entities.UserLite[] };
 
 export function selectUser(opts: SelectUserOptions & { requireDetails: true; signal?: AbortSignal }): Promise<Misskey.entities.UserDetailed | null>;
 export function selectUser(opts?: SelectUserOptions & { requireDetails?: false; signal?: AbortSignal }): Promise<Misskey.entities.UserLite | null>;
 export async function selectUser(opts: SelectUserOptions & { requireDetails?: boolean; signal?: AbortSignal } = {}): Promise<Misskey.entities.UserLite | null> {
-	const { signal, ...dialogProps } = opts;
+	const { signal, admin, ...dialogProps } = opts;
 	if (signal?.aborted) return null;
 	return new Promise(resolve => {
 		let settled = false;
@@ -607,7 +653,7 @@ export async function selectUser(opts: SelectUserOptions & { requireDetails?: bo
 			ok: user => finish(user),
 			cancel: () => finish(null),
 			closed: () => { finish(null); dispose(); },
-		});
+		}, { admin });
 
 		function finish(user: Misskey.entities.UserLite | null) {
 			if (settled) return;
@@ -623,12 +669,13 @@ export async function selectUser(opts: SelectUserOptions & { requireDetails?: bo
 	});
 }
 
-export async function selectRole(params: ComponentProps<typeof MkRoleSelectDialog_TypeReferenceOnly>): Promise<
+export async function selectRole(params: ComponentProps<typeof MkRoleSelectDialog_TypeReferenceOnly> & PopupPresentationOptions): Promise<
 	{ canceled: true; result: undefined; } |
 	{ canceled: false; result: Misskey.entities.Role[] }
 > {
+	const { admin, ...dialogProps } = params;
 	return new Promise((resolve) => {
-		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkRoleSelectDialog.vue')), params, {
+		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkRoleSelectDialog.vue')), dialogProps, {
 			done: roles => {
 				resolve({ canceled: false, result: roles });
 			},
@@ -636,7 +683,7 @@ export async function selectRole(params: ComponentProps<typeof MkRoleSelectDialo
 				resolve({ canceled: true, result: undefined });
 			},
 			closed: () => dispose(),
-		});
+		}, { admin });
 	});
 }
 
@@ -671,6 +718,7 @@ export async function cropImageFile<F extends File | Blob>(imageFile: F, options
 }
 
 export function popupMenu(items: (MenuItem | null)[], anchorElement?: HTMLElement | EventTarget | null, options?: {
+	admin?: boolean;
 	align?: string;
 	anchorAlign?: MenuAlign;
 	placement?: MenuSide;
@@ -691,6 +739,7 @@ export function popupMenu(items: (MenuItem | null)[], anchorElement?: HTMLElemen
 		anchorElement = null;
 	}
 
+	const admin = options?.admin ?? isAdminPresentationAnchor(anchorElement);
 	let returnFocusTo = getHTMLElementOrNull(anchorElement) ?? getHTMLElementOrNull(window.document.activeElement);
 	return new Promise(resolve => nextTick(() => {
 		if (options?.closeRequested?.value) {
@@ -733,7 +782,7 @@ export function popupMenu(items: (MenuItem | null)[], anchorElement?: HTMLElemen
 			click: (event?: MouseEvent) => {
 				if (event) options?.onBackdropClick?.(event);
 			},
-		});
+		}, { admin });
 	}));
 }
 
@@ -746,7 +795,7 @@ function closeOtherMenus() {
 	for (const close of [...openMenuClosers]) close();
 }
 
-export function contextMenu(items: MenuItem[], ev: PointerEvent): Promise<void> {
+export function contextMenu(items: MenuItem[], ev: PointerEvent, presentation?: PopupPresentationOptions): Promise<void> {
 	closeOtherMenus();
 
 	if (
@@ -756,6 +805,7 @@ export function contextMenu(items: MenuItem[], ev: PointerEvent): Promise<void> 
 		return Promise.resolve();
 	}
 
+	const admin = presentation?.admin ?? isAdminPresentationAnchor(ev.target);
 	let returnFocusTo = getHTMLElementOrNull(ev.currentTarget ?? ev.target) ?? getHTMLElementOrNull(window.document.activeElement);
 	ev.preventDefault();
 	return new Promise(resolve => {
@@ -781,18 +831,10 @@ export function contextMenu(items: MenuItem[], ev: PointerEvent): Promise<void> 
 				ev,
 			}, {
 				closed: (restoreFocus) => close(restoreFocus),
-			}));
+			}, { admin }));
 		});
 	});
 }
-
-type PostFormSession = {
-	key: string;
-	ready: Promise<PostFormDialogController>;
-	closed: Promise<void>;
-};
-let postFormSession: PostFormSession | undefined;
-let openingPostForm = Promise.resolve();
 
 export async function post(props: PostFormProps = {}): Promise<void> {
 	const isLoggedIn = await pleaseLogin({
@@ -808,46 +850,9 @@ export async function post(props: PostFormProps = {}): Promise<void> {
 	if (!isLoggedIn) return;
 
 	showMovedDialog();
-	let session: PostFormSession | undefined;
-	const opening = openingPostForm.then(async () => {
-		const { resumeDraft: _draft, initialMinimized: _minimized, ...context } = props;
-		const key = JSON.stringify(Object.entries(context)
-			.filter(([name, value]) => value != null && name !== 'autofocus' && name !== 'fixed' && !(name === 'instant' && value === false))
-			.sort(([left], [right]) => left.localeCompare(right)));
-		if (postFormSession) {
-			const existing = postFormSession;
-			const controller = await existing.ready;
-			controller.restore();
-			if (existing.key === key || Object.values(props).every(value => value == null)) {
-				session = existing;
-				return;
-			}
-			if (!await controller.close()) {
-				session = existing;
-				return;
-			}
-			await existing.closed;
-		}
-		let resolveReady!: (controller: PostFormDialogController) => void;
-		let resolveClosed!: () => void;
-		const current: PostFormSession = {
-			key,
-			ready: new Promise(resolve => { resolveReady = resolve; }),
-			closed: new Promise(resolve => { resolveClosed = resolve; }),
-		};
-		postFormSession = session = current;
-		const { dispose } = popup(MkPostFormDialog, props, {
-			ready: resolveReady,
-			closed: () => {
-				if (postFormSession === current) postFormSession = undefined;
-				dispose();
-				resolveClosed();
-			},
-		});
-	});
-	openingPostForm = opening.catch(() => {});
-	await opening;
-	return session?.closed;
+	const request = () => { timelinePostRequest.value = { ...props }; };
+	if (mainRouter.currentRoute.value.path === '/timeline') request();
+	else mainRouter.pushByPath('/timeline', 'forcePage', request);
 }
 
 /*

@@ -73,7 +73,6 @@ async function create() {
 	if (canceled) return;
 
 	await os.apiWithDialog('clips/create', result);
-	os.toast(i18n.ts.created, 'success');
 
 	clipsCache.delete();
 

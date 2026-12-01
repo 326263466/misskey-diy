@@ -4,12 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkContainer :showHeader="widgetProps.showHeader" data-testid="mkw-trends" class="mkw-trends">
+<MkContainer thin :showHeader="widgetProps.showHeader" data-testid="mkw-trends" class="mkw-trends">
 	<template #header>{{ i18n.ts._widgets.trends }}</template>
 
 	<div class="wbrkwala" :class="{ _panelPadding: stats.length > 0 }">
 		<TransitionGroup v-if="stats.length > 0" tag="div" :name="prefer.s.animation ? 'chart' : ''" class="tags">
-			<MkA v-for="(stat, index) in stats" :key="stat.tag" class="row" :class="{ top: index < 3 }" :to="`/tags/${ encodeURIComponent(stat.tag) }`" :title="stat.tag">
+			<MkA v-for="(stat, index) in stats" :key="stat.tag" class="row" :class="{ top: index < 3 }" :to="`/tags/${ encodeURIComponent(stat.tag) }`">
 				<span class="rank" aria-hidden="true">{{ index + 1 }}</span>
 				<div class="tag">
 					<span class="tagName">#{{ stat.tag }}</span>
@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</TransitionGroup>
 		<MkLoading v-else-if="fetching"/>
 		<MkError v-else-if="loadFailed" @retry="load"/>
-		<MkResult v-else type="empty"/>
+		<p v-else class="_cardEmpty">{{ i18n.ts.nothing }}</p>
 	</div>
 </MkContainer>
 </template>

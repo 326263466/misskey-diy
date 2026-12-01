@@ -4,8 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard :actions="adminTableMode ? [] : headerActions" :tabs="headerTabs">
-	<div class="_pageBody">
+<PageWithHeader contentCard :actions="adminTableMode ? [] : headerActions">
+	<div class="_pageBody" :class="$style.root">
 		<div :class="{ _adminPanel: adminTableMode }">
 			<div v-if="adminTableMode" class="_adminToolbar">
 				<MkButton small primary @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</MkButton>
@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div :class="$style.decorationName"><MkCondensedLine :minScale="0.5">{{ avatarDecoration.name }}</MkCondensedLine></div>
 							<MkAvatar style="width: 60px; height: 60px;" :user="$i" :decorations="[{ url: avatarDecoration.url, scale: avatarDecoration.scale }]" forceShowDecoration/>
 							<template v-if="adminTableMode">
-								<p v-if="avatarDecoration.description" :class="$style.description" :title="avatarDecoration.description">{{ avatarDecoration.description }}</p>
+								<p v-if="avatarDecoration.description" :class="$style.description">{{ avatarDecoration.description }}</p>
 								<div :class="$style.details">
 									<span>{{ i18n.ts._avatarDecoration.scale }}: {{ Math.round(avatarDecoration.scale * 100) }}%</span>
 									<span>{{ i18n.ts.availableRoles }}: {{ avatarDecoration.roleIdsThatCanBeUsedThisDecoration.length || i18n.ts.all }}</span>
@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, inject, onBeforeUnmount, shallowRef } from 'vue';
+import { ref, computed, onBeforeUnmount, shallowRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { ensureSignin } from '@/i.js';
 import * as os from '@/os.js';
@@ -54,12 +54,13 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkFoldableSection from '@/components/MkFoldableSection.vue';
+import { useAdminPresentation } from '@/admin/context.js';
 import MkButton from '@/components/MkButton.vue';
 import MkPaginationBar from '@/components/MkPaginationBar.vue';
 import { groupAvatarDecorations } from '@/utility/group-avatar-decorations.js';
 
 const $i = ensureSignin();
-const adminTableMode = inject('adminTableMode', false);
+const adminTableMode = useAdminPresentation();
 
 const avatarDecorations = shallowRef<Misskey.entities.AdminAvatarDecorationsListResponse>([]);
 const groupedDecorations = computed(() => groupAvatarDecorations(avatarDecorations.value));
@@ -88,7 +89,6 @@ async function load() {
 void load();
 onBeforeUnmount(() => { disposed = true; });
 
-// 编辑窗口不是模态的，同时只允许打开一个，避免多个窗口改同一列表。
 let editorOpen = false;
 
 async function openEditor(props: { avatarDecoration?: Misskey.entities.AdminAvatarDecorationsListResponse[number] }, done: (result: { deleted?: boolean; updated?: any; created?: any }) => void) {
@@ -106,7 +106,7 @@ async function openEditor(props: { avatarDecoration?: Misskey.entities.AdminAvat
 				dispose();
 				editorOpen = false;
 			},
-		});
+		}, undefined, { admin: adminTableMode.value });
 	} catch {
 		editorOpen = false;
 	}
@@ -137,8 +137,6 @@ const headerActions = computed(() => [{
 	handler: add,
 }]);
 
-const headerTabs = computed(() => []);
-
 definePage(() => ({
 	title: i18n.ts.avatarDecorations,
 	icon: 'ti ti-sparkles',
@@ -146,6 +144,11 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.root {
+	// 分类和装饰网格沿用外层卡片的留白。
+	--MI-formGroupInset: 0px;
+}
+
 .decorations {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));

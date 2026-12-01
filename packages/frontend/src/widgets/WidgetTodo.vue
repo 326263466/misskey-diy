@@ -107,7 +107,7 @@ defineExpose<WidgetComponentExpose>({ name, configure, id: props.widget?.id ?? n
 
 .empty {
 	margin: 20px 0 0;
-	font-size: 0.9em;
+	font-size: var(--MI-emptyStateFontSize);
 	text-align: center;
 	color: var(--MI_THEME-fgTransparentWeak);
 }

@@ -4,10 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="modal" :preferType="'dialog'" :zPriority="'high'" :closeOnBackdrop="success" @click="success && done()" @esc="success && done()" @closed="emit('closed')">
+<MkModal ref="modal" preferType="dialog" zPriority="high" instant :closeOnBackdrop="success" @click="success && done()" @esc="success && done()" @closed="emit('closed')">
 	<div :class="[$style.root, { _dialogSurface: !!text || success, [$style.iconOnly]: !text || success, [$style.spinnerOnly]: !text && !success }]">
 		<i v-if="success" :class="[$style.icon, $style.success]" class="ti ti-check"></i>
-		<MkLoading v-else :class="$style.waiting" em :colored="!!text"/>
+		<MkLoading v-else :class="$style.waiting" em :colored="!!text" :variant="loadingVariant"/>
 		<div v-if="text && !success" :class="$style.text">{{ text }}<MkEllipsis/></div>
 	</div>
 </MkModal>
@@ -19,11 +19,14 @@ import MkModal from '@/components/MkModal.vue';
 
 const modal = useTemplateRef('modal');
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	success: boolean;
 	showing: boolean;
 	text?: string | null;
-}>();
+	loadingVariant?: 'bars' | 'spinner';
+}>(), {
+	loadingVariant: 'bars',
+});
 
 const emit = defineEmits<{
 	(ev: 'done'): void;
@@ -35,9 +38,9 @@ function done() {
 	modal.value?.close();
 }
 
-watch(() => props.showing, () => {
-	if (!props.showing) done();
-});
+watch([() => props.showing, modal], ([showing, dialog]) => {
+	if (!showing && dialog) done();
+}, { flush: 'post' });
 </script>
 
 <style lang="scss" module>

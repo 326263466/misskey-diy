@@ -3,13 +3,14 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import type { ComputedRef, Ref, ShallowRef } from 'vue';
 import type * as Misskey from 'misskey-js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { deepEqual } from '@/utility/deep-equal.js';
 
 export type PageResponse<T> = { items: T[]; total: number; page: number; pageSize: number };
+type PageRequest = 'reload' | 'page' | 'append';
 export type PagedEndpoint = {
 	[E in keyof Misskey.Endpoints]: Misskey.Endpoints[E]['res'] extends PageResponse<unknown> ? E : never
 }[keyof Misskey.Endpoints];
@@ -22,6 +23,7 @@ export interface IPagedPaginator<T = unknown> {
 	page: Ref<number>;
 	pageSize: Ref<number>;
 	fetching: Ref<boolean>;
+	pendingAction?: Readonly<Ref<PageRequest | null>>;
 	error: Ref<boolean>;
 	refreshError?: Ref<boolean>;
 	loadMoreError: Ref<boolean>;
@@ -33,7 +35,7 @@ export interface IPagedPaginator<T = unknown> {
 	setPage(page: number): Promise<void>;
 	setPageSize(pageSize: number): Promise<void>;
 	loadMore(): Promise<void>;
-	invalidate(): void;
+	invalidate(options?: { preserveState?: boolean }): void;
 }
 
 export class PagedPaginator<E extends PagedEndpoint> implements IPagedPaginator<Misskey.Endpoints[E]['res']['items'][number]> {
@@ -43,7 +45,8 @@ export class PagedPaginator<E extends PagedEndpoint> implements IPagedPaginator<
 	public total = ref<number | null>(null);
 	public page = ref(1);
 	public pageSize: Ref<number>;
-	public fetching = ref(false);
+	public pendingAction = ref<PageRequest | null>(null);
+	public fetching = computed(() => this.pendingAction.value !== null);
 	public error = ref(false);
 	public refreshError = ref(false);
 	public loadMoreError = ref(false);
@@ -55,7 +58,7 @@ export class PagedPaginator<E extends PagedEndpoint> implements IPagedPaginator<
 	private revision = 0;
 	private controller: AbortController | null = null;
 	private appended = false;
-	private failedPage: number | null = null;
+	private failedRequest: { page: number; pageSize: number } | null = null;
 	private getErrorMessage: (error: unknown) => string | null;
 
 	constructor(private endpoint: E, options: {
@@ -78,11 +81,15 @@ export class PagedPaginator<E extends PagedEndpoint> implements IPagedPaginator<
 		this.invalidate = this.invalidate.bind(this);
 	}
 
-	private async fetch(page: number, append = false) {
+	protected fetchPage(params: Misskey.Endpoints[E]['req'] & { page: number; pageSize: number; i?: string | null }, signal: AbortSignal) {
+		return misskeyApi<Misskey.Endpoints[E]['res'], E, Misskey.Endpoints[E]['req'], Misskey.Endpoints[E]['res']>(this.endpoint, params, undefined, signal);
+	}
+
+	private async fetch(page: number, action: PageRequest, pageSize = this.pageSize.value) {
 		this.controller?.abort();
 		this.controller = new AbortController();
 		const revision = ++this.revision;
-		this.fetching.value = true;
+		this.pendingAction.value = action;
 		this.error.value = false;
 		this.refreshError.value = false;
 		this.loadMoreError.value = false;
@@ -96,13 +103,13 @@ export class PagedPaginator<E extends PagedEndpoint> implements IPagedPaginator<
 					date: this.controls.date.value == null ? undefined : new Date(this.controls.date.value).setDate(new Date(this.controls.date.value).getDate() + 1),
 				} : {}),
 				page,
-				pageSize: this.pageSize.value,
-			} as Misskey.Endpoints[E]['req'] & { i?: string | null };
-			const result = await misskeyApi<Misskey.Endpoints[E]['res'], E, Misskey.Endpoints[E]['req'], Misskey.Endpoints[E]['res']>(this.endpoint, params, undefined, this.controller.signal);
+				pageSize,
+			} as Misskey.Endpoints[E]['req'] & { page: number; pageSize: number };
+			const result = await this.fetchPage(params, this.controller.signal);
 			if (revision !== this.revision) return;
-			this.failedPage = null;
+			this.failedRequest = null;
 			this.response.value = result;
-			if (append) {
+			if (action === 'append') {
 				// 列表变化可能使页边界前移；已显示的记录不重复追加。
 				if (result.page === page) {
 					const ids = new Set(this.items.value.flatMap((item: Misskey.Endpoints[E]['res']['items'][number]) => typeof item === 'object' && item != null && 'id' in item ? [item.id] : []));
@@ -127,27 +134,27 @@ export class PagedPaginator<E extends PagedEndpoint> implements IPagedPaginator<
 			this.hasMore.value = result.items.length > 0 && result.page * result.pageSize < result.total;
 		} catch (error) {
 			if (revision === this.revision) {
-				if (append) this.loadMoreError.value = true;
+				if (action === 'append') this.loadMoreError.value = true;
 				else {
 					this.error.value = this.items.value.length === 0;
 					this.refreshError.value = !this.error.value;
-					this.failedPage = page;
+					this.failedRequest = { page, pageSize };
 				}
 				this.errorMessage.value = this.getErrorMessage(error);
 			}
 		} finally {
-			if (revision === this.revision) this.fetching.value = false;
+			if (revision === this.revision) this.pendingAction.value = null;
 		}
 	}
 
 	public reload() {
-		const page = this.failedPage ?? (this.appended ? 1 : this.page.value);
-		return this.fetch(page);
+		const page = this.failedRequest?.page ?? (this.appended ? 1 : this.page.value);
+		return this.fetch(page, 'reload', this.failedRequest?.pageSize);
 	}
 
 	public reset() {
 		this.appended = false;
-		this.failedPage = null;
+		this.failedRequest = null;
 		this.page.value = 1;
 		this.items.value = [];
 		this.total.value = null;
@@ -157,23 +164,22 @@ export class PagedPaginator<E extends PagedEndpoint> implements IPagedPaginator<
 	}
 
 	public setPage(page: number) {
-		return this.fetch(page);
+		return this.fetch(page, 'page');
 	}
 
 	public setPageSize(pageSize: number) {
-		this.pageSize.value = pageSize;
-		return this.reset();
+		return this.fetch(1, 'page', pageSize);
 	}
 
 	public async loadMore() {
 		if (this.fetching.value || !this.hasMore.value) return;
 		this.appended = true;
-		await this.fetch(this.page.value + 1, true);
+		await this.fetch(this.page.value + 1, 'append');
 	}
 
-	public invalidate() {
+	public invalidate(options: { preserveState?: boolean } = {}) {
 		this.revision++;
 		this.controller?.abort();
-		this.fetching.value = false;
+		if (!options.preserveState) this.pendingAction.value = null;
 	}
 }

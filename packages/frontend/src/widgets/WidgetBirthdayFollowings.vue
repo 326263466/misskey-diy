@@ -41,7 +41,6 @@ import MkPagination from '@/components/MkPagination.vue';
 import XUser from './WidgetBirthdayFollowings.user.vue';
 import { i18n } from '@/i18n.js';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
-import { useLoadingIndicator } from '@/composables/use-loading-indicator.js';
 
 const name = 'birthdayFollowings';
 
@@ -134,7 +133,7 @@ const birthdayUsersPaginator = markRaw(new PagedPaginator('users/get-following-u
 	}),
 }));
 
-const refreshing = useLoadingIndicator(birthdayUsersPaginator.fetching);
+const refreshing = birthdayUsersPaginator.fetching;
 
 function fetch() {
 	const now = new Date();

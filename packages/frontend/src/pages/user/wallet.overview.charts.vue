@@ -48,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</li>
 			</ul>
 		</div>
-		<p v-else :class="$style.empty">{{ mode === 'income' ? i18n.ts._wallet.noIncome : i18n.ts._wallet.noExpense }}</p>
+		<p v-else class="_emptyStateText" :class="$style.empty">{{ mode === 'income' ? i18n.ts._wallet.noIncome : i18n.ts._wallet.noExpense }}</p>
 	</section>
 </div>
 </template>

@@ -30,7 +30,7 @@ export const paramDef = {
 		articleId: { type: 'string', format: 'misskey:id' },
 		replyId: { type: 'string', format: 'misskey:id', nullable: true, description: 'Omit to list all comments, use null for top-level comments, or an ID for all visible descendants.' },
 		...paginationParams,
-		sort: { type: 'string', enum: ['newest', 'oldest'], default: 'newest' },
+		sort: { type: 'string', enum: ['newest', 'oldest', 'hot'], default: 'newest', description: 'Hot sorts by comment likes, then newest first.' },
 		anchorId: { type: 'string', format: 'misskey:id', description: 'Return the page containing this visible comment. For top-level comments, locate its visible root.' },
 	},
 	required: ['articleId'],

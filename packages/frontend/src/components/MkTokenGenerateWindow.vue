@@ -11,6 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:height="450"
 	autoHeight
 	:withOkButton="true"
+	:okText="i18n.ts.generateAccessToken"
 	:okButtonDisabled="false"
 	:canClose="false"
 	@close="dialog?.close()"

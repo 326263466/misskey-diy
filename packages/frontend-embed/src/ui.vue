@@ -19,11 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:class="$style.routerViewContainer"
 	>
 		<Suspense :timeout="0">
-			<EmNotePage v-if="page === 'notes'" :noteId="contentId"/>
-			<EmUserTimelinePage v-else-if="page === 'user-timeline'" :userId="contentId"/>
-			<EmClipPage v-else-if="page === 'clips'" :clipId="contentId"/>
-			<EmTagPage v-else-if="page === 'tags'" :tag="contentId"/>
-			<XNotFound v-else/>
+			<EmbedContent/>
 			<template #fallback>
 				<EmLoading/>
 			</template>
@@ -33,21 +29,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, shallowRef, onMounted, onUnmounted, inject } from 'vue';
+import { defineAsyncComponent, ref, shallowRef, onMounted, onUnmounted, inject } from 'vue';
 import { postMessageToParentWindow } from '@/post-message.js';
 import { DI } from '@/di.js';
 import { defaultEmbedParams } from '@@/js/embed-page.js';
-import { safeURIDecode } from '@@/js/url.js';
-import EmNotePage from '@/pages/note.vue';
-import EmUserTimelinePage from '@/pages/user-timeline.vue';
-import EmClipPage from '@/pages/clip.vue';
-import EmTagPage from '@/pages/tag.vue';
-import XNotFound from '@/pages/not-found.vue';
+import { fetchCustomEmojis } from '@/custom-emojis.js';
 import EmLoading from '@/components/EmLoading.vue';
 
-const page = window.location.pathname.split('/')[2];
-const contentId = safeURIDecode(window.location.pathname.split('/')[3]);
-if (_DEV_) console.log(page, contentId);
+const EmbedContent = defineAsyncComponent(async () => {
+	const [content] = await Promise.all([
+		import('@/embed-content.vue'),
+		fetchCustomEmojis().catch(() => undefined),
+	]);
+	return content.default;
+});
 
 const embedParams = inject(DI.embedParams, defaultEmbedParams);
 

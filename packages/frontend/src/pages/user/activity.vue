@@ -13,15 +13,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkFoldableSection>
 		<MkFoldableSection class="item">
 			<template #header><i class="ti ti-pencil"></i> {{ i18n.ts._charts.notesIncDec }}</template>
-			<XNotes :user="user" :refreshKey="refreshKey"/>
+			<XChart kind="notes" :user="user" :refreshKey="refreshKey"/>
 		</MkFoldableSection>
 		<MkFoldableSection class="item">
 			<template #header><i class="ti ti-users"></i> {{ i18n.ts._dashboard.followsAndFollowers }}</template>
-			<XFollowing :user="user" :refreshKey="refreshKey"/>
+			<XChart kind="following" :user="user" :refreshKey="refreshKey"/>
 		</MkFoldableSection>
 		<MkFoldableSection v-if="showPv" class="item">
 			<template #header><i class="ti ti-eye" aria-hidden="true"></i> {{ i18n.ts.numberOfProfileView }}</template>
-			<XPv :user="user" :refreshKey="refreshKey"/>
+			<XChart kind="pv" :user="user" :refreshKey="refreshKey"/>
 		</MkFoldableSection>
 	</div>
 </div>
@@ -29,9 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import * as Misskey from 'misskey-js';
-import XPv from './activity.pv.vue';
-import XNotes from './activity.notes.vue';
-import XFollowing from './activity.following.vue';
+import XChart from './activity.chart.vue';
 import MkFoldableSection from '@/components/MkFoldableSection.vue';
 import MkHeatmap from '@/components/MkHeatmap.vue';
 import { i18n } from '@/i18n.js';
@@ -47,6 +45,11 @@ const props = withDefaults(defineProps<{
 </script>
 
 <style lang="scss" module>
+.root {
+	// 活动区沿用外层卡片的留白，折叠内容无需抵消它。
+	--MI-formGroupInset: 0px;
+}
+
 .root .period {
 	margin: 0 0 var(--MI-marginHalf);
 	color: var(--MI_THEME-fgTransparentWeak);

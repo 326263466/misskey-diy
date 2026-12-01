@@ -5,7 +5,7 @@
 
 import { setImmediate } from 'node:timers/promises';
 import * as mfm from 'mfm-js';
-import { In, DataSource, IsNull, LessThan } from 'typeorm';
+import { In, DataSource, IsNull, LessThan, QueryFailedError } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 import * as Redis from 'ioredis';
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
@@ -23,7 +23,7 @@ import type { MiUser, MiLocalUser, MiRemoteUser } from '@/models/User.js';
 import type { IPoll } from '@/models/Poll.js';
 import { MiPoll } from '@/models/Poll.js';
 import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
-import type { MiChannel } from '@/models/Channel.js';
+import { MiChannel } from '@/models/Channel.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
 import { RelayService } from '@/core/RelayService.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
@@ -53,6 +53,7 @@ import { FeaturedService } from '@/core/FeaturedService.js';
 import { FanoutTimelineService, type FanoutTimelineName } from '@/core/FanoutTimelineService.js';
 import { lockNoteReplyAncestors } from '@/misc/note-comments.js';
 import { lockNoteChannels, refreshNoteChannelStats } from '@/misc/note-channel-stats.js';
+import { channelMembershipRequired, getParticipatingChannelIds } from '@/misc/channel-membership.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { UserBlockingService } from '@/core/UserBlockingService.js';
 import { HIDDEN_REPLY_THREAD_PREFIX, getNoteThreadId, isDeletedReply, isOrdinaryReply } from '@/misc/is-reply.js';
@@ -379,7 +380,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 				if (renoteChannel == null) {
 					// リノートしたいノートが書き込まれているチャンネルが無い
 					throw new IdentifiableError('b060f9a6-8909-4080-9e0b-94d9fa6f6a77', 'No such channel');
-				} else if (!renoteChannel.allowRenoteToExternal) {
+				} else if (renoteChannel.listingType !== 'free' || !renoteChannel.allowRenoteToExternal) {
 					// リノート作成のリクエストだが、対象チャンネルがリノート禁止だった場合
 					throw new IdentifiableError('7e435f4a-780d-4cfc-a15a-42519bd6fb67', 'Channel does not allow renote to external');
 				}
@@ -739,14 +740,29 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 		// 投稿を作成
 		try {
-			await this.db.transaction(async transactionalEntityManager => {
+			const persist = async (transactionalEntityManager: EntityManager) => {
 				const ancestors = insert.replyId == null ? [] : await lockNoteReplyAncestors(transactionalEntityManager, insert.replyId);
-				if (insert.replyId != null && !ancestors.some(ancestor => ancestor.id === insert.replyId && !isDeletedReply(ancestor))) {
+				if (insert.replyId != null && !ancestors.some(ancestor => ancestor.id === insert.replyId && !isDeletedReply(ancestor) && ancestor.channelId === data.reply?.channelId)) {
 					throw new IdentifiableError('60142edb-1519-408e-926d-4f108d27bee0', 'No such reply target');
+				}
+				if (insert.renoteId != null) {
+					const source = await transactionalEntityManager.findOne(MiNote, { where: { id: insert.renoteId }, select: { id: true, channelId: true }, lock: { mode: 'pessimistic_read' } });
+					if (!source || source.channelId !== insert.renoteChannelId) throw new IdentifiableError('7e435f4a-780d-4cfc-a15a-42519bd6fb67', 'Renote target changed');
 				}
 				// 作者锁在帖子锁之后取得，与整树删除的计数回算保持一致。
 				await this.incNotesCountOfUser(transactionalEntityManager, user);
-				const channelIds = await lockNoteChannels(transactionalEntityManager, [insert.channelId]);
+				await lockNoteChannels(transactionalEntityManager, [insert.channelId, insert.renoteChannelId]);
+				if (insert.renoteChannelId != null && insert.renoteChannelId !== insert.channelId) {
+					const canShare = await transactionalEntityManager.existsBy(MiChannel, { id: insert.renoteChannelId, listingType: 'free', allowRenoteToExternal: true });
+					if (!canShare) throw new IdentifiableError('7e435f4a-780d-4cfc-a15a-42519bd6fb67', 'Channel does not allow renote to external');
+				}
+				if (insert.channelId != null) {
+					// Check the resolved reply destination under the same channel lock as the insert.
+					const target = await transactionalEntityManager.findOneBy(MiChannel, { id: insert.channelId, isArchived: false });
+					if (target == null) throw new IdentifiableError('bfa3905b-25f5-4894-b430-da331a490e4b', 'No such channel');
+					const permitted = await getParticipatingChannelIds(transactionalEntityManager, [target], user.id);
+					if (!permitted.has(target.id)) throw new IdentifiableError(channelMembershipRequired.id, channelMembershipRequired.message);
+				}
 				await transactionalEntityManager.insert(MiNote, insert);
 
 				if (insert.hasPoll) {
@@ -769,9 +785,15 @@ export class NoteCreateService implements OnApplicationShutdown {
 				for (const ancestor of ancestors) {
 					await transactionalEntityManager.increment(MiNote, { id: ancestor.id }, 'repliesCount', 1);
 				}
-				replyAncestors.push(...ancestors);
-				await refreshNoteChannelStats(transactionalEntityManager, channelIds);
+				if (insert.channelId != null) await refreshNoteChannelStats(transactionalEntityManager, [insert.channelId]);
+				return ancestors;
+			};
+			const committedAncestors = await this.db.transaction(persist).catch(error => {
+				// Cross-thread quotes can lock the other's reply ancestor. PostgreSQL rolled back the whole attempt.
+				if (!(error instanceof QueryFailedError) || error.driverError.code !== '40P01') throw error;
+				return this.db.transaction(persist);
 			});
+			replyAncestors.push(...committedAncestors);
 
 			return {
 				...insert,
@@ -786,7 +808,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 				throw err;
 			}
 
-			this.logger.error('Failed to insert note', { userId: user.id, error: e });
+			if (!(e instanceof IdentifiableError)) this.logger.error('Failed to insert note', { userId: user.id, error: e });
 
 			throw e;
 		}
@@ -911,10 +933,10 @@ export class NoteCreateService implements OnApplicationShutdown {
 						},
 					});
 
-					if (!isThreadMuted && !await this.userBlockingService.isBlockedEither(data.reply.userId, user.id)) {
+				if (!isThreadMuted && await this.noteEntityService.canReadChannel(note.channelId, data.reply.userId) && !await this.userBlockingService.isBlockedEither(data.reply.userId, user.id)) {
 						nm.push(data.reply.userId, 'reply');
 						this.globalEventService.publishMainStream(data.reply.userId, 'reply', noteObj);
-						this.webhookService.enqueueUserWebhook(data.reply.userId, 'reply', { note: noteObj });
+					this.webhookService.enqueueUserWebhook(data.reply.userId, 'reply', { note: await this.noteEntityService.pack(note, { id: data.reply.userId }) });
 					}
 				}
 			}
@@ -929,9 +951,9 @@ export class NoteCreateService implements OnApplicationShutdown {
 				}
 
 				// Publish event
-				if ((user.id !== data.renote.userId) && data.renote.userHost === null && !await this.userBlockingService.isBlockedEither(data.renote.userId, user.id)) {
+				if ((user.id !== data.renote.userId) && data.renote.userHost === null && await this.noteEntityService.canReadChannel(note.channelId, data.renote.userId) && !await this.userBlockingService.isBlockedEither(data.renote.userId, user.id)) {
 					this.globalEventService.publishMainStream(data.renote.userId, 'renote', noteObj);
-					this.webhookService.enqueueUserWebhook(data.renote.userId, 'renote', { note: noteObj });
+					this.webhookService.enqueueUserWebhook(data.renote.userId, 'renote', { note: await this.noteEntityService.pack(note, { id: data.renote.userId }) });
 				}
 			}
 
@@ -1046,6 +1068,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 			const detailPackedNote = await this.noteEntityService.pack(note, u, {
 				detail: true,
 			});
+			if (detailPackedNote.isHidden) continue;
 
 			this.globalEventService.publishMainStream(u.id, 'mention', detailPackedNote);
 			this.webhookService.enqueueUserWebhook(u.id, 'mention', { note: detailPackedNote });

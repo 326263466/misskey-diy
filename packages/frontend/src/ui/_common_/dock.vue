@@ -90,8 +90,8 @@ const activeConversation = computed(() => {
 });
 
 // header 已有的条目不在左侧菜单重复显示（通知、聊天、搜索、主要板块和"更多"按钮已由 header 提供）
-// 登录后公告归入通知中心；“关于”由右下角悬浮按钮提供。
-const duplicatedWithHeader = ['notifications', 'chat', 'search', ...($i != null ? ['announcements'] : []), ...primaryNavItems];
+// “关于”由右下角悬浮按钮提供。
+const duplicatedWithHeader = ['notifications', 'chat', 'search', ...primaryNavItems];
 const rankingCardItems = ['checkin', 'communityRanking'];
 const fixedDockItems = ['games'] as const;
 
@@ -177,7 +177,7 @@ const menu = computed(() => [...new Set([...prefer.r.menu.value, ...fixedDockIte
 .chatState {
 	padding: var(--MI-marginHalf);
 	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: .85em;
+	font-size: var(--MI-emptyStateFontSize);
 }
 
 .itemIndicator {

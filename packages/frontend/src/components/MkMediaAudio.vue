@@ -71,20 +71,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i class="ti ti-player-play"></i>
 			</div>
 		</div>
-		<button :class="[$style.menu, $style.menuBottom]" class="_button _iconButton" @click.stop="showMenu" @keydown.stop><i class="ti ti-dots" aria-hidden="true"></i></button>
-		<button :class="[$style.menu, $style.menuTop]" class="_button _iconButton" @click.stop="hide = true" @keydown.stop><i class="ti ti-eye-off" aria-hidden="true"></i></button>
+		<button v-if="menuItems.length" ref="menuButton" type="button" :class="[$style.menu, $style.menuBottom]" class="_button _iconButton" :aria-label="i18n.ts.more" aria-haspopup="menu" :aria-expanded="isPopupMenuOpen(menuButton)" @click.stop="showMenu" @keydown.stop><i class="ti ti-dots" aria-hidden="true"></i></button>
+		<button type="button" :class="[$style.menu, $style.menuTop]" class="_button _iconButton" :aria-label="i18n.ts.hide" @click.stop="hide = true" @keydown.stop><i class="ti ti-eye-off" aria-hidden="true"></i></button>
 	</div>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { ref, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import bytes from '@/filters/bytes.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import * as os from '@/os.js';
 import { getFileMenu } from '@/utility/get-file-menu.js';
+import { isPopupMenuOpen } from '@/composables/use-popup-menu-anchor.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
 
 const props = defineProps<{
@@ -96,6 +97,8 @@ const emit = defineEmits<{
 }>();
 
 const hide = ref(true);
+const menuButton = useTemplateRef('menuButton');
+const menuItems = computed(() => getFileMenu(props.audio));
 let revealVersion = 0;
 
 watch([() => props.audio.id, () => props.audio.isSensitive], ([id, sensitive], [previousId, previousSensitive]) => {
@@ -112,8 +115,8 @@ async function reveal() {
 	hide.value = false;
 }
 
-function showMenu(ev: PointerEvent) {
-	os.popupMenu(getFileMenu(props.audio, (newHide) => { hide.value = newHide; }), (ev.currentTarget ?? ev.target ?? undefined) as HTMLElement | undefined);
+function showMenu() {
+	os.popupMenu(menuItems.value, menuButton.value);
 }
 
 function onContextmenu(ev: PointerEvent) {

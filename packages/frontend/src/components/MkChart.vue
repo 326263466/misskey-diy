@@ -5,10 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="$style.root">
-	<!-- 高度按比例预留，加载前后不改变布局。 -->
-	<div :class="$style.chart" :style="{ aspectRatio: String(aspectRatio ?? 2.5) }">
-		<MkError v-if="failed && chartData == null" @retry="fetchAndRender"/>
-		<MkEChart v-else :option="option" :ariaLabel="ariaLabel"/>
+	<!-- 错误提示按内容撑开高度，图表加载前后仍按比例预留空间。 -->
+	<MkError v-if="failed && chartData == null" @retry="fetchAndRender"/>
+	<div v-else :class="$style.chart" :style="{ aspectRatio: String(aspectRatio ?? 2.5) }">
+		<MkEChart :option="option" :ariaLabel="ariaLabel"/>
 	</div>
 	<div v-if="failed && chartData != null" role="alert" :class="$style.error"><span>{{ i18n.ts._dashboard.refreshFailed }}</span><MkButton small :disabled="fetching" @click="fetchAndRender">{{ i18n.ts.retry }}</MkButton></div>
 	<div v-if="fetching" :class="$style.fetching">

@@ -6,6 +6,7 @@
 // TODO: useTooltip関数使うようにしたい
 // ただディレクティブ内でonUnmountedなどのcomposition api使えるのか不明
 
+import { isAdminPresentationAnchor } from '@/admin/context.js';
 import { defineAsyncComponent, ref } from 'vue';
 import type { Directive } from 'vue';
 import { isTouchUsing } from '@/utility/touch.js';
@@ -14,7 +15,7 @@ import { popup, alert } from '@/os.js';
 const start = isTouchUsing ? 'touchstart' : 'mouseenter';
 const end = isTouchUsing ? 'touchend' : 'mouseleave';
 
-const SHOW_DELAY = 600;
+const SHOW_DELAY = isTouchUsing ? 600 : 300;
 
 type TooltipDirectiveState = {
 	text: string | null | undefined;
@@ -77,6 +78,7 @@ export const tooltipDirective = {
 				ev.preventDefault();
 				ev.stopPropagation();
 				alert({
+					...(isAdminPresentationAnchor(el) ? { admin: true } : {}),
 					type: 'info',
 					text,
 				});
@@ -101,6 +103,7 @@ export const tooltipDirective = {
 				...(binding.modifiers.emoji ? { reaction: state.text, compact: binding.modifiers.compact === true } : {
 					text: state.text,
 					asMfm: binding.modifiers.mfm,
+					maxWidth: binding.modifiers.compact ? 240 : undefined,
 					direction: binding.modifiers.left ? 'left' : binding.modifiers.right ? 'right' : binding.modifiers.top ? 'top' : 'bottom',
 				}),
 				anchorElement,

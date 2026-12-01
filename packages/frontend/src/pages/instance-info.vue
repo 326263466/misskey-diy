@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" class="_adminScope" contentCard :actions="headerActions" :tabs="headerTabs" :swipable="true">
+<PageWithHeader v-model:tab="tab" :class="{ _adminScope: adminPresentation, _adminTheme: adminPresentation }" :data-admin-presentation="adminPresentation || undefined" contentCard :actions="headerActions" :tabs="headerTabs" :swipable="true">
 	<div v-if="instance" class="_pageBody">
 		<div v-if="tab === 'overview'" class="_gaps_m">
 			<div :class="$style.faviconAndName">
@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkSwitch v-model="isBlocked" :disabled="!meta || !instance" @update:modelValue="toggleBlock">{{ i18n.ts.blockThisInstance }}</MkSwitch>
 					<MkSwitch v-model="isSilenced" :disabled="!meta || !instance" @update:modelValue="toggleSilenced">{{ i18n.ts.silenceThisInstance }}</MkSwitch>
 					<MkSwitch v-model="isMediaSilenced" :disabled="!meta || !instance" @update:modelValue="toggleMediaSilenced">{{ i18n.ts.mediaSilenceThisInstance }}</MkSwitch>
-					<MkButton :wait="refreshingMetadata" :minWait="400" @click="refreshMetadata"><i class="ti ti-refresh"></i> {{ i18n.ts._instanceInfo.refreshMetadata }}</MkButton>
+					<MkButton :wait="refreshingMetadata" @click="refreshMetadata"><i class="ti ti-refresh"></i> {{ i18n.ts._instanceInfo.refreshMetadata }}</MkButton>
 					<MkModerationNote v-model="moderationNote" :save="saveModerationNote"/>
 				</div>
 			</FormSection>
@@ -111,7 +111,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<col :class="$style.dateColumn"/>
 							<col :class="$style.dateColumn"/>
 							<col :class="$style.stateColumn"/>
-							<col :class="$style.actionsColumn"/>
+							<col/>
 						</colgroup>
 						<thead>
 							<tr>
@@ -131,13 +131,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 										<MkAvatar :user="user" class="_adminTableAvatar" :class="$style.userAvatar" indicator/>
 										<div>
 											<MkUserNameGroup :user="user"><MkUserName :class="$style.ellipsis" :user="user" :nowrap="true"/></MkUserNameGroup>
-											<div class="_adminTableSecondary _monospace" :class="$style.ellipsis" :title="`@${acct(user)}`">@{{ acct(user) }}</div>
+											<div class="_adminTableSecondary _monospace" :class="$style.ellipsis">@{{ acct(user) }}</div>
 										</div>
 									</MkA>
 									<div class="_adminTableSecondary _monospace _selectable" :class="$style.ellipsis" :title="`${i18n.ts.userId}: ${user.id}`">{{ user.id }}</div>
 								</td>
 								<td>
-									<div v-if="user.description" :class="$style.description" :title="user.description"><Mfm :text="user.description" :author="user" :plain="true"/></div>
+									<div v-if="user.description" :class="$style.description"><Mfm :text="user.description" :author="user" :plain="true"/></div>
 									<span v-else class="_adminTableSecondary">{{ i18n.ts.noAccountDescription }}</span>
 								</td>
 								<td>
@@ -153,12 +153,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<span v-else class="_adminTableSecondary">{{ i18n.ts.unknown }}</span>
 								</td>
 								<td>
-									<span v-if="user.isSuspended" class="_adminTableStatus" style="--admin-statusColor: var(--MI_THEME-error)">{{ i18n.ts._userStatus.suspended }}</span>
+									<span v-if="deletingAccounts.has(user.id)" class="_adminTableStatus" style="--admin-statusColor: var(--MI_THEME-error)">{{ i18n.ts._accountDelete.inProgress }}</span>
+									<span v-else-if="user.isSuspended" class="_adminTableStatus" style="--admin-statusColor: var(--MI_THEME-error)">{{ i18n.ts._userStatus.suspended }}</span>
 									<span v-else-if="user.isSilenced" class="_adminTableStatus" style="--admin-statusColor: var(--MI_THEME-warn)">{{ i18n.ts._userStatus.silenced }}</span>
 									<span v-else class="_adminTableStatus" style="--admin-statusColor: var(--MI_THEME-success)">{{ i18n.ts.normal }}</span>
 									<div v-if="user.isLocked" :class="$style.accountFlags"><i class="ti ti-lock" role="img" :aria-label="i18n.ts._role._condition.isLocked" :title="i18n.ts._role._condition.isLocked"></i></div>
 								</td>
-								<td class="_adminTableActions"><MkA :to="`/admin/user/${user.id}`" behavior="window" class="_textButton">{{ i18n.ts.details }}</MkA></td>
+								<td class="_adminTableActions"><MkAdminUserActions :user="user" :deleting="deletingAccounts.has(user.id)" :hasEditableRoles="hasEditableRoles" :refreshing="usersPaginator.fetching.value"/></td>
 							</tr>
 						</tbody>
 					</table>
@@ -170,10 +171,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkObjectView>
 		</div>
 	</div>
+	<MkError v-else-if="error" page @retry="_fetch_"/>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
+import { useAdminPresentation } from '@/admin/context.js';
 import { ref, computed, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
 import { acct } from '@@/js/user.js';
@@ -191,17 +194,21 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
 import number from '@/filters/number.js';
 import { iAmModerator, iAmAdmin } from '@/i.js';
-import { definePage } from '@/page.js';
+import { definePage, usePageResourceError } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import MkPagination from '@/components/MkPagination.vue';
 import { getProxiedImageUrlNullable } from '@/utility/media-proxy.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import MkModerationNote from '@/components/MkModerationNote.vue';
+import MkAdminUserActions from '@/components/MkAdminUserActions.vue';
+import { useHasEditableRoles } from '@/composables/use-admin-account-actions.js';
+import { useGlobalEvent } from '@/events.js';
 import MkUserNameGroup from '@/components/MkUserNameGroup.vue';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
 import '@/styles/table.scss';
-import '@/styles/admin.scss';
+import '@/admin/styles/index.scss';
 
+const adminPresentation = useAdminPresentation();
 const props = defineProps<{
 	host: string;
 }>();
@@ -250,6 +257,17 @@ const usersPaginator = iAmModerator ? markRaw(new PagedPaginator('admin/show-use
 	},
 }));
 
+const deletingAccounts = ref(new Set<string>());
+const hasEditableRoles = useHasEditableRoles();
+useGlobalEvent('adminAccountUpdated', (userId, action) => {
+	if (!usersPaginator.items.value.some(user => user.id === userId)) return;
+	if (action === 'delete') deletingAccounts.value.add(userId);
+	void usersPaginator.reload();
+});
+useGlobalEvent('userRolesUpdated', userId => {
+	if (usersPaginator.items.value.some(user => user.id === userId)) void usersPaginator.reload();
+});
+
 async function saveModerationNote(value: string): Promise<unknown> {
 	if (!iAmModerator) throw new Error('Not a moderator');
 	const host = instance.value?.host;
@@ -257,13 +275,21 @@ async function saveModerationNote(value: string): Promise<unknown> {
 	return os.apiWithDialog('admin/federation/update-instance', { host, moderationNote: value });
 }
 
+const error = ref<unknown>(null);
+usePageResourceError(error);
+
 async function _fetch_(): Promise<void> {
+	error.value = null;
 	if (iAmAdmin) {
-		meta.value = await misskeyApi('admin/meta');
+		meta.value = await misskeyApi('admin/meta').catch(() => null);
 	}
-	instance.value = await misskeyApi('federation/show-instance', {
-		host: props.host,
-	});
+	try {
+		instance.value = await misskeyApi('federation/show-instance', { host: props.host });
+		if (instance.value == null) error.value = 404;
+	} catch (err) {
+		error.value = err;
+		return;
+	}
 	suspensionState.value = instance.value?.suspensionState ?? 'none';
 	isBlocked.value = instance.value?.isBlocked ?? false;
 	isSilenced.value = instance.value?.isSilenced ?? false;
@@ -415,15 +441,15 @@ definePage(() => ({
 	font-weight: bold;
 }
 .usersTable {
+	--admin-actionsWidth: auto;
 	table-layout: fixed;
-	min-width: 1120px;
+	min-width: 1260px;
 }
 .userColumn { width: 220px; }
 .descriptionColumn { width: 220px; }
 .statisticsColumn { width: 160px; }
 .dateColumn { width: 150px; }
 .stateColumn { width: 120px; }
-.actionsColumn { width: 100px; }
 .userIdentity { min-width: 0; }
 .userAvatar { width: 32px; height: 32px; }
 .ellipsis {

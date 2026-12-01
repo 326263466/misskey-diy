@@ -28,8 +28,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<input type="checkbox" :class="$style.checkbox" :checked="selectedDraftIds.has(item.draftId)" :disabled="busy" :aria-label="item.name" @change="toggleSelection(item)">
 						<button type="button" class="_button" :class="$style.preview" :disabled="busy" :aria-label="`${i18n.ts.edit}: ${item.name}`" @click="editDraft(item)"><img :src="item.url" :alt="item.name"/></button>
 						<div :class="$style.body">
-							<button type="button" class="_button _monospace" :class="$style.name" :disabled="busy" :title="item.name" @click="editDraft(item)">{{ item.name || i18n.ts.notSet }}</button>
-							<div :class="$style.category" :title="item.category">{{ item.category || i18n.ts.uncategorized }}</div>
+							<button type="button" class="_button _monospace" :class="$style.name" :disabled="busy" @click="editDraft(item)">{{ item.name || i18n.ts.notSet }}</button>
+							<div :class="$style.category">{{ item.category || i18n.ts.uncategorized }}</div>
 							<div v-if="item.isSensitive || item.localOnly" :class="$style.flags"><span v-if="item.isSensitive" class="_adminTableStatus" style="--admin-statusColor: var(--MI_THEME-warn)">{{ i18n.ts.sensitive }}</span><span v-if="item.localOnly" class="_adminTableStatus">{{ i18n.ts.localOnly }}</span></div>
 							<div v-if="draftErrors.has(item.draftId)" :class="$style.validation" :title="draftErrors.get(item.draftId)?.join('\n')"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{ draftErrors.get(item.draftId)?.[0] }}</div>
 						</div>
@@ -191,7 +191,8 @@ const batchGridSettings = computed<GridSetting>(() => {
 					const current = readBatchRoles(item?.roleIdsThatCanBeUsedThisEmojiAsReaction) ?? [];
 					if (!item || !isCurrentBatch(items, revision)) return current;
 					const result = await os.selectRole({
-						initialRoleIds: current.map(role => role.id),
+					admin: true,
+					initialRoleIds: current.map(role => role.id),
 						title: i18n.ts.rolesThatCanBeUsedThisEmojiAsReaction,
 						infoMessage: i18n.ts.rolesThatCanBeUsedThisEmojiAsReactionEmptyDescription,
 						publicOnly: true,
@@ -276,7 +277,7 @@ async function applyBatchEditor() {
 		const duplicate = nextItems.some(other => other.draftId !== item.draftId && other.name === item.name);
 		if (!item.url || !item.name || !namePattern.test(item.name) || duplicate) {
 			const text = !item.url || !item.name ? i18n.ts._gridComponent._error.requiredValue : duplicate ? i18n.ts._gridComponent._error.notUnique : i18n.tsx._gridComponent._error.patternNotMatch({ pattern: namePattern.source });
-			await os.alert({ type: 'error', title: i18n.ts.error, text });
+			await os.alert({ admin: true, type: 'error', title: i18n.ts.error, text });
 			return;
 		}
 	}
@@ -374,6 +375,7 @@ async function editDraft(item: DraftItem) {
 			content: `${i18n.ts.role}: ${roleNames(item) || i18n.ts.none}`,
 			action: async (): Promise<void> => {
 				const selection = await os.selectRole({
+					admin: true,
 					initialRoleIds: selectedRoles.map(role => role.id),
 					title: i18n.ts.rolesThatCanBeUsedThisEmojiAsReaction,
 					infoMessage: i18n.ts.rolesThatCanBeUsedThisEmojiAsReactionEmptyDescription,
@@ -400,7 +402,7 @@ async function editDraft(item: DraftItem) {
 		};
 		const errors = validationErrors(draft);
 		if (errors.length > 0) {
-			await os.alert({ type: 'error', title: i18n.ts.error, text: errors.join('\n') });
+			await os.alert({ admin: true, type: 'error', title: i18n.ts.error, text: errors.join('\n') });
 			return;
 		}
 		// 弹窗只修改待注册草稿，统一点击注册后才写入服务器。
@@ -415,6 +417,7 @@ async function onRegistryClicked() {
 	registering.value = true;
 	try {
 		const selection = await os.confirm({
+			admin: true,
 			type: 'info',
 			text: i18n.tsx._customEmojisManager._local._register.confirmRegisterEmojisDescription({ count: MAXIMUM_EMOJI_REGISTER_COUNT }),
 		});
@@ -444,7 +447,7 @@ async function onRegistryClicked() {
 		draftItems.value = draftItems.value.filter(item => !successIds.has(item.draftId));
 		for (const id of successIds) selectedDraftIds.value.delete(id);
 		if (result.some(entry => !entry.success)) {
-			await os.alert({ type: 'error', title: i18n.ts.somethingHappened, text: i18n.ts._customEmojisManager._gridCommon.alertEmojisRegisterFailedDescription });
+			await os.alert({ admin: true, type: 'error', title: i18n.ts.somethingHappened, text: i18n.ts._customEmojisManager._gridCommon.alertEmojisRegisterFailedDescription });
 		} else {
 			os.toast(i18n.ts.added, 'success');
 		}
@@ -457,7 +460,7 @@ async function onClearClicked() {
 	if (busy.value || !canInteract.value) return;
 	clearing.value = true;
 	try {
-		const result = await os.confirm({ type: 'warning', text: i18n.ts._customEmojisManager._local._register.confirmClearEmojisDescription });
+		const result = await os.confirm({ admin: true, type: 'warning', text: i18n.ts._customEmojisManager._local._register.confirmClearEmojisDescription });
 		if (!result.canceled && !disposed && canInteract.value) {
 			draftItems.value = [];
 			selectedDraftIds.value.clear();

@@ -271,7 +271,7 @@ export class NoteDraftService {
 				if (renoteChannel == null) {
 					// リノートしたいノートが書き込まれているチャンネルがない
 					throw new IdentifiableError('6815399a-6f13-4069-b60d-ed5156249d12', 'No such channel');
-				} else if (!renoteChannel.allowRenoteToExternal) {
+				} else if (renoteChannel.listingType !== 'free' || !renoteChannel.allowRenoteToExternal) {
 					// リノート作成のリクエストだが、対象チャンネルがリノート禁止だった場合
 					throw new IdentifiableError('ed1952ac-2d26-4957-8b30-2deda76bedf7', 'Cannot Renote to External');
 				}

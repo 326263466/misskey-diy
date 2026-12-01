@@ -134,6 +134,7 @@ const canTestEmail = computed(() => !hasUnsavedChanges.value && savedSettings.va
 
 async function testEmail() {
 	const { canceled, result: destination } = await os.inputText({
+		admin: true,
 		title: i18n.ts.recipient,
 		type: 'email',
 		default: instance.maintainerEmail ?? '',

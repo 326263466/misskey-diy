@@ -167,6 +167,7 @@ export function getConfig({ deferImages = true }: { deferImages?: boolean } = {}
 		resolve: {
 			extensions,
 			alias: {
+				'i18n/const': path.resolve(__dirname, '../i18n/src/const.ts'),
 				'@/': __dirname + '/src/',
 				'@@/': __dirname + '/../frontend-shared/',
 				'/client-assets/': __dirname + '/assets/',

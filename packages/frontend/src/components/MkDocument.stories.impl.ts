@@ -8,7 +8,7 @@ import type { StoryObj } from '@storybook/vue3';
 import MkDocument from './MkDocument.vue';
 import MkMarkdown from './MkMarkdown.vue';
 import { i18n } from '@/i18n.js';
-import content from '@/content/usage-notes.md?raw';
+import content from '@/content/terms-of-service.md?raw';
 
 export const Default = {
 	render: args => ({
@@ -16,6 +16,6 @@ export const Default = {
 		setup: () => ({ args, content }),
 		template: '<MkDocument v-bind="args"><MkMarkdown :text="content"/></MkDocument>',
 	}),
-	args: { title: i18n.ts.basicNotesBeforeCreateAccount, version: '1.0', updatedAt: '2026-11-09' },
+	args: { title: i18n.ts._signup.userAgreement, version: '1.0', updatedAt: '2026-11-28' },
 	parameters: { layout: 'fullscreen' },
 } satisfies StoryObj<typeof MkDocument>;

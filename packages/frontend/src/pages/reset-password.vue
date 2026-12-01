@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader contentCard>
 	<div v-if="token" class="_pageBody">
 		<div class="_gaps_m">
 			<MkInput v-model="password" type="password">
@@ -19,13 +19,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onMounted, ref, computed } from 'vue';
+import { onMounted, ref } from 'vue';
 import MkInput from '@/components/MkInput.vue';
 import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { mainRouter } from '@/router.js';
+import { openAuthentication } from '@/utility/authentication-dialog.js';
 
 const props = defineProps<{
 	token?: string;
@@ -34,7 +35,7 @@ const props = defineProps<{
 const password = ref('');
 
 async function save() {
-	if (props.token == null) return;
+	if (!props.token) return;
 	await os.apiWithDialog('reset-password', {
 		token: props.token,
 		password: password.value,
@@ -43,21 +44,16 @@ async function save() {
 	mainRouter.push('/');
 }
 
-onMounted(async () => {
-	if (props.token == null) {
-		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkForgotPassword.vue').then(x => x.default), {}, {
-			closed: () => dispose(),
-		});
-		mainRouter.push('/');
+onMounted(() => {
+	if (!props.token) {
+		mainRouter.replace('/');
+		void openAuthentication('forgot-password');
 	}
 });
 
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
-
 definePage(() => ({
 	title: i18n.ts.resetPassword,
+	documentTitle: props.token ? undefined : null,
 	icon: 'ti ti-lock',
 }));
 </script>

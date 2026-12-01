@@ -16,6 +16,9 @@ import { isArticle } from '@/utility/article.js';
 type Listener = { updated: (article: entities.Page) => void; unavailable: () => void };
 type Capture = { listeners: Set<Listener>; fetching: boolean; retry: boolean; article: entities.Page | null; unavailable: boolean };
 const captures = new Map<string, Capture>();
+const pendingRefreshes = new Map<string, Capture>();
+const MAX_PARALLEL_REFRESHES = 4;
+let refreshingCount = 0;
 let connection: IChannelConnection<Channels['article']> | null = null;
 let stopPolling: (() => void) | null = null;
 
@@ -38,12 +41,30 @@ function unavailable({ id }: { id: string }) {
 	for (const listener of capture.listeners) listener.unavailable();
 }
 
-async function refresh(id: string, capture: Capture) {
+function refresh(id: string, capture: Capture) {
 	if (capture.fetching) return;
 	if (store.s.realtimeMode) {
 		connection?.send(capture.retry ? 'refresh' : 'subscribe', { id });
 		return;
 	}
+	pendingRefreshes.set(id, capture);
+	drainRefreshes();
+}
+
+function drainRefreshes() {
+	while (refreshingCount < MAX_PARALLEL_REFRESHES && pendingRefreshes.size > 0) {
+		const [id, capture] = pendingRefreshes.entries().next().value!;
+		pendingRefreshes.delete(id);
+		if (captures.get(id) !== capture || store.s.realtimeMode) continue;
+		refreshingCount++;
+		void fetchArticle(id, capture).finally(() => {
+			refreshingCount--;
+			drainRefreshes();
+		});
+	}
+}
+
+async function fetchArticle(id: string, capture: Capture) {
 	capture.fetching = true;
 	try {
 		// pages/show 不累计阅读量，适合更新已展示的内容。
@@ -58,7 +79,7 @@ async function refresh(id: string, capture: Capture) {
 	}
 }
 
-function subscribe(id: string, listener: Listener) {
+export function subscribeArticle(id: string, listener: Listener) {
 	let capture = captures.get(id);
 	const first = !capture;
 	if (!capture) {
@@ -97,6 +118,7 @@ function subscribe(id: string, listener: Listener) {
 		capture.listeners.delete(listener);
 		if (capture.listeners.size === 0) {
 			connection?.send('unsubscribe', { id });
+			pendingRefreshes.delete(id);
 			captures.delete(id);
 		}
 		if (captures.size === 0) {
@@ -114,6 +136,6 @@ export function useArticleCapture(source: () => entities.Page | null, options: L
 	onActivated(() => { activated.value = true; });
 	onDeactivated(() => { activated.value = false; });
 	watch([() => source()?.id, () => options.active() && activated.value && visibility.value === 'visible', () => options.active() ? store.s.realtimeMode : false], ([id, active], _previous, onCleanup) => {
-		if (id && active) onCleanup(subscribe(id, options));
+		if (id && active) onCleanup(subscribeArticle(id, options));
 	}, { immediate: true });
 }

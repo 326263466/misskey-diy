@@ -239,7 +239,6 @@ function rename(folder = props.folder) {
 			name: name,
 		}).then(updated => {
 			globalEvents.emit('driveFoldersUpdated', [updated]);
-			os.toast(i18n.ts.saved, 'success');
 		}, () => {});
 	});
 }
@@ -271,7 +270,6 @@ async function move(folder = props.folder) {
 			},
 		});
 		globalEvents.emit('driveFoldersUpdated', [updated]);
-		os.toast(i18n.ts.moved, 'success');
 	} catch {
 		// 公共弹窗已显示失败原因。
 	}
@@ -295,7 +293,6 @@ async function deleteFolder(folder = props.folder) {
 			prefer.commit('uploadFolder', null);
 		}
 		globalEvents.emit('driveFoldersDeleted', [folder]);
-		os.toast(i18n.ts.deleteSucceeded, 'success');
 	}).catch(err => {
 		switch (err.id) {
 			case 'b0fc8a17-963c-405d-bfbc-859a487295e1':

@@ -4,6 +4,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
@@ -12,7 +13,7 @@ import { IsNull } from 'typeorm';
 import fastifyStatic from '@fastify/static';
 import vary from 'vary';
 import { locales } from 'i18n';
-import { getPageTitle } from 'i18n/const';
+import { formatPageTitle, getPageTitle, getPageTitleAudience, requiresSiteLogin } from 'i18n/const';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import * as Acct from '@/misc/acct.js';
@@ -49,8 +50,11 @@ import { FeedService } from './FeedService.js';
 import { UrlPreviewService } from './UrlPreviewService.js';
 import { ClientLoggerService } from './ClientLoggerService.js';
 import { HtmlTemplateService } from './HtmlTemplateService.js';
+import { DEFAULT_FAVICON_URL, getManifestIcons } from './branding.js';
+import { getDocumentTheme } from './document-theme.js';
 
 import { BasePage } from './views/base.js';
+import { StatusPage } from './views/status.js';
 import { htmlToPlainText } from '@/misc/html-to-plain-text.js';
 import { UserPage } from './views/user.js';
 import { NotePage } from './views/note.js';
@@ -163,26 +167,7 @@ export class ClientServerService {
 			// 空文字列の場合右辺を使いたいため
 			// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
 			'theme_color': this.meta.themeColor || '#86b300',
-			'icons': [{
-				// 空文字列の場合右辺を使いたいため
-				// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-				'src': this.meta.app192IconUrl || '/static-assets/icons/192.png',
-				'sizes': '192x192',
-				'type': 'image/png',
-				'purpose': 'maskable',
-			}, {
-				// 空文字列の場合右辺を使いたいため
-				// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-				'src': this.meta.app512IconUrl || '/static-assets/icons/512.png',
-				'sizes': '512x512',
-				'type': 'image/png',
-				'purpose': 'maskable',
-			}, {
-				'src': '/static-assets/splash.png',
-				'sizes': '300x300',
-				'type': 'image/png',
-				'purpose': 'any',
-			}],
+			'icons': getManifestIcons(this.meta),
 			'share_target': {
 				'action': '/share/',
 				'method': 'GET',
@@ -418,7 +403,7 @@ export class ClientServerService {
 			content += `<ShortName>${name}</ShortName>`;
 			content += `<Description>${name} Search</Description>`;
 			content += '<InputEncoding>UTF-8</InputEncoding>';
-			content += `<Image width="16" height="16" type="image/x-icon">${this.config.url}/favicon.ico</Image>`;
+			content += `<Image width="16" height="16" type="image/x-icon">${this.config.url}${DEFAULT_FAVICON_URL}</Image>`;
 			content += `<Url type="text/html" template="${this.config.url}/search?q={searchTerms}"/>`;
 			content += '</OpenSearchDescription>';
 
@@ -428,17 +413,68 @@ export class ClientServerService {
 
 		//#endregion
 
+		const documentTheme = getDocumentTheme(this.config.rootDir);
+		const statusStyles = documentTheme.styles + readFileSync(resolve(this.staticAssets, 'misc/not-found.css'), 'utf8');
+		const defaultNotFoundImage = `data:image/png;base64,${readFileSync(resolve(this.clientAssets, '404-trail-map.png'), 'base64')}`;
+		const renderStatus = (reply: FastifyReply, status: number, error?: { code: string; id: string }) => {
+			reply.code(status);
+			reply.header('Cache-Control', 'private, no-store');
+			const props = {
+				status,
+				lang: HtmlTemplateService.getPageLanguage(reply),
+				icon: this.meta.iconUrl,
+				styles: statusStyles,
+				themeScript: documentTheme.script,
+				image: status === 404 ? this.meta.notFoundImageUrl || defaultNotFoundImage : this.meta.serverErrorImageUrl,
+			};
+			return HtmlTemplateService.replyHtml(reply, error ? ErrorPage({ ...props, ...error }) : StatusPage(props));
+		};
 		const renderBase = async (reply: FastifyReply, data: Partial<Parameters<typeof BasePage>[0]> = {}) => {
-			reply.header('Cache-Control', this.meta.loginRequired ? 'private, no-store' : 'public, max-age=30');
-			const common = await this.htmlTemplateService.getCommonData();
+			const lang = HtmlTemplateService.getPageLanguage(reply);
+			const locale = locales[lang];
+			const path = reply.request.url.split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
+			if (requiresSiteLogin(path, false, this.meta.loginRequired)) {
+				reply.header('Cache-Control', 'private, no-store');
+				const common = await this.htmlTemplateService.getCommonData(reply);
+				const memberPageTitle = getPageTitle(path, locale, this.meta.articleCategories);
+				return await HtmlTemplateService.replyHtml(reply, BasePage({
+					...common,
+					title: locale._authPage.welcomeTitle,
+					memberTitle: {
+						title: memberPageTitle == null ? '404' : formatPageTitle(memberPageTitle, common.instanceName),
+						pageTitle: memberPageTitle ?? '404',
+						audience: getPageTitleAudience(path),
+					},
+					noindex: true,
+				}));
+			}
+			const title = getPageTitle(path, locale, this.meta.articleCategories);
+			if (title == null) {
+				reply.header('X-Misskey-Error-Page', 'unknown-route');
+				return await renderStatus(reply, 404);
+			}
+
+			reply.header('Cache-Control', this.meta.loginRequired ? 'private, no-store' : 'public, no-cache');
+			const audience = getPageTitleAudience(path);
+			const guestWelcome = ['/', '/reset-password'].includes(path) && (this.meta.loginRequired || this.meta.rootUserId == null);
+			const memberTitle = path === '/reset-password' ? locale.home : title;
+			const guestTitle = guestWelcome ? locale._authPage.welcomeTitle : audience ? undefined : path === '/reset-password' ? locale.home : title;
+			const common = await this.htmlTemplateService.getCommonData(reply);
 			return await HtmlTemplateService.replyHtml(reply, BasePage({
 				...common,
 				img: this.meta.bannerUrl ?? undefined,
-				title: getPageTitle(reply.request.url, locales['zh-CN']),
+				title: guestTitle,
+				notFound: guestTitle == null,
+				memberTitle: guestTitle !== memberTitle || audience ? {
+					title: formatPageTitle(memberTitle, common.instanceName),
+					pageTitle: memberTitle,
+					audience,
+				} : undefined,
 				desc: this.meta.description == null ? undefined : htmlToPlainText(this.meta.description),
 				...data,
 			}));
 		};
+		const renderNotFound = (reply: FastifyReply) => renderStatus(reply, 404);
 
 		const htmlRoute = { config: { siteAccess: 'html' as const } };
 		const contentRoute = { config: { siteAccess: 'content' as const } };
@@ -463,7 +499,7 @@ export class ClientServerService {
 		});
 
 		// URL preview endpoint
-		fastify.get<{ Querystring: { url: string; lang: string; } }>('/url', contentRoute, (request, reply) => this.urlPreviewService.handle(request, reply));
+		fastify.get<{ Querystring: { url: string; lang: string; } }>('/url', (request, reply) => this.urlPreviewService.handle(request, reply));
 
 		const getFeed = async (acct: string) => {
 			const { username, host } = Acct.parse(acct);
@@ -527,6 +563,7 @@ export class ClientServerService {
 		//#region SSR
 		// User
 		fastify.get<{ Params: { user: string; sub?: string; } }>('/@:user/:sub?', htmlRoute, async (request, reply) => {
+			if (request.params.sub === 'raw') return await renderNotFound(reply);
 			const { username, host } = Acct.parse(request.params.user);
 			const user = await this.usersRepository.findOneBy({
 				usernameLower: username.toLowerCase(),
@@ -539,7 +576,7 @@ export class ClientServerService {
 			if (user != null) {
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });
 
-				reply.header('Cache-Control', 'public, max-age=15');
+				reply.header('Cache-Control', 'public, no-cache');
 				if (profile.preventAiLearning) {
 					reply.header('X-Robots-Tag', 'noimageai');
 					reply.header('X-Robots-Tag', 'noai');
@@ -554,13 +591,13 @@ export class ClientServerService {
 					user: _user,
 					profile,
 					sub: request.params.sub,
-					...(await this.htmlTemplateService.getCommonData()),
+					...(await this.htmlTemplateService.getCommonData(reply)),
 					clientCtxJson: htmlSafeJsonStringify({
 						user: _user,
 					}),
 				}));
 			} else {
-				return await renderBase(reply);
+				return await renderNotFound(reply);
 			}
 		});
 
@@ -572,8 +609,7 @@ export class ClientServerService {
 			});
 
 			if (user == null) {
-				reply.code(404);
-				return await renderBase(reply, { title: '404', noindex: true });
+				return await renderNotFound(reply);
 			}
 
 			vary(reply.raw, 'Accept');
@@ -597,14 +633,7 @@ export class ClientServerService {
 			});
 
 			if (note == null || isDeletedReply(note)) {
-				reply.code(404);
-				return await renderBase(reply, {
-					title: '404',
-					noindex: true,
-					clientCtxJson: htmlSafeJsonStringify({
-						notFound: { noteId: request.params.note },
-					}),
-				});
+				return await renderNotFound(reply);
 			}
 
 			if (
@@ -612,8 +641,9 @@ export class ClientServerService {
 				!note.user!.requireSigninToViewContents
 			) {
 				const _note = await this.noteEntityService.pack(note);
+				if (_note.isHidden) return await renderBase(reply, { noindex: true });
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: note.userId });
-				reply.header('Cache-Control', 'public, max-age=15');
+				reply.header('Cache-Control', 'public, no-cache');
 				if (profile.preventAiLearning) {
 					reply.header('X-Robots-Tag', 'noimageai');
 					reply.header('X-Robots-Tag', 'noai');
@@ -621,7 +651,7 @@ export class ClientServerService {
 				return await HtmlTemplateService.replyHtml(reply, NotePage({
 					note: _note,
 					profile,
-					...(await this.htmlTemplateService.getCommonData()),
+					...(await this.htmlTemplateService.getCommonData(reply)),
 					clientCtxJson: htmlSafeJsonStringify({
 						note: _note,
 					}),
@@ -639,7 +669,7 @@ export class ClientServerService {
 				host: host ?? IsNull(),
 			});
 
-			if (user == null) return;
+			if (user == null) return await renderNotFound(reply);
 
 			const page = await this.pagesRepository.findOneBy({
 				name: request.params.page,
@@ -648,11 +678,14 @@ export class ClientServerService {
 
 			if (page) {
 				// 文章的旧 Page 地址也必须遵守匿名阅读权限，不能泄露受限预览。
-				if (isArticle(page) && !await canReadArticle(page, null, this.pagesRepository.manager)) return await renderBase(reply);
+				if (isArticle(page) && !await canReadArticle(page, null, this.pagesRepository.manager)) {
+					if (user.isSuspended || user.isDeleted) return await renderNotFound(reply);
+					return await renderBase(reply, { noindex: true });
+				}
 				const _page = await this.pageEntityService.pack(page);
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: page.userId });
 				if (['public'].includes(page.visibility)) {
-					reply.header('Cache-Control', 'public, max-age=15');
+					reply.header('Cache-Control', 'public, no-cache');
 				} else {
 					reply.header('Cache-Control', 'private, max-age=0, must-revalidate');
 				}
@@ -663,28 +696,30 @@ export class ClientServerService {
 				return await HtmlTemplateService.replyHtml(reply, PagePage({
 					page: _page,
 					profile,
-					...(await this.htmlTemplateService.getCommonData()),
+					...(await this.htmlTemplateService.getCommonData(reply)),
 				}));
 			} else {
-				return await renderBase(reply);
+				return await renderNotFound(reply);
 			}
 		});
 
 		// Article：只为公开文章输出预览信息，避免链接预览泄露受限内容。
 		fastify.get<{ Params: { id: string; } }>('/articles/:id', htmlRoute, async (request, reply) => {
+			if (request.params.id === 'new') return await renderBase(reply);
 			const page = await this.pagesRepository.findOne({
 				where: {
-					id: request.params.id, visibility: 'public',
-					user: { isSuspended: false, isDeleted: false, requireSigninToViewContents: false },
+					id: request.params.id,
+					user: { isSuspended: false, isDeleted: false },
 				},
 				relations: { user: true },
 			});
 
-			if (page == null || !isArticle(page)) return await renderBase(reply);
+			if (page?.user == null || !isArticle(page)) return await renderNotFound(reply);
+			if (page.visibility !== 'public' || page.user.requireSigninToViewContents) return await renderBase(reply, { noindex: true });
 
 			const _page = await this.pageEntityService.pack(page);
 			const profile = await this.userProfilesRepository.findOneByOrFail({ userId: page.userId });
-			reply.header('Cache-Control', 'public, max-age=15');
+			reply.header('Cache-Control', 'public, no-cache');
 			if (profile.preventAiLearning) {
 				reply.header('X-Robots-Tag', 'noimageai');
 				reply.header('X-Robots-Tag', 'noai');
@@ -693,13 +728,13 @@ export class ClientServerService {
 				page: _page,
 				profile,
 				url: `${this.config.url}/articles/${page.id}`,
-				...(await this.htmlTemplateService.getCommonData()),
-				clientCtxJson: htmlSafeJsonStringify({ articleTitle: { id: _page.id, title: _page.title } }),
+				...(await this.htmlTemplateService.getCommonData(reply)),
 			}));
 		});
 
 		// Flash
 		fastify.get<{ Params: { id: string; } }>('/play/:id', htmlRoute, async (request, reply) => {
+			if (['new', 'latest', 'search', 'my', 'liked'].includes(request.params.id)) return await renderBase(reply);
 			const flash = await this.flashsRepository.findOneBy({
 				id: request.params.id,
 			});
@@ -707,7 +742,7 @@ export class ClientServerService {
 			if (flash) {
 				const _flash = await this.flashEntityService.pack(flash);
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: flash.userId });
-				reply.header('Cache-Control', 'public, max-age=15');
+				reply.header('Cache-Control', 'public, no-cache');
 				if (profile.preventAiLearning) {
 					reply.header('X-Robots-Tag', 'noimageai');
 					reply.header('X-Robots-Tag', 'noai');
@@ -715,10 +750,10 @@ export class ClientServerService {
 				return await HtmlTemplateService.replyHtml(reply, FlashPage({
 					flash: _flash,
 					profile,
-					...(await this.htmlTemplateService.getCommonData()),
+					...(await this.htmlTemplateService.getCommonData(reply)),
 				}));
 			} else {
-				return await renderBase(reply);
+				return await renderNotFound(reply);
 			}
 		});
 
@@ -731,7 +766,7 @@ export class ClientServerService {
 			if (clip && clip.isPublic) {
 				const _clip = await this.clipEntityService.pack(clip);
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: clip.userId });
-				reply.header('Cache-Control', 'public, max-age=15');
+				reply.header('Cache-Control', 'public, no-cache');
 				if (profile.preventAiLearning) {
 					reply.header('X-Robots-Tag', 'noimageai');
 					reply.header('X-Robots-Tag', 'noai');
@@ -739,24 +774,25 @@ export class ClientServerService {
 				return await HtmlTemplateService.replyHtml(reply, ClipPage({
 					clip: _clip,
 					profile,
-					...(await this.htmlTemplateService.getCommonData()),
+					...(await this.htmlTemplateService.getCommonData(reply)),
 					clientCtxJson: htmlSafeJsonStringify({
 						clip: _clip,
 					}),
 				}));
 			} else {
-				return await renderBase(reply);
+				return await renderNotFound(reply);
 			}
 		});
 
 		// Gallery post
 		fastify.get<{ Params: { post: string; } }>('/gallery/:post', htmlRoute, async (request, reply) => {
+			if (['new', 'my', 'liked'].includes(request.params.post)) return await renderBase(reply);
 			const post = await this.galleryPostsRepository.findOneBy({ id: request.params.post });
 
 			if (post) {
 				const _post = await this.galleryPostEntityService.pack(post);
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: post.userId });
-				reply.header('Cache-Control', 'public, max-age=15');
+				reply.header('Cache-Control', 'public, no-cache');
 				if (profile.preventAiLearning) {
 					reply.header('X-Robots-Tag', 'noimageai');
 					reply.header('X-Robots-Tag', 'noai');
@@ -764,28 +800,29 @@ export class ClientServerService {
 				return await HtmlTemplateService.replyHtml(reply, GalleryPostPage({
 					galleryPost: _post,
 					profile,
-					...(await this.htmlTemplateService.getCommonData()),
+					...(await this.htmlTemplateService.getCommonData(reply)),
 				}));
 			} else {
-				return await renderBase(reply);
+				return await renderNotFound(reply);
 			}
 		});
 
 		// Channel
 		fastify.get<{ Params: { channel: string; } }>('/channels/:channel', htmlRoute, async (request, reply) => {
+			if (['new', 'search', 'favorites', 'following', 'owned'].includes(request.params.channel)) return await renderBase(reply);
 			const channel = await this.channelsRepository.findOneBy({
 				id: request.params.channel,
 			});
 
 			if (channel) {
 				const _channel = await this.channelEntityService.pack(channel);
-				reply.header('Cache-Control', 'public, max-age=15');
+				reply.header('Cache-Control', 'public, no-cache');
 				return await HtmlTemplateService.replyHtml(reply, ChannelPage({
 					channel: _channel,
-					...(await this.htmlTemplateService.getCommonData()),
+					...(await this.htmlTemplateService.getCommonData(reply)),
 				}));
 			} else {
-				return await renderBase(reply);
+				return await renderNotFound(reply);
 			}
 		});
 
@@ -800,10 +837,10 @@ export class ClientServerService {
 				reply.header('Cache-Control', 'public, max-age=3600');
 				return await HtmlTemplateService.replyHtml(reply, ReversiGamePage({
 					reversiGame: _game,
-					...(await this.htmlTemplateService.getCommonData()),
+					...(await this.htmlTemplateService.getCommonData(reply)),
 				}));
 			} else {
-				return await renderBase(reply);
+				return await renderNotFound(reply);
 			}
 		});
 
@@ -816,13 +853,13 @@ export class ClientServerService {
 
 			if (announcement) {
 				const _announcement = await this.announcementEntityService.pack(announcement);
-				reply.header('Cache-Control', 'public, max-age=3600');
+				reply.header('Cache-Control', 'public, no-cache');
 				return await HtmlTemplateService.replyHtml(reply, AnnouncementPage({
 					announcement: _announcement,
-					...(await this.htmlTemplateService.getCommonData()),
+					...(await this.htmlTemplateService.getCommonData(reply)),
 				}));
 			} else {
-				return await renderBase(reply);
+				return await renderNotFound(reply);
 			}
 		});
 		//#endregion
@@ -854,7 +891,7 @@ export class ClientServerService {
 			reply.header('Cache-Control', 'public, max-age=3600');
 			return await HtmlTemplateService.replyHtml(reply, BaseEmbed({
 				title: _user.name ? `${_user.name} (@${_user.username})` : `@${_user.username}`,
-				...(await this.htmlTemplateService.getCommonData()),
+				...(await this.htmlTemplateService.getCommonData(reply)),
 				embedCtxJson: htmlSafeJsonStringify({
 					user: _user,
 				}),
@@ -879,11 +916,12 @@ export class ClientServerService {
 			if (['specified', 'followers'].includes(note.visibility)) return;
 
 			const _note = await this.noteEntityService.pack(note, request.siteUser, { detail: true });
-
-			reply.header('Cache-Control', 'public, max-age=3600');
+			if (_note.isHidden) return reply.code(404).send();
+			reply.header('Cache-Control', request.siteUser || note.channelId ? 'private, no-store' : 'public, max-age=3600');
+			const common = await this.htmlTemplateService.getCommonData(reply);
 			return await HtmlTemplateService.replyHtml(reply, BaseEmbed({
-				title: locales['zh-CN'].noteDetails,
-				...(await this.htmlTemplateService.getCommonData()),
+				...common,
+				title: locales[common.lang].noteDetails,
 				embedCtxJson: htmlSafeJsonStringify({
 					note: _note,
 				}),
@@ -902,9 +940,10 @@ export class ClientServerService {
 			const _clip = await this.clipEntityService.pack(clip, request.siteUser);
 
 			reply.header('Cache-Control', 'public, max-age=3600');
+			const common = await this.htmlTemplateService.getCommonData(reply);
 			return await HtmlTemplateService.replyHtml(reply, BaseEmbed({
-				title: locales['zh-CN'].clip,
-				...(await this.htmlTemplateService.getCommonData()),
+				...common,
+				title: locales[common.lang].clip,
 				embedCtxJson: htmlSafeJsonStringify({
 					clip: _clip,
 				}),
@@ -915,9 +954,10 @@ export class ClientServerService {
 			reply.removeHeader('X-Frame-Options');
 
 			reply.header('Cache-Control', 'public, max-age=3600');
+			const common = await this.htmlTemplateService.getCommonData(reply);
 			return await HtmlTemplateService.replyHtml(reply, BaseEmbed({
-				title: locales['zh-CN'].embed,
-				...(await this.htmlTemplateService.getCommonData()),
+				...common,
+				title: locales[common.lang].embed,
 			}));
 		});
 
@@ -977,23 +1017,23 @@ export class ClientServerService {
 			return await renderBase(reply);
 		});
 
-		fastify.setErrorHandler<FastifyError>(async (error, request, reply) => {
+		fastify.setErrorHandler<FastifyError & { headers?: Record<string, unknown> }>(async (error, request, reply) => {
+			if (request.routeOptions.config.siteAccess !== 'html') throw error;
+			const status = [error.statusCode, reply.statusCode].find(code => code != null && Number.isInteger(code) && code >= 400 && code < 600) ?? 500;
+			const retryAfter = Object.entries(error.headers ?? {}).find(([key]) => key.toLowerCase() === 'retry-after')?.[1];
+			if (typeof retryAfter === 'number' || typeof retryAfter === 'string') reply.header('Retry-After', retryAfter);
+			if (status < 500) return await renderStatus(reply, status);
+
 			const errId = randomUUID();
 			this.clientLoggerService.logger.error(`Internal error occurred in ${request.routeOptions.url}: ${error.message}`, {
 				path: request.routeOptions.url,
-				params: request.params,
-				query: request.query,
 				code: error.name,
 				stack: error.stack,
 				id: errId,
 			});
-			reply.code(500);
-			reply.header('Cache-Control', 'max-age=10, must-revalidate');
-			return await HtmlTemplateService.replyHtml(reply, ErrorPage({
-				instanceName: this.meta.name ?? this.config.host,
-				code: error.code,
-				id: errId,
-			}));
+			reply.header('X-Request-Id', errId);
+			reply.header('X-Misskey-Error-Page', '1');
+			return await renderStatus(reply, status, { code: error.code ?? String(status), id: errId });
 		});
 
 		done();

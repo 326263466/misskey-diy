@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_selectable _formField">
-	<div :id="`${id}-label`" :class="$style.label" @click="focus"><slot name="label"></slot></div>
+	<div :id="`${id}-label`" :class="$style.label" @click="focus()"><slot name="label"></slot></div>
 	<div :class="[$style.input, { [$style.search]: type === 'search', [$style.inline]: inline, [$style.disabled]: disabled, [$style.focused]: focused }]">
 		<div ref="prefixEl" :class="$style.prefix"><slot name="prefix"><i v-if="type === 'search'" class="ti ti-search" aria-hidden="true"></i></slot></div>
 		<input
@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:disabled="disabled"
 			:required="required"
 			:readonly="readonly || pickerType != null"
-			:aria-label="!$slots.label ? pickerType ? i18n.ts._datePicker.title : type === 'search' ? placeholder || i18n.ts.search : undefined : undefined"
+			:aria-label="ariaLabel ?? (!$slots.label ? pickerType ? i18n.ts._datePicker.title : type === 'search' ? placeholder || i18n.ts.search : undefined : undefined)"
 			:enterkeyhint="type === 'search' ? 'search' : undefined"
 			:aria-expanded="pickerType ? pickerOpen : undefined"
 			:aria-haspopup="pickerType ? 'dialog' : undefined"
@@ -31,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:spellcheck="spellcheck"
 			:inputmode="inputmode"
 			:step="step"
-			:list="id"
+			:list="datalist ? id : undefined"
 			:min="min"
 			:max="max"
 			@click="openPicker"
@@ -92,6 +92,7 @@ const props = defineProps<{
 	disabled?: boolean;
 	pattern?: string;
 	placeholder?: string;
+	ariaLabel?: string;
 	autofocus?: boolean;
 	autocomplete?: string;
 	mfmAutocomplete?: boolean | SuggestionType[],
@@ -187,7 +188,7 @@ const height =
 	36;
 let autocompleteWorker: Autocomplete | null = null;
 
-const focus = () => inputEl.value?.focus();
+const focus = (options?: FocusOptions) => inputEl.value?.focus(options);
 const onInput = (event: InputEvent) => {
 	changed.value = true;
 	emit('change', event);

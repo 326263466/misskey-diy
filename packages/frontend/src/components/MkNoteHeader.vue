@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkA>
 			</MkUserNameGroup>
 			<MkUserRoles :user="user" compact/>
-			<span v-if="showAuthorBadge" :class="$style.badge">{{ i18n.ts.author }}</span>
+			<span v-if="showAuthorBadge" class="_compactBadge"><span>{{ i18n.ts.author }}</span></span>
 		</div>
 		<div v-if="!mini && !detailLayout && (showVisibility || note.visibility !== 'public')" :class="$style.meta">
 			<span v-if="!detailLayout && (showVisibility || note.visibility !== 'public')" :title="i18n.ts._visibility[note.visibility]">
@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</span>
 		</div>
 		<template v-if="detailLayout">
-			<MkTime v-if="showTime" :time="note.createdAt" mode="date" :class="$style.time"/>
+			<MkTime v-if="showTime" :time="note.createdAt" mode="absolute" precision="minute" :class="$style.time"/>
 			<span v-if="viewsCount != null" :class="$style.views" :title="i18n.ts.viewsCount"><i class="ti ti-eye" role="img" :aria-label="i18n.ts.viewsCount"></i><span>{{ viewsCount.toLocaleString() }}</span></span>
 		</template>
 		<component :is="mock ? 'span' : 'MkA'" v-else-if="mini && showTime" :class="$style.time" :to="mock ? undefined : `/notes/${note.id}`"><MkTime :time="note.createdAt" colored/></component>
@@ -36,7 +36,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			v-if="channel"
 			:class="$style.channelLink"
 			:to="`/channels/${channel.id}`"
-			:title="channel.name"
 			:aria-label="`${i18n.ts.channel}: ${channel.name}`"
 			@click.stop
 			@keydown.enter.stop
@@ -136,14 +135,6 @@ const channel = computed(() => props.note.channel != null && inChannel?.value !=
 	&:hover {
 		text-decoration: underline;
 	}
-}
-
-.badge {
-	flex-shrink: 0;
-	display: block;
-	margin: 0;
-	font-size: calc(1em - 2px);
-	line-height: 1.3;
 }
 
 .meta {
@@ -247,6 +238,7 @@ const channel = computed(() => props.note.channel != null && inChannel?.value !=
 }
 
 .detailLayout .primaryLine {
+	flex-wrap: wrap;
 	font-size: .9em;
 	line-height: 1.6;
 }
@@ -257,10 +249,9 @@ const channel = computed(() => props.note.channel != null && inChannel?.value !=
 }
 
 .detailLayout .time {
-	flex-shrink: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	max-width: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 .detailLayout .channelLink {

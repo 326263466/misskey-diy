@@ -25,7 +25,7 @@ export const WALLET_MAX_BALANCE = 2_000_000_000;
 export const WALLET_COMMUNITY_TYPES = ['checkinReward', 'checkinAdminGrant', 'checkinAdminRevoke', 'redemptionReward', 'adminAdjustment', 'pointsOpeningBalance'] as const satisfies readonly WalletTransactionType[];
 // 在线流转：用户发起的购买、出售，以及用户之间的转账、打赏和红包。
 export const WALLET_ONLINE_TYPES = [
-	'orderPayment', 'orderIncome', 'exchange',
+	'orderPayment', 'orderIncome', 'channelAdmissionPayment', 'channelAdmissionIncome', 'exchange',
 	'transferSend', 'transferReceive', 'transferRefund', 'transferReservationRelease',
 	'tipSend', 'tipReceive',
 	'redPacketSend', 'redPacketClaim', 'redPacketRefund', 'redPacketReservationRelease',
@@ -273,8 +273,8 @@ export class WalletService {
 			const claim = row.actorId && (claims.get(packet.id) ?? []).find(item => item.userId === row.actorId);
 			return claim ? user(userId, claim.userId) : { from: 'user', to: 'redPacket', fromUserId: userId, toUserId: null };
 		}
-		if (row.type === 'orderPayment' && row.amount < 0) return user(userId, row.actorId);
-		if (row.type === 'orderIncome' && row.amount > 0) return user(row.actorId, userId);
+		if ((row.type === 'orderPayment' || row.type === 'channelAdmissionPayment') && row.amount < 0) return user(userId, row.actorId);
+		if ((row.type === 'orderIncome' || row.type === 'channelAdmissionIncome') && row.amount > 0) return user(row.actorId, userId);
 		if (row.type === 'adminAdjustment' || row.type === 'checkinReward' || row.type === 'checkinAdminGrant' || row.type === 'exchange' || row.type === 'pointsOpeningBalance' || row.type === 'checkinAdminRevoke' || row.type === 'redemptionReward') return system(row.amount > 0);
 		return unknown();
 	}
@@ -307,6 +307,7 @@ export class WalletService {
 	@bindThis
 	public async changeBalanceInTransaction(manager: EntityManager, userId: string, amount: number, options: BalanceChange): Promise<number> {
 		this.validateAmount(amount);
+		if (options.type === 'channelAdmissionPayment' && amount >= 0 || options.type === 'channelAdmissionIncome' && amount <= 0) throw new WalletService.InvalidAmountError();
 		if ((options.type === 'exchange' || options.type === 'redPacketClaim' || options.type === 'tipReceive' || options.type === 'transferReceive' || options.type === 'orderIncome') && amount < 0) throw new WalletService.InvalidAmountError();
 		if ((options.type === 'tipSend' || options.type === 'orderPayment') && amount > 0) throw new WalletService.InvalidAmountError();
 		if (options.requestId != null) this.validateRequestId(options.requestId);

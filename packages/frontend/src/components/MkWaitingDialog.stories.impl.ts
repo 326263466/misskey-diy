@@ -4,6 +4,7 @@
  */
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
+/* eslint-disable import/no-default-export */
 import type { StoryObj } from '@storybook/vue3';
 import MkWaitingDialog from './MkWaitingDialog.vue';
 import { i18n } from '@/i18n.js';
@@ -19,6 +20,7 @@ export const Default = {
 	args: {
 		success: false,
 		showing: true,
+		loadingVariant: 'bars',
 	},
 	parameters: {
 		layout: 'fullscreen',
@@ -30,6 +32,15 @@ export const WithText = {
 	args: {
 		...Default.args,
 		text: i18n.ts.processing,
+	},
+} satisfies StoryObj<typeof MkWaitingDialog>;
+
+export const PasskeyRegistration = {
+	...Default,
+	args: {
+		...Default.args,
+		text: i18n.ts._2fa.tapSecurityKey,
+		loadingVariant: 'spinner',
 	},
 } satisfies StoryObj<typeof MkWaitingDialog>;
 

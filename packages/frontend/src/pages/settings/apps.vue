@@ -74,7 +74,6 @@ async function revoke(token: Misskey.entities.IAppsResponse['items'][number]) {
 	revoking.value.add(token.id);
 	try {
 		await os.apiWithDialog('i/revoke-token', { tokenId: token.id });
-		os.toast(i18n.ts.deleteSucceeded, 'success');
 		paginator.reload();
 	} catch { /* API 错误已提示，保留授权条目以便重试。 */ } finally { revoking.value.delete(token.id); }
 }

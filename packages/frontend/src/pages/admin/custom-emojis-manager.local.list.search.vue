@@ -223,6 +223,7 @@ async function onQueryRolesEditClicked() {
 	if (!active) return;
 	const revision = ++roleSelectionRevision;
 	const result = await os.selectRole({
+		admin: true,
 		initialRoleIds: model.value.roles.map(it => it.id),
 		title: i18n.ts._customEmojisManager._local._list.dialogSelectRoleTitle,
 		publicOnly: true,

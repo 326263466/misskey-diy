@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span v-if="multiple && selected.length > 0" style="margin-left: 8px; opacity: 0.5;">({{ selected.length }})</span>
 	</template>
 	<template #headerActions>
-		<MkButton primary small rounded :disabled="!canConfirm" @click="ok()">{{ okText ?? i18n.ts.done }}</MkButton>
+		<MkButton primary small rounded :disabled="!canConfirm" @click="ok()">{{ okText ?? i18n.ts._dialog.confirmSelection }}</MkButton>
 	</template>
 	<MkDrive :multiple="multiple" select="folder" :initialFolder="initialFolder" autoHeight @changeSelectedFolders="onChangeSelection"/>
 </MkModalWindow>

@@ -65,7 +65,6 @@ import { miLocalStorage } from '@/local-storage.js';
 import { customEmojis } from '@/custom-emojis.js';
 import { searchEmoji, searchEmojiExact } from '@/utility/search-emoji.js';
 import { getUserAvatar } from '@/utility/get-user-avatar.js';
-import { mfmFunctionLabel, mfmParameterLabel } from '@/utility/mfm-function-label.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { createSearchCache } from '@/utility/search-cache.js';
@@ -171,6 +170,15 @@ export default {
 </script>
 
 <script lang="ts" setup generic="T extends keyof CompleteInfo">
+function mfmFunctionLabel(tag: string): string {
+	return `${tag} (${i18n.ts._mfm._functions[tag as keyof typeof i18n.ts._mfm._functions]})`;
+}
+
+function mfmParameterLabel(param: string): string {
+	const name = param.replace(/=$/, '') as keyof typeof i18n.ts._mfm._parameters;
+	return `${param} (${i18n.ts._mfm._parameters[name]})`;
+}
+
 type PropsType<T extends keyof CompleteInfo> = {
 	type: T;
 	q: CompleteInfo[T]['query'];

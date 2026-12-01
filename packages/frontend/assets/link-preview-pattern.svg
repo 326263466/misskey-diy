@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+  <style>@media (max-width: 340px) { .protocol { display: none; } }</style>
+  <defs>
+    <g id="chain" transform="rotate(-28)">
+      <path d="M-4-6h-9a6 6 0 0 0 0 12h9a6 6 0 0 0 6-6"/>
+      <path d="M4 6h9a6 6 0 0 0 0-12H4a6 6 0 0 0-6 6"/>
+    </g>
+    <path id="protocol" d="M-11-3v.5m0 5v.5M-4 7l6-14M5 7l6-14"/>
+    <g id="page" transform="rotate(7)">
+      <rect x="-18" y="-13" width="36" height="26" rx="4"/>
+      <path d="M-18-5h36M-12-9h1m4 0h1M-4 7l8-8m-6 0h6v6"/>
+    </g>
+  </defs>
+  <use href="#chain" x="13%" y="78%"/>
+  <use class="protocol" href="#protocol" x="49%" y="17%" opacity=".8"/>
+  <use href="#page" x="87%" y="64%" opacity=".9"/>
+</svg>

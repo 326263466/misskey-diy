@@ -4,102 +4,154 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="$style.wrapper" data-testid="signin-page-input">
-	<div :class="$style.root">
-		<div :class="$style.avatar">
-			<i class="ti ti-user"></i>
-		</div>
+<div class="_gaps_s" :class="$style.root" data-testid="signin-page-input">
+	<MkInfo v-if="message">
+		{{ message }}
+	</MkInfo>
 
-		<MkInfo v-if="message">
-			{{ message }}
-		</MkInfo>
+	<div v-if="openOnRemote" class="_gaps_s">
+		<button type="button" class="_button" :class="$style.secondary" @click="openRemote(openOnRemote)">
+			{{ i18n.ts.continueOnRemote }} <i class="ti ti-external-link" aria-hidden="true"></i>
+		</button>
+		<button type="button" class="_button" :class="$style.secondary" @click="specifyHostAndOpenRemote(openOnRemote)">
+			{{ i18n.ts.specifyServerHost }}
+		</button>
+	</div>
 
-		<div v-if="openOnRemote" class="_gaps_m">
-			<div class="_gaps_s">
-				<MkButton type="button" rounded primary style="margin: 0 auto;" @click="openRemote(openOnRemote)">
-					{{ i18n.ts.continueOnRemote }} <i class="ti ti-external-link"></i>
-				</MkButton>
-				<button type="button" class="_textButton" :class="$style.instanceManualSelectButton" @click="specifyHostAndOpenRemote(openOnRemote)">
-					{{ i18n.ts.specifyServerHost }}
-				</button>
-			</div>
-			<div :class="$style.orHr">
-				<p :class="$style.orMsg">{{ i18n.ts.or }}</p>
-			</div>
-		</div>
-
-		<form class="_gaps_s" @submit.prevent="emit('usernameSubmitted', username)">
-			<MkInput v-model="username" :placeholder="i18n.ts.username" type="text" pattern="^[a-zA-Z0-9_]+$" :spellcheck="false" autocomplete="username webauthn" autofocus required data-testid="signin-username">
-				<template #prefix>@</template>
-				<template #suffix>@{{ host }}</template>
+	<form ref="form" class="_gaps_s" @submit.prevent="submit">
+		<MkInput ref="usernameInput" :modelValue="username" type="text" pattern="^[a-zA-Z0-9_]+$" :spellcheck="false" autocapitalize="none" autocomplete="username webauthn" :autofocus="passwordStep == null" required data-testid="signin-username" @update:modelValue="emit('update:username', $event)">
+			<template #label>{{ i18n.ts.username }}</template>
+			<template v-if="usernameNotFound" #caption><span role="alert" :class="$style.error">{{ i18n.ts.noSuchUser }}</span></template>
+		</MkInput>
+		<div v-if="passwordStep" class="_gaps_s" data-testid="signin-page-password">
+			<MkInput v-model="password" type="password" autocomplete="current-password webauthn" autofocus required data-testid="signin-password">
+				<template #label>{{ i18n.ts.password }}</template>
 			</MkInput>
-			<MkButton type="submit" large primary rounded style="margin: 0 auto;" data-testid="signin-page-input-continue">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
-		</form>
+			<div v-if="passwordStep === 'captcha'" :key="captchaAttempt">
+				<MkCaptcha v-if="instance.enableHcaptcha" v-model="captcha['hcaptcha-response']" provider="hcaptcha" :sitekey="instance.hcaptchaSiteKey"/>
+				<MkCaptcha v-if="instance.enableMcaptcha" v-model="captcha['m-captcha-response']" provider="mcaptcha" :sitekey="instance.mcaptchaSiteKey" :instanceUrl="instance.mcaptchaInstanceUrl"/>
+				<MkCaptcha v-if="instance.enableRecaptcha" v-model="captcha['g-recaptcha-response']" provider="recaptcha" :sitekey="instance.recaptchaSiteKey"/>
+				<MkCaptcha v-if="instance.enableTurnstile" v-model="captcha['turnstile-response']" provider="turnstile" :sitekey="instance.turnstileSiteKey"/>
+				<MkCaptcha v-if="instance.enableTestcaptcha" v-model="captcha['testcaptcha-response']" provider="testcaptcha" :sitekey="null"/>
+			</div>
+		</div>
+		<p v-if="showCaptchaError && captchaIncomplete" role="alert" :class="$style.error">{{ i18n.ts._captcha.verify }}</p>
+		<button class="_button" :class="$style.primary" type="submit" :disabled="waiting" :data-testid="passwordStep ? 'signin-page-password-continue' : 'signin-page-input-continue'">
+			{{ submitLabel ?? (passwordStep ? i18n.ts.login : i18n.ts.continue) }}
+			<i v-if="!waiting" class="ti ti-arrow-right" aria-hidden="true"></i>
+		</button>
+	</form>
 
-		<div :class="$style.orHr">
-			<p :class="$style.orMsg">{{ i18n.ts.or }}</p>
-		</div>
-		<div>
-			<MkButton type="submit" style="margin: auto auto;" large rounded primary gradate @click="emit('passkeyClick', $event)">
-				<i class="ti ti-device-usb" style="font-size: medium;"></i>{{ i18n.ts.signinWithPasskey }}
-			</MkButton>
-		</div>
+	<div v-if="$slots.navigation || (passwordStep && !hideForgotPassword)" :class="$style.navigation">
+		<button v-if="passwordStep && !hideForgotPassword" class="_button" :class="$style.secondary" type="button" @click="forgotPassword">{{ i18n.ts.forgotPassword }}</button>
+		<slot name="navigation"></slot>
+	</div>
+	<div :class="$style.alternative">
+		<button type="button" class="_button" :class="$style.secondary" data-testid="signin-with-passkey" @click="emit('passkeyClick')">
+			<i class="ti ti-fingerprint" aria-hidden="true"></i> {{ i18n.ts.signinWithPasskey }}
+		</button>
 	</div>
 </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
-import { toUnicode } from 'punycode.js';
+import { computed, defineAsyncComponent, ref, useTemplateRef, watch } from 'vue';
+import type * as Misskey from 'misskey-js';
 
 import { query, extractDomain } from '@@/js/url.js';
-import { host as configHost } from '@@/js/config.js';
 import type { OpenOnRemoteOptions } from '@/utility/please-login.js';
 import { i18n } from '@/i18n.js';
+import { instance } from '@/instance.js';
 import * as os from '@/os.js';
 
-import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkInfo from '@/components/MkInfo.vue';
+import MkCaptcha from '@/components/MkCaptcha.vue';
 
 const props = withDefaults(defineProps<{
 	message?: string,
 	openOnRemote?: OpenOnRemoteOptions,
-	initialUsername?: string;
+	username: string;
+	usernameNotFound: boolean;
+	passwordStep: 'password' | 'captcha' | null;
+	waiting: boolean;
+	submitLabel?: string;
+	hideForgotPassword?: boolean;
 }>(), {
 	message: '',
 	openOnRemote: undefined,
-	initialUsername: undefined,
+	submitLabel: undefined,
 });
 
 const emit = defineEmits<{
-	(ev: 'usernameSubmitted', v: string): void;
-	(ev: 'passkeyClick', v: PointerEvent): void;
+	(ev: 'update:username', username: string): void;
+	(ev: 'submit', request: Misskey.entities.SigninFlowRequest): void;
+	(ev: 'passkeyClick'): void;
 }>();
 
-const host = toUnicode(configHost);
+const usernameInput = useTemplateRef('usernameInput');
+const form = useTemplateRef('form');
+const showCaptchaError = ref(false);
+const password = defineModel<string>('password', { required: true });
+type CaptchaResponses = Pick<Misskey.entities.SigninFlowRequest,
+	'hcaptcha-response' | 'm-captcha-response' | 'g-recaptcha-response' | 'turnstile-response' | 'testcaptcha-response'>;
+const captcha = ref<CaptchaResponses>({});
+const captchaAttempt = ref(0);
+const captchaIncomplete = computed(() => props.passwordStep === 'captcha' && (
+	(instance.enableHcaptcha && !captcha.value['hcaptcha-response']) ||
+	(instance.enableMcaptcha && !captcha.value['m-captcha-response']) ||
+	(instance.enableRecaptcha && !captcha.value['g-recaptcha-response']) ||
+	(instance.enableTurnstile && !captcha.value['turnstile-response']) ||
+	(instance.enableTestcaptcha && !captcha.value['testcaptcha-response'])
+));
+const canSubmit = computed(() => !props.waiting && !!props.username && (
+	props.passwordStep == null || (!!password.value && !captchaIncomplete.value)
+));
 
-const username = ref(props.initialUsername ?? '');
+function resetCaptcha() {
+	captcha.value = {};
+	captchaAttempt.value++;
+	showCaptchaError.value = false;
+}
+
+watch(() => props.passwordStep, step => {
+	if (step == null) resetCaptcha();
+});
+
+watch(() => props.usernameNotFound, missing => {
+	if (missing) usernameInput.value?.focus();
+}, { flush: 'post' });
+
+function submit() {
+	if (props.waiting || !form.value?.reportValidity()) return;
+	showCaptchaError.value = captchaIncomplete.value;
+	if (!canSubmit.value) return;
+	if (props.passwordStep == null) {
+		emit('submit', { username: props.username });
+	} else {
+		emit('submit', { username: props.username, password: password.value, ...captcha.value });
+	}
+}
+
+function forgotPassword() {
+	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkForgotPassword.vue')), {}, {
+		closed: () => dispose(),
+	});
+}
+
+defineExpose({ resetCaptcha });
 
 //#region Open on remote
 function openRemote(options: OpenOnRemoteOptions, targetHost?: string): void {
 	switch (options.type) {
 		case 'web':
 		case 'lookup': {
-			let _path: string;
-
-			if (options.type === 'lookup') {
-				// TODO: v2024.7.0以降が浸透してきたら正式なURLに変更する▼
-				// _path = `/lookup?uri=${encodeURIComponent(_path)}`;
-				_path = `/authorize-follow?acct=${encodeURIComponent(options.url)}`;
-			} else {
-				_path = options.path;
-			}
+			const path = options.type === 'lookup' ? `/authorize-follow?acct=${encodeURIComponent(options.url)}` : options.path;
 
 			if (targetHost) {
-				window.open(`https://${targetHost}${_path}`, '_blank', 'noopener');
+				window.open(`https://${targetHost}${path}`, '_blank', 'noopener');
 			} else {
-				window.open(`https://misskey-hub.net/mi-web/?path=${encodeURIComponent(_path)}`, '_blank', 'noopener');
+				window.open(`https://misskey-hub.net/mi-web/?path=${encodeURIComponent(path)}`, '_blank', 'noopener');
 			}
 			break;
 		}
@@ -141,59 +193,36 @@ async function specifyHostAndOpenRemote(options: OpenOnRemoteOptions): Promise<v
 </script>
 
 <style lang="scss" module>
+@use '@/styles/dialog.scss' as dialog;
+
 .root {
-	display: flex;
-	flex-direction: column;
-	gap: 20px;
+	gap: 12px;
 }
 
-.wrapper {
+.error {
+	color: var(--MI_THEME-error);
+}
+
+.primary {
+	@include dialog.authPrimary;
+}
+
+.secondary {
+	@include dialog.authSecondary;
+}
+
+.alternative {
+	@include dialog.authNavigation;
+}
+
+.navigation {
 	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+
 	align-items: center;
-	width: 100%;
-	min-height: 336px;
+	gap: 4px 12px;
 
-	> .root {
-		width: 100%;
-	}
-}
-
-.avatar {
-	margin: 0 auto;
-	background-color: color-mix(in srgb, var(--MI_THEME-fg), transparent 85%);
-	color: var(--MI_THEME-fgTransparentWeak);
-	text-align: center;
-	height: 64px;
-	width: 64px;
-	font-size: 24px;
-	line-height: 64px;
-	border-radius: 50%;
-}
-
-.instanceManualSelectButton {
-	align-self: center;
-	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: .8em;
-}
-
-.orHr {
-	position: relative;
-	margin: .4em auto;
-	width: 100%;
-	height: var(--MI-dividerWidth);
-	background: var(--MI-dividerColor);
-}
-
-.orMsg {
-	position: absolute;
-	top: -.6em;
-	display: inline-block;
-	padding: 0 1em;
-	background: var(--MI_THEME-panel);
-	font-size: 0.8em;
-	color: var(--MI_THEME-fgOnPanel);
-	margin: 0;
-	left: 50%;
-	transform: translateX(-50%);
+	> .secondary { margin-inline-end: auto; }
 }
 </style>

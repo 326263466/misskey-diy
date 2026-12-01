@@ -10,8 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<RoutePage :key="key" :router="router" :resolved="currentPage" :component="currentPageComponent" :viewKey="key" :depth="currentDepth"/>
 
 			<template #fallback>
-				<MkLoading v-if="!hideLoading" page fillHeight data-splash-gate/>
-				<div v-else data-splash-gate></div>
+				<MkLoadingPage/>
 			</template>
 		</Suspense>
 	</KeepAlive>
@@ -26,13 +25,13 @@ import MkLoadingPage from '@/pages/_loading_.vue';
 import { DI } from '@/di.js';
 import { randomId } from '@/utility/random-id.js';
 import { deepEqual } from '@/utility/deep-equal.js';
-import { isUserOverviewRoute } from '@/pages/user/context.js';
 import { getRouteViewKey } from '@/lib/nirax.js';
 import { RoutePage } from '@/composables/use-route-page.js';
 import { useRouteScrollRestoration } from '@/composables/use-route-scroll-restoration.js';
 
 const props = defineProps<{
 	router?: Router;
+	scrollContainer?: HTMLElement | null;
 }>();
 
 const _router = props.router ?? inject(DI.router);
@@ -44,7 +43,7 @@ if (_router == null) {
 const router = _router;
 provide(DI.router, router);
 const rootEl = useTemplateRef('rootEl');
-useRouteScrollRestoration(rootEl, router);
+useRouteScrollRestoration(computed(() => props.scrollContainer ?? rootEl.value), router);
 
 const viewId = randomId();
 provide(DI.viewId, viewId);
@@ -53,7 +52,6 @@ const currentDepth = inject(DI.routerCurrentDepth, 0);
 provide(DI.routerCurrentDepth, currentDepth + 1);
 
 const current = router.current;
-const hideLoading = computed(() => router.currentRef.value.route.notFound === true || router.currentRef.value.route.name === 'chat' || isUserOverviewRoute(router.currentRef.value));
 const currentPageComponent = shallowRef('component' in current.route ? current.route.component : MkLoadingPage);
 const currentPageProps = ref(current.props);
 const currentPage = shallowRef(current);

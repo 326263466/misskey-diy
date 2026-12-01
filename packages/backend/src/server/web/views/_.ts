@@ -4,6 +4,7 @@
  */
 
 import type { Config } from '@/config.js';
+import type { Language } from 'i18n';
 
 export const defaultDescription = '✨🌎✨ A interplanetary communication platform ✨🚀✨';
 
@@ -19,6 +20,7 @@ export type ViteFiles = {
 };
 
 export type CommonData = MinimumCommonData & {
+	lang: Language;
 	langs: string[];
 	instanceName: string;
 	icon: string | null;

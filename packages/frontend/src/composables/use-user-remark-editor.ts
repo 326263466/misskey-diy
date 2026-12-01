@@ -83,7 +83,6 @@ export function useUserRemarkEditor(getTarget: () => string | null | undefined, 
 			}
 			saving.value = true;
 			await updateUserRemark(context.userId, next);
-			if (isCurrent(context)) os.toast(i18n.ts.saved, 'success');
 		} catch (error) {
 			if (isCurrent(context) && !isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
 		} finally {

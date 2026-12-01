@@ -14,6 +14,7 @@ import { paginationParams, paginationResponse } from '@/server/api/pagination-re
 import { applyPaginationControls, paginateQuery, paginationControlParams } from '@/server/api/pagination-query.js';
 import { IdService } from '@/core/IdService.js';
 import { MiChannelFollowing } from '@/models/ChannelFollowing.js';
+import { MiChannelMembership } from '@/models/ChannelMembership.js';
 
 export const meta = {
 	tags: ['channels'],
@@ -62,7 +63,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				} else {
 					const following = query.subQuery().select('1').from(MiChannelFollowing, 'pickerFollowing')
 						.where('pickerFollowing.followeeId = channel.id AND pickerFollowing.followerId = :pickerUserId');
-					const personal = `(channel.userId = :pickerUserId OR EXISTS ${following.getQuery()})`;
+					const membership = query.subQuery().select('1').from(MiChannelMembership, 'membership')
+						.where('membership.channelId = channel.id AND membership.userId = :pickerUserId AND membership.listingType = channel.listingType');
+					const personal = `(channel.userId = :pickerUserId OR EXISTS ${following.getQuery()} OR EXISTS ${membership.getQuery()})`;
 					query.andWhere(ps.scope === 'mine' ? personal : `NOT COALESCE(${personal}, false)`, { pickerUserId: me.id });
 				}
 			}

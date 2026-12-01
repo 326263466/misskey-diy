@@ -6,16 +6,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModal ref="modal" preferType="dialog" zPriority="high" :returnFocusTo="returnFocusTo" @click="close" @esc="close" @closed="emit('closed')">
 	<section :class="$style.root" class="_panel _dialogSurface" role="dialog" aria-modal="true" :aria-labelledby="titleId">
-		<button type="button" class="_button" :class="$style.close" :aria-label="i18n.ts.close" @click="close">
-			<i class="ti ti-x" aria-hidden="true"></i>
-		</button>
+		<MkCloseButton :class="$style.close" @click="close"/>
 		<header :class="$style.hero">
 			<span :class="$style.badge"><i class="ti ti-check" aria-hidden="true"></i></span>
 			<h2 :id="titleId" :class="$style.title">{{ i18n.ts._checkin.successTitle }}</h2>
 		</header>
 		<div :class="$style.body" class="_selectable">
 			<div :class="$style.stats">
-				<div :class="$style.stat">
+				<div v-if="points != null" :class="$style.stat">
 					<span :class="$style.statLabel"><i class="ti ti-coins" aria-hidden="true"></i> {{ i18n.ts._checkin.points }}</span>
 					<I18n :src="i18n.ts._checkin.successReward" tag="p" :class="$style.statValue">
 						<template #n><strong :class="$style.points">+{{ points }}</strong></template>
@@ -33,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				{{ i18n.tsx._checkin.cardRewardReceived({ n: earnedMakeupCards }) }}
 			</p>
 		</div>
-		<MkButton :class="$style.confirm" primary rounded autofocus @click="close">{{ i18n.ts.ok }}</MkButton>
+		<MkButton :class="$style.confirm" primary rounded autofocus @click="close">{{ i18n.ts.gotIt }}</MkButton>
 	</section>
 </MkModal>
 </template>
@@ -42,10 +40,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { useId, useTemplateRef } from 'vue';
 import MkModal from '@/components/MkModal.vue';
 import MkButton from '@/components/MkButton.vue';
+import MkCloseButton from '@/components/MkCloseButton.vue';
 import { i18n } from '@/i18n.js';
 
 withDefaults(defineProps<{
-	points: number;
+	points: number | null;
 	consecutiveDays: number;
 	earnedMakeupCards?: number;
 	returnFocusTo?: HTMLElement;
@@ -85,16 +84,6 @@ function close(): void {
 	top: 10px;
 	right: 10px;
 	z-index: 1;
-	display: grid;
-	place-items: center;
-	width: 32px;
-	height: 32px;
-	border-radius: 50%;
-	color: var(--MI-dialogInk);
-
-	&:hover {
-		background: color-mix(in srgb, var(--MI-dialogInk) 8%, transparent);
-	}
 }
 
 .hero {
@@ -109,11 +98,8 @@ function close(): void {
 	width: 56px;
 	height: 56px;
 	margin: 0 auto 10px;
-	border-radius: 50%;
 	font-size: 1.8em;
 	color: var(--MI-dialogInk);
-	background: var(--MI_THEME-panel);
-	box-shadow: 0 4px 16px color-mix(in srgb, var(--MI_THEME-fg) 18%, transparent);
 }
 
 .title {
@@ -130,7 +116,8 @@ function close(): void {
 
 .stats {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
 	gap: 12px;
 }
 

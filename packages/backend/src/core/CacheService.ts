@@ -9,6 +9,7 @@ import type { BlockingsRepository, FollowingsRepository, MutingsRepository, Reno
 import { MemoryKVCache, RedisKVCache } from '@/misc/cache.js';
 import type { MiLocalUser, MiUser } from '@/models/User.js';
 import { DI } from '@/di-symbols.js';
+import { collectMutedIds, mutingCacheOptions } from '@/core/muting-cache.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
 import type { GlobalEvents } from '@/core/GlobalEventService.js';
@@ -68,8 +69,7 @@ export class CacheService implements OnApplicationShutdown {
 		});
 
 		this.userMutingsCache = new RedisKVCache<Set<string>>(this.redisClient, 'userMutings', {
-			lifetime: 1000 * 60 * 30, // 30m
-			memoryCacheLifetime: 1000 * 60, // 1m
+			...mutingCacheOptions,
 			fetcher: async (key) => {
 				const now = new Date();
 				const mutings = await this.mutingsRepository.createQueryBuilder('muting')
@@ -77,29 +77,7 @@ export class CacheService implements OnApplicationShutdown {
 					.where('muting.muterId = :muterId', { muterId: key })
 					.andWhere('(muting.expiresAt IS NULL OR muting.expiresAt > :now)', { now })
 					.getMany();
-				const value = new Set(mutings.map(x => x.muteeId)) as Set<string> & { nextExpiry?: number | null };
-				value.nextExpiry = mutings.reduce<number | null>((earliest, muting) => {
-					if (muting.expiresAt == null) return earliest;
-					const expiresAt = muting.expiresAt.getTime();
-					return earliest == null || expiresAt < earliest ? expiresAt : earliest;
-				}, null);
-				return value;
-			},
-			validator: (value) => {
-				const nextExpiry = (value as Set<string> & { nextExpiry?: number | null }).nextExpiry;
-				return nextExpiry !== undefined && (nextExpiry == null || nextExpiry > Date.now());
-			},
-			toRedisConverter: (value) => JSON.stringify({
-				ids: Array.from(value),
-				nextExpiry: (value as Set<string> & { nextExpiry?: number | null }).nextExpiry ?? null,
-			}),
-			fromRedisConverter: (value) => {
-				const parsed = JSON.parse(value) as string[] | { ids?: string[]; nextExpiry?: number | null };
-				if (Array.isArray(parsed)) return new Set(parsed);
-				if (!Array.isArray(parsed.ids)) return undefined;
-				const result = new Set(parsed.ids) as Set<string> & { nextExpiry?: number | null };
-				result.nextExpiry = parsed.nextExpiry ?? null;
-				return result;
+				return collectMutedIds(mutings, muting => muting.muteeId);
 			},
 		});
 

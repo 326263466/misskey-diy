@@ -27,7 +27,7 @@ BASE=$(git merge-base origin/develop HEAD)
 
 统一包含 `.ts` 会涉及本代理范围之外的 composable / store / service 层，增加误报。因此只检查 `.vue`，并为同时放置 Storybook 的检查另外增加以下**独立列表**：
 
-- `locales/*.yml` (尤其 `ja-JP.yml` 以外的变更立即记为 Critical)
+- `locales/*.yml`（简中以外的变更需核对用户是否明确要求多语言修改）
 - `packages/frontend/src/components/**/*.stories.impl.ts`
 
 diff 范围为空时，简短报告“没有需要 review 的 Vue 组件变更”并结束。
@@ -53,14 +53,14 @@ diff 范围为空时，简短报告“没有需要 review 的 Vue 组件变更�
 - 禁止直接写字符串字面量 (template / JS 均如此)。
 - 无参数：`i18n.ts.<path>` (例：`i18n.ts.deleted`)。
 - 有参数：`i18n.tsx.<path>(...)` (函数调用，例：`i18n.tsx.takeOverConfirm({ name })`)。
-- 新 i18n 键应添加到 `locales/ja-JP.yml` **这一处**。
-- **存在 `locales/ja-JP.yml` 以外的 `.yml` 变更时，立即记为 Critical** (`en-US.yml` 等是 Crowdin 自动分发目标，手动编辑会被覆盖丢失)。
+- 本分支简体中文优先。新键添加到 `locales/zh-CN.yml` 或 `packages/i18n/src/zh-cn.ts`。
+- 简中以外的 YAML 变更仅在缺少用户多语言修改授权时记为 Critical。已授权的翻译修改检查键、占位符、富文本标记和 i18n 验证结果，不因语言本身报告问题。
 
 检测 diff：
 
 ```bash
 BASE=$(git merge-base origin/develop HEAD)
-git diff --name-only "$BASE"...HEAD -- 'locales/*.yml' | grep -v 'ja-JP.yml'
+git diff --name-only "$BASE"...HEAD -- 'locales/*.yml' | grep -v 'zh-CN.yml'
 ```
 
 ### 4. 样式 (Major)

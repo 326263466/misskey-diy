@@ -5,8 +5,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader contentCard paginationFooter>
-	<template #header-actions>
+	<template v-if="iAmAdmin" #header-actions>
 		<div class="_adminToolbar _adminHeaderToolbar">
+			<div class="_adminToolbarActions">
+				<MkButton small primary :disabled="createOpen || creating" @click="addUser"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.addUser }}</MkButton>
+			</div>
+		</div>
+	</template>
+	<div class="_pageBody">
+		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
 			<MkInput v-model="searchQuery" class="_adminToolbarField" type="search" :placeholder="i18n.ts.usernameOrUserId" :spellcheck="false" autocapitalize="off" @compositionstart="searchComposing = true" @compositionend="searchComposing = false">
 				<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
 			</MkInput>
@@ -17,17 +24,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts.state }}</template>
 			</MkSelect>
 			<MkButton small @click="resetQuery">{{ i18n.ts.reset }}</MkButton>
-			<div class="_adminToolbarActions">
-				<MkButton small :disabled="createOpen || creating" @click="addUser"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.addUser }}</MkButton>
-			</div>
 		</div>
-	</template>
-	<div class="_pageBody">
 		<div class="_gaps">
 			<div class="_adminPanel">
 				<MkPagination v-slot="{items}" :paginator="paginator" pageEmpty inPageFooter>
-					<div class="_adminTableContainer">
-						<table class="_adminTable" :class="$style.table" :aria-label="i18n.ts.userList">
+					<MkAdminTable :ariaLabel="i18n.ts.userList" :tableClass="$style.table" :columns="tableColumns">
+						<template #colgroup>
 							<colgroup>
 								<col :class="$style.userColumn"/>
 								<col :class="$style.accountColumn"/>
@@ -39,53 +41,36 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<col :class="$style.dateColumn"/>
 								<col/>
 							</colgroup>
-							<thead>
-								<tr>
-									<th scope="col">{{ i18n.ts.user }}</th>
-									<th scope="col">{{ i18n.ts.username }}</th>
-									<th scope="col">{{ i18n.ts.state }}</th>
-									<th scope="col">{{ i18n.ts._adminTable.bot }}</th>
-									<th scope="col">{{ i18n.ts._adminTable.followApproval }}</th>
-									<th scope="col" class="_adminTableNumber">{{ i18n.ts._adminTable.posts }}</th>
-									<th scope="col" :title="i18n.ts._adminUser.lastPostedAtDescription">{{ i18n.ts.lastPostedAt }}</th>
-									<th scope="col">{{ i18n.ts._adminTable.registeredAt }}</th>
-									<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
-								</tr>
-							</thead>
-							<tbody>
-								<tr v-for="user in items" :key="user.id">
-									<td>
-										<MkA :class="$style.user" :to="`/admin/user/${user.id}`" :title="`@${acct(user)}\n${i18n.ts.userId}: ${user.id}`" behavior="window">
-											<MkAvatar :class="$style.avatar" :user="user" imageOnly/>
-											<MkUserName class="_adminTableText" :class="$style.name" :user="user"/>
-										</MkA>
-									</td>
-									<td><span class="_adminTableText" :title="`@${acct(user)}`"><MkAcct class="_monospace" :user="user"/></span></td>
-									<td>
-										<span v-if="user.isSuspended" class="_adminTableStatus" :class="$style.status" style="--admin-statusColor: var(--MI_THEME-error)" :title="i18n.ts._userStatus.suspended">{{ i18n.ts._userStatus.suspended }}</span>
-										<span v-else-if="user.isSilenced" class="_adminTableStatus" :class="$style.status" style="--admin-statusColor: var(--MI_THEME-warn)" :title="i18n.ts._userStatus.silenced">{{ i18n.ts._userStatus.silenced }}</span>
-										<span v-else class="_adminTableStatus" :class="$style.status" style="--admin-statusColor: var(--MI_THEME-success)">{{ i18n.ts.normal }}</span>
-									</td>
-									<td>{{ user.isBot ? i18n.ts.yes : i18n.ts.no }}</td>
-									<td>{{ user.isLocked ? i18n.ts.yes : i18n.ts.no }}</td>
-									<td class="_adminTableNumber">{{ number(user.notesCount) }}</td>
-									<td :class="$style.date">
-										<MkTime v-if="user.updatedAt" :time="user.updatedAt" mode="date"/>
-										<span v-else class="_adminTableSecondary">{{ i18n.ts.unknown }}</span>
-									</td>
-									<td :class="$style.date">
-										<MkTime :time="user.createdAt" mode="date"/>
-									</td>
-									<td class="_adminTableActions">
-										<div class="_adminTableTools">
-											<button type="button" class="_button _textButton" @click="show(user)">{{ i18n.ts.details }}</button>
-											<MkA class="_textButton" :to="userPage(user)" behavior="window">{{ i18n.ts.profile }}</MkA>
-										</div>
-									</td>
-								</tr>
-							</tbody>
-						</table>
-					</div>
+						</template>
+						<tr v-for="user in items" :key="user.id">
+							<td>
+								<MkA :class="$style.user" :to="`/admin/user/${user.id}`" :title="`@${acct(user)}\n${i18n.ts.userId}: ${user.id}`" behavior="window">
+									<MkAvatar :class="$style.avatar" :user="user" imageOnly/>
+									<MkUserName class="_adminTableText" :class="$style.name" :user="user"/>
+								</MkA>
+							</td>
+							<td><span class="_adminTableText"><MkAcct class="_monospace" :user="user"/></span></td>
+							<td>
+								<span v-if="deletingAccounts.has(user.id)" class="_adminTableSecondary">{{ i18n.ts._accountDelete.inProgress }}</span>
+								<span v-else-if="user.isSuspended" class="_adminTableStatus" :class="$style.status" style="--admin-statusColor: var(--MI_THEME-error)">{{ i18n.ts._userStatus.suspended }}</span>
+								<span v-else-if="user.isSilenced" class="_adminTableStatus" :class="$style.status" style="--admin-statusColor: var(--MI_THEME-warn)">{{ i18n.ts._userStatus.silenced }}</span>
+								<span v-else class="_adminTableStatus" :class="$style.status" style="--admin-statusColor: var(--MI_THEME-success)">{{ i18n.ts.normal }}</span>
+							</td>
+							<td>{{ user.isBot ? i18n.ts.yes : i18n.ts.no }}</td>
+							<td>{{ user.isLocked ? i18n.ts.yes : i18n.ts.no }}</td>
+							<td class="_adminTableNumber">{{ number(user.notesCount) }}</td>
+							<td :class="$style.date">
+								<MkTime v-if="user.updatedAt" :time="user.updatedAt" mode="date"/>
+								<span v-else class="_adminTableSecondary">{{ i18n.ts.unknown }}</span>
+							</td>
+							<td :class="$style.date">
+								<MkTime :time="user.createdAt" mode="date"/>
+							</td>
+							<td class="_adminTableActions">
+								<MkAdminUserActions :user="user" :deleting="deletingAccounts.has(user.id)" :refreshing="paginator.fetching.value" :hasEditableRoles="hasEditableRoles"/>
+							</td>
+						</tr>
+					</MkAdminTable>
 				</MkPagination>
 			</div>
 		</div>
@@ -98,6 +83,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:width="520"
 		:height="400"
 		autoHeight
+		closeButtonRight
 		:closeOnBackdrop="false"
 		:withCloseButton="!creating"
 		headerIcon="ti ti-user-plus"
@@ -110,40 +96,54 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@closed="onCreateClosed"
 	>
 		<template #header>{{ i18n.ts.addUser }}</template>
-		<form class="_gaps" :class="$style.createForm" :aria-busy="creating" @compositionstart="createComposing = true" @compositionend="createComposing = false" @keydown="onCreateKeydown" @submit.prevent="createUser">
+		<form :id="createFormId" class="_gaps" :class="$style.createForm" :aria-busy="creating" @compositionstart="createComposing = true" @compositionend="createComposing = false" @keydown="onCreateKeydown" @submit.prevent="createUser">
 			<MkInput v-model="createUsername" :disabled="creating" :spellcheck="false" autocapitalize="off" autocomplete="off" autofocus>
 				<template #label>{{ i18n.ts.username }}</template>
 			</MkInput>
 			<MkInput v-model="createPassword" type="password" :disabled="creating" autocomplete="new-password">
 				<template #label>{{ i18n.ts.password }}</template>
 			</MkInput>
-			<div class="_buttons">
-				<MkButton type="submit" primary :disabled="creating" :wait="creating">{{ i18n.ts.create }}</MkButton>
-				<MkButton :disabled="creating" @click="closeCreate">{{ i18n.ts.cancel }}</MkButton>
-			</div>
 		</form>
+		<template #footer><MkAdminDialogFooter :form="createFormId" :busy="creating" :disabled="!createUsername.trim() || !createPassword" :submitLabel="i18n.ts.create" @cancel="closeCreate"/></template>
 	</MkModalWindow>
 </Teleport>
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, ref, watch, watchEffect, inject, nextTick, onActivated, onDeactivated, onBeforeUnmount, useTemplateRef } from 'vue';
-import * as Misskey from 'misskey-js';
+import MkAdminTable from '@/components/MkAdminTable.vue';
+import MkAdminUserActions from '@/components/MkAdminUserActions.vue';
+import { computed, markRaw, ref, watch, watchEffect, inject, nextTick, onActivated, onDeactivated, onBeforeUnmount, useTemplateRef, useId } from 'vue';
 import { defaultMemoryStorage } from '@/memory-storage';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkButton from '@/components/MkButton.vue';
+import MkAdminDialogFooter from '@/components/MkAdminDialogFooter.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
-import { acct, userPage } from '@@/js/user.js';
+import { acct } from '@@/js/user.js';
+import { iAmAdmin } from '@/i.js';
+import { useGlobalEvent } from '@/events.js';
+import { useHasEditableRoles } from '@/composables/use-admin-account-actions.js';
 import number from '@/filters/number.js';
 import { DI } from '@/di.js';
 import { useSearchQuery } from '@/composables/use-search-query.js';
+
+const tableColumns = [
+	{ label: i18n.ts.user },
+	{ label: i18n.ts.username },
+	{ label: i18n.ts.state },
+	{ label: i18n.ts._adminTable.bot },
+	{ label: i18n.ts._adminTable.followApproval },
+	{ label: i18n.ts._adminTable.posts, labelClassName: '_adminTableNumber' },
+	{ label: i18n.ts.lastPostedAt, title: i18n.ts._adminUser.lastPostedAtDescription },
+	{ label: i18n.ts._adminTable.registeredAt },
+	{ label: i18n.ts.operations, labelClassName: '_adminTableActions' },
+];
 
 type SearchQuery = {
 	sort?: '-createdAt' | '+createdAt' | '-updatedAt' | '+updatedAt';
@@ -200,6 +200,7 @@ const creating = ref(false);
 const createComposing = ref(false);
 const createUsername = ref('');
 const createPassword = ref('');
+const createFormId = useId();
 const createWindow = useTemplateRef('createWindow');
 let createTrigger: HTMLElement | null = null;
 let createRevision = 0;
@@ -277,9 +278,13 @@ async function createUser() {
 	}
 }
 
-function show(user: Misskey.entities.UserLite) {
-	os.pageWindow(`/admin/user/${user.id}`);
-}
+const deletingAccounts = ref(new Set<string>());
+const hasEditableRoles = useHasEditableRoles();
+useGlobalEvent('adminAccountUpdated', (userId, action) => {
+	if (action === 'delete') deletingAccounts.value.add(userId);
+	void paginator.reload();
+});
+useGlobalEvent('userRolesUpdated', () => { void paginator.reload(); });
 
 function resetQuery() {
 	sort.value = '-createdAt';
@@ -305,7 +310,7 @@ definePage(() => ({
 .table {
 	--admin-actionsWidth: auto;
 	table-layout: fixed;
-	min-width: 1040px;
+	min-width: 1110px;
 }
 
 .userColumn {

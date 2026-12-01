@@ -4,12 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<time :title="absolute" :class="{ [$style.old1]: colored && (ago > 60 * 60 * 24 * 90), [$style.old2]: colored && (ago > 60 * 60 * 24 * 180) }">
+<time :datetime="datetime" :title="!invalid && (mode === 'relative' || mode === 'date' || precision === 'minute' || omitDateIfToday) ? absolute : undefined" :class="{ [$style.old1]: colored && (ago > 60 * 60 * 24 * 90), [$style.old2]: colored && (ago > 60 * 60 * 24 * 180) }">
 	<template v-if="invalid">{{ i18n.ts._ago.invalid }}</template>
 	<template v-else-if="mode === 'relative'">{{ relative }}</template>
-	<template v-else-if="mode === 'absolute'">{{ absolute }}</template>
+	<template v-else-if="mode === 'absolute'">{{ displayAbsolute }}</template>
 	<template v-else-if="mode === 'date'">{{ date }}</template>
-	<template v-else-if="mode === 'detail'">{{ absolute }} ({{ relative }})</template>
+	<template v-else-if="mode === 'detail'">{{ displayAbsolute }} ({{ relative }})</template>
 </time>
 </template>
 
@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import isChromatic from 'chromatic/isChromatic';
 import { computed } from 'vue';
 import { i18n } from '@/i18n.js';
-import { dateOnlyFormat, dateTimeFormat } from '@@/js/intl-const.js';
+import { dateOnlyFormat, dateTimeFormat, dateTimeMinuteFormat, timeOnlyFormat, timeOnlyMinuteFormat } from '@@/js/intl-const.js';
 import { parseTime, formatRelativeTime } from '@@/js/relative-time.js';
 import { useLowresTime } from '@@/js/use-lowres-time.js';
 
@@ -25,15 +25,28 @@ const props = withDefaults(defineProps<{
 	time: Date | string | number | null;
 	origin?: Date | null;
 	mode?: 'relative' | 'absolute' | 'detail' | 'date';
+	precision?: 'minute' | 'second';
+	/** Hide the date in absolute/detail mode only when it is today in the local time zone. */
+	omitDateIfToday?: boolean;
 	colored?: boolean;
 }>(), {
 	origin: isChromatic() ? () => new Date('2023-04-01T00:00:00Z') : null,
 	mode: 'relative',
+	precision: 'second',
 });
 
 const _time = computed(() => parseTime(props.time));
 const invalid = computed(() => Number.isNaN(_time.value));
 const absolute = computed(() => (!invalid.value ? dateTimeFormat.format(_time.value) : i18n.ts._ago.invalid));
+const displayAbsolute = computed(() => {
+	if (invalid.value) return i18n.ts._ago.invalid;
+	const timeOnly = props.omitDateIfToday && date.value === dateOnlyFormat.format(now.value);
+	const formatter = props.precision === 'minute'
+		? (timeOnly ? timeOnlyMinuteFormat : dateTimeMinuteFormat)
+		: (timeOnly ? timeOnlyFormat : dateTimeFormat);
+	return formatter.format(_time.value);
+});
+const datetime = computed(() => invalid.value ? undefined : new Date(_time.value).toISOString());
 const date = computed(() => (!invalid.value ? dateOnlyFormat.format(_time.value) : i18n.ts._ago.invalid));
 
 // 10秒ごとの再計算のたびに作り直さないよう、インスタンスごとに一度だけ作る
@@ -48,10 +61,9 @@ const now = computed(() => (props.origin ? props.origin.getTime() : actualNow.va
 
 const ago = computed(() => (now.value - _time.value) / 1000/*ms*/);
 
-const relative = computed<string>(() => {
-	if (props.mode === 'absolute' || props.mode === 'date') return ''; // 绝对时间和日期不需要计算相对时间。
+const relative = computed(() => {
+	if (props.mode !== 'relative' && props.mode !== 'detail') return '';
 	if (invalid.value) return i18n.ts._ago.invalid;
-
 	return formatRelativeTime(ago.value, relativeTimeLocale);
 });
 </script>

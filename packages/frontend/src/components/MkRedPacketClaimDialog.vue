@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModal v-if="canViewDetails" ref="modal" preferType="dialog" :returnFocusTo="returnFocusTo" @click="close" @esc="close" @closed="emit('closed')">
 	<section :class="[$style.card, { [$style.unopened]: unopened }]" role="dialog" aria-modal="true" :aria-label="canClaim && !detailsOnly ? i18n.ts._redPacket.claim : i18n.ts._redPacket.viewClaimDetails">
-		<button type="button" class="_button" :class="$style.close" :disabled="claiming" :aria-label="i18n.ts.close" @click="close"><i class="ti ti-x" aria-hidden="true"></i></button>
+		<button type="button" class="_button _redPacketCoverButton" :class="$style.close" :disabled="claiming" :aria-label="i18n.ts.close" @click="close"><i class="ti ti-x" aria-hidden="true"></i></button>
 		<header :class="[$style.hero, { [$style.customCover]: packet.coverUrl && !coverFailed }]">
 			<img v-if="packet.coverUrl && !coverFailed" :key="packet.coverUrl" :src="packet.coverUrl" :alt="i18n.ts._redPacket.cover" :class="$style.coverImage" @error="coverFailed = true">
 			<span :class="$style.heroPattern" aria-hidden="true"></span>
@@ -17,8 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<p :class="$style.senderText">
 						<span v-if="sender" :class="$style.senderName"><MkUserName :user="sender"/></span>
 						<span>{{ exclusive ? i18n.ts._redPacket.exclusiveSenderSuffix : i18n.ts._redPacket.senderSuffix }}</span>
-						<span v-if="!unopened && packet.password" :class="$style.modeBadge"><span>{{ i18n.ts._redPacket.password }}</span></span>
-						<span v-else-if="!unopened && packet.mode === 'random'" :class="$style.modeBadge"><span>{{ i18n.ts._redPacket.luckBadge }}</span></span>
+						<span v-if="!unopened && modeBadge" class="_compactBadge _redPacketBadge" :class="$style.modeBadge"><span>{{ modeBadge }}</span></span>
 					</p>
 				</div>
 				<p :class="$style.greeting"><Mfm :text="greetingText" :plain="true" :noEmojiTooltip="true"/></p>
@@ -62,7 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkAvatar v-if="entry.user" :user="entry.user" :class="$style.claimAvatar"/>
 						<span v-else :class="[$style.claimAvatar, $style.claimAvatarDeleted]" aria-hidden="true"><i class="ti ti-user-off"></i></span>
 						<span :class="$style.claimInfo">
-							<span :class="$style.claimName" :title="entry.user?.name || entry.user?.username || i18n.ts._redPacket.deletedUser"><MkUserName v-if="entry.user" :user="entry.user"/><span v-else>{{ i18n.ts._redPacket.deletedUser }}</span></span>
+							<span :class="$style.claimName"><MkUserName v-if="entry.user" :user="entry.user"/><span v-else>{{ i18n.ts._redPacket.deletedUser }}</span></span>
 							<time :datetime="entry.createdAt" :title="formatClaimTime(entry.createdAt, true)" :class="$style.claimTime">{{ formatClaimTime(entry.createdAt) }}</time>
 						</span>
 						<span :class="$style.claimAmount">
@@ -105,6 +104,7 @@ const emit = defineEmits<{ (event: 'claimed'): void; (event: 'updated', packet: 
 const modal = useTemplateRef('modal');
 
 const packet = ref(props.redPacket);
+const modeBadge = computed(() => packet.value.password ? i18n.ts._redPacket.password : packet.value.mode === 'random' ? i18n.ts._redPacket.luckBadge : null);
 const details = ref<entities.RedPacketsShowResponse | null>(null);
 const scrollableClaims = computed(() => (details.value?.claims.length ?? 0) > 5);
 const showDetails = ref(props.detailsOnly ?? false);
@@ -269,7 +269,6 @@ onUnmounted(() => { window.clearTimeout(timer); request++; });
 
 .unopened {
 	--MI-redPacketSealSize: clamp(80px, 24vw, 100px);
-	// 弧线下方延续封面渐变的末端色，整张信封同用已领取顶部的深红样式
 	background: var(--MI-redPacketEnd);
 	color: var(--MI-redPacketGold);
 
@@ -289,12 +288,6 @@ onUnmounted(() => { window.clearTimeout(timer); request++; });
 	width: 32px;
 	height: 32px;
 	border-radius: 50%;
-	color: var(--MI_THEME-fgOnAccent);
-	background: color-mix(in srgb, var(--MI-redPacketEnd) 60%, transparent);
-
-	&:hover {
-		background: var(--MI-redPacketEnd);
-	}
 }
 
 .hero {
@@ -326,7 +319,12 @@ onUnmounted(() => { window.clearTimeout(timer); request++; });
 .heroPattern {
 	position: absolute;
 	inset: 0;
-	background: repeating-radial-gradient(circle at 105% -20%, transparent 0 24px, color-mix(in srgb, var(--MI-redPacketGold) 14%, transparent) 25px 26px, transparent 27px 48px);
+	pointer-events: none;
+}
+
+.hero:not(.customCover) .heroPattern {
+	background: color-mix(in srgb, var(--MI-redPacketGold) 40%, transparent);
+	mask: url('../../assets/red-packet-clouds.svg') center / 180px auto repeat;
 }
 
 .customCover {
@@ -373,13 +371,13 @@ onUnmounted(() => { window.clearTimeout(timer); request++; });
 .senderText {
 	margin: 0;
 	min-width: 0;
+	font-size: 1rem;
 	// 避免昵称外层再次建立基线行盒，文字与表情共用头像的视觉中线。
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
 	justify-content: center;
 	gap: 0;
-	overflow-wrap: anywhere;
+	white-space: nowrap;
 	line-height: 1;
 
 	> span:not(.modeBadge) {
@@ -391,29 +389,15 @@ onUnmounted(() => { window.clearTimeout(timer); request++; });
 
 .senderName {
 	min-width: 0;
-	overflow-wrap: anywhere;
+	overflow: hidden;
 
 	:global(._userName) { padding-block: 0; }
 }
 
-.modeBadge {
-	display: inline-grid;
-	place-items: center;
-	align-self: center;
-	margin-inline-start: 6px;
-	height: 1.4em;
-	padding: 0 3px;
-	border-radius: 3px;
-	font-size: .75em;
-	line-height: 1;
-	background: var(--MI-redPacketGold);
-	color: var(--MI-redPacketEnd);
+.senderName + span { flex: none; }
 
-	> span {
-		display: block;
-		text-box-trim: trim-both;
-		text-box-edge: cap alphabetic;
-	}
+.modeBadge {
+	margin-inline-start: 6px;
 }
 
 .greeting {
@@ -438,8 +422,8 @@ onUnmounted(() => { window.clearTimeout(timer); request++; });
 }
 
 .recipientAvatar {
-	width: 56px;
-	height: 56px;
+	width: 40px;
+	height: 40px;
 	flex-shrink: 0;
 }
 

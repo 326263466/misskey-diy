@@ -3,8 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Injectable, Inject } from '@nestjs/common';
-import { DI } from '@/di-symbols.js';
+import { Injectable } from '@nestjs/common';
 import type { MiMeta } from '@/models/Meta.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
@@ -97,27 +96,19 @@ export const paramDef = {
 		themeColor: { type: 'string', nullable: true, pattern: '^#[0-9a-fA-F]{6}$' },
 		mascotImageUrl: { type: 'string', nullable: true },
 		bannerUrl: { type: 'string', nullable: true },
+		backgroundImageUrl: { type: 'string', nullable: true, maxLength: 1024 },
 		serverErrorImageUrl: { type: 'string', nullable: true },
 		infoImageUrl: { type: 'string', nullable: true },
 		notFoundImageUrl: { type: 'string', nullable: true },
 		iconUrl: { type: 'string', nullable: true },
 		app192IconUrl: { type: 'string', nullable: true },
 		app512IconUrl: { type: 'string', nullable: true },
-		backgroundImageUrl: { type: 'string', nullable: true },
 		logoImageUrl: { type: 'string', nullable: true },
 		name: { type: 'string', nullable: true },
 		shortName: { type: 'string', nullable: true },
 		description: { type: 'string', nullable: true },
 		defaultLightTheme: { type: 'string', nullable: true },
 		defaultDarkTheme: { type: 'string', nullable: true },
-		clientOptions: {
-			type: 'object', nullable: false,
-			properties: {
-				entrancePageStyle: { type: 'string', nullable: false, enum: ['classic', 'simple'] },
-				showTimelineForVisitor: { type: 'boolean', nullable: false },
-				showActivitiesForVisitor: { type: 'boolean', nullable: false },
-			},
-		},
 		cacheRemoteFiles: { type: 'boolean' },
 		cacheRemoteSensitiveFiles: { type: 'boolean' },
 		emailRequiredForSignup: { type: 'boolean' },
@@ -275,9 +266,6 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.meta)
-		private serverSettings: MiMeta,
-
 		private metaService: MetaService,
 		private moderationLogService: ModerationLogService,
 	) {
@@ -337,6 +325,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				set.bannerUrl = ps.bannerUrl;
 			}
 
+			if (ps.backgroundImageUrl !== undefined) {
+				set.backgroundImageUrl = ps.backgroundImageUrl?.trim() || null;
+			}
+
 			if (ps.iconUrl !== undefined) {
 				set.iconUrl = ps.iconUrl;
 			}
@@ -361,10 +353,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				set.notFoundImageUrl = ps.notFoundImageUrl;
 			}
 
-			if (ps.backgroundImageUrl !== undefined) {
-				set.backgroundImageUrl = ps.backgroundImageUrl;
-			}
-
 			if (ps.logoImageUrl !== undefined) {
 				set.logoImageUrl = ps.logoImageUrl;
 			}
@@ -387,13 +375,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ps.defaultDarkTheme !== undefined) {
 				set.defaultDarkTheme = ps.defaultDarkTheme;
-			}
-
-			if (ps.clientOptions !== undefined) {
-				set.clientOptions = {
-					...this.serverSettings.clientOptions,
-					...ps.clientOptions,
-				};
 			}
 
 			if (ps.cacheRemoteFiles !== undefined) {
@@ -845,6 +826,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ps.showRoleBadgesOfRemoteUsers !== undefined) {
 				set.showRoleBadgesOfRemoteUsers = ps.showRoleBadgesOfRemoteUsers;
+			}
+
+			if (Object.keys(set).length === 0) {
+				throw new ApiError({
+					message: 'Invalid param.',
+					code: 'INVALID_PARAM',
+					id: '3d81ceae-475f-4600-b2a8-2bc116157532',
+				}, { param: '#', reason: 'At least one server setting must be supplied.' });
 			}
 
 			const before = await this.metaService.fetch(true);

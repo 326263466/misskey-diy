@@ -22,6 +22,7 @@ import { ApiLoggerService } from '@/server/api/ApiLoggerService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { lockNoteChannels, refreshNoteChannelStats } from '@/misc/note-channel-stats.js';
+import { channelMembershipRequired, getParticipatingChannelIds } from '@/misc/channel-membership.js';
 import { MiChannel } from '@/models/Channel.js';
 import { MiPoll } from '@/models/Poll.js';
 import { extractCustomEmojisFromMfm } from '@/misc/extract-custom-emojis-from-mfm.js';
@@ -49,6 +50,7 @@ export const meta = {
 		max: 300,
 	},
 	errors: {
+		channelMembershipRequired: { ...channelMembershipRequired, id: '914f0dd8-613b-4ba2-9144-a17e087ce6c0' },
 		contentTooLong: { ...contentTooLongError, id: '9cb367b8-8b88-496d-b47e-bf097ec0eaff' },
 		noSuchNote: {
 			message: 'No such note.',
@@ -226,7 +228,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const tokens = mfm.parse(text ?? '').concat(poll?.choices.flatMap(choice => mfm.parse(choice)) ?? []);
 			const tags = extractHashtags(tokens).filter(tag => Array.from(tag).length <= 128).slice(0, 32).map(normalizeTag);
 			const emojis = extractCustomEmojisFromMfm(tokens);
-			const values: Partial<Pick<MiNote, 'text' | 'tags' | 'emojis' | 'fileIds' | 'attachedFileTypes' | 'reactionAcceptance' | 'channelId'>> = {
+			const values: Partial<Pick<MiNote, 'text' | 'tags' | 'emojis' | 'fileIds' | 'attachedFileTypes' | 'reactionAcceptance' | 'channelId' | 'localOnly'>> = {
 				text,
 				tags,
 				emojis,
@@ -264,16 +266,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				})
 				.returning('*')
 				.execute();
-			const result = channelChanged ? await this.notesRepository.manager.transaction(async transaction => {
+			const result = (channelChanged || channelId != null) ? await this.notesRepository.manager.transaction(async transaction => {
 				// Same note → author → channel lock order as creation/deletion.
 				await transaction.query('SELECT id FROM note WHERE id = $1 FOR UPDATE', [note.id]);
 				await transaction.query('SELECT id FROM "user" WHERE id = $1 FOR UPDATE', [note.userId]);
 				const channelIds = await lockNoteChannels(transaction, [note.channelId, channelId]);
-				if (channelId != null && !(await transaction.findOneBy(MiChannel, { id: channelId, isArchived: false }))) {
-					throw new ApiError(meta.errors.noSuchChannel);
-				}
+				const channels = await transaction.findBy(MiChannel, { id: In(channelIds) });
+				if (channels.length !== channelIds.length || (channelChanged && channels.some(channel => channel.id === channelId && channel.isArchived))) throw new ApiError(meta.errors.noSuchChannel);
+				const permitted = await getParticipatingChannelIds(transaction, channels, me.id);
+				if (channelIds.some(id => !permitted.has(id))) throw new ApiError(meta.errors.channelMembershipRequired);
+				if (channels.some(channel => channel.id === channelId && channel.listingType !== 'free')) values.localOnly = true;
 				const saved = await save(transaction.getRepository(MiNote));
 				if (saved.affected !== 1) throw new ApiError(meta.errors.editConflict);
+				if (!channelChanged) return saved;
 				if (note.hasPoll) await transaction.update(MiPoll, { noteId: note.id }, { channelId });
 				await refreshNoteChannelStats(transaction, channelIds);
 				// Serialize cache membership changes with channel edits of this note.
@@ -308,7 +313,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					this.apiLoggerService.logger.error('Failed to update edited note hashtags', { noteId: note.id, err });
 				});
 			}
-			if (!updated.localOnly) {
+			if (!updated.localOnly && await this.noteEntityService.canReadChannel(updated.channelId, null)) {
 				await this.deliverUpdate(updated, me, editedAt).catch(err => {
 					this.apiLoggerService.logger.error('Failed to deliver edited note', { noteId: note.id, err });
 				});

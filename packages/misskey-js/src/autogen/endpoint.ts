@@ -237,6 +237,7 @@ import type {
 	ChannelsFollowRequest,
 	ChannelsFollowedRequest,
 	ChannelsFollowedResponse,
+	ChannelsInviteRequest,
 	ChannelsMuteCreateRequest,
 	ChannelsMuteDeleteRequest,
 	ChannelsMuteListResponse,
@@ -246,6 +247,8 @@ import type {
 	ChannelsOwnedResponse,
 	ChannelsParticipantsRequest,
 	ChannelsParticipantsResponse,
+	ChannelsPurchaseRequest,
+	ChannelsPurchaseResponse,
 	ChannelsRecentNotesRequest,
 	ChannelsRecentNotesResponse,
 	ChannelsSearchRequest,
@@ -519,6 +522,7 @@ import type {
 	ICheckinStatusRequest,
 	ICheckinStatusResponse,
 	IClaimAchievementRequest,
+	IContentCountsResponse,
 	IDeleteAccountRequest,
 	IExportFollowingRequest,
 	IFavoritesRequest,
@@ -1001,12 +1005,14 @@ export type Endpoints = {
 	'channels/featured': { req: ChannelsFeaturedRequest; res: ChannelsFeaturedResponse };
 	'channels/follow': { req: ChannelsFollowRequest; res: EmptyResponse };
 	'channels/followed': { req: ChannelsFollowedRequest; res: ChannelsFollowedResponse };
+	'channels/invite': { req: ChannelsInviteRequest; res: EmptyResponse };
 	'channels/mute/create': { req: ChannelsMuteCreateRequest; res: EmptyResponse };
 	'channels/mute/delete': { req: ChannelsMuteDeleteRequest; res: EmptyResponse };
 	'channels/mute/list': { req: EmptyRequest; res: ChannelsMuteListResponse };
 	'channels/my-favorites': { req: ChannelsMyFavoritesRequest; res: ChannelsMyFavoritesResponse };
 	'channels/owned': { req: ChannelsOwnedRequest; res: ChannelsOwnedResponse };
 	'channels/participants': { req: ChannelsParticipantsRequest; res: ChannelsParticipantsResponse };
+	'channels/purchase': { req: ChannelsPurchaseRequest; res: ChannelsPurchaseResponse };
 	'channels/recent-notes': { req: ChannelsRecentNotesRequest; res: ChannelsRecentNotesResponse };
 	'channels/search': { req: ChannelsSearchRequest; res: ChannelsSearchResponse };
 	'channels/show': { req: ChannelsShowRequest; res: ChannelsShowResponse };
@@ -1170,6 +1176,7 @@ export type Endpoints = {
 	'i/checkin-makeup': { req: ICheckinMakeupRequest; res: ICheckinMakeupResponse };
 	'i/checkin-status': { req: ICheckinStatusRequest; res: ICheckinStatusResponse };
 	'i/claim-achievement': { req: IClaimAchievementRequest; res: EmptyResponse };
+	'i/content-counts': { req: EmptyRequest; res: IContentCountsResponse };
 	'i/delete-account': { req: IDeleteAccountRequest; res: EmptyResponse };
 	'i/export-antennas': { req: EmptyRequest; res: EmptyResponse };
 	'i/export-blocking': { req: EmptyRequest; res: EmptyResponse };

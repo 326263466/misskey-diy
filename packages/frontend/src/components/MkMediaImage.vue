@@ -56,14 +56,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="image.comment" :class="$style.indicator">ALT</div>
 			<div v-if="image.isSensitive" :class="$style.indicator" style="color: var(--MI_THEME-warn);" :title="i18n.ts.sensitive"><i class="ti ti-eye-exclamation"></i></div>
 		</div>
-		<button :class="[$style.menu, $style.menuBottom]" class="_button" @click.stop="showMenu"><i class="ti ti-dots" style="vertical-align: middle;" aria-hidden="true"></i></button>
-		<button :class="[$style.menu, $style.menuTop]" class="_button" @click.stop="hide = true"><i class="ti ti-eye-off" style="vertical-align: middle;" aria-hidden="true"></i></button>
+		<button v-if="menuItems.length" ref="menuButton" type="button" :class="[$style.menu, $style.menuBottom]" class="_button _imageOverlayButton" :aria-label="i18n.ts.more" aria-haspopup="menu" :aria-expanded="isPopupMenuOpen(menuButton)" @click.stop="showMenu"><i class="ti ti-dots" style="vertical-align: middle;" aria-hidden="true"></i></button>
+		<button type="button" :class="[$style.menu, $style.menuTop]" class="_button _imageOverlayButton" :aria-label="i18n.ts.hide" @click.stop="hide = true"><i class="ti ti-eye-off" style="vertical-align: middle;" aria-hidden="true"></i></button>
 	</template>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { watch, ref, computed } from 'vue';
+import { watch, ref, computed, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { MediaComponentExposes } from '@/types/media-component.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
@@ -74,6 +74,7 @@ import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
 import { getFileMenu } from '@/utility/get-file-menu.js';
+import { isPopupMenuOpen } from '@/composables/use-popup-menu-anchor.js';
 
 const props = withDefaults(defineProps<{
 	image: Misskey.entities.DriveFile;
@@ -94,6 +95,8 @@ const emit = defineEmits<{
 }>();
 
 const hide = ref(true);
+const menuButton = useTemplateRef('menuButton');
+const menuItems = computed(() => getFileMenu(props.image));
 let revealVersion = 0;
 
 const previewUrl = computed(() => (props.raw || prefer.s.loadRawImages)
@@ -139,8 +142,8 @@ watch([() => props.image.id, () => props.image.isSensitive], ([id, sensitive], [
 	hide.value = (id === previousId && sensitive && !previousSensitive) || shouldHideFileByDefault(props.image);
 }, { immediate: true, flush: 'sync' });
 
-function showMenu(ev: PointerEvent) {
-	os.popupMenu(getFileMenu(props.image, (newHide) => { hide.value = newHide; }), (ev.currentTarget ?? ev.target ?? undefined) as HTMLElement | undefined);
+function showMenu() {
+	os.popupMenu(menuItems.value, menuButton.value);
 }
 
 function onContextmenu(ev: PointerEvent) {
@@ -213,10 +216,6 @@ html[data-color-scheme=light] .visible {
 .menu {
 	display: block;
 	position: absolute;
-	background-color: rgba(0, 0, 0, 0.3);
-	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
-	backdrop-filter: var(--MI-blur, blur(15px));
-	color: #fff;
 	font-size: 0.8em;
 	width: 28px;
 	height: 28px;

@@ -109,6 +109,8 @@ export function calcDropdownPosition(
 		initialAlign?: MenuAlign;
 		/** 是否允许翻到锚点左右两侧。宽度跟随锚点的 select 类下拉应关掉，甩到侧面很怪 */
 		allowSideFlip?: boolean;
+		/** 限制面板高度，让触发按钮始终可见。 */
+		keepAnchorVisible?: boolean;
 		/** 书写方向。RTL 下 `start` 对齐的是锚点右边缘 */
 		rtl?: boolean;
 		/** 覆盖锚点间距，对应 Radix 的 `sideOffset` */
@@ -188,7 +190,7 @@ export function calcDropdownPosition(
 		?? sides.reduce((best, s) => (availableHeight(s) > availableHeight(best) ? s : best));
 
 	// 各侧都放不下时允许沿主轴移入视口，只有整片可视区域也装不下才滚动。
-	const heightCap = mainFits(side) ? availableHeight(side) : boundaryHeight;
+	const heightCap = options.keepAnchorVisible || mainFits(side) ? availableHeight(side) : boundaryHeight;
 	const height = Math.min(size.height, heightCap);
 	// 装得下就不设限，只有放不下才给出限高让菜单内部滚动
 	const maxHeight = size.height <= heightCap ? null : heightCap;

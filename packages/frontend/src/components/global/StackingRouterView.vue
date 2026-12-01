@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:leaveActiveClass="prefer.s.animation ? $style.transition_x_leaveActive : ''"
 	:enterFromClass="prefer.s.animation ? $style.transition_x_enterFrom : ''"
 	:leaveToClass="prefer.s.animation ? $style.transition_x_leaveTo : ''"
-	:duration="200"
+	:duration="prefer.s.animation && !reducedMotion.matches ? 200 : 0"
 >
 	<div v-show="tabIndex(tab) >= 0" :class="[$style.tab, { [$style.firstTab]: tabIndex(tab) === 0 }]" :style="{ '--i': tabIndex(tab) - 1 }" :data-route-active="isCurrent(tab) ? 'true' : 'false'">
 		<div v-if="tabIndex(tab) > 0" :class="$style.tabBg" @click="back()"></div>
@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<path d="M23.997,-42C47.903,-23.457 47.997,12 47.997,12L-0.003,12L-0.003,-96C-0.003,-96 0.091,-60.543 23.997,-42Z" style="fill:var(--MI_THEME-panel);"/>
 					</g>
 				</svg>
-				<button :class="$style.tabMenuButton" class="_button _iconButton" :aria-label="i18n.ts.showInPage" @click.stop="mount"><i class="ti ti-rectangle"></i></button>
+				<button :class="$style.tabMenuButton" class="_button _iconButton" :aria-label="i18n.ts.openInCurrentPage" @click.stop="mount"><i class="ti ti-rectangle"></i></button>
 				<button :class="$style.tabMenuButton" class="_button _iconButton" :aria-label="i18n.ts.goBack" @click.stop="back"><i class="ti ti-x"></i></button>
 			</div>
 			<div v-if="tabIndex(tab) > 0" :class="$style.tabBorder"></div>
@@ -32,8 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<RoutePage :router="router" :resolved="tab.resolved" :component="tab.component" :viewKey="tab.viewKey" :depth="currentDepth"/>
 
 						<template #fallback>
-							<MkLoading v-if="!tab.hideLoading" page fillHeight data-splash-gate/>
-							<div v-else data-splash-gate></div>
+							<MkLoadingPage/>
 						</template>
 					</Suspense>
 				</PageActivity>
@@ -50,9 +49,8 @@ import type { Router } from '@/router.js';
 import { prefer } from '@/preferences.js';
 import MkLoadingPage from '@/pages/_loading_.vue';
 import { DI } from '@/di.js';
-import { isUserOverviewRoute } from '@/pages/user/context.js';
 import { getRouteViewKey } from '@/lib/nirax.js';
-import type { PathResolvedResult } from '@/lib/nirax.js';
+import type { NavigationState, PathResolvedResult } from '@/lib/nirax.js';
 import { RoutePage } from '@/composables/use-route-page.js';
 import { useRouteScrollRestoration } from '@/composables/use-route-scroll-restoration.js';
 import { i18n } from '@/i18n.js';
@@ -65,6 +63,7 @@ const PageActivity = defineComponent((props: { active: boolean }, { slots }) => 
 
 const props = defineProps<{
 	router?: Router;
+	scrollContainer?: HTMLElement | null;
 }>();
 
 const providedRouter = props.router ?? inject(DI.router);
@@ -75,10 +74,11 @@ if (providedRouter == null) {
 const router = providedRouter;
 provide(DI.router, router);
 const rootEl = useTemplateRef('rootEl');
-useRouteScrollRestoration(rootEl, router);
+useRouteScrollRestoration(computed(() => props.scrollContainer ?? rootEl.value), router);
 
 const currentDepth = inject(DI.routerCurrentDepth, 0);
 provide(DI.routerCurrentDepth, currentDepth + 1);
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 let nextTabId = 0;
 const stackStart = ref(router.navigationRef.value.entryId);
@@ -89,13 +89,15 @@ function createTab(resolved: PathResolvedResult, entryId: string, id = nextTabId
 		id,
 		fullPath: resolved._parsedRoute.fullPath,
 		viewKey: getRouteViewKey(resolved, entryId),
-		hideLoading: resolved.route.notFound === true || isUserOverviewRoute(resolved),
 		component: 'component' in resolved.route ? resolved.route.component : MkLoadingPage,
 		resolved,
 	};
 }
 
 const cachedTabs = shallowRef([createTab(router.current, router.navigationRef.value.entryId)]);
+const stackTransition = shallowRef<NavigationState | null>(null);
+provide(DI.stackTransition, stackTransition);
+let previousViewKey = cachedTabs.value[0].viewKey;
 type CachedTab = typeof cachedTabs.value[number];
 
 const tabs = computed(() => {
@@ -132,6 +134,8 @@ function back() {
 router.useListener('change', ({ resolved, navigation }) => {
 	if (resolved == null || 'redirect' in resolved.route) return;
 	const viewKey = getRouteViewKey(resolved, navigation.entryId);
+	if (previousViewKey !== viewKey) stackTransition.value = navigation;
+	previousViewKey = viewKey;
 	const currentTab = cachedTabs.value.find(tab => tab.viewKey === viewKey);
 	const reachable = new Set(router.historyRef.value.map(entry => getRouteViewKey(entry.resolved, entry.entryId)));
 	// 显示栈与缓存分开，后退隐藏的页面仍可前进；新 push 的分支和容量上限才清理缓存。
@@ -143,30 +147,24 @@ router.useListener('change', ({ resolved, navigation }) => {
 </script>
 
 <style lang="scss" module>
-.transition_x_enterActive,
-.transition_x_leaveActive {
-	.tabBg {
-		transition: opacity 0.2s cubic-bezier(0,.5,.5,1), transform 0.2s cubic-bezier(0,.5,.5,1) !important;
+@media (prefers-reduced-motion: no-preference) {
+	.transition_x_enterActive,
+	.transition_x_leaveActive {
+		.tabBg,
+		.tabFg {
+			transition: opacity 0.2s cubic-bezier(0,.5,.5,1), transform 0.2s cubic-bezier(0,.5,.5,1) !important;
+		}
 	}
+	.transition_x_enterFrom,
+	.transition_x_leaveTo {
+		.tabBg {
+			opacity: 0;
+		}
 
-	.tabFg {
-		transition: opacity 0.2s cubic-bezier(0,.5,.5,1), transform 0.2s cubic-bezier(0,.5,.5,1) !important;
-	}
-}
-.transition_x_enterFrom,
-.transition_x_leaveTo {
-	.tabBg {
-		opacity: 0;
-	}
-
-	.tabFg {
-		opacity: 0;
-		transform: translateY(100px);
-	}
-}
-.transition_x_leaveActive {
-	.tabFg {
-		//position: absolute;
+		.tabFg {
+			opacity: 0;
+			transform: translateY(100px);
+		}
 	}
 }
 

@@ -1,0 +1,121 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// 适配既有交互组件的变量契约；后台原生样式直接使用 --admin-*。
+@mixin bridge {
+	--MI_THEME-accent: var(--admin-primary);
+	--MI_THEME-fg: var(--admin-text);
+	--MI_THEME-fgHighlighted: var(--admin-text);
+	--MI_THEME-fgOnPanel: var(--admin-text);
+	--MI_THEME-fgOnAccent: var(--admin-onPrimary);
+	--MI_THEME-fgOnWhite: var(--admin-text);
+	--MI_THEME-fgTransparent: var(--admin-muted);
+	--MI_THEME-fgTransparentWeak: var(--admin-subtle);
+	--MI_THEME-bg: var(--admin-canvas);
+	--MI_THEME-panel: var(--admin-surface);
+	--MI_THEME-panelHighlight: var(--admin-surfaceMuted);
+	--MI_THEME-panelHeaderBg: var(--admin-surface);
+	--MI_THEME-panelHeaderFg: var(--admin-text);
+	--MI_THEME-popup: var(--admin-surfaceRaised);
+	--MI_THEME-divider: var(--admin-border);
+	--MI_THEME-shadow: var(--admin-shadow);
+	--MI_THEME-windowHeader: var(--admin-surface);
+	--MI_THEME-header: var(--admin-surface);
+	--MI_THEME-navBg: var(--admin-surface);
+	--MI_THEME-navFg: var(--admin-muted);
+	--MI_THEME-navActive: var(--admin-primary);
+	--MI_THEME-navIndicator: var(--admin-primary);
+	--MI_THEME-pageHeaderBg: var(--admin-surface);
+	--MI_THEME-pageHeaderFg: var(--admin-text);
+	--MI_THEME-link: var(--admin-primary);
+	--MI_THEME-indicator: var(--admin-primary);
+	--MI_THEME-dateLabelFg: var(--admin-muted);
+	--MI_THEME-success: var(--admin-success);
+	--MI_THEME-warn: var(--admin-warning);
+	--MI_THEME-error: var(--admin-danger);
+	--MI_THEME-love: var(--admin-danger);
+	--MI_THEME-mention: var(--admin-primary);
+	--MI_THEME-mentionMe: var(--admin-primary);
+	--MI_THEME-hashtag: var(--admin-primary);
+	--MI_THEME-renote: var(--admin-success);
+	--MI_THEME-buttonBg: var(--admin-surface);
+	--MI_THEME-buttonHoverBg: var(--admin-surfaceMuted);
+	--MI_THEME-buttonGradateA: var(--admin-primary);
+	--MI_THEME-buttonGradateB: var(--admin-primary);
+	--MI_THEME-switchOnBg: var(--admin-primary);
+	--MI_THEME-switchOnFg: var(--admin-onPrimary);
+	--MI_THEME-switchOffBg: var(--admin-border);
+	--MI_THEME-switchOffFg: var(--admin-surface);
+	--MI_THEME-switchBg: var(--admin-border);
+	--MI_THEME-inputBorder: var(--admin-border);
+	--MI_THEME-inputBorderHover: var(--admin-subtle);
+	--MI_THEME-folderHeaderBg: var(--admin-surface);
+	--MI_THEME-folderHeaderHoverBg: var(--admin-surfaceMuted);
+	--MI_THEME-modalBg: var(--admin-scrim);
+	--MI_THEME-infoFg: var(--admin-text);
+	--MI_THEME-infoWarnFg: var(--admin-warning);
+	--MI_THEME-messageBg: var(--admin-canvas);
+	--MI_THEME-badge: var(--admin-primary);
+	--MI_THEME-deckBg: var(--admin-canvas);
+	--MI_THEME-htmlThemeColor: var(--admin-canvas);
+	--MI_THEME-codeString: var(--admin-warning);
+	--MI_THEME-codeNumber: var(--admin-primary);
+	--MI_THEME-codeBoolean: var(--admin-success);
+	--MI_THEME-codeBlockFg: var(--admin-text);
+	--MI_THEME-codeBlockBg: var(--admin-surfaceMuted);
+	--MI_THEME-accentedBg: color-mix(in srgb, var(--admin-primary) 10%, var(--admin-surface));
+	--MI_THEME-accentHover: color-mix(in srgb, var(--admin-primary) 90%, var(--admin-text));
+	--MI_THEME-accentActive: color-mix(in srgb, var(--admin-primary) 82%, var(--admin-text));
+	--MI_THEME-focus: var(--admin-primary);
+	--MI_THEME-infoBg: color-mix(in srgb, var(--admin-primary) 7%, var(--admin-surface));
+	--MI_THEME-infoWarnBg: color-mix(in srgb, var(--admin-warning) 8%, var(--admin-surface));
+	--MI_THEME-scrollbarHandle: color-mix(in srgb, var(--admin-subtle) 35%, transparent);
+	--MI_THEME-scrollbarHandleHover: color-mix(in srgb, var(--admin-subtle) 65%, transparent);
+	--MI-radius: var(--admin-radius);
+	--MI-adminRadius: var(--admin-radius);
+	--MI-cardRadius: var(--admin-cardRadius);
+	--MI-dialogRadius: var(--admin-cardRadius);
+	--MI-cardPadding: 20px;
+	--MI-cardGap: var(--admin-space);
+	--MI-margin: var(--admin-space);
+	--MI-marginFull: var(--admin-space);
+	--MI-marginHalf: 8px;
+	--MI-pageGap: var(--admin-space);
+	--MI-contentHeaderGap: var(--admin-space);
+	--MI-controlHeight: var(--admin-controlHeight);
+	--MI-searchHeight: var(--admin-controlHeight);
+	--MI-pageHeaderHeight: 50px;
+	--MI-pageHeaderThinHeight: 40px;
+	--MI-pageTabHeight: 44px;
+	--MI-tabHeight: 40px;
+	--MI-headerActionSize: 42px;
+	--MI-inputFill: var(--admin-surfaceMuted);
+	--MI-inputHoverFill: var(--admin-surfaceMuted);
+	--MI-accentBorder: var(--admin-primary);
+	--MI-inputErrorBorder: var(--admin-danger);
+	--MI-inputPlaceholder: var(--admin-subtle);
+	--MI-buttonPrimaryFg: var(--admin-onPrimary);
+	--MI-pageCardBg: var(--admin-surface);
+	--MI-pageHeaderBg: var(--admin-surface);
+	--MI-pageHeaderFg: var(--admin-text);
+	--MI-pageFooterBg: var(--admin-surface);
+	--MI-pageHeaderBgOpacity: 1;
+	--MI-pageHeaderRadius: var(--admin-cardRadius);
+	--MI-formLabelFontSize: 1em;
+	--MI-formCaptionFontSize: 0.9em;
+	--MI-formButtonFontSize: 1em;
+	--MI-toolbarFontSize: 1em;
+	--MI-menuCaptionFg: var(--admin-subtle);
+	--MI-blur: none;
+}
+
+// 正文使用中性面板和分隔线，主操作、焦点与状态颜色仍沿用后台主题。
+@mixin content {
+	--MI_THEME-accentedBg: color-mix(in srgb, var(--admin-primary) 6%, var(--admin-surface));
+	--MI_THEME-infoBg: var(--admin-surfaceMuted);
+	--MI_THEME-infoFg: var(--admin-muted);
+	--MI_THEME-divider: color-mix(in srgb, var(--admin-border) 65%, var(--admin-surface));
+	--MI_THEME-shadow: color-mix(in srgb, var(--admin-shadow) 50%, transparent);
+}

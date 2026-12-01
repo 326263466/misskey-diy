@@ -64,7 +64,7 @@ export interface Locale extends ILocale {
      */
     "fetchingAsApObject": string;
     /**
-     * 确定
+     * 确认操作
      */
     "ok": string;
     /**
@@ -72,7 +72,7 @@ export interface Locale extends ILocale {
      */
     "gotIt": string;
     /**
-     * 取消
+     * 暂不操作
      */
     "cancel": string;
     /**
@@ -124,9 +124,13 @@ export interface Locale extends ILocale {
      */
     "otherSettings": string;
     /**
-     * 在应用内窗口打开
+     * 在浮动窗口中打开
      */
     "openInWindow": string;
+    /**
+     * 在当前页面中打开
+     */
+    "openInCurrentPage": string;
     /**
      * 个人资料
      */
@@ -135,6 +139,10 @@ export interface Locale extends ILocale {
      * 个人主页
      */
     "profilePage": string;
+    /**
+     * {name}的主页
+     */
+    "userHomeTitle": ParameterizedString<"name">;
     /**
      * 时间线
      */
@@ -160,7 +168,7 @@ export interface Locale extends ILocale {
      */
     "loggingIn": string;
     /**
-     * 退出登录
+     * 退出账号
      */
     "logout": string;
     /**
@@ -172,7 +180,7 @@ export interface Locale extends ILocale {
      */
     "uploading": string;
     /**
-     * 保存
+     * 保存修改
      */
     "save": string;
     /**
@@ -524,19 +532,19 @@ export interface Locale extends ILocale {
      */
     "quote": string;
     /**
-     * 在频道内转发
+     * 在圈子内转发
      */
     "inChannelRenote": string;
     /**
-     * 在频道内引用
+     * 在圈子内引用
      */
     "inChannelQuote": string;
     /**
-     * 转发至频道
+     * 转发至圈子
      */
     "renoteToChannel": string;
     /**
-     * 转发至其它频道
+     * 转发至其他圈子
      */
     "renoteToOtherChannel": string;
     /**
@@ -660,7 +668,7 @@ export interface Locale extends ILocale {
      */
     "unsuspend": string;
     /**
-     * 确定要拉黑吗？双方将互相取消关注，无法查看对方的社交内容或发起互动。历史私信、公开资源和已有订单仍可查看。
+     * 拉黑这个账号？双方将互相取消关注，无法查看对方的社交内容或发起互动。历史私信、公开资源和已有订单仍可查看。
      */
     "blockConfirm": string;
     /**
@@ -684,11 +692,11 @@ export interface Locale extends ILocale {
      */
     "blockedYou": string;
     /**
-     * 确定冻结该账户？
+     * 冻结这个账号？账号将无法继续登录或使用站内功能。
      */
     "suspendConfirm": string;
     /**
-     * 确定解除账户冻结？
+     * 解除账号冻结？账号将恢复使用站内功能。
      */
     "unsuspendConfirm": string;
     /**
@@ -700,7 +708,7 @@ export interface Locale extends ILocale {
      */
     "editList": string;
     /**
-     * 选择频道
+     * 选择圈子
      */
     "selectChannel": string;
     /**
@@ -868,7 +876,7 @@ export interface Locale extends ILocale {
      */
     "youHaveNoLists": string;
     /**
-     * 确定要关注 {name} 吗？
+     * 关注 {name}？如果对方开启了关注审批，需要等待对方同意。
      */
     "followConfirm": ParameterizedString<"name">;
     /**
@@ -1020,7 +1028,7 @@ export interface Locale extends ILocale {
      */
     "clearCachedFiles": string;
     /**
-     * 确定要清除所有缓存的远程文件吗？
+     * 清除缓存的远程文件？需要时会从原服务器重新加载；原服务器上的文件会保留。
      */
     "clearCachedFilesConfirm": string;
     /**
@@ -1941,7 +1949,7 @@ export interface Locale extends ILocale {
      */
     "withFileAntenna": string;
     /**
-     * 排除敏感频道的帖子
+     * 排除敏感圈子的帖子
      */
     "excludeNotesInSensitiveChannel": string;
     /**
@@ -2537,7 +2545,7 @@ export interface Locale extends ILocale {
      */
     "showFixedPostForm": string;
     /**
-     * 显示发布框（频道）
+     * 显示发布框（圈子）
      */
     "showFixedPostFormInChannel": string;
     /**
@@ -2553,9 +2561,9 @@ export interface Locale extends ILocale {
      */
     "newNote": string;
     /**
-     * 查看 {n} 条新帖子
+     * 查看 {n} 个新的内容
      */
-    "showNNewNotes": ParameterizedString<"n">;
+    "showNNewContents": ParameterizedString<"n">;
     /**
      * 提示音
      */
@@ -2577,11 +2585,11 @@ export interface Locale extends ILocale {
      */
     "none": string;
     /**
-     * 在主页面打开
+     * 在主页面中打开
      */
     "showInPage": string;
     /**
-     * 在独立窗口打开
+     * 在独立窗口中打开
      */
     "popout": string;
     /**
@@ -2697,7 +2705,7 @@ export interface Locale extends ILocale {
      */
     "unsetMfa": string;
     /**
-     * 确定解除双重认证？
+     * 关闭此账号的双重认证？之后登录将不再需要第二步验证。
      */
     "unsetMfaConfirm": string;
     /**
@@ -2721,7 +2729,7 @@ export interface Locale extends ILocale {
      */
     "deleteAllFiles": string;
     /**
-     * 确定删除所有文件？
+     * 删除所有文件？文件将无法恢复，使用这些文件的内容可能无法再显示它们。
      */
     "deleteAllFilesConfirm": string;
     /**
@@ -2813,7 +2821,7 @@ export interface Locale extends ILocale {
      */
     "invisibleNote": string;
     /**
-     * 可见性
+     * 可见范围
      */
     "visibility": string;
     /**
@@ -3073,7 +3081,7 @@ export interface Locale extends ILocale {
      */
     "database": string;
     /**
-     * 频道
+     * 圈子
      */
     "channel": string;
     /**
@@ -3513,7 +3521,7 @@ export interface Locale extends ILocale {
      */
     "updatedAt": string;
     /**
-     * 确定保存？
+     * 保存这次修改？
      */
     "saveConfirm": string;
     /**
@@ -3565,7 +3573,7 @@ export interface Locale extends ILocale {
      */
     "editCode": string;
     /**
-     * 应用
+     * 应用修改
      */
     "apply": string;
     /**
@@ -3581,7 +3589,7 @@ export interface Locale extends ILocale {
      */
     "publish": string;
     /**
-     * 频道内搜索
+     * 圈子内搜索
      */
     "inChannelSearch": string;
     /**
@@ -3881,7 +3889,7 @@ export interface Locale extends ILocale {
      */
     "accountDeletionInProgress": string;
     /**
-     * 此服务器上的唯一账户名称，支持英文字母、数字和下划线（_），创建后不可更改。
+     * 用户名限 1–20 个英文字母、数字或下划线，不区分大小写。注册后不可更改。
      */
     "usernameInfo": string;
     /**
@@ -3989,7 +3997,7 @@ export interface Locale extends ILocale {
      */
     "continueThread": string;
     /**
-     * 确认删除账户？
+     * 永久删除账号？账号和相关数据将被删除，此操作无法撤销。
      */
     "deleteAccountConfirm": string;
     /**
@@ -4001,7 +4009,7 @@ export interface Locale extends ILocale {
      */
     "incorrectTotp": string;
     /**
-     * 确定投给“{choice}”？
+     * 投给“{choice}”？已投出的票无法撤回。
      */
     "voteConfirm": ParameterizedString<"choice">;
     /**
@@ -4587,7 +4595,7 @@ export interface Locale extends ILocale {
      */
     "letsLookAtTimeline": string;
     /**
-     * 确定禁用联邦？
+     * 将这篇帖子设为仅本地？
      */
     "disableFederationConfirm": string;
     /**
@@ -4607,7 +4615,7 @@ export interface Locale extends ILocale {
      */
     "emailNotSupported": string;
     /**
-     * 发布到频道
+     * 发布到圈子
      */
     "postToTheChannel": string;
     /**
@@ -4639,7 +4647,7 @@ export interface Locale extends ILocale {
      */
     "rolesAssignedToMe": string;
     /**
-     * 确定重置密码？
+     * 重置此账号的密码？原密码将失效，完成后会显示新密码。
      */
     "resetPasswordConfirm": string;
     /**
@@ -4783,11 +4791,11 @@ export interface Locale extends ILocale {
      */
     "forceShowAds": string;
     /**
-     * 添加备注
+     * 添加用户备注
      */
     "addMemo": string;
     /**
-     * 编辑备注
+     * 编辑用户备注
      */
     "editMemo": string;
     /**
@@ -4879,11 +4887,11 @@ export interface Locale extends ILocale {
      */
     "channelArchiveConfirmTitle": ParameterizedString<"name">;
     /**
-     * 归档后，频道不会显示在列表和搜索结果中，也无法发布新帖子。
+     * 归档后，圈子不会显示在列表和搜索结果中，也无法发布新帖子。
      */
     "channelArchiveConfirmDescription": string;
     /**
-     * 该频道已被归档。
+     * 该圈子已被归档。
      */
     "thisChannelArchived": string;
     /**
@@ -4915,11 +4923,11 @@ export interface Locale extends ILocale {
      */
     "specifyUser": string;
     /**
-     * 确定查找？
+     * 查询这项远程内容？
      */
     "lookupConfirm": string;
     /**
-     * 确定打开话题页面？
+     * 打开这个话题的帖子列表？
      */
     "openTagPageConfirm": string;
     /**
@@ -4951,10 +4959,6 @@ export interface Locale extends ILocale {
          * 关注
          */
         "following": string;
-        /**
-         * 查看 {n} 篇新文章
-         */
-        "showNNewArticles": ParameterizedString<"n">;
         /**
          * 分类
          */
@@ -5810,7 +5814,7 @@ export interface Locale extends ILocale {
          */
         "updateFailed": string;
         /**
-         * 确定删除这条反馈？删除后无法恢复。
+         * 删除这条反馈？删除后无法恢复。
          */
         "deleteConfirm": string;
         /**
@@ -6059,7 +6063,7 @@ export interface Locale extends ILocale {
      */
     "loading": string;
     /**
-     * 取消
+     * 投降
      */
     "surrender": string;
     /**
@@ -6166,6 +6170,26 @@ export interface Locale extends ILocale {
      * 使用 Passkey 登录
      */
     "signinWithPasskey": string;
+    /**
+     * 请在本站的登录地址使用通行密钥。
+     */
+    "passkeySiteAddressRequired": string;
+    /**
+     * 当前地址无法使用 Passkey，请返回账号登录
+     */
+    "passkeySigninAddressMismatch": string;
+    /**
+     * 前往本站验证
+     */
+    "passkeyOpenSite": string;
+    /**
+     * 此网址与通行密钥的站点地址不匹配，请使用本站的登录地址。
+     */
+    "passkeyOriginMismatch": string;
+    /**
+     * 验证未完成。请确认设备上已保存此站点的通行密钥，再试一次。
+     */
+    "passkeyNotCompleted": string;
     /**
      * 此 Passkey 尚未注册。
      */
@@ -6552,7 +6576,7 @@ export interface Locale extends ILocale {
      */
     "nothingToConfigure": string;
     /**
-     * 查看转发所属频道
+     * 查看转发所属圈子
      */
     "viewRenotedChannel": string;
     /**
@@ -6843,19 +6867,19 @@ export interface Locale extends ILocale {
          */
         "invitationRejectedByPrivacy": string;
         /**
-         * 对方已关闭聊天
+         * 对方不接受群聊邀请
          */
         "invitationChatDisabled": string;
         /**
-         * 对方只允许自己的粉丝发起聊天
+         * 对方只允许自己的粉丝邀请其加入群聊
          */
         "invitationFollowersOnly": string;
         /**
-         * 对方只允许自己关注的人发起聊天
+         * 对方只允许自己关注的人邀请其加入群聊
          */
         "invitationFollowingOnly": string;
         /**
-         * 对方只允许互相关注的人发起聊天
+         * 对方只允许互相关注的人邀请其加入群聊
          */
         "invitationMutualOnly": string;
         /**
@@ -6987,7 +7011,7 @@ export interface Locale extends ILocale {
          */
         "upgradeToGroup": string;
         /**
-         * 邀请当前聊天对象和新成员加入群聊，原私聊记录保留。
+         * 邀请当前私信对象和新成员加入群聊，原私信记录保留。
          */
         "upgradeToGroupDescription": string;
         /**
@@ -7123,11 +7147,11 @@ export interface Locale extends ILocale {
          */
         "latestMessages": string;
         /**
-         * 私聊
+         * 私信
          */
         "individualChat": string;
         /**
-         * 与指定用户一对一聊天。
+         * 向指定用户发送私信，进行一对一交流。
          */
         "individualChat_description": string;
         /**
@@ -7475,15 +7499,15 @@ export interface Locale extends ILocale {
          */
         "chatIsReadOnlyForThisAccountOrServer": string;
         /**
-         * 对方账户无法使用聊天功能。
+         * 对方账号无法接收私信。
          */
         "chatNotAvailableInOtherAccount": string;
         /**
-         * 无法与该用户聊天
+         * 无法向该用户发送私信
          */
         "cannotChatWithTheUser": string;
         /**
-         * 聊天功能不可用，或对方不允许你发起聊天。
+         * 私信功能不可用，或对方不允许你发送私信。
          */
         "cannotChatWithTheUser_description": string;
         /**
@@ -7495,31 +7519,31 @@ export interface Locale extends ILocale {
          */
         "doYouAcceptInvitation": string;
         /**
-         * 私聊
+         * 发送私信
          */
         "chatWithThisUser": string;
         /**
-         * 该用户仅允许自己的粉丝发起聊天。
+         * 该用户仅接收自己粉丝的私信。
          */
         "thisUserAllowsChatOnlyFromFollowers": string;
         /**
-         * 该用户仅允许其关注的用户发起聊天。
+         * 该用户仅接收自己关注的用户的私信。
          */
         "thisUserAllowsChatOnlyFromFollowing": string;
         /**
-         * 该用户仅允许互相关注的用户发起聊天。
+         * 该用户仅接收互相关注的用户的私信。
          */
         "thisUserAllowsChatOnlyFromMutualFollowing": string;
         /**
-         * 该用户不允许任何人发起聊天。
+         * 该用户不接受私信。
          */
         "thisUserNotAllowedChatAnyone": string;
         /**
-         * 允许发起聊天的用户
+         * 允许发送私信或邀请入群的用户
          */
         "chatAllowedUsers": string;
         /**
-         * 你主动发送过消息的用户不受此设置限制。
+         * 你主动发送过私信的用户不受此设置限制。
          */
         "chatAllowedUsers_note": string;
         "_chatAllowedUsers": {
@@ -7867,7 +7891,7 @@ export interface Locale extends ILocale {
          */
         "groupTitle": string;
         /**
-         * 因为所有的关注请求都需要批准，因此按时间段设置的规则将不再生效。关闭「关注请求需要批准」后下面的设置将重新生效。
+         * 所有关注申请都需要批准，因此按注册时长设置的规则暂不生效。关闭“关注申请需要批准”后，这些规则会恢复。
          */
         "inactiveDescription": string;
         /**
@@ -7879,7 +7903,7 @@ export interface Locale extends ILocale {
          */
         "autoAcceptDescription": string;
         /**
-         * 注册未达指定时长的账户的关注将作为关注请求予以保留。这不影响现有的粉丝。已开启「自动允许我关注的人的关注请求」的话，对方的关注请求将被自动批准。
+         * 注册未达指定时长的账号需要先提交关注申请，现有粉丝不受影响。若已开启“自动允许我关注的人的关注申请”，这些申请会自动通过。
          */
         "description": string;
         /**
@@ -8067,7 +8091,7 @@ export interface Locale extends ILocale {
          */
         "forwardDescription": string;
         /**
-         * 解决
+         * 处理举报
          */
         "resolve": string;
         /**
@@ -8216,7 +8240,89 @@ export interface Locale extends ILocale {
             "section3": string;
         };
     };
+    "_floatingTools": {
+        /**
+         * 会员权益
+         */
+        "membership": string;
+        /**
+         * 了解会员权益
+         */
+        "openMembership": string;
+        /**
+         * 查看权益
+         */
+        "viewMembership": string;
+        /**
+         * 个人中心
+         */
+        "account": string;
+        /**
+         * 购物车
+         */
+        "cart": string;
+        /**
+         * 优惠券
+         */
+        "coupons": string;
+        /**
+         * 私信列表
+         */
+        "messages": string;
+        /**
+         * 客服与帮助
+         */
+        "support": string;
+        /**
+         * 管理员未开通客服服务
+         */
+        "supportNotConfigured": string;
+        /**
+         * 扫码打开当前页
+         */
+        "currentPage": string;
+        /**
+         * 扫码打开本站首页
+         */
+        "siteHome": string;
+        /**
+         * 该功能暂未开放。
+         */
+        "unavailable": string;
+    };
     "_announcement": {
+        /**
+         * 嗨！朋友
+         */
+        "guestGreeting": string;
+        /**
+         * 所有的伟大，都源于一个勇敢的开始
+         */
+        "guestMotto": string;
+        /**
+         * {name}登录暂未开通
+         */
+        "providerUnavailable": ParameterizedString<"name">;
+        /**
+         * {name}登录
+         */
+        "providerLogin": ParameterizedString<"name">;
+        /**
+         * 粉丝
+         */
+        "fans": string;
+        /**
+         * 暂无公告
+         */
+        "noAnnouncements": string;
+        /**
+         * 全部公告
+         */
+        "allAnnouncements": string;
+        /**
+         * {label}：
+         */
+        "titlePrefix": ParameterizedString<"label">;
         /**
          * 归档公告
          */
@@ -8266,7 +8372,7 @@ export interface Locale extends ILocale {
          */
         "needConfirmationToRead": string;
         /**
-         * 若启用，则会在标记已读时会显示确认对话框。此外，它也会不受批量已读操作的影响。
+         * 标记已读前会显示确认提示；这类公告不会随批量操作标为已读。
          */
         "needConfirmationToReadDescription": string;
         /**
@@ -8318,7 +8424,7 @@ export interface Locale extends ILocale {
          */
         "readConfirmTitle": string;
         /**
-         * 请确认已阅读“{title}”。
+         * 将“{title}”标记为已读？它将从未读公告中移除。
          */
         "readConfirmText": ParameterizedString<"title">;
         /**
@@ -8509,7 +8615,7 @@ export interface Locale extends ILocale {
              */
             "description2": string;
             /**
-             * 也可使用列表或频道时间线，详情见 {link}。
+             * 也可使用列表或圈子时间线，详情见 {link}。
              */
             "description3": ParameterizedString<"link">;
         };
@@ -8756,11 +8862,11 @@ export interface Locale extends ILocale {
          */
         "remoteNotesCleaningExpiryDaysForEachNotes": string;
         /**
-         * 联系 URL
+         * 客服 QQ / 链接
          */
         "inquiryUrl": string;
         /**
-         * 填写联系服务器运营者的表单 URL，或列有其联系方式的网页 URL。
+         * 填写客服 QQ 号或联系链接。留空时，点击右侧客服按钮会显示“管理员未开通客服服务”。
          */
         "inquiryUrlDescription": string;
         /**
@@ -8820,9 +8926,13 @@ export interface Locale extends ILocale {
          */
         "siteAccess": string;
         /**
-         * 公开
+         * 开放游客浏览
          */
         "publicAccess": string;
+        /**
+         * 开启后，无需登录即可浏览公开内容；关闭后仅展示登录页和公开内容预览，浏览详情需登录。
+         */
+        "publicAccessDescription": string;
         /**
          * 必须登录
          */
@@ -8905,7 +9015,7 @@ export interface Locale extends ILocale {
          */
         "moveCannotBeUndone": string;
         /**
-         * 迁移后，粉丝转向新账户，本账户停止发帖并取消关注。请提前导出关系列表，在新账户导入。不同 ActivityPub 软件的支持情况可能不同。
+         * 迁移后，粉丝会转向新账号，本账号停止发帖并取消所有关注。请先导出关注、列表、静音和拉黑名单，再到新账号导入。不同 ActivityPub 软件的支持情况可能不同。
          */
         "moveAccountDescription": string;
         /**
@@ -8917,7 +9027,7 @@ export interface Locale extends ILocale {
          */
         "startMigration": string;
         /**
-         * 迁移到 {account}？此操作不可撤销。
+         * 迁移到 {account}？开始后无法停止或撤销。请先在目标账号中为当前账号创建别名。
          */
         "migrationConfirm": ParameterizedString<"account">;
         /**
@@ -8926,7 +9036,7 @@ export interface Locale extends ILocale {
          */
         "movedAndCannotBeUndone": string;
         /**
-         * 迁移后，关注数和粉丝数显示为 0；24 小时后取消所有关注。原粉丝仍可查看此账户仅粉丝可见的帖子。
+         * 迁移后，关注数和粉丝数显示为 0；24 小时后取消所有关注。原粉丝仍可查看此账号仅粉丝可见的帖子。
          */
         "postMigrationNote": string;
         /**
@@ -9844,6 +9954,10 @@ export interface Locale extends ILocale {
     };
     "_role": {
         /**
+         * 管理成员
+         */
+        "manageMembers": string;
+        /**
          * 新角色
          */
         "newName": string;
@@ -10171,7 +10285,7 @@ export interface Locale extends ILocale {
              */
             "canUseTranslator": string;
             /**
-             * 创建频道
+             * 创建圈子
              */
             "canCreateChannel": string;
             /**
@@ -10414,11 +10528,23 @@ export interface Locale extends ILocale {
     };
     "_signup": {
         /**
+         * 我已阅读并同意
+         */
+        "consent": string;
+        /**
+         * 用户协议
+         */
+        "userAgreement": string;
+        /**
+         * {consent}{agreement}和{privacy}
+         */
+        "agreementLabel": ParameterizedString<"consent" | "agreement" | "privacy">;
+        /**
          * 即将完成
          */
         "almostThere": string;
         /**
-         * 请输入你使用的邮箱地址。邮箱地址不会公开。
+         * 邮箱用于接收注册确认邮件，地址不会公开。
          */
         "emailAddressInfo": string;
         /**
@@ -10628,7 +10754,7 @@ export interface Locale extends ILocale {
     };
     "_forgotPassword": {
         /**
-         * 请输入账户绑定的邮箱，以接收密码重置链接。
+         * 忘记密码别着急，填好用户名和绑定邮箱，收封邮件重新设置。
          */
         "enterEmail": string;
         /**
@@ -10639,6 +10765,18 @@ export interface Locale extends ILocale {
          * 服务器未启用邮件发送，请联系管理员重置密码。
          */
         "contactAdmin": string;
+        /**
+         * 邮件找回暂未开启，请联系管理员
+         */
+        "notEnabled": string;
+        /**
+         * 发送重置邮件
+         */
+        "sendResetLink": string;
+        /**
+         * 如果用户名与已验证的邮箱匹配，你会收到密码重置邮件。请检查收件箱和垃圾邮件。
+         */
+        "requestAccepted": string;
     };
     "_gallery": {
         /**
@@ -10686,7 +10824,7 @@ export interface Locale extends ILocale {
     };
     "_plugin": {
         /**
-         * 确定卸载“{name}”？
+         * 卸载插件“{name}”？它将停止运行。
          */
         "uninstallConfirm": ParameterizedString<"name">;
         /**
@@ -10720,7 +10858,7 @@ export interface Locale extends ILocale {
          */
         "list": string;
         /**
-         * 另存为
+         * 创建新备份
          */
         "saveNew": string;
         /**
@@ -10752,19 +10890,19 @@ export interface Locale extends ILocale {
          */
         "applyConfirm": ParameterizedString<"name">;
         /**
-         * 确定覆盖备份“{name}”？
+         * 用当前设置覆盖备份“{name}”？原备份内容将被替换。
          */
         "saveConfirm": ParameterizedString<"name">;
         /**
-         * 确定删除备份“{name}”？
+         * 删除备份“{name}”？本机设置会保留，备份将无法恢复。
          */
         "deleteConfirm": ParameterizedString<"name">;
         /**
-         * 确定将“{old}”重命名为“{new}”？
+         * 将备份“{old}”重命名为“{new}”？
          */
         "renameConfirm": ParameterizedString<"old" | "new">;
         /**
-         * 暂无备份。使用“另存为”将当前设置保存至服务器。
+         * 暂无备份。选择“创建新备份”可将当前设置保存到服务器。
          */
         "noBackups": string;
         /**
@@ -10894,9 +11032,107 @@ export interface Locale extends ILocale {
          */
         "connected": string;
     };
+    "_homeCircles": {
+        /**
+         * 快速进入
+         */
+        "quickAccess": string;
+        /**
+         * 全部圈子
+         */
+        "all": string;
+        /**
+         * 暂无圈子
+         */
+        "empty": string;
+        /**
+         * 圈子类型
+         */
+        "listingType": string;
+        /**
+         * 免费
+         */
+        "free": string;
+        /**
+         * 专属
+         */
+        "exclusive": string;
+        /**
+         * 付费
+         */
+        "paid": string;
+        /**
+         * 入圈价格（积分）
+         */
+        "admissionPrice": string;
+        /**
+         * 圈主邀请的成员可以阅读和发帖。
+         */
+        "exclusiveAccess": string;
+        /**
+         * 一次支付 {price} 积分，即可阅读和发帖。
+         */
+        "paidAccess": ParameterizedString<"price">;
+        /**
+         * 圈主尚未开放购买。
+         */
+        "priceUnavailable": string;
+        /**
+         * 付费加入
+         */
+        "purchase": string;
+        /**
+         * 选择付款账号
+         */
+        "choosePaymentAccount": string;
+        /**
+         * 支付 {price} 积分加入「{name}」？
+         */
+        "confirmPurchase": ParameterizedString<"price" | "name">;
+        /**
+         * 已加入圈子
+         */
+        "joined": string;
+        /**
+         * 已支付 {amount} 积分，已加入圈子
+         */
+        "joinedPaid": ParameterizedString<"amount">;
+        /**
+         * 邀请成员
+         */
+        "invite": string;
+        /**
+         * 移除成员资格
+         */
+        "revoke": string;
+        /**
+         * 允许 {user} 阅读「{name}」并在圈内发帖？
+         */
+        "confirmInvite": ParameterizedString<"user" | "name">;
+        /**
+         * 移除 {user} 在「{name}」的阅读和发帖权限？
+         */
+        "confirmRevoke": ParameterizedString<"user" | "name">;
+        /**
+         * 已授予成员资格
+         */
+        "invited": string;
+        /**
+         * 已移除成员资格
+         */
+        "revoked": string;
+        /**
+         * 加入圈子后即可查看和发帖。
+         */
+        "membershipRequired": string;
+        /**
+         * 入圈价格已调整，请确认新价格。
+         */
+        "priceChanged": string;
+    };
     "_channel": {
         /**
-         * 搜索频道名称或简介
+         * 搜索圈子名称或简介
          */
         "searchPlaceholder": string;
         /**
@@ -10912,11 +11148,11 @@ export interface Locale extends ILocale {
          */
         "mutePeriod": string;
         /**
-         * 创建频道
+         * 创建圈子
          */
         "create": string;
         /**
-         * 编辑频道
+         * 编辑圈子
          */
         "edit": string;
         /**
@@ -10932,7 +11168,7 @@ export interface Locale extends ILocale {
          */
         "featured": string;
         /**
-         * 我创建的频道
+         * 我创建的圈子
          */
         "owned": string;
         /**
@@ -10940,19 +11176,19 @@ export interface Locale extends ILocale {
          */
         "unarchived": string;
         /**
-         * 我关注的频道
+         * 我关注的圈子
          */
         "following": string;
         /**
-         * 我收藏的频道
+         * 我收藏的圈子
          */
         "myFavorites": string;
         /**
-         * 热门频道
+         * 热门圈子
          */
         "featuredChannels": string;
         /**
-         * 频道公告
+         * 圈子公告
          */
         "announcement": string;
         /**
@@ -10996,7 +11232,7 @@ export interface Locale extends ILocale {
          */
         "nameOnly": string;
         /**
-         * 允许向频道外转发或引用
+         * 允许向圈子外转发或引用
          */
         "allowRenoteToExternal": string;
         /**
@@ -11028,7 +11264,7 @@ export interface Locale extends ILocale {
          */
         "discussionsLoadFailed": string;
         /**
-         * 进入频道
+         * 进入圈子
          */
         "viewChannel": string;
     };
@@ -11208,7 +11444,7 @@ export interface Locale extends ILocale {
          */
         "importInfo": string;
         /**
-         * 确定删除常量 {const}？
+         * 删除常量 {const}？请先检查是否有主题属性引用它。
          */
         "deleteConstantConfirm": ParameterizedString<"const">;
         "keys": {
@@ -11562,7 +11798,7 @@ export interface Locale extends ILocale {
          */
         "removeKey": string;
         /**
-         * 确定要删除 {name} 吗？
+         * 移除安全密钥“{name}”？之后将无法再用它登录。
          */
         "removeKeyConfirm": ParameterizedString<"name">;
         /**
@@ -11775,11 +12011,11 @@ export interface Locale extends ILocale {
          */
         "write:user-groups": string;
         /**
-         * 查看频道
+         * 查看圈子
          */
         "read:channels": string;
         /**
-         * 管理频道
+         * 管理圈子
          */
         "write:channels": string;
         /**
@@ -12011,11 +12247,11 @@ export interface Locale extends ILocale {
          */
         "write:report-abuse": string;
         /**
-         * 管理聊天消息和群聊
+         * 管理私信、群聊消息和群聊
          */
         "write:chat": string;
         /**
-         * 查看聊天消息和群聊
+         * 查看私信、群聊消息和群聊信息
          */
         "read:chat": string;
     };
@@ -12268,7 +12504,7 @@ export interface Locale extends ILocale {
              */
             "birthdayFollowings": string;
             /**
-             * 查看私聊和群聊消息
+             * 查看私信和群聊消息
              */
             "chat": string;
             /**
@@ -12759,6 +12995,18 @@ export interface Locale extends ILocale {
          */
         "creatorCenter": string;
         /**
+         * 重置内容
+         */
+        "resetContent": string;
+        /**
+         * 清空当前内容？已添加的附件也会从这篇帖子中移除。
+         */
+        "clearContentConfirm": string;
+        /**
+         * 恢复原帖内容？本次未发布的修改将丢失。
+         */
+        "restoreContentConfirm": string;
+        /**
          * 发帖子
          */
         "writePost": string;
@@ -12767,11 +13015,11 @@ export interface Locale extends ILocale {
          */
         "writeArticle": string;
         /**
-         * 仅在正文下方讨论
+         * 仅在帖内讨论
          */
         "onlyDiscussUnderPost": string;
         /**
-         * 开启后回复仅显示在本帖讨论区，关闭则同时作为帖子发布到时间线。
+         * 开启时回复仅显示在本帖讨论区，关闭时也会作为帖子发布到时间线。
          */
         "onlyDiscussUnderPostDescription": string;
         /**
@@ -12807,7 +13055,7 @@ export interface Locale extends ILocale {
          */
         "quotePlaceholder": string;
         /**
-         * 发布到频道…
+         * 发布到圈子…
          */
         "channelPlaceholder": string;
         /**
@@ -14126,7 +14374,7 @@ export interface Locale extends ILocale {
              */
             "list": string;
             /**
-             * 频道
+             * 圈子
              */
             "channel": string;
             /**
@@ -14152,6 +14400,18 @@ export interface Locale extends ILocale {
         };
     };
     "_dialog": {
+        /**
+         * 继续使用
+         */
+        "keepUsing": string;
+        /**
+         * 确认输入
+         */
+        "confirmInput": string;
+        /**
+         * 确认选择
+         */
+        "confirmSelection": string;
         /**
          * 字符数超出上限：{current} / {max}
          */
@@ -14271,7 +14531,7 @@ export interface Locale extends ILocale {
             "inactiveModeratorsInvitationOnlyChanged": string;
         };
         /**
-         * 确定删除 Webhook？
+         * 删除此 Webhook？之后将停止向它发送事件通知。
          */
         "deleteConfirm": string;
         /**
@@ -14430,7 +14690,7 @@ export interface Locale extends ILocale {
              */
             "notifiedWebhook": string;
             /**
-             * 确定删除此通知接收方？
+             * 删除这个通知接收方？之后将不再向它发送举报通知。
              */
             "deleteConfirm": string;
         };
@@ -15187,15 +15447,35 @@ export interface Locale extends ILocale {
     };
     "_offlineScreen": {
         /**
-         * 无法连接服务器
+         * 离线中
+         */
+        "offlineTab": string;
+        /**
+         * 连接中断
+         */
+        "unavailableTab": string;
+        /**
+         * 设备已离线
          */
         "title": string;
         /**
-         * 无法连接服务器
+         * 暂时无法连接本站
          */
         "header": string;
         /**
-         * 连接恢复后将自动刷新。
+         * 等鱼上钩时，顺手检查一下网络连接吧。
+         */
+        "offlineHint": string;
+        /**
+         * 本站暂时连不上，先钓会儿鱼，稍后再试。
+         */
+        "unavailableHint": string;
+        /**
+         * 轻点水面，看看鱼跃起来
+         */
+        "playFishing": string;
+        /**
+         * 连接恢复后会自动打开此页。
          */
         "description": string;
     };
@@ -15825,6 +16105,14 @@ export interface Locale extends ILocale {
          * 综合
          */
         "combined": string;
+        /**
+         * 搜索一下可能来得更快
+         */
+        "quickSearchHint": string;
+        /**
+         * 请输入关键词
+         */
+        "keywordPlaceholder": string;
         /**
          * 搜索暂不可用，请稍后重试。
          */
@@ -16602,7 +16890,7 @@ export interface Locale extends ILocale {
          */
         "postTo": ParameterizedString<"channel">;
         /**
-         * 保存到草稿
+         * 保存草稿
          */
         "saveToDraft": string;
         /**
@@ -17445,6 +17733,10 @@ export interface Locale extends ILocale {
         "unsupportedType": string;
     };
     "_adminUser": {
+        /**
+         * 更改角色
+         */
+        "manageRoles": string;
         /**
          * 性别
          */
@@ -18644,7 +18936,7 @@ export interface Locale extends ILocale {
          */
         "amountPerPerson": string;
         /**
-         * 红包生效后{hours}小时内可领，剩余金额到期自动退回。
+         * 红包发出后 {hours} 小时内可领，未领金额到期自动退回。
          */
         "shortRefund": ParameterizedString<"hours">;
         /**
@@ -19196,9 +19488,51 @@ export interface Locale extends ILocale {
          */
         "platform": string;
     };
+    "_paymentConfirm": {
+        /**
+         * 确认支付
+         */
+        "title": string;
+        /**
+         * 付款账号
+         */
+        "account": string;
+        /**
+         * 收款对象
+         */
+        "recipient": string;
+        /**
+         * 支付用途
+         */
+        "purpose": string;
+        /**
+         * 支付金额
+         */
+        "amount": string;
+        /**
+         * 可用余额
+         */
+        "balance": string;
+        /**
+         * 支付后余额
+         */
+        "balanceAfter": string;
+        /**
+         * 确认支付
+         */
+        "confirm": string;
+        /**
+         * 已支付 {amount} 积分
+         */
+        "paid": ParameterizedString<"amount">;
+        /**
+         * 创建时扣除积分，未领取部分按红包规则退回。
+         */
+        "redPacketDescription": string;
+    };
     "_payments": {
         /**
-         * 支付设置
+         * 交易设置
          */
         "title": string;
         /**
@@ -19226,11 +19560,11 @@ export interface Locale extends ILocale {
          */
         "platformBalance": string;
         /**
-         * 支付设置加载失败，请重试。
+         * 交易设置加载失败，请重试。
          */
         "loadFailed": string;
         /**
-         * 支付设置保存失败，请重试。
+         * 交易设置保存失败，请重试。
          */
         "saveFailed": string;
         /**
@@ -20006,7 +20340,7 @@ export interface Locale extends ILocale {
          */
         "noCashValue": string;
         /**
-         * 积分管理
+         * 积分调整
          */
         "adminTitle": string;
         /**
@@ -20260,6 +20594,14 @@ export interface Locale extends ILocale {
              * 订单收入
              */
             "orderIncome": string;
+            /**
+             * 付费加入圈子
+             */
+            "channelAdmissionPayment": string;
+            /**
+             * 入圈收入
+             */
+            "channelAdmissionIncome": string;
             /**
              * 历史积分期初余额
              */
@@ -20621,6 +20963,34 @@ export interface Locale extends ILocale {
         "rule": string;
     };
     "_checkin": {
+        /**
+         * 恭喜！您今天获得了{n}积分
+         */
+        "rewardReceivedToday": ParameterizedString<"n">;
+        /**
+         * 连续{n}天
+         */
+        "streakDaysLabel": ParameterizedString<"n">;
+        /**
+         * 累计{n}天
+         */
+        "totalDaysLabel": ParameterizedString<"n">;
+        /**
+         * 今日签到
+         */
+        "todayCheckin": string;
+        /**
+         * 点击领取今天的签到奖励！
+         */
+        "claimReward": string;
+        /**
+         * 累计签到积分
+         */
+        "totalPoints": string;
+        /**
+         * 签到排行
+         */
+        "ranking": string;
         /**
          * 早上好
          */
@@ -21066,43 +21436,43 @@ export interface Locale extends ILocale {
          */
         "other": string;
         /**
-         * 推荐频道
+         * 推荐圈子
          */
         "featuredLabel": string;
         /**
-         * 我的频道
+         * 我的圈子
          */
         "mineLabel": string;
         /**
-         * 其他频道
+         * 其他圈子
          */
         "otherLabel": string;
         /**
-         * 搜索频道名称
+         * 搜索圈子名称
          */
         "searchPlaceholder": string;
         /**
-         * 不选择频道
+         * 不选择圈子
          */
         "noChannel": string;
         /**
-         * 暂无可发布的频道
+         * 暂无可发布的圈子
          */
         "empty": string;
         /**
-         * 暂无推荐频道
+         * 暂无推荐圈子
          */
         "emptyFeatured": string;
         /**
-         * 暂无可选的自建或已关注频道
+         * 暂无可选的自建或已关注圈子
          */
         "emptyMine": string;
         /**
-         * 暂无其他可选频道
+         * 暂无其他可选圈子
          */
         "emptyOther": string;
         /**
-         * 未找到名称匹配的频道
+         * 未找到名称匹配的圈子
          */
         "emptySearch": string;
         /**
@@ -21114,11 +21484,11 @@ export interface Locale extends ILocale {
          */
         "searchResults": string;
         /**
-         * 频道内的帖子公开可见，仅在本站发布。
+         * 圈子帖子仅在本站发布，阅读权限由圈子类型决定。
          */
         "description": string;
         /**
-         * 这份草稿不属于当前频道，请从普通发布框打开。
+         * 这份草稿不属于当前圈子，请从普通发布框打开。
          */
         "draftChannelMismatch": string;
     };
@@ -21153,7 +21523,7 @@ export interface Locale extends ILocale {
         "systemNote": string;
     };
     /**
-     * 确认
+     * 确认操作
      */
     "confirm": string;
     "_externalLink": {
@@ -21246,11 +21616,11 @@ export interface Locale extends ILocale {
          */
         "bannerDescription": string;
         /**
-         * 页面背景图片 URL
+         * 访客入口背景图
          */
         "background": string;
         /**
-         * 用于欢迎页整页背景，以及未登录页面的侧栏背景。
+         * 关闭游客浏览时显示。留空使用默认风景图。
          */
         "backgroundDescription": string;
         /**
@@ -21749,30 +22119,38 @@ export interface Locale extends ILocale {
         "performance": string;
         "_groups": {
             /**
-             * 安全与治理
+             * 审核管理
              */
             "governance": string;
             /**
-             * 内容与资源
+             * 内容管理
              */
             "content": string;
             /**
-             * 社区运营
+             * 运营管理
              */
             "operations": string;
             /**
-             * 积分与交易
+             * 积分管理
              */
             "commerce": string;
             /**
-             * 站点与集成
+             * 站点设置
              */
             "site": string;
             /**
              * 系统运维
              */
             "system": string;
+            /**
+             * 服务集成
+             */
+            "integrations": string;
         };
+        /**
+         * 规则与审核
+         */
+        "moderation": string;
     };
     "_menuGroup": {
         /**
@@ -21788,7 +22166,7 @@ export interface Locale extends ILocale {
          */
         "integrationsAndData": string;
         /**
-         * 用户与权限
+         * 用户管理
          */
         "userManagement": string;
         /**
@@ -21818,6 +22196,18 @@ export interface Locale extends ILocale {
     };
     "_comment": {
         /**
+         * 评论排序
+         */
+        "sort": string;
+        /**
+         * 热门
+         */
+        "hot": string;
+        /**
+         * 最新
+         */
+        "latest": string;
+        /**
          * 上一页
          */
         "previousPage": string;
@@ -21834,7 +22224,11 @@ export interface Locale extends ILocale {
          */
         "viewReplies": ParameterizedString<"n">;
         /**
-         * 收起
+         * 展开剩余 {n} 条回复
+         */
+        "expandReplies": ParameterizedString<"n">;
+        /**
+         * 收起回复
          */
         "collapseReplies": string;
     };
@@ -21982,11 +22376,33 @@ export interface Locale extends ILocale {
          */
         "queue": string;
     };
+    "_userFollowDialog": {
+        /**
+         * 我关注的人
+         */
+        "myFollowing": string;
+        /**
+         * 关注我的人
+         */
+        "myFollowers": string;
+        /**
+         * TA关注的人
+         */
+        "following": string;
+        /**
+         * 关注TA的人
+         */
+        "followers": string;
+    };
     "_userIdentity": {
         /**
          * 仅自己可见
          */
         "onlyYou": string;
+        /**
+         * 备注内容（仅自己可见）
+         */
+        "privateNote": string;
         /**
          * 设置备注名
          */
@@ -22007,6 +22423,138 @@ export interface Locale extends ILocale {
          * 依据本站实际权限显示管理员或审核员身份，更换或摘除个人徽章不会隐藏管理身份。
          */
         "staffBadgeDescription": string;
+    };
+    "_aboutSite": {
+        /**
+         * 关于本站
+         */
+        "title": string;
+        /**
+         * 这里是一个分享生活、交流想法的社区。你可以发布帖子与文章、分享图片、关注感兴趣的人，并收藏喜欢的内容。
+         */
+        "introduction": string;
+        /**
+         * 记录与分享
+         */
+        "shareTitle": string;
+        /**
+         * 用帖子记录此刻，用文章整理值得留下的经验，也可以用图片表达生活中的发现。
+         */
+        "shareDescription": string;
+        /**
+         * 找到聊得来的人
+         */
+        "connectTitle": string;
+        /**
+         * 通过关注、评论和聊天延续交流，让一次分享成为新的相遇。
+         */
+        "connectDescription": string;
+        /**
+         * 按自己的节奏使用
+         */
+        "manageTitle": string;
+        /**
+         * 收藏想再读的内容，管理通知和可见范围；需要时，也可以静音或屏蔽不想接收的信息。
+         */
+        "manageDescription": string;
+        /**
+         * 使用问题、账号问题或对处理结果有异议时，请通过以下渠道联系管理员。说明相关页面和经过即可，请勿发送密码、验证码或访问令牌。
+         */
+        "contactDescription": string;
+        /**
+         * 管理员尚未填写联系渠道。登录后，可从帖子或用户菜单举报内容问题。
+         */
+        "contactEmpty": string;
+    };
+    "_communityGuidelines": {
+        /**
+         * 社区公约
+         */
+        "title": string;
+        /**
+         * 这些约定帮助我们友善交流、尊重彼此。发布内容和参与讨论前，请先阅读。
+         */
+        "description": string;
+        /**
+         * 本站暂未发布社区公约。
+         */
+        "empty": string;
+    };
+    "_authPage": {
+        /**
+         * 社区入口
+         */
+        "welcomeTitle": string;
+        /**
+         * 欢迎回来
+         */
+        "signinTitle": string;
+        /**
+         * 欢迎加入
+         */
+        "signupTitle": string;
+        /**
+         * 找回密码
+         */
+        "recoveryTitle": string;
+        /**
+         * 登录一下，看看大家今天在聊什么。
+         */
+        "signinDescription": string;
+        /**
+         * 注册个账号，一起分享生活里的小发现。
+         */
+        "signupDescription": string;
+        /**
+         * 返回登录
+         */
+        "backToSignin": string;
+        /**
+         * 返回注册
+         */
+        "backToSignup": string;
+        /**
+         * 还没有账号？
+         */
+        "noAccount": string;
+        /**
+         * 已有账号？
+         */
+        "haveAccount": string;
+        /**
+         * 登录账号
+         */
+        "signinAction": string;
+        /**
+         * 创建账号
+         */
+        "signupAction": string;
+        /**
+         * 注册账号
+         */
+        "signupTab": string;
+        /**
+         * 记录日常，遇见同频的人。
+         */
+        "tagline": string;
+        /**
+         * 当前网站需要登录后访问
+         */
+        "siteLoginRequired": string;
+        /**
+         * 新朋友先注册，老朋友直接登录。
+         */
+        "welcomeDescription": string;
+    };
+    "_notFoundPage": {
+        /**
+         * 哎呀，走岔路了
+         */
+        "title": string;
+        /**
+         * 这里没有找到你想看的页面，换条路继续逛逛吧。
+         */
+        "description": string;
     };
     /**
      * 帖子详情

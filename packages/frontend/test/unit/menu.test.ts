@@ -5,8 +5,11 @@
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
-import { computed, nextTick, ref } from 'vue';
+import { computed, defineComponent, nextTick, ref } from 'vue';
+import type { entities } from 'misskey-js';
+import MkComment from '@/components/MkComment.vue';
 import MkMenu from '@/components/MkMenu.vue';
+import MkPopupMenu from '@/components/MkPopupMenu.vue';
 import { hotkeyDirective } from '@/directives/hotkey.js';
 import * as os from '@/os.js';
 import type { MenuGrid, MenuItem, MenuParent } from '@/types/menu.js';
@@ -50,6 +53,61 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.mocked(os.popupMenu).mockReset();
 	access.user = null;
+});
+
+describe('popup menu anchors', () => {
+	function renderTrigger() {
+		const view = render(MkComment, {
+			props: { user: { id: 'author', username: 'author', host: null } as entities.UserLite, createdAt: '2026-01-01T00:00:00Z', menu: true },
+			global: { stubs: { MkUserNameGroup: true, MkA: true, MkTime: true, MkUserName: true, MkAvatar: true }, directives: { tooltip: () => {} } },
+		});
+		return view.getByRole('button', { name: i18n.ts.more });
+	}
+
+	function renderPopup(anchorElement?: HTMLElement | null) {
+		return render(MkPopupMenu, {
+			props: { items: [{ text: 'Action', action: vi.fn() }], anchorElement },
+			global: {
+				directives: { hotkey: hotkeyDirective },
+				stubs: {
+					MkModal: defineComponent({
+						emits: ['close'],
+						setup(_props, { emit, expose }) {
+							expose({ close: () => emit('close') });
+						},
+						template: '<div><slot type="popup" :ready="true" :guardInitialPointer="false" /></div>',
+					}),
+				},
+			},
+		});
+	}
+
+	test('keeps the comment trigger expanded after focus leaves and through the closing animation', async () => {
+		const anchor = renderTrigger();
+		expect(anchor.getAttribute('aria-expanded')).toBe('false');
+		const view = renderPopup(anchor);
+		await nextTick();
+		view.getByRole('menuitem').focus();
+		expect(anchor.getAttribute('aria-expanded')).toBe('true');
+		await view.rerender({ closeRequested: true });
+		expect(view.emitted().closing).toHaveLength(1);
+		expect(anchor.getAttribute('aria-expanded')).toBe('true');
+		view.unmount();
+		await nextTick();
+		expect(anchor.getAttribute('aria-expanded')).toBe('false');
+	});
+
+	test('keeps a shared trigger expanded when a replacement menu outlives the previous menu', async () => {
+		const anchor = renderTrigger();
+		const previous = renderPopup(anchor);
+		const replacement = renderPopup(anchor);
+		previous.unmount();
+		await nextTick();
+		expect(anchor.getAttribute('aria-expanded')).toBe('true');
+		replacement.unmount();
+		await nextTick();
+		expect(anchor.getAttribute('aria-expanded')).toBe('false');
+	});
 });
 
 describe('management tool access', () => {

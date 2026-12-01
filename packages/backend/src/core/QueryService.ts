@@ -11,6 +11,7 @@ import type { UserProfilesRepository, FollowingsRepository, BlockingsRepository,
 import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import { DELETED_REPLY_THREAD_PREFIX, HIDDEN_REPLY_THREAD_PREFIX } from '@/misc/is-reply.js';
+import { readableChannelCondition } from '@/misc/channel-membership.js';
 import type { SelectQueryBuilder } from 'typeorm';
 
 @Injectable()
@@ -102,6 +103,8 @@ export class QueryService {
 		} = {},
 	): void {
 		if (!includeDeletedReplies) this.generateDeletedReplyQuery(query);
+		query.andWhere(readableChannelCondition('note.channelId', me != null), { circleViewer: me?.id });
+		query.andWhere(readableChannelCondition('note.renoteChannelId', me != null), { circleViewer: me?.id });
 		this.generateBlockedHostQueryForNote(query, excludeAuthor);
 		this.generateSuspendedUserQueryForNote(query, excludeAuthor);
 		if (me) {

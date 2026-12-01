@@ -10,9 +10,9 @@ import { describe, beforeAll, test, expect, vi } from 'vitest';
 // node-fetch only supports it's own Blob yet
 // https://github.com/node-fetch/node-fetch/pull/1664
 import { Blob } from 'node-fetch';
-import { api, castAsError, createAppToken, initTestDb, post, randomString, role, signup, simpleGet, uploadFile } from '../utils.js';
+import { api, castAsError, createAppToken, initTestDb, post, randomString, relativeFetch, role, signup, simpleGet, uploadFile } from '../utils.js';
 import type * as misskey from 'misskey-js';
-import { MiUser, MiUserCheckin, MiUserProfile, MiWallet } from '@/models/_.js';
+import { MiMeta, MiNote, MiUser, MiUserCheckin, MiUserProfile, MiWallet } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { checkinDate, previousCheckinDate } from '@/core/CheckinService.js';
 import { loadConfig } from '@/config.js';
@@ -33,6 +33,125 @@ describe('Endpoints', () => {
 		await api('admin/update-meta', { federation: 'all' }, alice as misskey.entities.SignupResponse);
 	}, 1000 * 60 * 2);
 
+	test('welcome background is configurable without restoring retired welcome options', async () => {
+		for (const detail of [false, true]) {
+			const response = await api('meta', { detail });
+			expect(response.status).toBe(200);
+			expect(response.body).not.toHaveProperty('clientOptions');
+			expect(response.body).toHaveProperty('backgroundImageUrl');
+		}
+		const admin = await api('admin/meta', {}, alice);
+		expect(admin.status).toBe(200);
+		expect(admin.body).not.toHaveProperty('clientOptions');
+
+		const retired = await api('admin/update-meta', { clientOptions: { entrancePageStyle: 'classic' } } as never, alice);
+		expect(retired.status).toBe(400);
+		expect(castAsError(retired.body).error.code).toBe('INVALID_PARAM');
+
+		const db = await initTestDb(true);
+		const repository = db.getRepository(MiMeta);
+		const previous = await repository.findOneByOrFail({});
+		try {
+			const iconUrl = 'https://example.test/site-icon.png';
+			const background = 'https://example.test/welcome.jpg';
+			expect((await api('admin/update-meta', { backgroundImageUrl: background }, bob)).status).toBe(403);
+			expect((await api('admin/update-meta', { iconUrl, backgroundImageUrl: ` ${background} ` }, alice)).status).toBe(204);
+			expect((await repository.findOneByOrFail({ id: previous.id })).iconUrl).toBe(iconUrl);
+			expect((await api('admin/meta', {}, alice)).body.backgroundImageUrl).toBe(background);
+			for (const detail of [false, true]) {
+				expect((await api('meta', { detail })).body.backgroundImageUrl).toBe(background);
+			}
+			expect((await api('admin/update-meta', { backgroundImageUrl: '' }, alice)).status).toBe(204);
+			expect((await api('meta', {})).body.backgroundImageUrl).toBeNull();
+		} finally {
+			await api('admin/update-meta', { iconUrl: previous.iconUrl, backgroundImageUrl: previous.backgroundImageUrl }, alice);
+			await db.destroy();
+		}
+	});
+
+	test('welcome/timeline is unavailable and content still requires login', async () => {
+		const db = await initTestDb(true);
+		const previous = await db.getRepository(MiMeta).findOneByOrFail({});
+		const note = new MiNote({ id: new IdService(loadConfig()).gen(), userId: bob.id, userHost: null, text: 'Private site HTTP sample', visibility: 'public' });
+		await db.getRepository(MiNote).insert(note);
+		try {
+			expect((await api('admin/update-meta', { loginRequired: true }, alice)).status).toBe(204);
+			const response = await relativeFetch('api/welcome/timeline');
+			expect(response.status).toBe(404);
+			expect(castAsError(await response.json()).error.code).toBe('UNKNOWN_API_ENDPOINT');
+			const preview = await simpleGet('/url?url=https://e:xample.com');
+			expect(preview.status).toBe(422);
+			expect(preview.body.error.code).toBe('URL_PREVIEW_FAILED');
+			for (const [endpoint, params] of [
+				['notes/show', { noteId: note.id }],
+				['notes/featured', {}],
+				['notes/local-timeline', {}],
+			] as const) {
+				const denied = await api(endpoint, params);
+				expect(denied.status).toBe(401);
+				expect(castAsError(denied.body).error.code).toBe('LOGIN_REQUIRED');
+			}
+		} finally {
+			await api('admin/update-meta', { loginRequired: previous.loginRequired }, alice);
+			await db.destroy();
+		}
+	});
+
+	test('i/content-counts returns only the signed-in author’s live articles and comments', async () => {
+		expect((await api('i/content-counts', {})).status).toBe(401);
+		const author = await signup();
+		const other = await signup();
+		const article = { title: 'Article', name: 'counted', script: '', variables: [], content: [{ id: 'body', type: 'markdown', text: 'Body' }] };
+		const published = await api('pages/create', article, author);
+		expect(published.status).toBe(200);
+		expect((await api('pages/create', article, other)).status).toBe(200);
+		expect((await api('pages/create', { ...article, name: 'custom', content: [{ id: 'body', type: 'text', text: 'Custom page' }] }, author)).status).toBe(200);
+		const note = await post(other, { text: 'Topic' });
+		const reply = await post(author, { replyId: note.id, text: 'Reply' });
+		const comment = await api('articles/comments/create', { articleId: published.body.id, text: 'Comment' }, author);
+		expect(comment.status).toBe(200);
+		expect((await api('articles/comments/create', { articleId: published.body.id, text: 'Another author' }, other)).status).toBe(200);
+		expect((await api('i/content-counts', {}, author)).body).toEqual({ articles: 1, comments: 2 });
+		expect((await api('articles/comments/delete', { commentId: comment.body.id }, author)).status).toBe(200);
+		expect((await api('notes/delete', { noteId: reply.id }, author)).status).toBe(204);
+		expect((await api('i/content-counts', {}, author)).body).toEqual({ articles: 1, comments: 0 });
+	});
+
+	test.each(['global', 'personal'])('only administrative edits change the update time of a %s announcement', async kind => {
+		const imageUrl = 'https://example.test/notice.png';
+		const title = 'Notice';
+		const created = await api('admin/announcements/create', { title, text: 'Body', imageUrl, userId: kind === 'personal' ? bob.id : null }, alice);
+		expect(created.status).toBe(200);
+		expect(created.body.updatedAt).toBeNull();
+		const id = created.body.id;
+		const show = async () => {
+			const response = await api('announcements/show', { announcementId: id }, bob);
+			expect(response.status).toBe(200);
+			return response.body;
+		};
+		try {
+			expect((await api('admin/announcements/update', { id }, alice)).status).toBe(204);
+			expect((await api('admin/announcements/update', { id, title, autoArchiveAt: null }, alice)).status).toBe(204);
+			expect(await show()).toMatchObject({ imageUrl, updatedAt: null, isRead: false });
+
+			expect((await api('admin/announcements/update', { id, icon: 'warning' }, alice)).status).toBe(204);
+			const edited = await show();
+			expect(edited).toMatchObject({ icon: 'warning', imageUrl, updatedAt: expect.any(String) });
+			expect((await api('admin/announcements/update', { id, icon: 'warning' }, alice)).status).toBe(204);
+			for (let attempt = 0; attempt < 2; attempt++) {
+				expect((await api('i/read-announcement', { announcementId: id }, bob)).status).toBe(204);
+				expect(await show()).toMatchObject({ createdAt: created.body.createdAt, updatedAt: edited.updatedAt, isRead: true });
+			}
+
+			expect((await api('admin/announcements/update', { id, text: 'Revised body', imageUrl: null }, alice)).status).toBe(204);
+			const revised = await show();
+			expect(revised).toMatchObject({ text: 'Revised body', imageUrl: null });
+			expect(Date.parse(revised.updatedAt!)).toBeGreaterThan(Date.parse(edited.updatedAt!));
+		} finally {
+			await api('admin/announcements/delete', { id }, alice);
+		}
+	});
+
 	describe('check-in rewards', () => {
 		test('requires authentication and write-account scope for signing in', async () => {
 			expect((await api('i/checkin', {})).status).toBe(401);
@@ -52,8 +171,8 @@ describe('Endpoints', () => {
 			expect(first.status).toBe(200);
 			expect(first.body).toMatchObject({ newlyCheckedIn: true, earnedPoints: 1, points: 1, totalDays: 1, makeupCards: 0, earnedMakeupCards: 0, makeupCardProgress: 1, makeupCardTarget: 7, makeupCardLimit: 3 });
 			const repeated = await api('i/checkin', {}, bob);
-			expect(repeated.body).toMatchObject({ newlyCheckedIn: false, earnedPoints: 0, points: 1, totalDays: 1 });
-			expect((await api('i/checkin-status', {}, bob)).body).toMatchObject({ checkedInToday: true, points: 1, makeupDates: [] });
+			expect(repeated.body).toMatchObject({ newlyCheckedIn: false, earnedPoints: 0, todayPoints: 1, points: 1, totalDays: 1 });
+			expect((await api('i/checkin-status', {}, bob)).body).toMatchObject({ checkedInToday: true, todayPoints: 1, points: 1, makeupDates: [] });
 			expect((await api('admin/show-user', { userId: bob.id }, alice)).body).toMatchObject({ checkinPoints: 1, checkinMakeupCards: 0 });
 		});
 
@@ -650,6 +769,79 @@ describe('Endpoints', () => {
 			}, alice);
 
 			assert.strictEqual(res.status, 400);
+		});
+	});
+
+	describe('circle admission', () => {
+		test('legacy free circles are publicly readable and authenticated users can post', async () => {
+			const created = await api('channels/create', { name: 'Open reading room' }, bob);
+			expect(created.status).toBe(200);
+			const channelId = created.body.id;
+			expect((await api('channels/show', { channelId })).body).toMatchObject({ listingType: 'free', canRead: true, canPost: false });
+			expect((await api('notes/create', { channelId, text: 'Open discussion' }, carol)).status).toBe(200);
+		});
+
+		test('exclusive access follows invitations, including reads, replies, moves and revocation', async () => {
+			const created = await api('channels/create', { name: 'Invited reading room', listingType: 'exclusive' }, bob);
+			expect(created.status).toBe(200);
+			const channelId = created.body.id;
+			const note = await post(bob, { channelId, text: 'Members discussion' });
+			await api('channels/update', { channelId, pinnedNoteIds: [note.id] }, bob);
+			expect((await api('channels/update', { channelId, name: 'Evening reading room' }, bob)).body.listingType).toBe('exclusive');
+			await api('channels/follow', { channelId }, carol);
+			for (const viewer of [undefined, carol]) {
+				expect((await api('channels/show', { channelId }, viewer)).body).toMatchObject({ canRead: false, canPost: false, pinnedNotes: [], pinnedNoteIds: [] });
+				expect((await api('channels/timeline', { channelId }, viewer)).body).toEqual([]);
+				expect((await api('notes/show', { noteId: note.id }, viewer)).body).toMatchObject({ isHidden: true, text: null, files: [] });
+				expect((await api('channels/recent-notes', { channelIds: [channelId] }, viewer)).body).toEqual([{ channelId, notes: [] }]);
+			}
+			expect((await api('channels/invite', { channelId, userId: dave.id }, carol)).status).toBe(403);
+			expect((await api('notes/create', { channelId, text: 'Not a member' }, carol)).status).toBe(403);
+			const outside = await post(carol, { text: 'Public post' });
+			expect((await api('notes/update', { noteId: outside.id, channelId }, carol)).status).toBe(403);
+			expect((await api('channels/invite', { channelId, userId: carol.id }, bob)).status).toBe(204);
+			expect((await api('channels/show', { channelId }, carol)).body).toMatchObject({ canRead: true, canPost: true });
+			expect((await api('notes/update', { noteId: outside.id, channelId }, carol)).body.localOnly).toBe(true);
+			expect((await api('notes/show', { noteId: note.id }, carol)).body.text).toBe('Members discussion');
+			expect((await api('notes/create', { replyId: note.id, text: 'Member reply' }, carol)).status).toBe(200);
+			expect((await api('channels/invite', { channelId, userId: carol.id, revoke: true }, bob)).status).toBe(204);
+			expect((await api('notes/show', { noteId: note.id }, carol)).body.text).toBeNull();
+			expect((await api('notes/update', { noteId: outside.id, channelId: null }, carol)).status).toBe(403);
+			expect(castAsError((await api('channels/update', { channelId, pinnedNoteIds: [] }, alice)).body).error.code).toBe('ACCESS_DENIED');
+			expect((await api('notes/create', { replyId: note.id, text: 'After revocation' }, carol)).status).toBe(400);
+		});
+
+		test('one payment opens a paid circle, including concurrent purchase retries', async () => {
+			expect((await api('channels/create', { name: 'Missing price', listingType: 'paid' }, bob)).status).toBe(400);
+			const paid = await api('channels/create', { name: 'Paid reading room', listingType: 'paid', admissionPrice: 7 }, bob);
+			expect(paid.status).toBe(200);
+			const channelId = paid.body.id;
+			expect(castAsError((await api('channels/update', { channelId, listingType: 'free' }, alice)).body).error.code).toBe('ACCESS_DENIED');
+			expect(castAsError((await api('channels/update', { channelId, admissionPrice: 1 }, alice)).body).error.code).toBe('ACCESS_DENIED');
+			const before = (await api('i/wallet', {}, bob)).body.balance;
+			const buyer = await signup({ username: 'reading_member' });
+			expect((await api('channels/purchase', { channelId, expectedPrice: 7 }, buyer)).status).toBe(400);
+			expect((await api('i/wallet', {}, buyer)).body.balance).toBe(0);
+			expect((await api('i/wallet', {}, bob)).body.balance).toBe(before);
+			expect((await api('channels/show', { channelId }, buyer)).body.canRead).toBe(false);
+			expect((await api('admin/wallet/adjust', { userId: buyer.id, amount: 20, requestId: crypto.randomUUID() }, alice)).status).toBe(200);
+			expect((await api('channels/purchase', { channelId, expectedPrice: 6 }, buyer)).status).toBe(400);
+			expect((await api('i/wallet', {}, buyer)).body.balance).toBe(20);
+			expect((await api('i/wallet', {}, bob)).body.balance).toBe(before);
+			const payments = await Promise.all([1, 2].map(() => api('channels/purchase', { channelId, expectedPrice: 7 }, buyer)));
+			expect(payments.map(payment => payment.status)).toEqual([200, 200]);
+			expect(payments.map(payment => payment.body)).toEqual(expect.arrayContaining([
+				{ purchased: true, amount: 7, balance: 13 },
+				{ purchased: false, amount: 0, balance: 13 },
+			]));
+			const retried = await api('channels/purchase', { channelId, expectedPrice: 7 }, buyer);
+			expect(retried.body).toEqual({ purchased: false, amount: 0, balance: 13 });
+			expect((await api('i/wallet', {}, buyer)).body.balance).toBe(13);
+			expect((await api('i/wallet', {}, bob)).body.balance).toBe(before + 7);
+			expect((await api('channels/show', { channelId }, buyer)).body).toMatchObject({ canRead: true, canPost: true, admissionPrice: 7 });
+			expect((await api('notes/create', { channelId, text: 'Paid member post' }, buyer)).status).toBe(200);
+			expect((await api('channels/update', { channelId, listingType: 'exclusive' }, bob)).status).toBe(200);
+			expect((await api('channels/show', { channelId }, buyer)).body.canRead).toBe(false);
 		});
 	});
 
@@ -1291,6 +1483,47 @@ describe('Endpoints', () => {
 	});
 
 	describe('notes/replies', () => {
+		test('hot comment sorting ranks the full visible set, breaks ties and locates the ranked page', async () => {
+			const source = await post(alice, { text: 'Hot comment source' });
+			const oldest = await post(bob, { replyId: source.id, text: 'Most popular' });
+			const middle = await post(carol, { replyId: source.id, text: 'One like' });
+			const newest = await post(bob, { replyId: source.id, text: 'One reacting user' });
+			const hidden = await post(alice, { replyId: source.id, text: 'Hidden', visibility: 'specified', visibleUserIds: [bob.id] });
+			for (const note of [oldest, middle, hidden]) expect((await api('notes/likes/create', { noteId: note.id }, bob)).status).toBe(200);
+			expect((await api('notes/likes/create', { noteId: oldest.id }, carol)).status).toBe(200);
+			expect((await api('notes/reactions/create', { noteId: newest.id, reaction: '👍' }, carol)).status).toBe(200);
+			expect((await api('notes/reactions/create', { noteId: newest.id, reaction: '❤' }, carol)).status).toBe(200);
+			const request = { noteId: source.id, sort: 'hot', pageSize: 2 } as const;
+			const first = await api('notes/replies', request, dave);
+			const second = await api('notes/replies', { ...request, page: 2 }, dave);
+			expect(first.status).toBe(200);
+			expect(first.body.total).toBe(3);
+			expect(first.body.items.map(note => note.id)).toEqual([oldest.id, newest.id]);
+			expect(second.body.items.map(note => note.id)).toEqual([middle.id]);
+			const anchored = await api('notes/replies', { ...request, anchorId: middle.id }, dave);
+			expect(anchored.body.page).toBe(2);
+			expect(anchored.body.items.map(note => note.id)).toEqual([middle.id]);
+			const latest = await api('notes/replies', { ...request, sort: 'newest', pageSize: 10 }, dave);
+			expect(latest.body.items.map(note => note.id)).toEqual([newest.id, middle.id, oldest.id]);
+			// 只屏蔽点赞者，评论作者仍可见；热度应与返回的可见赞数保持一致。
+			const visibleSource = await post(bob, { text: 'Visible discussion' });
+			const subOldest = await post(bob, { replyId: visibleSource.id, text: 'Liked by blocked reader' });
+			const subNewest = await post(carol, { replyId: visibleSource.id, text: 'Visible tied reply' });
+			expect((await api('notes/likes/create', { noteId: subOldest.id }, alice)).status).toBe(200);
+			expect((await api('blocking/create', { userId: alice.id }, dave)).status).toBe(200);
+			try {
+				const filtered = await api('notes/replies', { noteId: visibleSource.id, sort: 'hot', pageSize: 10 }, dave);
+				expect(filtered.body.items.map(note => note.id)).toEqual([subNewest.id, subOldest.id]);
+				expect(filtered.body.items.map(note => note.likeCount)).toEqual([0, 0]);
+			} finally {
+				await api('blocking/delete', { userId: alice.id }, dave);
+			}
+			expect((await api('notes/delete', { noteId: oldest.id }, bob)).status).toBe(204);
+			const afterDelete = await api('notes/replies', request, dave);
+			expect(afterDelete.body.total).toBe(2);
+			expect(afterDelete.body.items.map(note => note.id)).toEqual([newest.id, middle.id]);
+		});
+
 		test('自分に閲覧権限のない投稿は含まれない', async () => {
 			const alicePost = await post(alice, {
 				text: 'foo',
@@ -1311,6 +1544,47 @@ describe('Endpoints', () => {
 			assert.strictEqual(Array.isArray(res.body.items), true);
 			assert.strictEqual(res.body.items.length, 0);
 			assert.strictEqual(res.body.total, 0);
+		});
+	});
+
+	describe('articles/comments', () => {
+		test('hot comment sorting uses likes for pagination and nested anchors without exposing blocked comments', async () => {
+			const created = await api('pages/create', {
+				title: 'Popular comments', name: randomString(), script: '', variables: [], content: [{ id: 'body', type: 'markdown', text: 'Body' }],
+			}, alice);
+			expect(created.status).toBe(200);
+			const articleId = created.body.id;
+			const oldest = (await api('articles/comments/create', { articleId, text: 'Most liked' }, bob)).body;
+			const middle = (await api('articles/comments/create', { articleId, text: 'Older tied comment' }, carol)).body;
+			const newest = (await api('articles/comments/create', { articleId, text: 'Newer tied comment' }, alice)).body;
+			const child = (await api('articles/comments/create', { articleId, text: 'Nested anchor', replyId: middle.id }, carol)).body;
+			for (const comment of [oldest, middle, newest]) expect((await api('articles/comments/like', { commentId: comment.id, liked: true }, dave)).status).toBe(200);
+			expect((await api('articles/comments/like', { commentId: oldest.id, liked: true }, alice)).status).toBe(200);
+			const request = { articleId, replyId: null, sort: 'hot', pageSize: 2 } as const;
+			const first = await api('articles/comments', request, dave);
+			const second = await api('articles/comments', { ...request, page: 2 }, dave);
+			expect(first.status).toBe(200);
+			expect(first.body.total).toBe(3);
+			expect(first.body.commentsCount).toBe(4);
+			expect(first.body.items.map(comment => comment.id)).toEqual([oldest.id, newest.id]);
+			expect(second.body.items.map(comment => comment.id)).toEqual([middle.id]);
+			const anchored = await api('articles/comments', { ...request, anchorId: child.id }, dave);
+			expect(anchored.body).toMatchObject({ page: 2, anchorRootId: middle.id });
+			expect(anchored.body.items.map(comment => comment.id)).toEqual([middle.id]);
+			const latest = await api('articles/comments', { ...request, sort: 'newest', pageSize: 10 }, dave);
+			expect(latest.body.items.map(comment => comment.id)).toEqual([newest.id, middle.id, oldest.id]);
+			expect((await api('blocking/create', { userId: bob.id }, dave)).status).toBe(200);
+			try {
+				const filtered = await api('articles/comments', request, dave);
+				expect(filtered.body.total).toBe(2);
+				expect(filtered.body.items.map(comment => comment.id)).toEqual([newest.id, middle.id]);
+			} finally {
+				await api('blocking/delete', { userId: bob.id }, dave);
+			}
+			expect((await api('articles/comments/delete', { commentId: oldest.id }, bob)).status).toBe(200);
+			const afterDelete = await api('articles/comments', request, dave);
+			expect(afterDelete.body.total).toBe(2);
+			expect(afterDelete.body.items.map(comment => comment.id)).toEqual([newest.id, middle.id]);
 		});
 	});
 

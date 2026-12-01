@@ -74,7 +74,6 @@ async function create() {
 	});
 	if (canceled || name == null) return;
 	await os.apiWithDialog('users/lists/create', { name: name });
-	os.toast(i18n.ts.created, 'success');
 	userListsCache.delete();
 	_fetch_();
 }

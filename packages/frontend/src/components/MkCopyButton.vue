@@ -29,6 +29,7 @@ import * as os from '@/os.js';
 const props = defineProps<{
 	text: string | null;
 	label?: string;
+	errorText?: string;
 	icon?: string;
 	iconOnly?: boolean;
 	textOnly?: boolean;
@@ -63,7 +64,7 @@ async function copy() {
 	copying.value = false;
 	if (currentVersion !== version) return;
 	if (!success) {
-		os.toast(i18n.ts.somethingHappened, 'error');
+		os.toast(props.errorText ?? i18n.ts.somethingHappened, 'error');
 		return;
 	}
 	copied.value = true;

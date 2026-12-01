@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkWindow
 	ref="windowEl"
+	class="_floatingPageWindow"
 	:initialWidth="plainCanvas ? 640 : undefined"
 	:initialHeight="plainCanvas ? 600 : undefined"
 	:headerIcon="pageMetadata?.icon ?? undefined"
@@ -30,16 +31,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { provideAdminPresentation } from '@/admin/context.js';
 import { computed, onMounted, onUnmounted, provide, ref, useTemplateRef, nextTick } from 'vue';
 import { url } from '@@/js/config.js';
 import type { PageMetadata } from '@/page.js';
 import RouterView from '@/components/global/RouterView.vue';
 import MkWindow from '@/components/MkWindow.vue';
-import { popout as _popout } from '@/utility/popout.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { i18n } from '@/i18n.js';
 import { provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
-import { openingWindowsCount } from '@/os.js';
+import { openBrowserWindow, openingWindowsCount } from '@/os.js';
 import { claimAchievement } from '@/utility/achievements.js';
 import { createRouter, mainRouter } from '@/router.js';
 import { analytics } from '@/analytics.js';
@@ -93,7 +94,7 @@ function getSearchMarker(path: string) {
 const searchMarkerId = ref<string | null>(getSearchMarker(props.initialPath));
 
 windowRouter.addListener('forcePush', ctx => {
-	window.open(url + ctx.fullPath, '_blank', 'noopener');
+	void openBrowserWindow(url + ctx.fullPath);
 	if (ctx.onInit) {
 		nextTick(() => {
 			windowEl.value?.close();
@@ -102,7 +103,7 @@ windowRouter.addListener('forcePush', ctx => {
 });
 
 windowRouter.addListener('forceReplace', ctx => {
-	window.open(url + ctx.fullPath, '_blank', 'noopener');
+	void openBrowserWindow(url + ctx.fullPath);
 	if (ctx.onInit) {
 		nextTick(() => {
 			windowEl.value?.close();
@@ -132,7 +133,8 @@ provide('shouldOmitHeaderTitle', true);
 provide('shouldHeaderThin', true);
 provide('shouldOmitHeaderBackButton', true);
 provide('pagePlainCanvas', plainCanvas);
-provide('adminTableMode', computed(() => /^\/admin(?:\/|$)/.test(windowRouter.currentRef.value.route.path)));
+const adminPresentation = computed(() => /^\/admin(?:\/|$)/.test(windowRouter.currentRef.value.route.path));
+provideAdminPresentation(adminPresentation);
 provide('pageWindowClose', close);
 
 const contextmenu = computed(() => ([{
@@ -142,14 +144,11 @@ const contextmenu = computed(() => ([{
 }, {
 	icon: 'ti ti-window-maximize',
 	text: i18n.ts.popout,
-	action: popout,
+	action: () => openInBrowser(true),
 }, {
 	icon: 'ti ti-external-link',
 	text: i18n.ts.openInNewTab,
-	action: () => {
-		window.open(url + windowRouter.getCurrentFullPath(), '_blank', 'noopener');
-		windowEl.value?.close();
-	},
+	action: () => openInBrowser(false),
 }, {
 	icon: 'ti ti-link',
 	text: i18n.ts.copyLink,
@@ -171,13 +170,14 @@ function close() {
 }
 
 function expand() {
-	mainRouter.pushByPath(windowRouter.getCurrentFullPath(), 'forcePage');
-	windowEl.value?.close();
+	mainRouter.pushByPath(windowRouter.getCurrentFullPath(), 'forcePage', close);
 }
 
-function popout() {
-	_popout(windowRouter.getCurrentFullPath(), windowEl.value?.$el);
-	windowEl.value?.close();
+function openInBrowser(asPopup: boolean) {
+	const path = windowRouter.getCurrentFullPath();
+	windowRouter.withEntryPermission(path, async documentPath => {
+		if (await openBrowserWindow(documentPath ?? path, asPopup ? windowEl.value?.$el : undefined)) close();
+	});
 }
 
 onMounted(() => {
@@ -213,11 +213,7 @@ defineExpose({
 	:global(._pageContainer),
 	:global(._pageScrollable),
 	:global(._pageScrollableReversed) {
-		scrollbar-width: none;
-
-		&::-webkit-scrollbar {
-			display: none;
-		}
+		scrollbar-width: var(--MI-pageScrollbarWidth, none);
 	}
 
 	:global(._pageContainer > [data-route-active] > ._pageLayout) {

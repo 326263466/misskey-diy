@@ -75,9 +75,6 @@ export const PREF_DEF = definePreferences({
 		accountDependent: true,
 		syncByDefault: true,
 		default: () => [{
-			name: 'clock',
-			id: genId(), place: 'right', data: {},
-		}, {
 			name: 'calendar',
 			id: genId(), place: 'right', data: {},
 		}, {
@@ -190,7 +187,6 @@ export const PREF_DEF = definePreferences({
 			'followRequests',
 			'chat',
 			'-',
-			'announcements',
 			'channels',
 			'search',
 			'-',
@@ -248,9 +244,6 @@ export const PREF_DEF = definePreferences({
 	enableHighQualityImagePlaceholders: {
 		default: true,
 	},
-	showFixedPostForm: {
-		default: true,
-	},
 	showFixedPostFormInChannel: {
 		default: true,
 	},
@@ -264,7 +257,7 @@ export const PREF_DEF = definePreferences({
 		default: 2,
 	},
 	emojiPickerWidth: {
-		default: 5,
+		default: 2,
 	},
 	emojiPickerHeight: {
 		default: 3,

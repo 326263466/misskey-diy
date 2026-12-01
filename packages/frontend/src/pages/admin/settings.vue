@@ -65,8 +65,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkInput>
 							</SearchMarker>
 
-							<SearchMarker :keywords="['inquiry', 'contact']">
-								<MkInput v-model="infoForm.state.inquiryUrl" type="url">
+							<SearchMarker :keywords="['inquiry', 'contact', 'support', 'qq']">
+								<MkInput v-model="infoForm.state.inquiryUrl" type="text">
 									<template #label><SearchLabel>{{ i18n.ts._serverSettings.inquiryUrl }}</SearchLabel><span v-if="infoForm.modifiedStates.inquiryUrl" class="_modified">{{ i18n.ts.modified }}</span></template>
 									<template #caption><SearchText>{{ i18n.ts._serverSettings.inquiryUrlDescription }}</SearchText></template>
 									<template #prefix><i class="ti ti-link"></i></template>
@@ -527,6 +527,7 @@ const proxyDescriptionValid = computed(() => {
 
 async function openSetupWizard() {
 	const { canceled } = await os.confirm({
+		admin: true,
 		type: 'warning',
 		title: i18n.ts._serverSettings.restartServerSetupWizardConfirm_title,
 		text: i18n.ts._serverSettings.restartServerSetupWizardConfirm_text,
@@ -536,7 +537,7 @@ async function openSetupWizard() {
 	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkServerSetupWizardDialog.vue').then(x => x.default), {
 	}, {
 		closed: () => dispose(),
-	});
+	}, undefined, { admin: true });
 }
 
 definePage(() => ({

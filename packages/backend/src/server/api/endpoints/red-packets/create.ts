@@ -23,7 +23,9 @@ export const meta = {
 
 export const paramDef = {
 	type: 'object',
+	additionalProperties: false,
 	properties: {
+		i: { type: 'string', nullable: true },
 		kind: { type: 'string', enum: ['direct', 'group'] },
 		audience: { type: 'string', enum: ['public', 'recipients', 'room'] },
 		roomId: { type: 'string', format: 'misskey:id' },
@@ -31,9 +33,9 @@ export const paramDef = {
 		mode: { type: 'string', enum: ['equal', 'random'] },
 		totalCoins: { type: 'number', minimum: 1, maximum: 1000, description: 'Total points, with at most two decimal places.' },
 		count: { type: 'integer', minimum: 1, maximum: 100 },
+		expiresInHours: { type: 'integer', enum: [24], description: 'Legacy clients may specify the fixed 24-hour lifetime.' },
 		message: { type: 'string', maxLength: 18, default: '', description: 'Greeting, at most 18 Unicode characters.' },
-		password: { type: 'string', nullable: true, minLength: 1, maxLength: 32, description: 'New challenge phrases allow at most 18 Unicode characters. Up to 32 are accepted only to recover an existing request.' },
-		expiresInHours: { type: 'integer', minimum: 1, maximum: 24, default: 24, description: 'New packets last 24 hours. Other durations are accepted only to recover an existing request.' },
+		password: { type: 'string', nullable: true, minLength: 1, maxLength: 18, description: 'Challenge phrase, at most 18 Unicode characters.' },
 		requestId: { type: 'string', pattern: WALLET_REQUEST_ID_PATTERN },
 		coverId: { type: 'string', enum: redPacketCoverIds, default: 'classic' },
 		coverFileId: { type: 'string', format: 'misskey:id', nullable: true },

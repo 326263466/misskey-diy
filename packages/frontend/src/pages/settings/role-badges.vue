@@ -44,7 +44,6 @@ import MkUserNameGroup from '@/components/MkUserNameGroup.vue';
 import { refreshCurrentAccount, updateCurrentAccount } from '@/accounts.js';
 import { $i, ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
-import * as os from '@/os.js';
 import { definePage } from '@/page.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -99,7 +98,6 @@ async function save(roleId: string | null): Promise<void> {
 			if ($i?.id !== accountId || $i.token !== token || user.id !== accountId) return;
 			// 只同步已确认的佩戴字段，不覆盖其他设置页刚保存的资料。
 			updateCurrentAccount({ id: user.id, selectedBadgeRoleId: user.selectedBadgeRoleId, badgeRoles: user.badgeRoles, ...(user.staffRole !== undefined ? { staffRole: user.staffRole } : {}) });
-			if (!disposed) os.toast(i18n.ts.saved, 'success');
 		});
 	} catch (error) {
 		if (!disposed && $i?.id === accountId && $i.token === token && !isAccountSessionErrorHandled(error)) saveError.value = i18n.ts.somethingHappened;

@@ -26,15 +26,15 @@ $headerWidth: 1440px; // 顶栏内侧
 $pageNavigationWidth: 220px;
 $bodySideMargin: 16px; // 与 --MI-marginFull 相同
 
-// 独立列延伸到路由视口上下边缘，留白随内容滚动，与首页左右列保持一致。
-// 卡片的背景和圆角仍由内部内容负责，短列保持内容高度。
+@function stickyColumnTop($top) {
+	@return calc(#{$top} + var(--MI-pageScrollInset, 0px) - var(--MI-pageStickyOffset, var(--MI-pageScrollReach, 0px)));
+}
+
 @mixin pageColumnScroll($top: 0px) {
 	position: sticky;
-	top: calc(#{$top} - var(--MI-pageScrollInset, 0px));
-	max-height: calc(100cqh + var(--MI-pageScrollInset, 0px) - #{$top});
-	margin-top: calc(-1 * var(--MI-pageScrollInset, 0px));
+	top: stickyColumnTop($top);
+	max-height: calc(100cqh - #{stickyColumnTop($top)} - var(--MI-stickyBottom, 0px));
 	margin-bottom: calc(-1 * var(--MI-pageBottomInset, var(--MI-pageGap)));
-	padding-top: var(--MI-pageScrollInset, 0px);
 	padding-bottom: var(--MI-pageBottomInset, var(--MI-pageGap));
 	box-sizing: border-box;
 	overflow-y: auto;

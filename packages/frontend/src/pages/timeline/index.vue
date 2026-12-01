@@ -16,9 +16,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA :class="$style.more" to="/channels">{{ i18n.ts.more }}<i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</template>
 			<nav v-if="channels.length > 0" :class="$style.channels" :aria-label="i18n.ts._channel.featuredChannels">
-				<MkA v-for="channel in channels" :key="channel.id" :class="$style.channel" :to="`/channels/${channel.id}`" :title="channel.name">
+				<MkA v-for="channel in channels" :key="channel.id" :class="$style.channel" :to="`/channels/${channel.id}`">
 					<span :class="$style.channelBody">
-						<span :class="$style.channelName"><Mfm :text="channel.name" :plain="true" :nowrap="true"/></span>
+						<span :class="$style.channelNameRow">
+							<span :class="$style.channelName"><Mfm :text="channel.name" :plain="true" :nowrap="true"/></span>
+							<MkChannelTypeBadge :type="channel.listingType"/>
+						</span>
 						<span :class="$style.channelMeta">{{ i18n.tsx._channel.usersCount({ n: channel.usersCount }) }} · {{ i18n.tsx._channel.notesCount({ n: channel.notesCount }) }}</span>
 					</span>
 				</MkA>
@@ -38,11 +41,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onActivated, ref, shallowRef, useTemplateRef } from 'vue';
 import type * as Misskey from 'misskey-js';
 import MkContainer from '@/components/MkContainer.vue';
+import MkChannelTypeBadge from '@/components/MkChannelTypeBadge.vue';
 import { i18n } from '@/i18n.js';
-import { $i } from '@/i.js';
 import { definePage } from '@/page.js';
 import { useRouter } from '@/router.js';
 import { store } from '@/store.js';
+import { resolveTimelineTab } from '@/timelines.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { usePageNavigationNarrow } from '@/composables/use-page-navigation-narrow.js';
 
@@ -58,14 +62,7 @@ router.useListener('change', ({ resolved }) => {
 	if (resolved.route.path === '/timeline') currentRoute.value = resolved;
 });
 
-// 路径未指定标签时沿用上次选择，与子页面的取值规则一致
-const activeTab = computed(() => {
-	const tab = currentRoute.value.child?.props.get('initialTab');
-	if (tab === 'recommended' || tab === 'latest') return tab;
-	if (!$i) return 'recommended';
-	if (tab === 'following') return 'following';
-	return store.r.tl.value.tab ?? (store.r.tl.value.src === 'home' ? 'following' : 'recommended');
-});
+const activeTab = computed(() => resolveTimelineTab(currentRoute.value.child?.props.get('initialTab'), store.r.tl.value.tab));
 
 const channels = ref<Misskey.entities.Channel[]>([]);
 const fetching = ref(false);
@@ -195,8 +192,16 @@ definePage(() => ({
 	min-width: 0;
 }
 
+.channelNameRow {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
 .channelName {
 	display: block;
+	flex: 1;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;

@@ -45,7 +45,7 @@ import { computed, nextTick, useCssModule, useTemplateRef, watch, ref } from 'vu
 import { waitForImageReveal } from '@@/js/image-fade.js';
 import { prefer } from '@/preferences.js';
 import MkBlurhash from '@/components/MkBlurhash.vue';
-import { useImagePreload } from '@/composables/use-image-preload.js';
+import { useImagePreload } from '@@/js/image-visibility.js';
 
 const props = withDefaults(defineProps<{
 	transition?: {

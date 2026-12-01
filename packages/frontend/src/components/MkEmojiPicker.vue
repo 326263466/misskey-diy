@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="rootEl" tabindex="-1" :class="[$style.root, $style['s' + size], $style['w' + width], $style['h' + height], { [$style.asDrawer]: asDrawer, [$style.asWindow]: asWindow, [$style.animated]: animationEnabled }]" :style="{ maxHeight: maxHeight ? maxHeight + 'px' : undefined }">
+<MkPickerPanel ref="panel" :label="i18n.ts.emojiPicker" :class="[$style.root, $style['s' + size], $style['w' + width], $style['h' + height], { [$style.asDrawer]: asDrawer, [$style.asWindow]: asWindow, [$style.animated]: animationEnabled }]" :style="{ maxHeight: maxHeight != null ? `${maxHeight}px` : undefined }">
 	<nav class="_tabList" :class="$style.types" :aria-label="i18n.ts._emojiPicker.unicodeTab">
 		<button type="button" class="_button _tabUnderline" :class="[$style.typeButton, { [$style.active]: activeTab === 'unicode', _tabUnderlineAnimated: animationEnabled }]" :aria-pressed="activeTab === 'unicode'" @click="selectTab('unicode')">{{ i18n.ts._emojiPicker.unicodeTab }}</button>
 		<button v-if="hasCustomEmojis" type="button" class="_button _tabUnderline" :class="[$style.typeButton, { [$style.active]: activeTab === 'custom', _tabUnderlineAnimated: animationEnabled }]" :aria-pressed="activeTab === 'custom'" @click="selectTab('custom')">{{ i18n.ts._emojiPicker.customTab }}</button>
@@ -140,7 +140,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<button v-tooltip="i18n.ts.settings" type="button" class="_button" :class="[$style.toolbarButton, $style.settingsButton]" :aria-label="i18n.ts.settings" @click="settings"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i></button>
 	</nav>
-</div>
+</MkPickerPanel>
 </template>
 
 <script lang="ts" setup>
@@ -157,6 +157,7 @@ import type {
 	CustomEmojiFolderTree,
 } from '@@/js/emojilist.js';
 import XSection from '@/components/MkEmojiPicker.section.vue';
+import MkPickerPanel from '@/components/MkPickerPanel.vue';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
@@ -193,7 +194,7 @@ const emit = defineEmits<{
 	(ev: 'esc'): void;
 }>();
 
-const rootEl = useTemplateRef('rootEl');
+const panel = useTemplateRef('panel');
 const searchEl = useTemplateRef('searchEl');
 const emojisEl = useTemplateRef('emojisEl');
 const categoriesEl = useTemplateRef('categoriesEl');
@@ -764,10 +765,7 @@ function filterCategory(emoji: Misskey.entities.EmojiSimple, category: string): 
 }
 
 function focus() {
-	// 初始焦点留在面板上，重复打开时保留用户已经选择的控件。
-	if (!rootEl.value?.contains(window.document.activeElement)) {
-		rootEl.value?.focus({ preventScroll: true });
-	}
+	panel.value?.focus();
 }
 
 function reset() {
@@ -907,6 +905,7 @@ onMounted(() => {
 });
 
 defineExpose({
+	rootEl: computed(() => panel.value?.rootEl),
 	focus,
 	reset,
 });
@@ -916,17 +915,17 @@ defineExpose({
 @use '../styles/search.scss' as search;
 
 .root {
-	display: flex;
-	flex-direction: column;
 	container-type: inline-size;
-	box-sizing: border-box;
-	min-width: 0;
-	width: calc(var(--eachSize) * var(--columns) + 24px);
-	height: calc(var(--eachSize) * var(--rows) + 106px);
+	width: calc(var(--eachSize) * var(--columns) + 16px);
+	max-width: min(100%, calc(100dvw - 32px));
+	height: calc(var(--eachSize) * var(--rows) + 16px);
+	max-height: calc(100dvh - 32px);
+	margin-inline: auto;
 	--MI-emojiHeight: var(--emojiSize);
 	--MI-emojiVerticalAlign: 0;
 
 	&:global(._acrylic) {
+		border: 0;
 		background: color-mix(in srgb, var(--MI_THEME-panel) 96%, transparent);
 	}
 
@@ -936,22 +935,22 @@ defineExpose({
 	}
 
 	&.s2 {
-		--eachSize: 44px;
+		--eachSize: 45px;
 		--emojiSize: 24px;
 	}
 
 	&.s3 {
-		--eachSize: 48px;
+		--eachSize: 50px;
 		--emojiSize: 28px;
 	}
 
 	&.s4 {
-		--eachSize: 52px;
+		--eachSize: 55px;
 		--emojiSize: 32px;
 	}
 
 	&.s5 {
-		--eachSize: 56px;
+		--eachSize: 60px;
 		--emojiSize: 36px;
 	}
 
@@ -961,14 +960,16 @@ defineExpose({
 	&.w4 { --columns: 8; }
 	&.w5 { --columns: 9; }
 
-	&.h1 { --rows: 3; }
-	&.h2 { --rows: 4; }
-	&.h3 { --rows: 6; }
-	&.h4 { --rows: 8; }
+	&.h1 { --rows: 4; }
+	&.h2 { --rows: 6; }
+	&.h3 { --rows: 8; }
+	&.h4 { --rows: 10; }
 
 	&.asDrawer {
-		// Presentation mode must not override the user's picker size preferences.
-		margin-inline: auto;
+		width: 100%;
+		max-width: 100%;
+		border-radius: 24px 24px 0 0;
+		.toolbar { padding-block-end: max(1px, calc(env(safe-area-inset-bottom, 0px) - var(--MI-pickerPadding))); }
 	}
 
 	&.asWindow {
@@ -979,7 +980,6 @@ defineExpose({
 
 	&.animated {
 		@media (prefers-reduced-motion: no-preference) {
-			.typeButton { transition: color 160ms ease; }
 			.toolbarButton { transition: color 140ms ease; }
 		}
 	}
@@ -991,19 +991,16 @@ defineExpose({
 	justify-content: flex-start;
 	flex: none;
 	height: 32px;
-	padding-inline: 12px;
 	border-bottom: var(--MI-divider);
 }
 
 .typeButton {
-	color: var(--MI_THEME-fgTransparentWeak);
+	color: var(--MI_THEME-fg);
 	font-size: 14px;
 	font-weight: 500;
 
-	&:hover { color: var(--MI_THEME-fgTransparent); }
 	&.active {
 		--MI-tabUnderlineOpacity: 1;
-		color: var(--MI_THEME-accent);
 	}
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
 }
@@ -1012,7 +1009,7 @@ defineExpose({
 	@include search.container;
 	flex: none;
 	height: 30px;
-	margin: 6px 12px 4px;
+	margin: 6px 0 4px;
 	border-radius: calc(var(--MI-radius) * 2);
 	font-size: 14px;
 
@@ -1033,7 +1030,7 @@ defineExpose({
 	gap: 2px;
 	box-sizing: border-box;
 	min-height: 32px;
-	padding: 1px 6px calc(1px + env(safe-area-inset-bottom, 0px));
+	padding-block: 1px;
 	border-top: var(--MI-divider);
 }
 
@@ -1044,6 +1041,7 @@ defineExpose({
 	gap: 2px;
 	min-width: 0;
 	overflow-x: auto;
+	overflow-y: hidden;
 	scrollbar-width: none;
 	overscroll-behavior-x: contain;
 
@@ -1079,17 +1077,16 @@ defineExpose({
 .emojis {
 	flex: 1;
 	min-width: 0;
-	height: 100%;
-	padding-inline: 2px;
+	min-height: 0;
 	overflow-y: auto;
 	overflow-x: hidden;
+	overscroll-behavior-y: contain;
 	scrollbar-gutter: stable;
 
 	:global(.title) {
 		position: sticky;
 		top: 0;
 		z-index: 2;
-		padding: 0 10px;
 		line-height: 28px;
 		font-size: 13px;
 		font-weight: 500;
@@ -1109,7 +1106,7 @@ defineExpose({
 		display: grid;
 		// 受浮层边界压缩时自动减列，格子保持正方形供虚拟列表测量。
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, max(calc(var(--eachSize) - 4px), calc(100% / var(--columns)))), 1fr));
-		padding: 4px 10px 8px;
+		padding-block: 4px 8px;
 
 		> :global(.item) {
 			position: relative;

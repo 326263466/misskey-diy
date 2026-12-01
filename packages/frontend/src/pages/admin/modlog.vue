@@ -5,8 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader contentCard paginationFooter>
-	<template #header-actions>
-		<div class="_adminToolbar _adminHeaderToolbar">
+	<div class="_pageBody">
+		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
 			<MkSelect v-model="type" :items="typeDef" class="_adminToolbarField" style="--admin-fieldWidth: 200px;">
 				<template #label>{{ i18n.ts.type }}</template>
 			</MkSelect>
@@ -22,28 +22,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="_adminToolbarActions">
 				<MkButton small :aria-label="i18n.ts.dateAndTime" @click="selectDate"><i class="ti ti-calendar-clock" aria-hidden="true"></i></MkButton>
 				<MkButton v-if="date != null" small :aria-label="i18n.ts.clear" @click="date = null"><i class="ti ti-x" aria-hidden="true"></i></MkButton>
-				<MkButton small :aria-label="i18n.ts.reload" :wait="paginator.fetching.value" :minWait="400" @click="paginator.reload()"><i class="ti ti-refresh" aria-hidden="true"></i></MkButton>
+				<MkButton small :aria-label="i18n.ts.reload" :wait="paginator.fetching.value" @click="paginator.reload()"><i class="ti ti-refresh" aria-hidden="true"></i></MkButton>
 			</div>
 		</div>
-	</template>
-	<div class="_pageBody">
 		<div class="_gaps">
 			<div class="_adminPanel">
 				<MkPagination v-slot="{ items }" :paginator="paginator" pageEmpty inPageFooter>
-					<div class="_adminTableContainer">
-						<table class="_adminTable">
-							<thead>
-								<tr>
-									<th scope="col">{{ i18n.ts._adminTable.action }}</th>
-									<th scope="col">{{ i18n.ts.target }}</th>
-									<th scope="col">{{ i18n.ts._adminTable.actor }}</th>
-									<th scope="col">{{ i18n.ts._adminTable.time }}</th>
-									<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
-								</tr>
-							</thead>
+					<MkAdminTable :columns="tableColumns">
+						<template #body>
 							<XModLog v-for="log in getLogs(items)" :key="log.id" :log="log"/>
-						</table>
-					</div>
+						</template>
+					</MkAdminTable>
 				</MkPagination>
 			</div>
 		</div>
@@ -52,6 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import MkAdminTable from '@/components/MkAdminTable.vue';
 import { computed, ref, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
 import XModLog from './modlog.ModLog.vue';
@@ -67,6 +57,13 @@ import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { useSearchQuery } from '@/composables/use-search-query.js';
 import { formatDateTimeString } from '@/utility/format-time-string.js';
 import * as os from '@/os.js';
+
+const tableColumns = [
+	{ label: i18n.ts._adminTable.action },
+	{ label: i18n.ts.target },
+	{ label: i18n.ts._adminTable.actor },
+	{ label: i18n.ts._adminTable.time },
+];
 
 const {
 	model: type,
@@ -104,7 +101,7 @@ async function selectDate() {
 			if (Number.isFinite(selected.getTime())) date.value = selected.getTime();
 		},
 		closed: () => dispose(),
-	});
+	}, { admin: true });
 }
 
 const paginator = markRaw(new PagedPaginator('admin/show-moderation-logs', {

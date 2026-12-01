@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<article ref="rootEl" :class="[$style.comment, { [$style.menuOpen]: menuOpen, [$style.child]: child }]">
+<article ref="rootEl" :class="[$style.comment, { [$style.child]: child }]">
 	<div v-if="$slots.muted" :class="$style.muted"><slot name="muted"></slot></div>
 	<template v-else>
 		<MkAvatar :user="user" :class="$style.avatar" link preview/>
@@ -15,12 +15,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.metaContent">
 					<div :class="$style.identity">
 						<MkUserNameGroup :user="user"><MkA :to="userPage(user)" :class="$style.userName"><MkUserName :user="user"/></MkA></MkUserNameGroup>
-						<span v-if="user.id === authorId" :class="$style.authorBadge">{{ i18n.ts.author }}</span>
+						<span v-if="user.id === authorId" class="_compactBadge"><span>{{ i18n.ts.author }}</span></span>
 						<slot name="metadata"></slot>
 					</div>
-					<MkTime :time="createdAt" :mode="timeMode"/>
+					<MkTime :time="createdAt"/>
 				</div>
-				<button v-if="menu" v-tooltip="i18n.ts.more" type="button" class="_button" :class="[$style.action, $style.menu]" :aria-label="i18n.ts.more" aria-haspopup="menu" :aria-expanded="menuOpen ?? false" :disabled="menuDisabled" @click="emit('menu', $event)"><i class="ti ti-dots" aria-hidden="true"></i></button>
+				<button v-if="menu" ref="menuButton" v-tooltip="i18n.ts.more" type="button" class="_button" :class="[$style.action, $style.menu]" :aria-label="i18n.ts.more" aria-haspopup="menu" :aria-expanded="isPopupMenuOpen(menuButton)" :disabled="menuDisabled" @click="emit('menu', $event)"><i class="ti ti-dots" aria-hidden="true"></i></button>
 			</header>
 			<div v-if="replyTo" :class="$style.quote">
 				<div :class="$style.quoteHeader">
@@ -45,17 +45,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, onBeforeUnmount, useTemplateRef } from 'vue';
+import { inject, onBeforeUnmount, useTemplateRef } from 'vue';
 import type { entities } from 'misskey-js';
 import MkUserNameGroup from '@/components/MkUserNameGroup.vue';
+import { isPopupMenuOpen } from '@/composables/use-popup-menu-anchor.js';
 import { userPage } from '@@/js/user.js';
 import { getScrollContainer, getStickyTop } from '@@/js/scroll.js';
 import { i18n } from '@/i18n.js';
 import { DI } from '@/di.js';
 import { highlightTarget } from '@/utility/highlight-target.js';
-import { useLowresTime } from '@@/js/use-lowres-time.js';
 
-const props = defineProps<{
+defineProps<{
 	user: entities.UserLite;
 	createdAt: string;
 	authorId?: string;
@@ -70,14 +70,7 @@ const props = defineProps<{
 	likeDisabled?: boolean;
 	menuDisabled?: boolean;
 	menu?: boolean;
-	menuOpen?: boolean;
 }>();
-
-const now = useLowresTime();
-const timeMode = computed(() => {
-	const age = now.value - new Date(props.createdAt).getTime();
-	return age >= 0 && age < 60 * 60 * 1000 ? 'relative' : 'absolute';
-});
 
 const emit = defineEmits<{
 	(event: 'reply'): void;
@@ -85,6 +78,7 @@ const emit = defineEmits<{
 	(event: 'menu', ev: PointerEvent): void;
 }>();
 const rootEl = useTemplateRef('rootEl');
+const menuButton = useTemplateRef('menuButton');
 const cancelRouteScroll = inject(DI.routeScrollCancel, null);
 let cancelHighlight: (() => void) | null = null;
 
@@ -119,7 +113,7 @@ defineExpose({ rootEl, highlight });
 	padding-block: var(--MI-commentGap) calc(var(--MI-commentGap) - 6px);
 }
 .child {
-	--MI-commentColumnGap: 10px;
+	--MI-commentColumnGap: var(--MI-commentReplyColumnGap, 10px);
 	grid-template-columns: var(--MI-commentAvatarSize) minmax(0, 1fr);
 	column-gap: var(--MI-commentColumnGap);
 	border-top: var(--MI-divider);
@@ -131,27 +125,11 @@ defineExpose({ rootEl, highlight });
 .muted > button { padding: 8px; }
 .muted > button:focus-visible { outline: 2px solid var(--MI_THEME-focus); }
 // 评论使用正文字号，时间和底部操作略小。
-.meta { display: flex; align-items: flex-start; gap: var(--MI-userIdentityGap); min-width: 0; font-size: 1em; }
-.metaContent { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
-.identity { display: flex; flex-wrap: wrap; align-items: center; gap: var(--MI-userIdentityGap); min-width: 0; max-width: 100%; }
+.meta { display: flex; align-items: center; gap: var(--MI-userIdentityGap); min-width: 0; font-size: 1em; }
+.metaContent { display: flex; flex: 1; align-items: baseline; gap: var(--MI-userIdentityGap); min-width: 0; }
+.identity { display: flex; flex: 1; align-items: center; gap: var(--MI-userIdentityGap); min-width: 0; max-width: 100%; }
 .userName { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.metaContent > time { color: var(--MI_THEME-fgTransparentWeak); font-size: .85em; line-height: 1.5; }
-.authorBadge {
-	display: inline-flex;
-	align-items: center;
-	min-height: 0;
-	box-sizing: border-box;
-	padding: 0 4px;
-	border: 1px solid color-mix(in srgb, var(--MI_THEME-accent) 20%, transparent);
-	border-radius: 3px;
-	background: var(--MI_THEME-accentedBg);
-	color: var(--MI_THEME-accent);
-	font-size: .8em;
-	font-weight: 500;
-	line-height: 1.4;
-	vertical-align: middle;
-	white-space: nowrap;
-}
+.metaContent > time { flex: none; margin-inline-start: auto; color: var(--MI_THEME-fgTransparentWeak); font-size: .85em; line-height: 1.5; white-space: nowrap; }
 // 用户名行、正文、操作行之间留 4px，操作按钮自身上下各约 6px 留白，合计与正文行距相近。
 .text { margin: 4px 0 0; overflow-wrap: anywhere; }
 .contentAfter { margin-top: 4px; }
@@ -165,8 +143,8 @@ defineExpose({ rootEl, highlight });
 	margin-block: 6px 8px;
 	padding: 6px 10px;
 	border-radius: var(--MI-radius);
-	background: color-mix(in srgb, var(--MI_THEME-fg) 7%, var(--MI_THEME-panelHighlight));
-	color: var(--MI_THEME-fgTransparent);
+	background: var(--MI_THEME-panelHighlight);
+	color: var(--MI_THEME-fgTransparentWeak);
 	font-size: .9em;
 	line-height: 1.5;
 }
@@ -184,6 +162,6 @@ defineExpose({ rootEl, highlight });
 .replyForm { margin-top: 8px; }
 
 @media (hover: hover) and (pointer: fine) {
-	.comment:not(:hover):not(.menuOpen) .menu:not(:focus-visible) { opacity: 0; pointer-events: none; }
+	.comment:not(:hover) .menu:not(:focus-visible, [aria-expanded='true']) { opacity: 0; pointer-events: none; }
 }
 </style>

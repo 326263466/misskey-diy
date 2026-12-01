@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+export const channelListingTypes = ['free', 'exclusive', 'paid'] as const;
+
 export const packedChannelSchema = {
 	type: 'object',
 	properties: {
@@ -25,6 +27,24 @@ export const packedChannelSchema = {
 		name: {
 			type: 'string',
 			optional: false, nullable: false,
+		},
+		listingType: {
+			type: 'string', enum: channelListingTypes,
+			optional: false, nullable: false,
+			description: 'The channel’s admission type.',
+		},
+		canPost: {
+			type: 'boolean',
+			optional: false, nullable: false,
+			description: 'Whether the current viewer can post in this channel.',
+		},
+		canRead: {
+			type: 'boolean', optional: false, nullable: false,
+			description: 'Whether the current viewer can read posts in the channel.',
+		},
+		admissionPrice: {
+			type: 'integer', optional: false, nullable: true,
+			description: 'One-time admission price in points, when configured for a paid channel.',
 		},
 		description: {
 			type: 'string',

@@ -293,19 +293,19 @@ describe('帖子详情不可用状态', () => {
 		});
 	}
 
-	test('首屏使用服务端 404，不重复请求；再次进入该地址时重新读取', async () => {
+	test('首次读取返回 404；再次进入该地址时重新读取', async () => {
 		const note = makeLifecycleNote('server-not-found');
-		noteMocks.serverContext.notFound = { noteId: note.id };
+		noteMocks.api.mockRejectedValueOnce({ code: 'NO_SUCH_NOTE' });
 		const initial = renderNotePage(note.id);
-		expect(initial.getByRole('status').textContent).toBe(i18n.ts.notFoundDescription);
-		expect(noteMocks.api).not.toHaveBeenCalled();
+		expect((await initial.findByRole('status')).textContent).toBe(i18n.ts.notFoundDescription);
+		expect(noteMocks.api).toHaveBeenCalledTimes(1);
 		expect(initial.queryByRole('complementary')).toBeNull();
 		initial.unmount();
 
 		noteMocks.api.mockResolvedValueOnce(note);
 		const revisited = renderNotePage(note.id);
 		await waitFor(() => expect(revisited.getByTestId('note-detail').textContent).toBe(note.text));
-		expect(noteMocks.api).toHaveBeenCalledTimes(1);
+		expect(noteMocks.api).toHaveBeenCalledTimes(2);
 	});
 
 	test('服务端 404 标记不影响其他帖子的读取', async () => {
@@ -326,7 +326,7 @@ describe('帖子详情不可用状态', () => {
 		await waitFor(() => expect(view.getByRole('status').textContent).toBe(i18n.ts.notFoundDescription));
 		const result = view.getByRole('status');
 		expect(result.getAttribute('data-type')).toBe('notFound');
-		expect(result.getAttribute('data-page')).toBe('true');
+		expect(result.closest('._pageBody')).not.toBeNull();
 		expect(view.queryByTestId('note-detail')).toBeNull();
 		expect(view.queryByRole('complementary')).toBeNull();
 		expect(view.queryByTestId('recommendations')).toBeNull();

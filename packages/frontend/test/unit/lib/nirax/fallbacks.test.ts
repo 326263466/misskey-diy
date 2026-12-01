@@ -4,7 +4,9 @@
  */
 
 import { assert, describe, test } from 'vitest';
-import { createRouter, loginFallbackComponent } from './fixture.js';
+import { requiresSiteLogin } from 'i18n/const';
+import { createRouter, homeComponent, loginFallbackComponent, routes } from './fixture.js';
+import { Nirax } from '@/lib/nirax.js';
 
 describe('[NIRAX] フォールバック', () => {
 	test('pushの際、ページが見つからなかったらforcePushを発火する', () => {
@@ -86,5 +88,33 @@ describe('[NIRAX] フォールバック', () => {
 		assert.ok('component' in router.current.route);
 		assert.strictEqual(router.current.route.component, loginFallbackComponent);
 		assert.strictEqual(router.current.props.get('showLoginPopup'), true);
+	});
+
+	test('closed browsing keeps restricted and unknown URLs, but still resolves public documents', () => {
+		const legal = { path: '/privacy-policy', component: homeComponent };
+		const entrance = { path: '/', component: homeComponent };
+		const router = new Nirax([legal, ...routes], '/old?from=mail#reply', false, loginFallbackComponent, undefined, path => requiresSiteLogin(path, false, true) ? entrance : undefined);
+		router.init();
+		assert.strictEqual(router.getCurrentFullPath(), '/old?from=mail#reply');
+		for (const path of ['/posts/42?from=mail#reply', '/user/42/followers', '/welcome', '/privacy-policy/missing', '/new-route']) {
+			router.pushByPath(path);
+			assert.strictEqual(router.getCurrentFullPath(), path);
+			assert.strictEqual(router.current.route, entrance);
+			assert.isUndefined(router.current.route.notFound);
+			assert.isUndefined(router.current.child);
+		}
+		router.pushByPath('/privacy-policy#section');
+		assert.strictEqual(router.current.route, legal);
+		router.back();
+		assert.strictEqual(router.current.route, entrance);
+		router.replaceByPath('/');
+		assert.strictEqual(router.current.route, entrance);
+	});
+
+	test('closed browsing does not change member routes or turn a member 404 into a login prompt', () => {
+		const router = new Nirax([...routes], '/posts/42', true, loginFallbackComponent, undefined, () => ({ path: '/', component: loginFallbackComponent }));
+		router.init();
+		assert.strictEqual(router.current.route, routes[1]);
+		assert.strictEqual(router.resolve('/missing')?.route.path, '/:(*)');
 	});
 });

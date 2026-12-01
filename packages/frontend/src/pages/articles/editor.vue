@@ -64,7 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<section ref="settingsPanel" :class="[$style.settings, { [$style.settingsDrawer]: type === 'drawer' }]" :style="{ maxHeight: `${maxHeight}px` }" role="dialog" aria-modal="true" :aria-label="articleId ? i18n.ts._article.edit : i18n.ts._article.publish" :aria-busy="saving" @focusout="scheduleBlurSave" @compositionstart="startComposition" @compositionend="endComposition">
 				<header :class="$style.settingsHeader">
 					<h2>{{ articleId ? i18n.ts._article.edit : i18n.ts._article.publish }}</h2>
-					<button type="button" class="_button" :class="$style.closeButton" :disabled="saving" :aria-label="i18n.ts.close" @click="closePublishSettings"><i class="ti ti-x"></i></button>
+					<MkCloseButton :class="$style.closeButton" :disabled="saving" @click="closePublishSettings"/>
 				</header>
 				<div :class="$style.settingsBody">
 					<div :class="$style.field">
@@ -127,14 +127,14 @@ import type { entities } from 'misskey-js';
 import { lang } from '@@/js/config.js';
 import MkModal from '@/components/MkModal.vue';
 import MkButton from '@/components/MkButton.vue';
+import MkCloseButton from '@/components/MkCloseButton.vue';
 import MkImgWithBlurhash from '@/components/MkImgWithBlurhash.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import DraftsDialog from '@/pages/articles/drafts-dialog.vue';
 import CategoryPicker from '@/pages/articles/category-picker.vue';
 import TagSelect from '@/pages/articles/tag-select.vue';
 import { DI } from '@/di.js';
-import { activeComposerDrafts } from '@/utility/composer-drafts.js';
-import { createArticleDraftKey, hasArticleDraftContent, listArticleDrafts, removeArticleDraft, writeArticleDraft } from '@/utility/article-drafts.js';
+import { activeComposerDrafts, createArticleDraftKey, hasArticleDraftContent, listArticleDrafts, removeArticleDraft, writeArticleDraft } from '@/utility/article-drafts.js';
 import type { ArticleDraft, StoredArticleDraft } from '@/utility/article-drafts.js';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
@@ -1029,7 +1029,7 @@ definePage(() => ({ title: props.articleId ? i18n.ts._article.edit : i18n.ts._ar
 	h2 { margin: 0; font-size: 18px; font-weight: 500; }
 }
 
-.closeButton { padding: 4px; font-size: 18px; }
+.closeButton { width: auto; height: auto; padding: 4px; font-size: 18px; }
 
 .settingsBody {
 	display: flex;

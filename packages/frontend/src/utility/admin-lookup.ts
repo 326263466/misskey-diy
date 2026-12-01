@@ -11,6 +11,7 @@ import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js
 
 export async function lookupUser() {
 	const { canceled, result } = await os.inputText({
+		admin: true,
 		title: i18n.ts.usernameOrUserId,
 		type: 'search',
 	});
@@ -26,6 +27,7 @@ export async function lookupUser() {
 	const notFound = () => {
 		if (_notFound) {
 			os.alert({
+				admin: true,
 				type: 'error',
 				text: i18n.ts.noSuchUser,
 			});
@@ -45,6 +47,7 @@ export async function lookupUser() {
 
 export async function lookupUserByEmail() {
 	const { canceled, result } = await os.inputText({
+		admin: true,
 		title: i18n.ts.emailAddress,
 		type: 'search',
 	});
@@ -61,6 +64,7 @@ export async function lookupUserByEmail() {
 
 export async function lookupFile() {
 	const { canceled, result: q } = await os.inputText({
+		admin: true,
 		title: i18n.ts.fileIdOrUrl,
 		type: 'search',
 		minLength: 1,
@@ -72,6 +76,7 @@ export async function lookupFile() {
 	}).catch(err => {
 		if (err.code === 'NO_SUCH_FILE') {
 			os.alert({
+				admin: true,
 				type: 'error',
 				text: i18n.ts.notFound,
 			});

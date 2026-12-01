@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 	<section class="_gaps" :class="$style.root">
 		<MkPagination :paginator="paginator" pageEmpty inPageFooter>
-			<template #empty><div :class="$style.empty"><p>{{ i18n.ts._redPacket.empty }}</p></div></template>
+			<template #empty><div :class="$style.empty"><p class="_emptyStateText">{{ i18n.ts._redPacket.empty }}</p></div></template>
 			<template #default="{ items }">
 				<div :class="$style.grid">
 					<article v-for="packet in items" :key="packet.id" class="_gaps_s" :class="$style.entry">
@@ -48,7 +48,6 @@ import { navigationIcons } from '@/navigation-icons.js';
 import { prefer } from '@/preferences.js';
 import { definePage } from '@/page.js';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
-import { useLoadingIndicator } from '@/composables/use-loading-indicator.js';
 import { DI } from '@/di.js';
 import * as os from '@/os.js';
 
@@ -59,7 +58,7 @@ const paginator = markRaw(new PagedPaginator('red-packets/list', {
 	computedParams: computed(() => ({ scope: scope.value })),
 }));
 const pageActive = inject(DI.pageActive, ref(true));
-const refreshing = useLoadingIndicator(paginator.fetching);
+const refreshing = paginator.fetching;
 const active = ref(true);
 const canLoad = computed(() => active.value && pageActive.value);
 let closeClaimsDialog: (() => void) | undefined;
@@ -108,8 +107,8 @@ definePage(() => ({ title: i18n.ts._redPacket.history, icon: navigationIcons.red
 <style lang="scss" module>
 .headerFilters { padding: var(--MI-pageContentPadding, var(--MI-cardPadding)) var(--MI-pageContentPadding, var(--MI-cardPadding)) 0; background: var(--MI_THEME-panel); }
 .refresh { align-self: flex-start; margin-left: auto; color: var(--MI_THEME-fgTransparentWeak); }
-.filterTabActive { --MI-tabUnderlineOpacity: 1; color: var(--MI_THEME-accent); font-weight: bold; }
-.filterTab { padding: 0 0 var(--MI-marginHalf); color: var(--MI_THEME-fgTransparentWeak); &:hover { color: var(--MI_THEME-fg); } }
+.filterTabActive { --MI-tabUnderlineOpacity: 1; font-weight: bold; }
+.filterTab { padding: 0 0 var(--MI-marginHalf); color: var(--MI_THEME-fg); }
 .filters { display: flex; flex-wrap: wrap; gap: 16px; border-bottom: var(--MI-divider); }
 .filterTabs { display: flex; flex-wrap: wrap; }
 .root { min-width: 0; }

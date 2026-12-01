@@ -28,7 +28,7 @@
 
   YAML 中包含 `{name}` 形式占位符的键，只能通过 **`i18n.tsx`** 调用。误写成 `i18n.ts.unfollowConfirm` 时，其值会变成格式化前的函数并直接显示。
 
-- **优先复用现有键**。即使看起来需要新增键，也应先 grep `locales/ja-JP.yml`，确认能否复用 `deleteAreYouSure({ x })` 等通用键 (`x` 占位符)。新增键见 [tasks/adding-i18n-key.md](../tasks/adding-i18n-key.md)。其他语言文件是 Crowdin 的自动分发目标，绝对不要手动修改
+- **优先复用现有键**。先查 `locales/zh-CN.yml` 与 `packages/i18n/src/zh-cn.ts`，确认能否复用已有文案。新增键见 [tasks/adding-i18n-key.md](../tasks/adding-i18n-key.md)。其他 YAML 是 Crowdin 分发目标，只有用户明确要求多语言调整时才直接编辑。
 
 ```vue
 <script lang="ts" setup>
@@ -60,14 +60,14 @@ async function onDelete() {
 
 ### 嵌入 HTML 标签
 
-常见模式是在 ja-JP.yml 的值中包含 `<b>` / `<br>` / `<strong>`，显示时通过 v-html 或 `<Mfm>` 渲染。
+常见模式是在 zh-CN.yml 的值中包含 `<b>` / `<br>` / `<strong>`，显示时通过 v-html 或 `<Mfm>` 渲染。
 
 ```yaml
-# locales/ja-JP.yml
-poweredByMisskeyDescription: "{name}は、オープンソースのプラットフォーム<b>Misskey</b>のサーバーのひとつです。"
+# locales/zh-CN.yml
+poweredByMisskeyDescription: "{name} 是基于开源平台 <b>Misskey</b> 构建的服务器。"
 
-# locales/ja-JP.yml (换行 + br)
-driveAboutTip: "ドライブでは、過去に...<br>\nノートに添付する際に再利用したり...<br>\n<b>ファイルを削除すると...</b><br>\n..."
+# locales/zh-CN.yml (换行 + br)
+driveAboutTip: "网盘用于整理和重复使用文件。<br>\n<b>删除文件后，使用它的内容将无法再显示它。</b>"
 ```
 
 引用方：
@@ -153,24 +153,24 @@ i18n.tsx.iHaveReadXCarefullyAndAgree({ x: i18n.ts.serverRules })
 
 ## Crowdin 安全措施 (重命名 / 恢复现有键)
 
-ja-JP.yml 以外的 locales/*.yml 都是 **Crowdin 的自动分发目标**。手动编辑或在 source 侧随意操作，会导致其他语言的翻译资产丢失。
+本分支简体中文优先。`zh-CN.yml` 以外的 `locales/*.yml` 是 **Crowdin 的自动分发目标**。用户明确要求多语言文案调整时允许直接修改，保留键、参数和功能含义；常规分支补充也可放在 i18n 翻译层。
 
 ### 同步机制
 
 [crowdin.yml](../../../../../crowdin.yml):
 ```yaml
 files:
-  - source: /locales/ja-JP.yml
+  - source: /locales/zh-CN.yml
     translation: /locales/%locale%.yml
     update_option: update_as_unapproved
 ```
 
-- `ja-JP.yml` = **source**。它是唯一的翻译源
-- `en-US.yml` / `fr-FR.yml` 等所有 `ja-JP.yml` 以外的 locale = **translation**。Crowdin 通过自动 PR 更新
+- `zh-CN.yml` = Crowdin **source**。类型和运行时还会合并 `packages/i18n/src/zh-cn.ts` 的分支简中文案。
+- `en-US.yml` / `fr-FR.yml` 等所有 `zh-CN.yml` 以外的 locale = **translation**。Crowdin 通过自动 PR 更新
 - 已翻译键的 **source 字符串变化时**，`update_as_unapproved` 设置会使翻译回到 "unapproved" 状态 (= 重新请求审查)
 - **键名本身变化时**，Crowdin 会将其视为另一个键，旧键翻译变成孤立项 → 同步时被删除
 
-依据：[locales/README.md](../../../../../locales/README.md) "DO NOT edit locale files except `ja-JP.yml`."
+依据：[locales/README.md](../../../../../locales/README.md)、[i18n 说明](../../../../../packages/i18n/README.md) 和本仓库的 `crowdin.yml`。
 
 ### 需要重命名现有键时 (3 个阶段)
 
@@ -178,54 +178,45 @@ files:
 
 #### Step 1: 新增键 (PR A)
 
-保留旧键，在 ja-JP.yml 中新增键 (语义相同的日文)。
+保留旧键，在简中文案源中新增键，保持相同含义。
 
 ```yaml
 # 旧键 (仍保留)
 _settings:
-  theme: "テーマ"
+  theme: "主题"
 # 新键 (新增)
-  appearance: "外観"
+  appearance: "外观"
 ```
 
 引用处也迁移到新键 (grep 整个 frontend + 替换)。
 
 #### Step 2: 合并 → 等待 Crowdin 翻译
 
-Crowdin 的自动 PR 会为其他语言添加 `appearance` 并填入翻译。由于 `update_option: update_as_unapproved`，首次处于 unapproved 状态。在项目管理员 approve 前不会进入生产环境 (回退显示日文)。
+Crowdin 同步会为其他语言添加 `appearance` 并填入翻译。源文案修改会将译文标记为待审核，是否分发以项目的 Crowdin 设置为准；运行时按本分支 i18n 回退顺序查缺词，不以日文作为其他语言的回退源。
 
 通常需要几天到几周。着急时可联系 Crowdin 项目管理员。
 
 #### Step 3: 删除旧键 (PR B)
 
-新键的翻译足够完整后，在另一个 PR 中从 ja-JP.yml 删除旧键 (`theme`)。下次 Crowdin 同步也会从其他语言中删除。
+新键的翻译足够完整后，在另一个 PR 中从 zh-CN.yml 删除旧键 (`theme`)。下次 Crowdin 同步也会从其他语言中删除。
 
 ### 已经直接重命名时
 
 ```bash
 # 务必通过 git diff 确认是否修改了其他语言 yml (无输出即 OK)
-git diff --name-only develop -- 'locales/*.yml' | grep -v '^locales/ja-JP\.yml$'
+git diff --name-only develop -- 'locales/*.yml' | grep -v '^locales/zh-CN\.yml$'
 ```
 
-不要对 diff 正文使用 `grep -v 'ja-JP.yml'`，因为即使只修改 ja-JP.yml，新增行 (`+`) 也会被保留，输出必然非空。**只对文件名使用 grep**。
+不要对 diff 正文使用 `grep -v 'zh-CN.yml'`，因为即使只修改 zh-CN.yml，新增行 (`+`) 也会被保留，输出必然非空。**只对文件名使用 grep**。
 
-- **若修改了其他语言 yml，立即 revert**：
-  ```bash
-  git restore --source=develop -- locales/en-US.yml locales/<lang>.yml
-  ```
+- 用户已明确要求多语言修改时，核对相应译文、占位符和 i18n 验证结果，不因为语言本身撤销改动。
+- 若修改未获授权，只撤销自己误改的具体内容，保留用户和其他任务的改动。
 
-- 如果只在 ja-JP.yml 中删除旧键 + 新增键，请拆分 PR，或重新按上述 3 个阶段组织。**合并前还来得及**
+- 如果只在 zh-CN.yml 中删除旧键 + 新增键，请拆分 PR，或重新按上述 3 个阶段组织。**合并前还来得及**
 
-### 已经修改了 ja-JP.yml 以外的文件时
+### 已授权的多语言调整
 
-```bash
-# 最安全的恢复：还原为 develop 中的内容
-git restore --source=develop -- locales/en-US.yml
-# 或者只将特定 path 移出暂存区，同时还原工作树中的内容
-git checkout HEAD -- locales/zh-CN.yml
-```
-
-创建 PR 前可以反复重做。**合并后会破坏与 Crowdin 的一致性，需要手动恢复**，因此在 PR review 阶段务必确认 `locales/*.yml` (ja-JP 以外) 的 diff 为零。
+构建并验证全部语言，检查变更前后的键、占位符和富文本结构。交付检查使用 `--allow-translation-edits` 明确标记授权；常规任务不使用该选项。
 
 ## 故障排查
 
@@ -240,7 +231,7 @@ packages/frontend/src/components/MkXxx.vue
   Property 'newKey' does not exist on type 'Locale'.
 ```
 
-**原因**：ja-JP.yml 已添加键，但 `packages/i18n` 的类型生成结果 (`autogen/locale.ts`) 未重新生成。
+**原因**：简中文案源已添加键，但 `packages/i18n` 的类型生成结果 (`autogen/locale.ts`) 未重新生成。
 
 **处理**：
 
@@ -277,9 +268,9 @@ i18n.tsx.save({...})
 
 **症状**：出现在开发模式的控制台中。
 
-**原因**：dev mode 的 Proxy 检测到访问了 ja-JP.yml 中不存在的键 ([packages/frontend-shared/js/i18n.ts](../../../../../packages/frontend-shared/js/i18n.ts) 的 dev Proxy)。
+**原因**：dev mode 的 Proxy 检测到访问了简中文案源中不存在的键 ([packages/frontend-shared/js/i18n.ts](../../../../../packages/frontend-shared/js/i18n.ts) 的 dev Proxy)。
 
-**处理**：在 ja-JP.yml 中添加对应键，或修正引用方的拼写错误。
+**处理**：在 `zh-CN.yml` 或分支简中文案覆盖中添加对应键并重新生成，或修正引用方的拼写错误。
 
 ### 运行时警告：`Missing locale parameters: <param> at <key>`
 
@@ -325,7 +316,7 @@ driveAboutTip: "ドライブでは、過去にアップロードしたファイ�
 
 ### 修改 frontend diff 后没有变化
 
-**症状**：修改了 ja-JP.yml，但界面未反映。
+**症状**：修改了 zh-CN.yml，但界面未反映。
 
 **原因**：
 
@@ -373,20 +364,20 @@ const text = files.length === 1
 它位于各 yml 文件的**顶层开头**，值为该语言自身的名称。
 
 ```yaml
-# locales/ja-JP.yml (顶层开头)
-_lang_: "日本語"
+# locales/zh-CN.yml (顶层开头)
+_lang_: "简体中文"
 ```
 
 UI 的语言切换下拉菜单等会引用它。**不要用于新键**。
 
 ### Storybook 中的行为
 
-Storybook 环境使用不同的 bundler，因此不会直接使用生产环境的 i18n 包。构建时，[packages/frontend/.storybook/preload-locale.ts](../../../../../packages/frontend/.storybook/preload-locale.ts) 会**只将 ja-JP locale 导出为 JSON，并生成同目录的 `locale.ts`**。
+Storybook 环境使用不同的 bundler。构建时，[packages/frontend/.storybook/preload-locale.ts](../../../../../packages/frontend/.storybook/preload-locale.ts) 会**将 zh-CN locale 导出为 JSON，并生成同目录的 `locale.ts`**。
 
 也就是说，在 Storybook 中：
 
-- **只能看到 ja-JP 字符串** (无法验证其他语言)
-- 刚在 ja-JP.yml 中添加键就启动 Storybook，如果 `preload-locale.ts` 尚未执行，就不会反映。重启 Storybook，或 build 一次 `packages/i18n`
+- **默认显示简中文案**；其他语言需在实际客户端或专门的多语言预览中验证。
+- 刚在 zh-CN.yml 中添加键就启动 Storybook，如果 `preload-locale.ts` 尚未执行，就不会反映。重启 Storybook，或 build 一次 `packages/i18n`
 - stories 中的调用方式不变：`i18n.tsx._dialog.charactersBelow({ current: 0, min: 2 })`
 
 ### backend 原则上不直接引用 i18n

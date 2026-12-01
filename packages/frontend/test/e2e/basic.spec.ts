@@ -3,12 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { test } from './fixtures.js';
+import { expect, test } from './fixtures.js';
 import {
 	// const
-	ADMIN_SETUP_PASSWORD, BASE_URL,
+	ADMIN_SETUP_PASSWORD, BASE_URL, DEFAULT_INVITATION_CODE,
 	// locator helper
-	locateMkInput, locateMkSwitch, locateMkTextarea,
+	locateMkInput, locateMkTextarea,
 	// utils
 	registerUser, resetState, visitHome, closeUserSetupDialog, postNote,
 	// page utils
@@ -45,9 +45,11 @@ test.describe('Before setup instance', () => {
 });
 
 test.describe('After setup instance', () => {
+	let admin: RegisteredUser;
+
 	test.beforeEach(async () => {
 		await resetState();
-		await registerUser('admin', 'pass', true);
+		admin = await registerUser('admin', 'pass', true);
 	});
 
 	test('successfully loads', async ({ page }) => {
@@ -55,46 +57,68 @@ test.describe('After setup instance', () => {
 	});
 
 	test('signup', async ({ page }) => {
+		const rule = 'Respect other members.';
+		const update = await page.request.post(`${BASE_URL}/api/admin/update-meta`, {
+			data: { i: admin.token, serverRules: [rule] },
+		});
+		await expect(update).toBeOK();
 		await visitHome(page);
-
-		await page.getByTestId('signup').click();
-		await page.getByTestId('signup-rules-continue').waitFor({ state: 'visible' });
-		test.expect(await page.getByTestId('signup-rules-continue').isDisabled()).toBeTruthy();
-
-		await locateMkSwitch(page, 'signup-rules-notes-agree').click();
-		await page.getByTestId('signup-rules-continue').click();
-
-		test.expect(await page.getByTestId('signup-submit').isDisabled()).toBeTruthy();
-		await locateMkInput(page, 'signup-username').fill('alice');
-		test.expect(await page.getByTestId('signup-submit').isDisabled()).toBeTruthy();
+		await page.getByRole('button', { name: /^sign up$/i }).first().click();
+		const dialog = page.getByTestId('auth-dialog');
+		await expect(dialog.getByTestId('signup-username')).toBeVisible();
+		await dialog.getByTestId('auth-switch-mode').click();
+		await expect(dialog.getByTestId('signin-username')).toBeVisible();
+		await dialog.getByTestId('auth-switch-mode').click();
+		const username = locateMkInput(page, 'signup-username');
+		const consent = page.getByTestId('signup-consent');
+		const submit = page.getByTestId('signup-submit');
+		await expect(consent).not.toBeChecked();
+		await username.fill('alice');
 		await locateMkInput(page, 'signup-password').fill('alice1234');
-		test.expect(await page.getByTestId('signup-submit').isDisabled()).toBeTruthy();
 		await locateMkInput(page, 'signup-password-retype').fill('alice1234');
-		test.expect(await page.getByTestId('signup-submit').isDisabled()).toBeTruthy();
-		await locateMkInput(page, 'signup-invitation-code').fill('test-invitation-code');
-		test.expect(await page.getByTestId('signup-submit').isDisabled()).toBeFalsy();
+		await locateMkInput(page, 'signup-invitation-code').fill(DEFAULT_INVITATION_CODE);
+		const agreement = page.getByTestId('signup-user-agreement');
+		const privacy = dialog.getByRole('link', { name: 'Privacy Policy' });
+		await expect(dialog.getByText(rule)).toBeHidden();
+		await expect(agreement).toHaveAttribute('href', '/terms-of-service');
+		await expect(privacy).toHaveAttribute('href', '/privacy-policy');
+		const termsPageOpened = page.waitForEvent('popup');
+		await agreement.click();
+		const termsPage = await termsPageOpened;
+		await expect(termsPage).toHaveURL(`${BASE_URL}/terms-of-service`);
+		await expect(termsPage.getByText(rule)).toBeVisible();
+		await termsPage.close();
+		const privacyPageOpened = page.waitForEvent('popup');
+		await privacy.click();
+		const privacyPage = await privacyPageOpened;
+		await expect(privacyPage).toHaveURL(`${BASE_URL}/privacy-policy`);
+		await privacyPage.close();
+		await expect(username).toHaveValue('alice');
+		await expect(consent).not.toBeChecked();
+		await expect(submit).toBeDisabled();
+		await consent.check();
+		await expect(submit).toBeEnabled();
+		await consent.uncheck();
+		await expect(submit).toBeDisabled();
+		await consent.check();
 
-		const signupResponse = waitApiResponse(page, '/api/signup');
-		await page.getByTestId('signup-submit').click();
-		await signupResponse;
+		const signupResponse = page.waitForResponse(response => response.url().endsWith('/api/signup'));
+		await submit.click();
+		expect((await signupResponse).ok()).toBe(true);
 	});
 
 	test('signup with duplicated username', async ({ page }) => {
 		await registerUser('alice', 'alice1234');
 		await visitHome(page);
 
-		await page.getByTestId('signup').click();
-		await page.getByTestId('signup-rules-continue').waitFor({ state: 'visible' });
-		test.expect(await page.getByTestId('signup-rules-continue').isDisabled()).toBeTruthy();
-
-		await locateMkSwitch(page, 'signup-rules-notes-agree').click();
-		test.expect(await page.getByTestId('signup-rules-continue').isDisabled()).toBeFalsy();
-		await page.getByTestId('signup-rules-continue').click();
-
+		await page.getByRole('button', { name: /^sign up$/i }).first().click();
 		await locateMkInput(page, 'signup-username').fill('alice');
 		await locateMkInput(page, 'signup-password').fill('alice1234');
 		await locateMkInput(page, 'signup-password-retype').fill('alice1234');
-		test.expect(await page.getByTestId('signup-submit').isDisabled()).toBeTruthy();
+		await locateMkInput(page, 'signup-invitation-code').fill(DEFAULT_INVITATION_CODE);
+		await page.getByTestId('signup-consent').check();
+		await expect(page.getByTestId('signup-username')).toContainText('Not available');
+		await expect(page.getByTestId('signup-submit')).toBeDisabled();
 	});
 });
 
@@ -115,20 +139,40 @@ test.describe('After user signup', () => {
 	test('signin', async ({ page }) => {
 		await visitHome(page);
 
-		await page.getByTestId('signin').click();
+		await page.getByRole('button', { name: /^sign in$/i }).first().click();
+		const dialog = page.getByTestId('auth-dialog');
+		await expect(dialog.getByTestId('signin-username')).toBeVisible();
+		await dialog.getByTestId('auth-switch-mode').click();
+		await expect(dialog.getByTestId('signup-username')).toBeVisible();
+		await dialog.getByTestId('auth-switch-mode').click();
+		const username = locateMkInput(page, 'signin-username');
+		const password = locateMkInput(page, 'signin-password');
+		await expect(username).toBeVisible();
+		await expect(password).toBeHidden();
+		await username.fill('missing_user');
+		await username.press('Enter');
+		await expect(page.getByRole('alert')).toContainText('User not found');
+		await expect(password).toBeHidden();
 
-		await page.getByTestId('signin-page-input').waitFor({ state: 'visible', timeout: 10000 });
-		await locateMkInput(page, 'signin-username').fill('alice');
-		// Enterキーで続行できるかどうかの確認も兼ねる
-		await page.keyboard.press('Enter');
-
-		await page.getByTestId('signin-page-password').waitFor({ state: 'visible', timeout: 10000 });
-		await locateMkInput(page, 'signin-password').fill('alice1234');
-
-		const signinResponse = waitApiResponse(page, '/api/signin-flow');
-		// Enterキーで続行できるかどうかの確認も兼ねる
-		await page.keyboard.press('Enter');
-		await signinResponse;
+		await username.fill('admin');
+		await username.press('Enter');
+		await expect(password).toBeFocused();
+		await password.fill('draft');
+		await username.click();
+		await username.press('ControlOrMeta+a');
+		await username.press('Backspace');
+		await expect(password).toBeHidden();
+		await username.fill('alice');
+		await expect(username).toHaveValue('alice');
+		await username.press('Enter');
+		await expect(password).toBeFocused();
+		await expect(username).toBeVisible();
+		await expect(username).toHaveValue('alice');
+		await expect(password).toBeEmpty();
+		await password.fill('alice1234');
+		const signinResponse = page.waitForResponse(response => response.url().endsWith('/api/signin-flow'));
+		await password.press('Enter');
+		expect(await (await signinResponse).json()).toMatchObject({ finished: true, id: alice.id });
 	});
 
 	test('suspend', async ({ page }) => {
@@ -141,7 +185,7 @@ test.describe('After user signup', () => {
 
 		await visitHome(page);
 
-		await page.getByTestId('signin').click();
+		await page.getByRole('button', { name: /^sign in$/i }).first().click();
 
 		await page.getByTestId('signin-page-input').waitFor({ state: 'visible', timeout: 10000 });
 		await locateMkInput(page, 'signin-username').fill('alice');
@@ -201,12 +245,22 @@ test.describe('After user setup', () => {
 		await postNote(page, 'Hello, Misskey!');
 	});
 
-	test('open note form with hotkey', async ({ page }) => {
-		await page.getByTestId('open-publish-menu').waitFor({ state: 'visible' });
+	test('opens the article editor in a new tab without navigating away', async ({ page }) => {
+		const original = page.url();
+		const link = page.locator('header a[href="/articles/new"]');
+		const opened = page.waitForEvent('popup');
+		await link.click();
+		const editor = await opened;
+		await expect(editor).toHaveURL(/\/articles\/new$/);
+		await expect(page).toHaveURL(original);
+		await editor.close();
+	});
+
+	test('focus the timeline composer with the note hotkey', async ({ page }) => {
 		await page.keyboard.press('KeyN');
-		await page.getByTestId('post-form-text').waitFor({ state: 'visible' });
-		await page.keyboard.press('Escape');
-		await page.getByTestId('post-form-text').waitFor({ state: 'hidden' });
+		await expect(page).toHaveURL(/\/timeline(?:[?#]|$)/);
+		await expect(page.getByTestId('timeline-composer').getByTestId('post-form-text')).toBeFocused();
+		await expect(page.getByTestId('post-form-dialog')).toHaveCount(0);
 	});
 });
 

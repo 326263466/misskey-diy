@@ -4,101 +4,72 @@
  */
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
-import { expect, userEvent, waitFor, within } from '@storybook/test';
+import { expect, userEvent, within } from '@storybook/test';
 import type { StoryObj } from '@storybook/vue3';
-import { onBeforeUnmount } from 'vue';
+import { onBeforeUnmount, ref } from 'vue';
 import MkSignupServerRules from './MkSignupDialog.rules.vue';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
+
+type PolicySettings = Pick<typeof instance, 'tosUrl' | 'privacyPolicyUrl' | 'loginRequired'>;
+
 export const Empty = {
 	render(args) {
 		return {
-			components: {
-				MkSignupServerRules,
-			},
+			components: { MkSignupServerRules },
 			setup() {
-				return {
-					args,
+				const previous = {
+					loginRequired: instance.loginRequired,
+					tosUrl: instance.tosUrl,
+					privacyPolicyUrl: instance.privacyPolicyUrl,
 				};
+				Object.assign(instance, args);
+				onBeforeUnmount(() => Object.assign(instance, previous));
+				return { agreed: ref(false) };
 			},
-			computed: {
-				props() {
-					return {
-						...this.args,
-					};
-				},
-			},
-			template: '<MkSignupServerRules v-bind="props" />',
+			template: '<MkSignupServerRules v-model="agreed"/>',
 		};
 	},
-	async play({ canvasElement }) {
+	async play({ canvasElement, args }) {
 		const canvas = within(canvasElement);
-		const groups = canvas.queryAllByRole('group');
-		const buttons = await canvas.findAllByRole('button');
-		for (const group of groups) {
-			if (group.ariaExpanded === 'true') {
-				continue;
-			}
-			const button = await within(group).findByRole('button');
-			userEvent.click(button);
-			await waitFor(() => expect(group).toHaveAttribute('aria-expanded', 'true'));
-		}
-		const labels = await canvas.findAllByText(i18n.ts.agree);
-		for (const label of labels) {
-			expect(buttons.at(-1)).toBeDisabled();
-			await waitFor(() => userEvent.click(label));
-		}
-		expect(buttons.at(-1)).toBeEnabled();
+		const checkbox = canvas.getByRole('checkbox');
+		expect(checkbox).not.toBeChecked();
+		const agreement = canvas.getByRole('link', { name: i18n.ts._signup.userAgreement });
+		expect(agreement).toHaveAttribute('href', args.tosUrl || '/terms-of-service');
+		expect(agreement).toHaveAttribute('target', '_blank');
+		expect(agreement.closest('label')).toBeNull();
+		const privacy = canvas.getByRole('link', { name: i18n.ts.privacyPolicy });
+		expect(privacy).toHaveAttribute('href', args.privacyPolicyUrl || '/privacy-policy');
+		expect(privacy).toHaveAttribute('target', '_blank');
+		expect(privacy.closest('label')).toBeNull();
+		expect(canvas.queryByRole('region')).toBeNull();
+		await userEvent.click(canvas.getByText(i18n.ts._signup.consent));
+		expect(checkbox).toBeChecked();
 	},
 	args: {
-		// @ts-expect-error serverRules is for test
-		serverRules: [],
+		loginRequired: false,
 		tosUrl: null,
+		privacyPolicyUrl: null,
 	},
-	decorators: [
-		(_, context) => ({
-			setup() {
-				// @ts-expect-error serverRules is for test
-				instance.serverRules = context.args.serverRules;
-				// @ts-expect-error tosUrl is for test
-				instance.tosUrl = context.args.tosUrl;
-				onBeforeUnmount(() => {
-					// FIXME: 呼び出されない
-					instance.serverRules = [];
-					instance.tosUrl = null;
-				});
-			},
-			template: '<story/>',
-		}),
-	],
 	parameters: {
 		layout: 'centered',
 	},
-} satisfies StoryObj<typeof MkSignupServerRules>;
-export const ServerRulesOnly = {
+} satisfies StoryObj<PolicySettings>;
+
+export const ConfiguredPolicies = {
 	...Empty,
 	args: {
-		...Empty.args,
-		// @ts-expect-error serverRules is for test
-		serverRules: [
-			'ルール',
-		],
-	},
-} satisfies StoryObj<typeof MkSignupServerRules>;
-export const TOSOnly = {
-	...Empty,
-	args: {
-		...Empty.args,
-		// @ts-expect-error tosUrl is for test
+		loginRequired: false,
 		tosUrl: 'https://example.com/tos',
+		privacyPolicyUrl: 'https://example.com/privacy',
 	},
-} satisfies StoryObj<typeof MkSignupServerRules>;
-export const ServerRulesAndTOS = {
+} satisfies StoryObj<PolicySettings>;
+
+export const ClosedSitePolicies = {
 	...Empty,
 	args: {
-		...Empty.args,
-		// @ts-expect-error serverRules is for test
-		serverRules: ServerRulesOnly.args.serverRules,
-		tosUrl: TOSOnly.args.tosUrl,
+		loginRequired: true,
+		tosUrl: null,
+		privacyPolicyUrl: null,
 	},
-} satisfies StoryObj<typeof MkSignupServerRules>;
+} satisfies StoryObj<PolicySettings>;

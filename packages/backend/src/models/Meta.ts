@@ -765,15 +765,6 @@ export class MiMeta {
 		default: false,
 	})
 	public showRoleBadgesOfRemoteUsers: boolean;
-
-	@Column('jsonb', {
-		default: { },
-	})
-	public clientOptions: {
-		entrancePageStyle: 'classic' | 'simple';
-		showTimelineForVisitor: boolean;
-		showActivitiesForVisitor: boolean;
-	};
 }
 
 export type SoftwareSuspension = {

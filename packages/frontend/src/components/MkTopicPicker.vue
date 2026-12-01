@@ -4,8 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="modal" v-slot="{ maxHeight }" preferType="popup" :anchorElement="anchorElement" :returnFocusTo="anchorElement" :allowSideFlip="false" align="left" :transparentBg="true" :hasInteractionWithOtherFocusTrappedEls="true" :zPriority="'middle'" @click="close" @esc="close" @opened="focus" @closed="onClosed">
-	<section ref="root" class="_popup _shadow" :class="$style.root" :style="{ maxHeight: maxHeight ? `min(320px, 70dvh, ${maxHeight}px)` : undefined, height: closingHeight == null ? undefined : `${closingHeight}px` }" role="dialog" tabindex="-1" :aria-label="i18n.ts._topics.title">
+<MkModal ref="modal" v-slot="{ maxHeight }" preferType="popup" :anchorElement="anchorElement" :returnFocusTo="anchorElement" :allowSideFlip="false" keepAnchorVisible align="left" :transparentBg="true" :hasInteractionWithOtherFocusTrappedEls="true" :zPriority="'middle'" @click="close" @esc="close" @opened="focus" @closed="onClosed">
+	<MkPickerPanel ref="panel" :label="i18n.ts._topics.title" :dismiss="close" :class="$style.root" :style="{ maxHeight: maxHeight != null ? `min(320px, 70dvh, ${maxHeight}px)` : undefined, height: closingHeight == null ? undefined : `${closingHeight}px` }">
 		<header :class="$style.header">
 			<div :class="$style.searchBox">
 				<i class="ti ti-search" aria-hidden="true"></i>
@@ -13,7 +13,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkLoading v-if="loading" inline em :class="$style.loading"/>
 			</div>
 			<button v-if="selectedTopic" type="button" class="_button" :class="$style.cancel" :disabled="disabled || composing" :aria-label="i18n.tsx._topics.remove({ tag: selectedTopic })" @click.stop="cancelSelection">{{ i18n.ts.cancel }}</button>
-			<button type="button" class="_button" :class="$style.close" :aria-label="i18n.ts.close" @click="close"><i class="ti ti-x" aria-hidden="true"></i></button>
 		</header>
 		<p v-if="invalid" :id="hintId" :class="[$style.hint, $style.invalid]">{{ i18n.ts._topics.invalid }}</p>
 		<div ref="resultsEl" :class="$style.results">
@@ -23,8 +22,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-if="option.rank" :class="$style.rank" aria-hidden="true">{{ option.rank }}</span>
 					<span v-else :class="$style.topicIcon" aria-hidden="true"><i :class="option.kind === 'create' ? 'ti ti-plus' : 'ti ti-hash'"></i></span>
 					<span :class="$style.optionText">
-						<span :class="$style.optionName" :title="option.tag">{{ option.kind === 'create' ? i18n.tsx._topics.create({ tag: option.tag }) : `#${option.tag}` }}</span>
-						<span :id="`${listId}-${index}-details`" :class="$style.details" :title="option.details">{{ option.details }}</span>
+						<span :class="$style.optionName">{{ option.kind === 'create' ? i18n.tsx._topics.create({ tag: option.tag }) : `#${option.tag}` }}</span>
+						<span :id="`${listId}-${index}-details`" :class="$style.details">{{ option.details }}</span>
 					</span>
 					<span v-if="option.bars.length" :class="$style.trend" :title="i18n.ts._topics.trend" aria-hidden="true"><span v-for="(height, barIndex) in option.bars" :key="barIndex" :class="$style.bar" :style="{ height: `${height}%` }"></span></span>
 					<i v-if="isSelected(option.tag)" class="ti ti-check" :class="$style.check" aria-hidden="true"></i>
@@ -32,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<p v-if="!loading && !failed && !invalid && options.length === 0" :class="$style.message" role="status">{{ i18n.ts._topics.empty }}</p>
 		</div>
-	</section>
+	</MkPickerPanel>
 </MkModal>
 </template>
 
@@ -40,6 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
 import type { TopicTrend } from '@/utility/topic-picker.js';
 import MkModal from '@/components/MkModal.vue';
+import MkPickerPanel from '@/components/MkPickerPanel.vue';
 import MkLoading from '@/components/global/MkLoading.vue';
 import number from '@/filters/number.js';
 import { i18n } from '@/i18n.js';
@@ -54,7 +54,7 @@ const emit = defineEmits<{ (ev: 'choose', tag: string): void; (ev: 'remove', tag
 type OptionKind = 'trending' | 'results' | 'create';
 type TopicOption = { tag: string; kind: OptionKind; rank?: number; details: string; bars: number[] };
 const modal = useTemplateRef('modal');
-const root = useTemplateRef('root');
+const panel = useTemplateRef('panel');
 const input = useTemplateRef('input');
 const resultsEl = useTemplateRef('resultsEl');
 const inputId = useId();
@@ -105,13 +105,13 @@ function makeOption(tag: string, kind: OptionKind, rank?: number): TopicOption {
 
 function focus(): void {
 	window.requestAnimationFrame(() => {
-		if (!closed && !root.value?.contains(window.document.activeElement)) root.value?.focus({ preventScroll: true });
+		if (!closed) panel.value?.focus();
 	});
 }
 
 function close(): void {
 	if (closed) return;
-	closingHeight.value = root.value?.offsetHeight ?? null;
+	closingHeight.value = panel.value?.rootEl?.offsetHeight ?? null;
 	closed = true;
 	generation++;
 	window.clearTimeout(timeout);
@@ -209,26 +209,11 @@ onBeforeUnmount(() => { closed = true; generation++; window.clearTimeout(timeout
 	--MI-topicPicker-hover: color-mix(in srgb, var(--MI_THEME-fg) 8%, var(--MI_THEME-popup));
 	--MI-topicPicker-selected: color-mix(in srgb, var(--MI_THEME-fg) 8%, var(--MI_THEME-popup));
 
-	display: flex;
-	flex-direction: column;
-	box-sizing: border-box;
-	width: min(300px, calc(100vw - 32px));
+	width: 240px;
+	max-width: calc(100vw - 32px);
 	max-height: min(320px, 70dvh);
-	color: var(--MI_THEME-fg);
-	border: var(--MI-divider);
-	overflow: hidden;
-	outline: none;
 }
-.header {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	flex-shrink: 0;
-	box-sizing: border-box;
-	padding: 6px;
-	border-bottom: var(--MI-divider);
-}
-.close { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: calc(var(--MI-radius) / 2); color: var(--MI-topicPicker-muted); }
+.header { display: flex; align-items: center; gap: 4px; flex-shrink: 0; padding-block-end: var(--MI-pickerPadding); border-bottom: var(--MI-divider); }
 .searchBox {
 	--MI-searchHeight: 32px;
 	@include search.container;
@@ -246,15 +231,15 @@ onBeforeUnmount(() => { closed = true; generation++; window.clearTimeout(timeout
 .cancel { display: grid; place-items: center; flex-shrink: 0; min-height: 28px; padding: 4px 8px; border-radius: calc(var(--MI-radius) / 2); color: var(--MI-topicPicker-muted); font-size: 12px; line-height: 1.4; }
 .message { margin: 12px 8px; color: var(--MI-topicPicker-muted); font-size: 12px; line-height: 1.4; }
 .option { display: flex; align-items: center; flex-shrink: 0; gap: 8px; box-sizing: border-box; width: 100%; min-height: 44px; padding: 4px 10px; font-size: 13px; line-height: 1.4; text-align: start; }
-.close:enabled:hover, .cancel:enabled:hover, .option:enabled:hover, .option.active:enabled { background: var(--MI-topicPicker-hover); }
-.close:focus-visible, .option:focus-visible, .cancel:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
+.cancel:enabled:hover, .option:enabled:hover, .option.active:enabled { background: var(--MI-topicPicker-hover); }
+.option:focus-visible, .cancel:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
 .option.selected { background: var(--MI-topicPicker-selected); }
 .topicIcon { display: grid; place-items: center; flex-shrink: 0; width: 16px; height: 16px; color: var(--MI-topicPicker-muted); font-size: 14px; }
 .selected .topicIcon, .create .topicIcon { color: inherit; }
 .rank { flex-shrink: 0; width: 16px; color: var(--MI-topicPicker-muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; }
 .optionText { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
-.optionName, .details { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.details { color: var(--MI-topicPicker-muted); font-size: 11px; line-height: 1.4; }
+.optionName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.details { color: var(--MI-topicPicker-muted); font-size: 11px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
 .trend { display: flex; align-items: flex-end; flex-shrink: 0; gap: 1px; width: 36px; height: 16px; color: var(--MI-topicPicker-muted); }
 .bar { flex: 1; min-width: 0; background: currentColor; border-radius: 1px 1px 0 0; opacity: .65; }
 .check { display: grid; place-items: center; flex-shrink: 0; width: 16px; height: 16px; font-size: 14px; }
@@ -262,8 +247,7 @@ onBeforeUnmount(() => { closed = true; generation++; window.clearTimeout(timeout
 .loading { flex: none; font-size: .75em; }
 
 @media (pointer: coarse) {
-	.header { padding: 4px 6px; }
-	.close { width: var(--MI-mobileTouchTarget); height: var(--MI-mobileTouchTarget); }
+	.root:has(.cancel) { width: 268px; }
 	.cancel { min-height: var(--MI-mobileTouchTarget); font-size: 14px; }
 	.searchBox { --MI-searchHeight: 40px; font-size: 16px; }
 	.option { min-height: 48px; padding: 6px 10px; font-size: 14px; }

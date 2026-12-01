@@ -5,8 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader contentCard paginationFooter>
-	<template #header-actions>
-		<div class="_adminToolbar _adminHeaderToolbar">
+	<div class="_pageBody">
+		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
 			<MkInput v-model="host" type="search" class="_adminToolbarField" @compositionstart="searchComposing = true" @compositionend="searchComposing = false">
 				<template #prefix><i class="ti ti-search"></i></template>
 				<template #label>{{ i18n.ts.host }}</template>
@@ -18,46 +18,32 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts.sort }}</template>
 			</MkSelect>
 		</div>
-	</template>
-	<div class="_pageBody">
 		<div class="_gaps">
 			<div class="_adminPanel">
 				<MkPagination v-slot="{items}" :paginator="paginator" pageEmpty inPageFooter>
-					<div class="_adminTableContainer">
-						<table class="_adminTable">
-							<thead>
-								<tr>
-									<th scope="col">{{ i18n.ts.instance }}</th>
-									<th scope="col">{{ i18n.ts.state }}</th>
-									<th scope="col">{{ i18n.ts.software }}</th>
-									<th scope="col">{{ i18n.ts.version }}</th>
-									<th scope="col" class="_adminTableNumber">{{ i18n.ts.users }}</th>
-									<th scope="col" class="_adminTableNumber">{{ i18n.ts.notes }}</th>
-									<th scope="col" class="_adminTableNumber">{{ i18n.ts.instanceFollowing }}</th>
-									<th scope="col" class="_adminTableNumber">{{ i18n.ts.instanceFollowers }}</th>
-									<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
-								</tr>
-							</thead>
-							<tbody>
-								<tr v-for="instance in items" :key="instance.id">
-									<td class="_adminTableMain">
-										<MkA class="_adminTableIdentity" :to="`/instance-info/${instance.host}`" behavior="window" :title="instance.name ?? instance.host">
-											<img class="_adminTableAvatar" :src="getProxiedImageUrlNullable(instance.iconUrl ?? instance.faviconUrl, 'preview') ?? '/client-assets/dummy.png'" alt="" loading="lazy" decoding="async"/>
-											<span class="_adminTableText" :title="instance.host">{{ instance.host }}</span>
-										</MkA>
-									</td>
-									<td><span class="_adminTableStatus" :style="{ '--admin-statusColor': instance.isBlocked ? 'var(--MI_THEME-error)' : instance.isSuspended || instance.isNotResponding ? 'var(--MI_THEME-warn)' : instance.isSilenced ? 'var(--MI_THEME-fgTransparentWeak)' : 'var(--MI_THEME-success)' }">{{ getStatus(instance) }}</span></td>
-									<td><span class="_adminTableText" :title="instance.softwareName ?? undefined">{{ instance.softwareName || '-' }}</span></td>
-									<td><span class="_adminTableText _monospace" :title="instance.softwareVersion ?? undefined">{{ instance.softwareVersion || '-' }}</span></td>
-									<td class="_adminTableNumber">{{ number(instance.usersCount) }}</td>
-									<td class="_adminTableNumber">{{ number(instance.notesCount) }}</td>
-									<td class="_adminTableNumber">{{ number(instance.followingCount) }}</td>
-									<td class="_adminTableNumber">{{ number(instance.followersCount) }}</td>
-									<td class="_adminTableActions"><MkA class="_textButton" :to="`/instance-info/${instance.host}`" behavior="window">{{ i18n.ts.details }}</MkA></td>
-								</tr>
-							</tbody>
-						</table>
-					</div>
+					<MkAdminTable :columns="tableColumns">
+						<tr v-for="instance in items" :key="instance.id">
+							<td class="_adminTableMain">
+								<MkA class="_adminTableIdentity" :to="`/instance-info/${instance.host}`" behavior="window" :title="instance.name ?? instance.host">
+									<img class="_adminTableAvatar" :src="getProxiedImageUrlNullable(instance.iconUrl ?? instance.faviconUrl, 'preview') ?? '/client-assets/dummy.png'" alt="" loading="lazy" decoding="async"/>
+									<span class="_adminTableText">{{ instance.host }}</span>
+								</MkA>
+							</td>
+							<td><span class="_adminTableStatus" :style="{ '--admin-statusColor': instance.isBlocked ? 'var(--MI_THEME-error)' : instance.isSuspended || instance.isNotResponding ? 'var(--MI_THEME-warn)' : instance.isSilenced ? 'var(--MI_THEME-fgTransparentWeak)' : 'var(--MI_THEME-success)' }">{{ getStatus(instance) }}</span></td>
+							<td><span class="_adminTableText">{{ instance.softwareName || '-' }}</span></td>
+							<td><span class="_adminTableText _monospace">{{ instance.softwareVersion || '-' }}</span></td>
+							<td class="_adminTableNumber">{{ number(instance.usersCount) }}</td>
+							<td class="_adminTableNumber">{{ number(instance.notesCount) }}</td>
+							<td class="_adminTableNumber">{{ number(instance.followingCount) }}</td>
+							<td class="_adminTableNumber">{{ number(instance.followersCount) }}</td>
+							<td class="_adminTableActions">
+								<div class="_adminTableTools">
+									<button v-if="!instance.isBlocked && instance.suspensionState !== 'softwareSuspended'" type="button" class="_button _textButton" :disabled="busyHosts.has(instance.host)" @click="manageInstance(instance, 'delivery')">{{ instance.isSuspended ? i18n.ts._delivery.resume : i18n.ts._delivery.stop }}</button>
+									<button type="button" class="_button _textButton" :disabled="busyHosts.has(instance.host)" @click="manageInstance(instance, 'refresh')">{{ i18n.ts._instanceInfo.refreshMetadata }}</button>
+								</div>
+							</td>
+						</tr>
+					</MkAdminTable>
 				</MkPagination>
 			</div>
 		</div>
@@ -66,8 +52,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import MkAdminTable from '@/components/MkAdminTable.vue';
 import * as Misskey from 'misskey-js';
-import { computed, markRaw, ref } from 'vue';
+import { computed, inject, markRaw, onDeactivated, onScopeDispose, ref, watch } from 'vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkPagination from '@/components/MkPagination.vue';
@@ -78,6 +65,20 @@ import { useMkSelect } from '@/composables/use-mkselect.js';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { useSearchQuery } from '@/composables/use-search-query.js';
 import number from '@/filters/number.js';
+import * as os from '@/os.js';
+import { DI } from '@/di.js';
+
+const tableColumns = [
+	{ label: i18n.ts.instance },
+	{ label: i18n.ts.state },
+	{ label: i18n.ts.software },
+	{ label: i18n.ts.version },
+	{ label: i18n.ts.users, labelClassName: '_adminTableNumber' },
+	{ label: i18n.ts.notes, labelClassName: '_adminTableNumber' },
+	{ label: i18n.ts.instanceFollowing, labelClassName: '_adminTableNumber' },
+	{ label: i18n.ts.instanceFollowers, labelClassName: '_adminTableNumber' },
+	{ label: i18n.ts.operations, labelClassName: '_adminTableActions' },
+];
 
 const host = ref('');
 const searchComposing = ref(false);
@@ -135,6 +136,37 @@ const paginator = markRaw(new PagedPaginator('federation/instances', {
 	})),
 }));
 
+const busyHosts = ref(new Set<string>());
+const pageActive = inject(DI.pageActive, ref(true));
+let viewRevision = 0;
+watch(pageActive, active => { if (!active) viewRevision++; }, { flush: 'sync' });
+onDeactivated(() => { viewRevision++; });
+onScopeDispose(() => { viewRevision++; });
+
+async function manageInstance(instance: Misskey.entities.FederationInstance, action: 'delivery' | 'refresh') {
+	const host = instance.host;
+	if (!pageActive.value || busyHosts.value.has(host)) return;
+	const revision = viewRevision;
+	busyHosts.value.add(host);
+	try {
+		const label = action === 'refresh' ? i18n.ts._instanceInfo.refreshMetadata
+			: instance.isSuspended ? i18n.ts._delivery.resume : i18n.ts._delivery.stop;
+		const { canceled } = await os.confirm({ admin: true, type: action === 'refresh' ? 'question' : 'warning', title: label, text: host, okText: label });
+		if (canceled || revision !== viewRevision || !paginator.items.value.includes(instance)) return;
+		if (action === 'refresh') {
+			await os.apiWithDialog('admin/federation/refresh-remote-instance-metadata', { host });
+			if (revision === viewRevision) os.toast(i18n.ts._instanceInfo.refreshRequested, 'success');
+			return;
+		}
+		await os.apiWithDialog('admin/federation/update-instance', { host, isSuspended: !instance.isSuspended });
+		await paginator.reload();
+	} catch {
+		// apiWithDialog reports request failures.
+	} finally {
+		busyHosts.value.delete(host);
+	}
+}
+
 function getStatus(instance: Misskey.entities.FederationInstance) {
 	switch (instance.suspensionState) {
 		case 'manuallySuspended':
@@ -143,6 +175,8 @@ function getStatus(instance: Misskey.entities.FederationInstance) {
 			return i18n.ts._instanceStatus.autoSuspendedGone;
 		case 'autoSuspendedForNotResponding':
 			return i18n.ts._instanceStatus.autoSuspendedNotResponding;
+		case 'softwareSuspended':
+			return i18n.ts._delivery._type.softwareSuspended;
 		case 'none':
 			break;
 	}

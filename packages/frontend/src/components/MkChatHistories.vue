@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkUserName :class="$style.messageHeaderName" :user="item.other!"/>
 						<MkAcct v-if="!compact" :class="$style.messageHeaderUsername" :user="item.other!"/>
 					</template>
-					<MkTime v-if="compact && item.message" :time="item.message.createdAt" :class="$style.messageHeaderTime"/>
+					<MkTime v-if="compact && item.message" :time="item.message.createdAt" mode="absolute" precision="minute" omitDateIfToday :class="$style.messageHeaderTime"/>
 				</header>
 				<div :class="$style.messageBodyText">
 					<div :class="$style.preview">
@@ -54,7 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</span>
 				</div>
 			</div>
-			<MkTime v-if="!compact && item.message" :time="item.message.createdAt" :class="$style.messageHeaderTime"/>
+			<MkTime v-if="!compact && item.message" :time="item.message.createdAt" mode="absolute" precision="minute" omitDateIfToday :class="$style.messageHeaderTime"/>
 		</MkA>
 	</div>
 	<button v-if="all && failed && history.length > 0 && !fetching" type="button" class="_button" :class="[$style.emptyAction, $style.emptySecondary]" @click="fetchHistory(true)"><i class="ti ti-refresh" aria-hidden="true"></i>{{ i18n.ts.retry }}</button>
@@ -758,7 +758,7 @@ onBeforeUnmount(() => {
 	max-width: 232px;
 	margin-top: 4px;
 	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: 12px;
+	font-size: var(--MI-emptyStateFontSize);
 	line-height: 1.55;
 }
 

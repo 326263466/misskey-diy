@@ -5,15 +5,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div ref="rootEl" :class="{ [$style.animated]: prefer.s.animation }">
-	<div v-if="isPulling" :class="$style.frame" :style="`--frame-min-height: ${Math.round(pullDistance / (PULL_BRAKE_BASE + (pullDistance / PULL_BRAKE_FACTOR)))}px;`">
-		<div :class="$style.frameContent">
+	<div v-if="phase !== 'idle'" :class="$style.frame" :style="`--frame-min-height: ${Math.round(pullDistance / (PULL_BRAKE_BASE + (pullDistance / PULL_BRAKE_FACTOR)))}px;`">
+		<div v-if="phase === 'pulling' || phase === 'refreshing'" :class="$style.frameContent">
 			<span :class="$style.indicator">
-				<MkLoading v-if="isRefreshing" em/>
+				<MkLoading v-if="phase === 'refreshing'" em/>
 				<i v-else class="ti ti-arrow-bar-to-down" :class="[$style.icon, { [$style.refresh]: isPulledEnough }]"></i>
 			</span>
 			<div :class="$style.text">
 				<template v-if="isPulledEnough">{{ i18n.ts.releaseToRefresh }}</template>
-				<template v-else-if="isRefreshing">{{ i18n.ts.refreshing }}</template>
+				<template v-else-if="phase === 'refreshing'">{{ i18n.ts.refreshing }}</template>
 				<template v-else>{{ i18n.ts.pullDownToRefresh }}</template>
 			</div>
 		</div>
@@ -39,15 +39,13 @@ const RELEASE_TRANSITION_DURATION = 200;
 const PULL_BRAKE_BASE = 1.5;
 const PULL_BRAKE_FACTOR = 170;
 
-const isPulling = ref(false);
+const phase = ref<'idle' | 'pulling' | 'refreshing' | 'settling'>('idle');
 const isPulledEnough = ref(false);
-const isRefreshing = ref(false);
 const pullDistance = ref(0);
 
-let startScreenY: number | null = null;
+let startScreenY = 0;
 let disposed = false;
 let cancelAnimation: (() => void) | null = null;
-let finishFeedback: (() => void) | null = null;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const rootEl = useTemplateRef('rootEl');
@@ -78,14 +76,14 @@ function unlockDownScroll() {
 
 function startPull(screenY: number): boolean {
 	// 回弹结束前也保持锁定，避免旧收尾覆盖下一次手势。
-	if (disposed || isPulling.value) return false;
+	if (disposed || phase.value !== 'idle') return false;
 	if ((scrollEl?.scrollTop ?? window.scrollY) !== 0) {
 		unlockDownScroll();
 		return false;
 	}
 
 	lockDownScroll();
-	isPulling.value = true;
+	phase.value = 'pulling';
 	startScreenY = screenY;
 	pullDistance.value = 0;
 	isPulledEnough.value = false;
@@ -170,20 +168,12 @@ function onPullCancel() {
 }
 
 async function onPullRelease(refresh: boolean) {
-	if (disposed || startScreenY === null) return;
+	if (disposed || phase.value !== 'pulling') return;
 	stopTracking();
-	startScreenY = null;
 	isPulledEnough.value = false;
-	isRefreshing.value = refresh;
-	const feedback = refresh ? new Promise<void>(resolve => {
-		const timer = window.setTimeout(() => {
-			finishFeedback = null;
-			resolve();
-		}, 400);
-		finishFeedback = () => { window.clearTimeout(timer); resolve(); };
-	}) : Promise.resolve();
 	try {
 		if (refresh) {
+			phase.value = 'refreshing';
 			void moveBySystem(FIRE_THRESHOLD);
 			emit('refresh');
 			if (disposed) return;
@@ -192,13 +182,10 @@ async function onPullRelease(refresh: boolean) {
 	} catch (error) {
 		if (!disposed && !isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
 	} finally {
-		await feedback;
 		if (!disposed) {
+			phase.value = 'settling';
 			await moveBySystem(0);
-			if (!disposed) {
-				isPulling.value = false;
-				isRefreshing.value = false;
-			}
+			if (!disposed) phase.value = 'idle';
 		}
 	}
 }
@@ -214,7 +201,7 @@ function toggleScrollLockOnTouchEnd() {
 }
 
 function moving(event: MouseEvent | TouchEvent) {
-	if (disposed || startScreenY === null) return;
+	if (disposed || phase.value !== 'pulling') return;
 	if ((scrollEl?.scrollTop ?? window.scrollY) > SCROLL_STOP + pullDistance.value || isHorizontalSwipeSwiping.value || ('touches' in event && event.touches.length !== 1)) {
 		pullDistance.value = 0;
 		void onPullRelease(false);
@@ -239,7 +226,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
 	disposed = true;
-	finishFeedback?.();
 	stopTracking();
 	cancelAnimation?.();
 	unlockDownScroll();

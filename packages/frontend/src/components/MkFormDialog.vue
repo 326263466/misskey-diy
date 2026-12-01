@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkModalWindow
 	ref="dialog"
 	:closeOnBackdrop="closeOnBackdrop"
-	:width="450"
+	:width="dialogWidth"
 	autoHeight
 	:canClose="false"
 	:withOkButton="true"
@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, useTemplateRef } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import type { Form } from '@/utility/form.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkForm from '@/components/MkForm.vue';
@@ -51,6 +51,21 @@ const emit = defineEmits<{
 }>();
 
 const dialog = useTemplateRef('dialog');
+const dialogWidth = computed(() => {
+	// 根据字段结构决定宽度，避免填写时随条件字段的显隐跳动。
+	const fields = Object.values(props.form);
+	if (fields.length !== 1) return 450;
+	const field = fields[0];
+	switch (field.type) {
+		case 'string': return field.treatAsMfm ? 450 : 400;
+		case 'number':
+		case 'boolean':
+		case 'enum':
+		case 'radio':
+		case 'range': return 400;
+		default: return 450;
+	}
+});
 
 const values = ref((() => {
 	const obj: Record<string, any> = {};

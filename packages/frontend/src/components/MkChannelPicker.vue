@@ -5,14 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkModal ref="modal" v-slot="{ maxHeight }" preferType="popup" :anchorElement="anchorElement" :returnFocusTo="anchorElement" :allowSideFlip="false" :transparentBg="true" :hasInteractionWithOtherFocusTrappedEls="true" align="left" zPriority="middle" @click="close" @esc="close" @opened="focus" @closed="onClosed">
-	<section ref="root" class="_popup _shadow" :class="$style.root" :style="{ maxHeight: maxHeight ? `min(320px, 75dvh, ${maxHeight}px)` : undefined, height: closingHeight == null ? undefined : `${closingHeight}px` }" role="dialog" tabindex="-1" :aria-label="i18n.ts.selectChannel" @keydown="onKeydown">
+	<MkPickerPanel ref="panel" :label="i18n.ts.selectChannel" :dismiss="close" :class="$style.root" :style="{ maxHeight: maxHeight != null ? `min(320px, 75dvh, ${maxHeight}px)` : undefined, height: closingHeight == null ? undefined : `${closingHeight}px` }" @keydown="onKeydown">
 		<header :class="$style.header">
 			<div :class="$style.searchBox">
 				<i class="ti ti-search" aria-hidden="true"></i>
 				<input ref="input" v-model="query" :class="$style.input" type="search" enterkeyhint="search" :disabled="disabled" :placeholder="i18n.ts._channelPicker.searchPlaceholder" :aria-label="i18n.ts._channelPicker.searchPlaceholder" autocomplete="off" autocapitalize="off" spellcheck="false" @keydown="onSearchKeydown" @compositionstart="composing = true" @compositionend="composing = false">
 			</div>
 			<button v-if="selectedChannelId" type="button" class="_button" :class="$style.headerCancel" :aria-label="`${i18n.ts.cancel}: ${selectedChannelName}`" :disabled="disabled" @click.stop="cancelSelection">{{ i18n.ts.cancel }}</button>
-			<button type="button" class="_button" :class="$style.close" :aria-label="i18n.ts.close" @click="close"><i class="ti ti-x" aria-hidden="true"></i></button>
 		</header>
 		<div :class="$style.categories" role="group" :aria-label="i18n.ts.selectChannel">
 			<button v-for="category in categories" :key="category" type="button" class="_button" :class="[$style.category, { [$style.active]: tab === category && !query.trim() }]" :aria-pressed="tab === category && !query.trim()" :disabled="disabled" @click="selectCategory(category)">{{ category === 'featured' ? i18n.ts.recommended : i18n.ts._channelPicker[category] }}</button>
@@ -30,13 +29,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 					<template #empty><p :class="$style.message" role="status">{{ emptyMessage }}</p></template>
 					<template #default="{ items }">
-						<button v-for="channel in items" :key="channel.id" type="button" class="_button" :class="[$style.option, { [$style.selected]: channel.id === selectedChannelId }]" :aria-pressed="channel.id === selectedChannelId" :disabled="disabled" @click="choose(channel)">
+						<button v-for="channel in items" :key="channel.id" type="button" class="_button" :class="[$style.option, { [$style.selected]: channel.id === selectedChannelId }]" :aria-pressed="channel.id === selectedChannelId" :disabled="disabled || !channel.canPost" @click="choose(channel)">
 							<span :class="[$style.thumbnail, { [$style.sensitiveThumbnail]: channel.isSensitive }]" aria-hidden="true">
 								<MkImgWithBlurhash v-if="channel.bannerUrl && !channel.isSensitive" :src="channel.bannerUrl" :useBlurhash="false" :width="36" :height="36"/>
 							</span>
 							<span :class="$style.optionText">
 								<span :class="$style.nameRow">
-									<span :class="$style.name" :title="channel.name"><Mfm :text="channel.name" :plain="true" :nowrap="true"/></span>
+									<span :class="$style.name"><Mfm :text="channel.name" :plain="true" :nowrap="true"/></span>
+									<MkChannelTypeBadge :type="channel.listingType"/>
 									<span v-if="channel.isSensitive" :class="[$style.badge, $style.sensitiveBadge]">{{ i18n.ts.sensitive }}</span>
 								</span>
 								<span v-if="channel.description?.trim()" :class="$style.description"><Mfm :text="channel.description" :plain="true" :nowrap="true"/></span>
@@ -55,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 		</div>
-	</section>
+	</MkPickerPanel>
 </MkModal>
 </template>
 
@@ -64,8 +64,10 @@ import { computed, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, useTempl
 import type * as Misskey from 'misskey-js';
 import { numberFormat } from '@@/js/intl-const.js';
 import MkModal from '@/components/MkModal.vue';
+import MkPickerPanel from '@/components/MkPickerPanel.vue';
 import MkImgWithBlurhash from '@/components/MkImgWithBlurhash.vue';
 import MkPagination from '@/components/MkPagination.vue';
+import MkChannelTypeBadge from '@/components/MkChannelTypeBadge.vue';
 import number from '@/filters/number.js';
 import { i18n } from '@/i18n.js';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
@@ -89,7 +91,7 @@ const categories = ['featured', 'mine', 'other'] as const;
 type Category = typeof categories[number];
 const compactNumber = new Intl.NumberFormat(numberFormat.resolvedOptions().locale, { notation: 'compact', maximumFractionDigits: 1 });
 const modal = useTemplateRef('modal');
-const root = useTemplateRef('root');
+const panel = useTemplateRef('panel');
 const input = useTemplateRef('input');
 const resultsEl = useTemplateRef('resultsEl');
 const query = ref('');
@@ -136,13 +138,13 @@ let generation = 0;
 
 function focus(): void {
 	window.requestAnimationFrame(() => {
-		if (!closed.value && !root.value?.contains(window.document.activeElement)) root.value?.focus({ preventScroll: true });
+		if (!closed.value) panel.value?.focus();
 	});
 }
 
 function close(): void {
 	if (closed.value) return;
-	closingHeight.value = root.value?.offsetHeight ?? null;
+	closingHeight.value = panel.value?.rootEl?.offsetHeight ?? null;
 	closingPaginator.value = paginator.value;
 	closed.value = true;
 	generation++;
@@ -172,7 +174,7 @@ function choose(channel: Pick<Misskey.entities.Channel, 'id'>): void {
 		return;
 	}
 	const option = paginator.value?.items.value.find(item => item.id === channel.id);
-	if (!option || option.isArchived) return;
+	if (!option?.canPost) return;
 	pendingChoice = option;
 	close();
 }
@@ -242,20 +244,11 @@ onBeforeUnmount(() => {
 	--MI-channelPicker-hover: color-mix(in srgb, var(--MI_THEME-fg) 8%, var(--MI_THEME-popup));
 	--MI-channelPicker-selected: color-mix(in srgb, var(--MI_THEME-fg) 8%, var(--MI_THEME-popup));
 
-	display: flex;
-	flex-direction: column;
-	box-sizing: border-box;
 	width: min(300px, calc(100vw - 32px));
 	max-height: min(320px, 75dvh);
-	background: var(--MI_THEME-popup);
-	color: var(--MI_THEME-fg);
-	border: var(--MI-divider);
-	overflow: hidden;
-	outline: none;
 }
-.header { display: flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 6px; }
+.header { display: flex; align-items: center; gap: 4px; flex-shrink: 0; margin-block-end: var(--MI-pickerPadding); }
 .headerCancel { display: grid; place-items: center; flex-shrink: 0; min-height: 28px; padding: 4px 8px; border-radius: calc(var(--MI-radius) / 2); color: var(--MI-channelPicker-muted); font-size: 12px; line-height: 1.4; }
-.close { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: calc(var(--MI-radius) / 2); color: var(--MI-channelPicker-muted); }
 .searchBox {
 	--MI-searchHeight: 32px;
 	@include search.container;
@@ -267,13 +260,13 @@ onBeforeUnmount(() => {
 }
 .input { @include search.input; }
 .body { display: flex; flex: 0 1 auto; min-height: 0; overflow: hidden; border-top: var(--MI-divider); }
-.categories { display: flex; flex-shrink: 0; min-width: 0; padding: 0 10px 6px; gap: 4px; }
+.categories { display: flex; flex-shrink: 0; min-width: 0; padding-block-end: var(--MI-pickerPadding); gap: 4px; }
 .category { display: grid; place-items: center; flex: 1; min-width: 0; min-height: 28px; padding: 4px 8px; border-radius: calc(var(--MI-radius) / 2); color: var(--MI-channelPicker-muted); text-align: center; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .active { background: var(--MI-channelPicker-selected); font-weight: 600; }
 .results { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .option { display: flex; align-items: center; flex-shrink: 0; gap: 8px; box-sizing: border-box; width: 100%; min-height: 60px; padding: 4px 10px; text-align: start; }
-.close:enabled:hover, .headerCancel:enabled:hover, .category:enabled:hover, .option:enabled:hover { background: var(--MI-channelPicker-hover); }
-.close:focus-visible, .headerCancel:focus-visible, .category:focus-visible, .option:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
+.headerCancel:enabled:hover, .category:enabled:hover, .option:enabled:hover { background: var(--MI-channelPicker-hover); }
+.headerCancel:focus-visible, .category:focus-visible, .option:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
 .selected { background: var(--MI-channelPicker-selected); }
 .thumbnail { display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; overflow: hidden; border-radius: calc(var(--MI-radius) * 2 / 3); background: var(--MI_THEME-panelHighlight); }
 .sensitiveThumbnail { background: color-mix(in srgb, var(--MI_THEME-warn) 8%, var(--MI_THEME-popup)); }
@@ -297,11 +290,8 @@ onBeforeUnmount(() => {
 .message { display: flex; flex: 1 0 auto; flex-direction: column; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; margin: 0; padding: 16px 12px; color: var(--MI-channelPicker-muted); text-align: center; font-size: .85em; line-height: 1.5; }
 
 @media (pointer: coarse) {
-	.header { padding: 4px 6px; }
-	.close { width: var(--MI-mobileTouchTarget); height: var(--MI-mobileTouchTarget); }
 	.headerCancel { min-height: var(--MI-mobileTouchTarget); font-size: 14px; }
 	.searchBox { --MI-searchHeight: 40px; font-size: 16px; }
-	.categories { padding-inline: 12px; }
 	.category { min-height: 36px; font-size: 13px; }
 	.option { min-height: 64px; padding: 6px 10px; }
 	.name { font-size: 14px; }

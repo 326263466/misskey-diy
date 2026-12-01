@@ -10,7 +10,8 @@ import { $i } from '@/i.js';
 import { checkinDateInZone } from '@/utility/checkin.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
-export type CheckinStatus = Pick<entities.ICheckinStatusResponse, 'today' | 'checkedInToday' | 'timeZone' | 'consecutiveDays'>;
+export type CheckinStatus = Pick<entities.ICheckinStatusResponse, 'today' | 'checkedInToday' | 'timeZone' | 'consecutiveDays'>
+	& Partial<Pick<entities.ICheckinStatusResponse, 'todayPoints'>>;
 type AccountState = {
 	status: ReturnType<typeof shallowRef<CheckinStatus | null>>;
 	observedLocalDate: string;
@@ -41,6 +42,7 @@ function applyStatus(accountId: string, incoming: CheckinStatus, allowEarlier = 
 	const state = accountState(accountId);
 	const previous = state.status.value;
 	if (previous && previous.today > incoming.today && !allowEarlier) return;
+	const previousToday = previous?.today === incoming.today ? previous : null;
 	state.revision++;
 	state.projected = false;
 	state.needsRefresh = false;
@@ -48,7 +50,8 @@ function applyStatus(accountId: string, incoming: CheckinStatus, allowEarlier = 
 		today: incoming.today,
 		timeZone: incoming.timeZone,
 		// A completed day cannot become unchecked because an older request finished later.
-		checkedInToday: incoming.checkedInToday || (previous?.today === incoming.today && previous.checkedInToday),
+		checkedInToday: incoming.checkedInToday || previousToday?.checkedInToday === true,
+		todayPoints: (incoming.checkedInToday ? incoming.todayPoints : undefined) ?? previousToday?.todayPoints,
 		consecutiveDays: incoming.consecutiveDays,
 	};
 	state.observedLocalDate = checkinDateInZone(new Date(), incoming.timeZone);
@@ -142,6 +145,7 @@ function receiveStatus(event: MessageEvent<unknown>): void {
 			checkedInToday: value.checkedInToday,
 			timeZone: value.timeZone,
 			consecutiveDays: value.consecutiveDays,
+			todayPoints: typeof value.todayPoints === 'number' && Number.isFinite(value.todayPoints) && value.todayPoints >= 0 ? value.todayPoints : undefined,
 		});
 	} catch {
 		// Ignore malformed cross-tab messages, including an unsupported time zone.

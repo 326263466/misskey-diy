@@ -35,6 +35,7 @@ const file = ref<Misskey.entities.DriveFile | null>(null);
 
 definePage(() => ({
 	title: file.value ? `${i18n.ts.file}: ${file.value.name}` : i18n.ts.file,
+	documentTitle: file.value?.name ?? null,
 	icon: 'ti ti-file',
 }));
 </script>

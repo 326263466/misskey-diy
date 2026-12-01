@@ -28,11 +28,12 @@ node scripts/check-shipping.mjs
 ```
 
 需要指定集成基线时，使用 `--base <ref>` 或 `MISSKEY_BASE_REF`。
+用户明确要求多语言文案修改时，使用 `--allow-translation-edits` 标记此次授权。该选项先执行 `pnpm --filter i18n build`，再执行 `pnpm --filter i18n verify`，确保验证最新语言包；常规变更不使用该选项。
 script 执行以下操作，将独立检查全部执行完毕，再汇总为 exit 0（合格）/ 1（违规）/ 2（无法检查）。
 
 - 以 NUL-safe 方式列举已 commit、未 commit 和 untracked 的变更集合，从 package root 仅对变更文件执行 `eslint --quiet`
 - SPDX 检查失败时，只用 `check-spdx.mjs --fix` 补齐本地变更中的缺失，再重新检查。
-- 无论 SPDX 结果如何，都检查 `locales/ja-JP.yml` 以外的 locale YAML 是否被修改
+- 无论 SPDX 结果如何，都检查简中以外的 locale YAML 是否被修改；已授权的多语言调整构建并验证受支持语言的键、占位符和回退结果。未列入运行时支持列表的 YAML 需另行检查解析与变更完整性。
 
 返回 `SPDX: OK` 后不再进行额外确认。
 其他常规要求遵循 AGENTS.md。

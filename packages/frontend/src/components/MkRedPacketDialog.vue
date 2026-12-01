@@ -6,18 +6,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModalWindow ref="dialogEl" :width="360" :height="640" autoHeight :closeButtonRight="true" :headerIcon="navigationIcons.redPacket" @close="dismiss" @closed="emit('closed')">
 	<template #header>{{ i18n.ts._redPacket.title }}</template>
-	<div :class="$style.surface">
-		<div :class="$style.coverStage">
-			<MkRedPacketCover :class="$style.preview" :imageUrl="draft.coverUrl" :message="draft.message">
-				<span :class="$style.total">{{ Number.isFinite(draft.totalCoins) ? draft.totalCoins.toFixed(2) : '0.00' }} <small>{{ i18n.ts._transfer.coinUnit }}</small></span>
-			</MkRedPacketCover>
-			<button type="button" class="_button" :class="$style.coverHint" :disabled="creating || pending || closing || uploading" @click="editorEl?.chooseCover()"><i class="ti ti-upload" aria-hidden="true"></i> {{ i18n.ts._redPacket.uploadCover }}</button>
-			<button v-if="draft.coverFileId" type="button" class="_button _iconButton" :class="$style.resetCover" :disabled="creating || pending || closing || uploading" :aria-label="i18n.ts._redPacket.resetCover" @click="editorEl?.resetCover()"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></button>
-		</div>
-		<div :class="$style.body">
-			<MkRedPacketEditor ref="editorEl" v-model="draft" simple :allowPassword="chat" :allowExclusive="chat && roomId != null" :roomId="roomId" :memberCount="memberCount" :removable="false" :disabled="creating || pending || closing || selectingRecipient" :balance="balance" :fixedAudience="(props.recipientIds != null || props.roomId != null)" :recipientUsers="recipientUsers" @uploading="uploading = $event" @selectRecipient="selectRecipient"/>
-			<div v-if="pending && !creating" :class="$style.notice"><MkInfo>{{ i18n.ts._redPacket.pendingLocked }}</MkInfo></div>
-		</div>
+	<div :class="$style.coverStage">
+		<MkRedPacketCover :class="$style.preview" :imageUrl="draft.coverUrl" :message="draft.message">
+			<span :class="$style.total">{{ Number.isFinite(draft.totalCoins) ? draft.totalCoins.toFixed(2) : '0.00' }} <small>{{ i18n.ts._transfer.coinUnit }}</small></span>
+		</MkRedPacketCover>
+		<button type="button" class="_button _redPacketCoverButton" :class="$style.coverHint" :disabled="creating || pending || closing || uploading" @click="editorEl?.chooseCover()"><i class="ti ti-upload" aria-hidden="true"></i> {{ i18n.ts._redPacket.uploadCover }}</button>
+		<button v-if="draft.coverFileId" type="button" class="_button _redPacketCoverButton" :class="$style.resetCover" :disabled="creating || pending || closing || uploading" :aria-label="i18n.ts._redPacket.resetCover" @click="editorEl?.resetCover()"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></button>
+	</div>
+	<div :class="$style.body">
+		<MkRedPacketEditor ref="editorEl" v-model="draft" simple :allowPassword="chat" :allowExclusive="chat && roomId != null" :roomId="roomId" :memberCount="memberCount" :removable="false" :disabled="creating || pending || closing || selectingRecipient" :balance="balance" :fixedAudience="(props.recipientIds != null || props.roomId != null)" :recipientUsers="recipientUsers" @uploading="uploading = $event" @selectRecipient="selectRecipient"/>
+		<div v-if="pending && !creating" :class="$style.notice"><MkInfo>{{ i18n.ts._redPacket.pendingLocked }}</MkInfo></div>
 	</div>
 	<template #footer>
 		<div :class="$style.actions">
@@ -37,19 +35,32 @@ import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { createRedPacketDraft, redPacketValidation, redPacketError, redPacketRequestRejected } from '@/utility/red-packet.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { ensureSignin } from '@/i.js';
+import { $i, ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { navigationIcons } from '@/navigation-icons.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { createPendingRequestChannel } from '@/utility/wallet.js';
+import { confirmPayment } from '@/utility/payment-confirmation.js';
 import * as os from '@/os.js';
 
 const props = withDefaults(defineProps<{ kind?: 'direct' | 'group'; recipientIds?: string[]; roomId?: string; chat?: boolean; memberCount?: number; isOwnerActive?: () => boolean }>(), { kind: 'group' });
-const ownerActive = computed(() => props.isOwnerActive?.() ?? true);
 const emit = defineEmits<{ (event: 'created', packet: entities.RedPacketsCreateResponse): void; (event: 'closed'): void }>();
 const dialogEl = useTemplateRef('dialogEl');
 const editorEl = useTemplateRef('editorEl');
-const account = ensureSignin();
+const { id, username, token } = ensureSignin();
+const account = { id, username, token };
+
+function storedSession(): string | null {
+	try {
+		const saved = miLocalStorage.getItemAsJson('account');
+		return JSON.stringify([saved?.id ?? null, saved?.token ?? null]);
+	} catch { return null; }
+}
+
+const openingSession = storedSession();
+const currentAccount = () => $i?.id === account.id && $i.token === account.token
+	&& openingSession === JSON.stringify([account.id, account.token]) && storedSession() === openingSession;
+const ownerActive = computed(() => currentAccount() && (props.isOwnerActive?.() ?? true));
 const storageKey = `red-packet-create:${account.id}:${props.kind}:${props.roomId ? `room:${props.roomId}` : props.recipientIds == null ? 'public' : 'recipients'}:${[...(props.recipientIds ?? [])].sort().join(',')}` as const;
 const draft = ref(createRedPacketDraft(props.kind, props.recipientIds, props.roomId));
 const pending = ref(false);
@@ -72,9 +83,12 @@ function freshDraft() {
 function readSaved(): SavedRedPacket | null {
 	try {
 		const saved = JSON.parse(miLocalStorage.getItem(storageKey) ?? 'null');
-		const recovering = saved?.pending === true || typeof saved?.createdPacketId === 'string';
-		if (!saved?.draft || redPacketValidation(saved.draft, null, { recovering }) != null || saved.draft.roomId !== props.roomId) return null;
-		return { draft: saved.draft, pending: saved.pending === true, createdPacketId: typeof saved.createdPacketId === 'string' ? saved.createdPacketId : null };
+		if (!saved?.draft || saved.draft.roomId !== props.roomId || typeof saved.draft.requestId !== 'string' ||
+			!Array.isArray(saved.draft.recipientIds) || typeof saved.draft.message !== 'string' ||
+			typeof saved.pending !== 'boolean' || (saved.createdPacketId !== null && typeof saved.createdPacketId !== 'string')) return null;
+		if (saved.draft.expiresInHours === 24) delete saved.draft.expiresInHours;
+		if (!lockedRecord(saved) && redPacketValidation(saved.draft) !== null) return null;
+		return saved;
 	} catch {
 		// Damaged drafts do not prevent creating a new packet.
 		return null;
@@ -102,14 +116,10 @@ function restoreSaved(includeDraft = false) {
 	draft.value = saved.draft;
 	pending.value = saved.pending;
 	createdPacketId.value = saved.createdPacketId;
-	if (!pending.value && !createdPacketId.value) {
-		delete draft.value.startsAt;
-		draft.value.expiresInHours = 24;
-	}
 }
 
 const pendingChannel = createPendingRequestChannel(storageKey, () => {
-	if (!disposed && !lockAcquired && !closing.value) restoreSaved();
+	if (!disposed && !creating.value && !lockAcquired && !closing.value) restoreSaved();
 });
 restoreSaved(true);
 watch(() => draft.value.recipientIds, ids => {
@@ -167,7 +177,7 @@ async function selectRecipient() {
 }
 
 // 已创建的红包只查询原记录；金额已经扣除，恢复时不能再按当前余额拦截。
-const invalid = computed(() => redPacketValidation(draft.value, createdPacketId.value ? null : balance.value, { recovering: pending.value || createdPacketId.value != null }));
+const invalid = computed(() => createdPacketId.value ? null : redPacketValidation(draft.value));
 
 function persist() {
 	miLocalStorage.setItem(storageKey, JSON.stringify({ draft: draft.value, pending: pending.value, createdPacketId: createdPacketId.value }));
@@ -198,16 +208,16 @@ function withRecordLock(callback: () => void) {
 }
 
 watch(draft, () => {
-	if (pending.value || closing.value || disposed) return;
+	if (creating.value || pending.value || closing.value || disposed) return;
 	withRecordLock(() => {
-		if (pending.value || closing.value || disposed) return;
+		if (creating.value || pending.value || closing.value || disposed) return;
 		try { persistDraft(); } catch { os.toast(i18n.ts._postForm.draftSaveFailed, 'error'); }
 	});
 }, { deep: true });
 
 async function loadBalance() {
 	try {
-		const wallet = await misskeyApi('i/wallet');
+		const wallet = await misskeyApi('i/wallet', {}, account.token);
 		if (!disposed && !closing.value) balance.value = wallet.balance;
 	} catch {
 		if (!disposed && !closing.value) balance.value = null;
@@ -220,18 +230,33 @@ async function create() {
 		os.toast(i18n.ts._marketplace.securePurchaseUnavailable, 'error');
 		return;
 	}
-	if (!pending.value && invalid.value) {
+	if (invalid.value) {
 		os.toast(invalid.value, 'error');
 		return;
 	}
 	const expectedRequestId = draft.value.requestId;
 	const expectedLocked = pending.value || createdPacketId.value != null;
+	const snapshot = { ...draft.value, recipientIds: [...draft.value.recipientIds] };
+	const isCurrent = () => !disposed && !closing.value && ownerActive.value && currentAccount()
+		&& draft.value.requestId === expectedRequestId;
 	creating.value = true;
 	try {
+		if (!expectedLocked) {
+			const recipients = snapshot.recipientIds.map(id => recipientUsers.value[id] ? `@${recipientUsers.value[id].username}` : i18n.tsx._redPacket.recipientId({ id }));
+			const recipient = recipients.length ? recipients.join('、') : snapshot.audience === 'room'
+				? i18n.ts._chat.roomChat : i18n.ts._redPacket.publicAudience;
+			if (!await confirmPayment({
+				title: i18n.ts._redPacket.title, amount: snapshot.totalCoins, account, recipient,
+				description: i18n.ts._paymentConfirm.redPacketDescription,
+				details: [{ label: i18n.ts._redPacket.count, value: String(snapshot.count) }],
+				isCurrent, signal: lifecycleController.signal,
+			})) return;
+			if (!isCurrent()) return;
+		}
 		// 锁覆盖本地记录、创建和按 requestId 清理，避免多个标签页换用或删除同一请求。
 		await navigator.locks.request(storageKey, { signal: lifecycleController.signal }, async () => {
 			lockAcquired = true;
-			if (disposed || closing.value || !ownerActive.value) return;
+			if (!isCurrent()) return;
 			const saved = readSaved();
 			const changed = expectedLocked
 				? !lockedRecord(saved) || saved?.draft.requestId !== expectedRequestId
@@ -243,25 +268,23 @@ async function create() {
 			if (expectedLocked) restoreSaved();
 			const retrying = pending.value || createdPacketId.value != null;
 			if (!retrying) {
+				draft.value = snapshot;
 				pending.value = true;
 				try { persist(); } catch (cause) { pending.value = false; throw cause; }
 				pendingChannel.notify();
 			}
 			const requestId = draft.value.requestId;
-			const { coverUrl: _previewUrl, ...requestDraft } = draft.value;
+			const { coverUrl: _previewUrl, ...requestDraft } = { ...draft.value, recipientIds: [...draft.value.recipientIds] };
 			let packet: entities.RedPacketsCreateResponse;
 			try {
 				packet = createdPacketId.value
-					? await misskeyApi('red-packets/show', { redPacketId: createdPacketId.value })
-					: await misskeyApi('red-packets/create', requestDraft);
+					? await misskeyApi('red-packets/show', { redPacketId: createdPacketId.value }, account.token)
+					: await misskeyApi('red-packets/create', requestDraft, account.token);
 			} catch (cause) {
 				if (!disposed) os.toast(redPacketError(cause), 'error');
 				// 未知结果重试时，限流等前置错误不能证明旧请求未扣款。
 				if (!retrying && redPacketRequestRejected(cause)) {
 					pending.value = false;
-					// 只有服务端确认旧请求未创建，才可移除预约数据并换用新 requestId。
-					delete draft.value.startsAt;
-					draft.value.expiresInHours = 24;
 					draft.value.requestId = crypto.randomUUID();
 					try { persist(); pendingChannel.notify(); } catch { if (!disposed) os.toast(i18n.ts._postForm.draftSaveFailed, 'error'); }
 				}
@@ -308,10 +331,22 @@ function dismiss() {
 }
 
 watch([ownerActive, creating, uploading], ([active]) => {
-	if (!active) dismiss();
+	if (!active) {
+		lifecycleController.abort();
+		dismiss();
+	}
 }, { immediate: true, flush: 'sync' });
 
+function onAccountStorageChange(event: StorageEvent) {
+	if ((event.key === 'account' || event.key == null) && !currentAccount()) {
+		lifecycleController.abort();
+		dismiss();
+	}
+}
+
+window.addEventListener('storage', onAccountStorageChange);
 onBeforeUnmount(() => {
+	window.removeEventListener('storage', onAccountStorageChange);
 	disposed = true;
 	lifecycleController.abort();
 	const requestId = draft.value.requestId;
@@ -323,17 +358,18 @@ void loadBalance();
 </script>
 
 <style lang="scss" module>
-.surface { background: var(--MI_THEME-bg); }
-// 弹窗整体做紧凑：正文、封面和底部按钮的留白同步收紧。
-.body { padding: 14px; }
+.body { padding: 14px 14px 0; }
 .coverStage { position: relative; }
 .preview { min-height: 84px; padding: 14px 24px; border-radius: 0 0 28px 28px; }
-.coverStage > .coverHint { position: absolute; right: 18px; bottom: 10px; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 12px; font-size: 12px; color: var(--MI-redPacketGold); background: color-mix(in srgb, var(--MI-redPacketEnd) 85%, transparent); }
-.resetCover { position: absolute; right: 12px; top: 10px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--MI-redPacketGold); background: var(--MI-redPacketEnd); }
+.coverStage > .coverHint { position: absolute; right: 18px; bottom: 10px; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 12px; font-size: 12px; }
+.resetCover { position: absolute; right: 12px; top: 10px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; }
 .notice { margin-top: 12px; }
 .actions { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.actions > button { width: 100%; --MI_THEME-accent: var(--MI-redPacketStart); --MI_THEME-accentDarken: var(--MI-redPacketEnd); --MI_THEME-accentHover: var(--MI-redPacketStart); --MI_THEME-accentActive: var(--MI-redPacketStart); --MI_THEME-fgOnAccent: var(--MI-redPacketGold); }
-.actions > button:hover:not(:disabled), .actions > button:active:not(:disabled) { transform: none; background: var(--MI-redPacketStart); }
+.actions > button {
+	width: 100%;
+	--MI-dialogPrimaryFixedBg: var(--MI-redPacketStart);
+	--MI-buttonPrimaryFg: var(--MI-redPacketGold);
+}
 .total { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .total > small { font-size: 12px; font-weight: 400; }
 @media (max-height: 540px) { .actions { gap: 8px; } .total { font-size: 24px; } }

@@ -6,15 +6,9 @@
 import * as Misskey from 'misskey-js';
 import type { PostComposerDraft } from '@/utility/post-composer-session.js';
 
-export interface PostFormDialogController {
-	restore: () => void;
-	close: () => Promise<boolean>;
-}
-
 export interface PostFormProps {
 	/** Restore only this tab's explicitly retained composer session. */
 	resumeDraft?: PostComposerDraft;
-	initialMinimized?: boolean;
 	editingNote?: Misskey.entities.Note;
 	reply?: Misskey.entities.Note | null;
 	renote?: Misskey.entities.Note | null;

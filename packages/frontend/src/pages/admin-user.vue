@@ -4,10 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" class="_adminScope" contentCard :actions="headerActions" :tabs="headerTabs">
-	<template v-if="(tab === 'roles' && user.host == null) || tab === 'announcements'" #header-actions>
+<PageWithHeader v-model:tab="tab" class="_adminScope _adminTheme" data-admin-presentation contentCard :tabs="headerTabs">
+	<template v-if="(tab === 'roles' && hasEditableRoles && !isSystem && !deleting) || tab === 'announcements'" #header-actions>
 		<div class="_adminToolbar _adminHeaderToolbar">
-			<MkButton v-if="tab === 'roles'" small @click="assignRole"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.assign }}</MkButton>
+			<MkButton v-if="tab === 'roles'" small aria-haspopup="dialog" :disabled="roleBusy || refreshingRoles" @click="openRoles"><i class="ti ti-badges" aria-hidden="true"></i> {{ i18n.ts._adminUser.manageRoles }}</MkButton>
 			<template v-else>
 				<MkSelect v-model="announcementsStatus" :items="announcementsStatusDef" class="_adminToolbarField">
 					<template #label>{{ i18n.ts.filter }}</template>
@@ -60,13 +60,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<MkModerationNote v-if="!isSystem" v-model="moderationNote" :save="saveModerationNote"/>
 
-			<FormSection v-if="!isSystem">
+			<MkInfo v-if="deleting">{{ i18n.ts._accountDelete.inProgress }}</MkInfo>
+			<FormSection v-else-if="!isSystem">
 				<div class="_gaps">
-					<MkSwitch v-model="suspended" @update:modelValue="toggleSuspend">{{ i18n.ts.suspend }}</MkSwitch>
+					<MkSwitch v-if="canChangeSuspension(user) && (suspended || !moderator)" :modelValue="suspended" :disabled="accountBusy" @update:modelValue="changeAccount(user, $event ? 'suspend' : 'unsuspend')">{{ i18n.ts.suspend }}</MkSwitch>
 
-					<div class="_buttons">
-						<MkButton v-if="user.host == null" inline @click="resetPassword"><i class="ti ti-key"></i> {{ i18n.ts.resetPassword }}</MkButton>
-						<MkButton v-if="user.host == null" inline @click="unsetMfa"><i class="ti ti-shield"></i> {{ i18n.ts.unsetMfa }}</MkButton>
+					<div v-if="user.host == null && (user.staffRole !== 'administrator' || user.id === $i.id)" class="_buttons">
+						<MkButton inline @click="resetPassword"><i class="ti ti-key"></i> {{ i18n.ts.resetPassword }}</MkButton>
+						<MkButton inline @click="unsetMfa"><i class="ti ti-shield"></i> {{ i18n.ts.unsetMfa }}</MkButton>
 					</div>
 
 					<MkFolder>
@@ -96,7 +97,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkButton v-if="iAmModerator" inline danger @click="unsetUserAvatar"><i class="ti ti-user-circle"></i> {{ i18n.ts.unsetUserAvatar }}</MkButton>
 						<MkButton v-if="iAmModerator" inline danger @click="unsetUserBanner"><i class="ti ti-photo"></i> {{ i18n.ts.unsetUserBanner }}</MkButton>
 					</div>
-					<MkButton v-if="$i.isAdmin" inline danger @click="deleteAccount">{{ i18n.ts.deleteAccount }}</MkButton>
+					<MkButton v-if="canDeleteAccount(user)" inline danger :disabled="accountBusy" @click="changeAccount(user, 'delete')">{{ i18n.ts.deleteAccount }}</MkButton>
 				</div>
 			</FormSection>
 		</div>
@@ -113,7 +114,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<col :class="$style.typeColumn"/>
 								<col :class="$style.dateColumn"/>
 								<col :class="$style.dateColumn"/>
-								<col :class="$style.roleActionsColumn"/>
+								<col v-if="hasRoleActions" :class="$style.roleActionsColumn"/>
 							</colgroup>
 							<thead>
 								<tr>
@@ -123,7 +124,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<th scope="col">{{ i18n.ts.visibility }}</th>
 									<th scope="col">{{ i18n.ts._role.assignedAt }}</th>
 									<th scope="col">{{ i18n.ts.expirationDate }}</th>
-									<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
+									<th v-if="hasRoleActions" scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -136,21 +137,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 											<i v-else class="ti ti-user" aria-hidden="true"></i>
 											<Mfm :text="role.name" :plain="true" :nowrap="true"/>
 										</button>
-										<div v-if="role.description" class="_adminTableSecondary" :class="$style.ellipsis" :title="role.description"><Mfm :text="role.description" :plain="true" :nowrap="true"/></div>
+										<div v-if="role.description" class="_adminTableSecondary" :class="$style.ellipsis"><Mfm :text="role.description" :plain="true" :nowrap="true"/></div>
 									</td>
 									<td>{{ role.target === 'manual' ? i18n.ts._role.manual : i18n.ts._role.conditional }}</td>
 									<td>{{ role.isAdministrator ? i18n.ts.administrator : role.isModerator ? i18n.ts.moderator : i18n.ts.normal }}</td>
 									<td><span class="_adminTableStatus" :style="{ '--admin-statusColor': role.isPublic ? 'var(--MI_THEME-success)' : 'var(--MI_THEME-fgTransparentWeak)' }">{{ role.isPublic ? i18n.ts.public : i18n.ts.private }}</span></td>
 									<td><MkTime v-if="assignment" :time="assignment.createdAt" mode="detail"/><span v-else class="_adminTableSecondary">{{ i18n.ts.notSet }}</span></td>
 									<td><MkTime v-if="assignment?.expiresAt" :time="assignment.expiresAt" mode="detail"/><span v-else-if="assignment">{{ i18n.ts.indefinitely }}</span><span v-else class="_adminTableSecondary">-</span></td>
-									<td class="_adminTableActions">
+									<td v-if="hasRoleActions" class="_adminTableActions">
 										<div class="_adminTableTools">
-											<button type="button" class="_button _textButton" @click="os.pageWindow(`/admin/roles/${role.id}`)">{{ i18n.ts.details }}</button>
-											<button v-if="role.target === 'manual'" type="button" class="_button _textButton" :class="$style.dangerAction" @click="unassignRole(role, $event)">{{ i18n.ts.unassign }}</button>
+											<button v-if="canEditRoleMembers(role) && !deleting" type="button" class="_button _textButton" :class="$style.dangerAction" :disabled="roleBusy || refreshingRoles" @click="unassignRole(role)">{{ i18n.ts.unassign }}</button>
 										</div>
 									</td>
 								</tr>
-								<tr v-if="roleRows.length === 0"><td colspan="7" class="_adminTableEmpty">{{ i18n.ts.nothing }}</td></tr>
+								<tr v-if="roleRows.length === 0"><td :colspan="hasRoleActions ? 7 : 6" class="_adminTableEmpty">{{ i18n.ts.noRole }}</td></tr>
 							</tbody>
 						</table>
 					</div>
@@ -192,9 +192,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 												<i v-else-if="announcement.icon === 'warning'" class="ti ti-alert-triangle" style="color: var(--MI_THEME-warn);" aria-hidden="true"></i>
 												<i v-else-if="announcement.icon === 'error'" class="ti ti-circle-x" style="color: var(--MI_THEME-error);" aria-hidden="true"></i>
 												<i v-else-if="announcement.icon === 'success'" class="ti ti-check" style="color: var(--MI_THEME-success);" aria-hidden="true"></i>
-												<span :class="$style.ellipsis" :title="announcement.title">{{ announcement.title }}</span>
+												<span :class="$style.ellipsis">{{ announcement.title }}</span>
 											</button>
-											<div class="_adminTableSecondary" :class="$style.announcementText" :title="announcement.text">{{ announcement.text }}</div>
+											<div class="_adminTableSecondary" :class="$style.announcementText">{{ announcement.text }}</div>
 										</td>
 										<td>{{ announcement.display === 'normal' ? i18n.ts._announcement.normalDisplay : announcement.display === 'banner' ? i18n.ts.banner : i18n.ts.dialog }}</td>
 										<td><span class="_adminTableStatus" :style="announcement.isActive ? undefined : { '--admin-statusColor': 'var(--MI_THEME-fgTransparentWeak)' }">{{ announcement.isActive ? i18n.ts._announcement.active : i18n.ts.archived }}</span></td>
@@ -239,10 +239,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</div>
 </PageWithHeader>
+<Teleport v-if="rolesOpen && pageActive && tab === 'roles' && !deleting" to="#misskey-popups" defer>
+	<RoleMembershipDialog :subject="{ kind: 'user', user }" :returnFocusTo="roleTrigger" @closed="rolesOpen = false"/>
+</Teleport>
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, markRaw } from 'vue';
+import { computed, inject, onScopeDispose, ref, markRaw, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkChart from '@/components/MkChart.vue';
 import MkObjectView from '@/components/MkObjectView.vue';
@@ -265,11 +268,16 @@ import { i18n } from '@/i18n.js';
 import { navigationIcons } from '@/navigation-icons.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import { ensureSignin, iAmAdmin, iAmModerator } from '@/i.js';
+import { globalEvents, useGlobalEvent } from '@/events.js';
+import { rolesCache } from '@/cache.js';
+import RoleMembershipDialog from './admin/roles.membership-dialog.vue';
+import { DI } from '@/di.js';
+import { canChangeSuspension, canDeleteAccount, canEditRoleMembers, isSystemAccount, useAdminAccountActions, useHasEditableRoles } from '@/composables/use-admin-account-actions.js';
 import MkPagination from '@/components/MkPagination.vue';
 import MkPaginationBar from '@/components/MkPaginationBar.vue';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
 import '@/styles/table.scss';
-import '@/styles/admin.scss';
+import '@/admin/styles/index.scss';
 
 const $i = ensureSignin();
 
@@ -298,7 +306,46 @@ const ips = ref(result.ips);
 const moderator = ref(info.value.isModerator);
 const silenced = ref(info.value.isSilenced);
 const suspended = ref(info.value.isSuspended);
-const isSystem = ref(user.value.host == null && user.value.username.includes('.'));
+const isSystem = computed(() => isSystemAccount(user.value));
+const { busy: accountBusy, changeAccount } = useAdminAccountActions();
+const deleting = ref(false);
+const roleBusy = ref(false);
+const refreshingRoles = ref(false);
+const hasEditableRoles = useHasEditableRoles();
+const rolesOpen = ref(false);
+const roleTrigger = ref<HTMLElement | null>(null);
+
+function openRoles(event: MouseEvent) {
+	roleTrigger.value = event.currentTarget as HTMLElement;
+	rolesOpen.value = true;
+}
+
+const pageActive = inject(DI.pageActive, ref(true));
+let disposed = false;
+onScopeDispose(() => { disposed = true; });
+
+function rolePageActive() {
+	return !disposed && pageActive.value && tab.value === 'roles';
+}
+
+watch([pageActive, tab], () => {
+	if (!rolePageActive()) rolesOpen.value = false;
+});
+useGlobalEvent('adminAccountUpdated', (userId, action) => {
+	if (userId !== user.value.id) return;
+	if (action === 'delete') deleting.value = true;
+	else {
+		user.value.isSuspended = action === 'suspend';
+		suspended.value = user.value.isSuspended;
+	}
+});
+useGlobalEvent('userRolesUpdated', userId => {
+	if (userId !== user.value.id) return;
+	refreshingRoles.value = true;
+	void refreshUser().catch(error => {
+		if (!isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
+	}).finally(() => { refreshingRoles.value = false; });
+});
 const moderationNote = ref(info.value.moderationNote ?? '');
 const filesPaginator = markRaw(new PagedPaginator('admin/drive/files', {
 	computedParams: computed(() => ({
@@ -327,6 +374,7 @@ const roleRows = computed(() => {
 	const assignments = new Map(info.value.roleAssigns.map(assignment => [assignment.roleId, assignment]));
 	return info.value.roles.map(role => ({ role, assignment: assignments.get(role.id) }));
 });
+const hasRoleActions = computed(() => !deleting.value && info.value.roles.some(canEditRoleMembers));
 
 function _fetch_() {
 	return Promise.all([misskeyApi('users/show', {
@@ -355,12 +403,12 @@ async function refreshUser() {
 	moderator.value = info.value.isModerator;
 	silenced.value = info.value.isSilenced;
 	suspended.value = info.value.isSuspended;
-	isSystem.value = user.value.host == null && user.value.username.includes('.');
 	moderationNote.value = info.value.moderationNote ?? '';
 }
 
 async function resetPassword() {
 	const confirm = await os.confirm({
+		admin: true,
 		type: 'warning',
 		text: i18n.ts.resetPasswordConfirm,
 	});
@@ -371,6 +419,7 @@ async function resetPassword() {
 			userId: user.value.id,
 		});
 		os.alert({
+			admin: true,
 			type: 'success',
 			text: i18n.tsx.newPasswordIs({ password }),
 		});
@@ -379,6 +428,7 @@ async function resetPassword() {
 
 async function unsetMfa() {
 	const confirm = await os.confirm({
+		admin: true,
 		type: 'warning',
 		text: i18n.ts.unsetMfaConfirm,
 	});
@@ -392,28 +442,9 @@ async function unsetMfa() {
 	}
 }
 
-async function toggleSuspend(v: boolean) {
-	const confirm = await os.confirm({
-		type: 'warning',
-		text: v ? i18n.ts.suspendConfirm : i18n.ts.unsuspendConfirm,
-	});
-	if (confirm.canceled) {
-		suspended.value = !v;
-	} else {
-		// 开关成功不提示；失败时提示并还原开关
-		try {
-			await misskeyApi(v ? 'admin/suspend-user' : 'admin/unsuspend-user', { userId: user.value.id });
-		} catch (error) {
-			suspended.value = !v;
-			if (!isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
-			return;
-		}
-		await refreshUser();
-	}
-}
-
 async function unsetUserAvatar() {
 	const confirm = await os.confirm({
+		admin: true,
 		type: 'warning',
 		text: i18n.ts.unsetUserAvatarConfirm,
 	});
@@ -430,6 +461,7 @@ async function unsetUserAvatar() {
 
 async function unsetUserBanner() {
 	const confirm = await os.confirm({
+		admin: true,
 		type: 'warning',
 		text: i18n.ts.unsetUserBannerConfirm,
 	});
@@ -444,80 +476,21 @@ async function unsetUserBanner() {
 	refreshUser();
 }
 
-async function deleteAccount() {
-	const confirm = await os.confirm({
-		type: 'warning',
-		text: i18n.ts.deleteAccountConfirm,
-	});
-	if (confirm.canceled) return;
-
-	const typed = await os.inputText({
-		text: i18n.tsx.typeToConfirm({ x: user.value?.username }),
-	});
-	if (typed.canceled) return;
-
-	if (typed.result === user.value?.username) {
-		await os.apiWithDialog('admin/delete-account', {
-			userId: user.value.id,
-		});
-		os.toast(i18n.ts._accountDelete.started, 'success');
-	} else {
-		os.alert({
-			type: 'error',
-			text: i18n.ts._adminUser.confirmationMismatch,
-		});
+async function unassignRole(role: typeof info.value.roles[number]) {
+	if (roleBusy.value || refreshingRoles.value || deleting.value || !canEditRoleMembers(role)) return;
+	roleBusy.value = true;
+	try {
+		const { canceled } = await os.confirm({ admin: true, type: 'warning', title: i18n.ts.unassign, text: `@${acct(user.value)} · ${role.name}`, okText: i18n.ts.unassign });
+		if (canceled || deleting.value || !rolePageActive()) return;
+		await os.apiWithDialog('admin/roles/unassign', { roleId: role.id, userId: user.value.id });
+		rolesCache.delete();
+		globalEvents.emit('userRolesUpdated', user.value.id);
+		os.toast(i18n.ts.removed, 'success');
+	} catch {
+		// apiWithDialog reports write failures.
+	} finally {
+		roleBusy.value = false;
 	}
-}
-
-async function assignRole() {
-	const roles = await misskeyApi('admin/roles/list').then(it => it.filter(r => r.target === 'manual'));
-
-	const { canceled, result: roleId } = await os.select({
-		title: i18n.ts._role.chooseRoleToAssign,
-		items: roles.map(r => ({ label: r.name, value: r.id })),
-	});
-	if (canceled || roleId == null) return;
-
-	const { canceled: canceled2, result: period } = await os.select({
-		title: i18n.ts.period + ': ' + roles.find(r => r.id === roleId)!.name,
-		items: [{
-			value: 'indefinitely', label: i18n.ts.indefinitely,
-		}, {
-			value: 'oneHour', label: i18n.ts.oneHour,
-		}, {
-			value: 'oneDay', label: i18n.ts.oneDay,
-		}, {
-			value: 'oneWeek', label: i18n.ts.oneWeek,
-		}, {
-			value: 'oneMonth', label: i18n.ts.oneMonth,
-		}],
-		default: 'indefinitely',
-	});
-	if (canceled2) return;
-
-	const expiresAt = period === 'indefinitely' ? null
-		: period === 'oneHour' ? Date.now() + (1000 * 60 * 60)
-		: period === 'oneDay' ? Date.now() + (1000 * 60 * 60 * 24)
-		: period === 'oneWeek' ? Date.now() + (1000 * 60 * 60 * 24 * 7)
-		: period === 'oneMonth' ? Date.now() + (1000 * 60 * 60 * 24 * 30)
-		: null;
-
-	await os.apiWithDialog('admin/roles/assign', { roleId, userId: user.value.id, expiresAt });
-	os.toast(i18n.ts.added, 'success');
-	refreshUser();
-}
-
-async function unassignRole(role: typeof info.value.roles[number], ev: PointerEvent) {
-	os.popupMenu([{
-		text: i18n.ts.unassign,
-		icon: 'ti ti-x',
-		danger: true,
-		action: async () => {
-			await os.apiWithDialog('admin/roles/unassign', { roleId: role.id, userId: user.value.id });
-			os.toast(i18n.ts.removed, 'success');
-			refreshUser();
-		},
-	}], ev.currentTarget ?? ev.target);
 }
 
 async function createAnnouncement() {
@@ -526,7 +499,7 @@ async function createAnnouncement() {
 	}, {
 		done: () => announcementsPaginator.reload(),
 		closed: () => dispose(),
-	});
+	}, undefined, { admin: true });
 }
 
 async function editAnnouncement(announcement: Misskey.entities.AdminAnnouncementsListResponse['items'][number]) {
@@ -536,10 +509,8 @@ async function editAnnouncement(announcement: Misskey.entities.AdminAnnouncement
 	}, {
 		done: () => announcementsPaginator.reload(),
 		closed: () => dispose(),
-	});
+	}, undefined, { admin: true });
 }
-
-const headerActions = computed(() => []);
 
 const headerTabs = computed(() => isSystem.value ? [{
 	key: 'overview',
@@ -575,8 +546,11 @@ const headerTabs = computed(() => isSystem.value ? [{
 	icon: 'ti ti-code',
 }]);
 
+if (!headerTabs.value.some(item => item.key === tab.value)) tab.value = 'overview';
+
 definePage(() => ({
 	title: user.value ? acct(user.value) : i18n.ts.userInfo,
+	documentTitle: user.value ? acct(user.value) : null,
 	icon: 'ti ti-user-exclamation',
 }));
 </script>

@@ -163,6 +163,7 @@ type NoteStreamEventTypes = {
 		userId: MiNote['userId'];
 		visibility: MiNote['visibility'];
 		visibleUserIds: MiNote['visibleUserIds'];
+		channelId: MiNote['channelId'];
 		body: NoteEventTypes[key];
 	};
 };
@@ -442,6 +443,7 @@ export class GlobalEventService {
 			userId: note.userId,
 			visibility: note.visibility,
 			visibleUserIds: note.visibleUserIds,
+			channelId: note.channelId,
 			body: value,
 		});
 	}

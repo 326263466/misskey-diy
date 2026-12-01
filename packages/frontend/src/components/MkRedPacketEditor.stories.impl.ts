@@ -16,7 +16,7 @@ export const Default = {
 		};
 	},
 	args: {
-		modelValue: { kind: 'group', audience: 'public' as const, recipientIds: [], coverId: 'classic', mode: 'random', totalCoins: 100, count: 5, message: '', expiresInHours: 24, requestId: '019a029d-4800-7000-8000-000000000001' },
+		modelValue: { kind: 'group', audience: 'public' as const, recipientIds: [], coverId: 'classic', mode: 'random', totalCoins: 100, count: 5, message: '', requestId: '019a029d-4800-7000-8000-000000000001' },
 		balance: 500,
 	},
 	parameters: { layout: 'padded' },

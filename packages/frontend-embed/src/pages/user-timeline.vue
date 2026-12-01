@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<a :href="url" :class="$style.instanceIconLink" target="_blank" rel="noopener noreferrer">
 					<img
 						:class="$style.instanceIcon"
-						:src="serverMetadata.iconUrl || '/favicon.ico'"
+						:src="instanceIconUrl"
 					/>
 				</a>
 			</div>
@@ -47,6 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { ref, computed, inject, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { url, instanceName } from '@@/js/config.js';
+import { resolveInstanceIconUrl } from '@@/js/instance-branding.js';
 import { defaultEmbedParams } from '@@/js/embed-page.js';
 import { scrollToTop } from '@@/js/scroll.js';
 import { isLink } from '@@/js/is-link.js';
@@ -54,7 +55,7 @@ import type { Paging } from '@/components/EmPagination.vue';
 import EmNotes from '@/components/EmNotes.vue';
 import EmAvatar from '@/components/EmAvatar.vue';
 import EmUserName from '@/components/EmUserName.vue';
-import I18n from '@/components/I18n.vue';
+import I18n from '@@/components/I18n.vue';
 import XNotFound from '@/pages/not-found.vue';
 import EmTimelineContainer from '@/components/EmTimelineContainer.vue';
 import { misskeyApi } from '@/misskey-api.js';
@@ -69,6 +70,7 @@ const props = defineProps<{
 const embedParams = inject(DI.embedParams, defaultEmbedParams);
 
 const serverMetadata = inject(DI.serverMetadata)!;
+const instanceIconUrl = computed(() => resolveInstanceIconUrl(serverMetadata.iconUrl));
 
 const serverContext = inject(DI.serverContext)!;
 

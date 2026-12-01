@@ -203,7 +203,6 @@ async function deleteDraft(draft: Misskey.entities.NoteDraft) {
 
 	// 失败提示由 apiWithDialog 处理
 	os.apiWithDialog('notes/drafts/delete', { draftId: draft.id }).then(() => {
-		os.toast(i18n.ts.deleteSucceeded, 'success');
 		paginator.reload();
 	}, () => {});
 }
@@ -215,7 +214,6 @@ async function cancelSchedule(draft: Misskey.entities.NoteDraft) {
 		isActuallyScheduled: false,
 		scheduledAt: null,
 	}).then(() => {
-		os.toast(i18n.ts.canceledDone, 'success');
 		paginator.reload();
 	}, () => {});
 }

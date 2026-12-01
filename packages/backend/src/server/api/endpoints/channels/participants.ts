@@ -13,6 +13,7 @@ import { ChannelEntityService } from '@/core/entities/ChannelEntityService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../error.js';
+import { channelMembershipRequired, getParticipatingChannelIds } from '@/misc/channel-membership.js';
 
 export const meta = {
 	tags: ['channels', 'users'],
@@ -37,6 +38,7 @@ export const meta = {
 	}),
 
 	errors: {
+		channelMembershipRequired: { ...channelMembershipRequired, id: 'a383391e-459b-433b-a794-5b827ecab25a' },
 		noSuchChannel: {
 			message: 'No such channel.',
 			code: 'NO_SUCH_CHANNEL',
@@ -72,7 +74,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchChannel);
 			}
 
-			// 频道帖子总是公开的，这里只列出发帖人，不涉及关注关系。
+			if (channel.listingType !== 'free' && !(await getParticipatingChannelIds(this.channelsRepository.manager, [channel], me?.id)).has(channel.id)) throw new ApiError(meta.errors.channelMembershipRequired);
 			// 按最近一次发帖排序，与“最近参与”一致；删帖后按剩余帖子重新计算。
 			const query = this.channelEntityService.makeParticipantsQuery(channel.id);
 			const count = await query.clone().select('COUNT(DISTINCT note.userId)', 'total').getRawOne<{ total: string }>();

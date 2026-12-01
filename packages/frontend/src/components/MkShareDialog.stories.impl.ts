@@ -13,9 +13,9 @@ export const Default = {
 		return {
 			components: { MkShareDialog },
 			setup() {
-				return { args, closed: action('closed') };
+				return { args, closed: action('closed'), shareWithNote: action('shareWithNote'), embed: action('embed') };
 			},
-			template: '<MkShareDialog v-bind="args" @closed="closed"/>',
+			template: '<MkShareDialog v-bind="args" @closed="closed" @shareWithNote="shareWithNote" @embed="embed"/>',
 		};
 	},
 	args: {
@@ -36,7 +36,7 @@ export const LongContent = {
 	args: {
 		...Default.args,
 		title: 'とても長い名前のユーザーが共有するノートのタイトル'.repeat(8),
-		text: 'たくさんの内容があるノートでも、共有画面ではコンパクトなプレビューにまとめます。\n'.repeat(20),
+		text: '長い内容でも、共有するデータは各サービスに渡します。\n'.repeat(20),
 		url: `https://example.com/notes/example-note?ref=${'long-link-'.repeat(30)}`,
 	},
 } satisfies StoryObj<typeof MkShareDialog>;
@@ -44,4 +44,9 @@ export const LongContent = {
 export const WithoutDescription = {
 	...Default,
 	args: { ...Default.args, text: undefined },
+} satisfies StoryObj<typeof MkShareDialog>;
+
+export const WithActions = {
+	...Default,
+	args: { ...Default.args, canShareWithNote: true, canEmbed: true },
 } satisfies StoryObj<typeof MkShareDialog>;

@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<div :class="$style.noteHeaderInfo">
 						<a :href="url" :class="$style.noteHeaderInstanceIconLink" target="_blank" rel="noopener noreferrer">
-							<img :src="serverMetadata.iconUrl || '/favicon.ico'" alt="" :class="$style.noteHeaderInstanceIcon"/>
+							<img :src="instanceIconUrl" alt="" :class="$style.noteHeaderInstanceIcon"/>
 						</a>
 					</div>
 				</div>
@@ -93,7 +93,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</span>
 				<span v-if="appearNote.localOnly" style="display: inline-block; margin-right: 0.5em;" :title="i18n.ts._visibility['disableFederation']"><i class="ti ti-rocket-off"></i></span>
 				<EmA :to="notePage(appearNote)">
-					<EmTime :time="appearNote.createdAt" mode="detail" colored/>
+					<EmTime :time="appearNote.createdAt" mode="absolute" precision="minute" colored/>
 				</EmA>
 			</div>
 			<EmReactionsViewer v-if="appearNote.reactionAcceptance !== 'likeOnly'" ref="reactionsViewer" :note="appearNote"/>
@@ -121,7 +121,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, inject, ref } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
-import I18n from '@/components/I18n.vue';
+import I18n from '@@/components/I18n.vue';
 import EmMediaList from '@/components/EmMediaList.vue';
 import EmNoteSub from '@/components/EmNoteSub.vue';
 import EmNoteSimple from '@/components/EmNoteSimple.vue';
@@ -139,6 +139,7 @@ import { i18n } from '@/i18n.js';
 import { DI } from '@/di.js';
 import { shouldCollapsed } from '@@/js/collapsed.js';
 import { url } from '@@/js/config.js';
+import { resolveInstanceIconUrl } from '@@/js/instance-branding.js';
 import EmMfm from '@/components/EmMfm.js';
 
 const props = defineProps<{
@@ -146,6 +147,7 @@ const props = defineProps<{
 }>();
 
 const serverMetadata = inject(DI.serverMetadata)!;
+const instanceIconUrl = computed(() => resolveInstanceIconUrl(serverMetadata.iconUrl));
 
 const inChannel = inject('inChannel', null);
 

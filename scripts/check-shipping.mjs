@@ -13,6 +13,7 @@
  * 使い方:
  *   node scripts/check-shipping.mjs
  *   node scripts/check-shipping.mjs --base <ref>
+ *   node scripts/check-shipping.mjs --allow-translation-edits
  *
  * 終了コード:
  *   0 = 全検査に合格 (lint 対象なしの SKIPPED を含む)
@@ -21,7 +22,8 @@
  */
 
 import { statSync } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { execaSync } from 'execa';
 
 import { DEFAULT_INTEGRATION_REFS, findClosestMergeBase, gitLines, gitMergeBase, gitPaths } from './lib/git.mjs';
@@ -29,10 +31,11 @@ import { DEFAULT_INTEGRATION_REFS, findClosestMergeBase, gitLines, gitMergeBase,
 const LINT_TARGETS = [
 	{ root: 'packages/backend', pattern: /^packages\/backend\/(src|test-federation)\/.*\.ts$/ },
 	{ root: 'packages/frontend', pattern: /^packages\/frontend\/src\/.*\.(ts|vue)$/ },
+	{ root: 'packages/frontend-shared', pattern: /^packages\/frontend-shared\/.*\.(js|jsx|ts|tsx|vue)$/ },
 	{ root: 'packages/frontend-embed', pattern: /^packages\/frontend-embed\/src\/.*\.(ts|vue)$/ },
 	{ root: 'packages/icons-subsetter', pattern: /^packages\/icons-subsetter\/src\/.*\.ts$/ },
 	{ root: 'packages/sw', pattern: /^packages\/sw\/src\/.*\.ts$/ },
-	...['frontend-shared', 'frontend-builder', 'i18n', 'misskey-js', 'misskey-bubble-game', 'misskey-reversi'].map((name) => ({
+	...['frontend-builder', 'i18n', 'misskey-js', 'misskey-bubble-game', 'misskey-reversi'].map((name) => ({
 		root: `packages/${name}`,
 		pattern: new RegExp(`^packages/${name}/.*\\.(js|jsx|ts|tsx)$`),
 	})),
@@ -142,7 +145,10 @@ function runChangedFileLint(changedFiles, repoRoot) {
 
 			ran = true;
 			console.log(`Lint: ${target.root} (${files.length} files)`);
-			const current = normalizeStatus(runCommand('pnpm', ['exec', 'eslint', '--quiet', '--', ...files], join(repoRoot, target.root)));
+			const cwd = join(repoRoot, target.root);
+			const resolver = createRequire(join(cwd, 'package.json'));
+			const cli = join(dirname(resolver.resolve('eslint/package.json')), 'bin', 'eslint.js');
+			const current = normalizeStatus(runCommand(process.execPath, [cli, '--quiet', '--', ...files], cwd));
 			if (current > status) status = current;
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
@@ -184,20 +190,28 @@ function runSpdx(base, repoRoot) {
 }
 
 /**
- * 按 AGENTS.md 检查语言文件，只允许手动修改 ja-JP.yml。
+ * 本分支以简中为源；多语言 YAML 修改需要用户明确授权并验证语言包。
  *
  * @param {string[]} changedFiles
- * @returns {0 | 1}
+ * @param {boolean} allowTranslationEdits
+ * @param {string} repoRoot
+ * @returns {0 | 1 | 2}
  */
-function runLocaleSafety(changedFiles) {
+function runLocaleSafety(changedFiles, allowTranslationEdits, repoRoot) {
 	const badLocales = changedFiles.filter((file) => (
 		file.startsWith('locales/') &&
 		file.endsWith('.yml') &&
-		file !== 'locales/ja-JP.yml'
+		file !== 'locales/zh-CN.yml'
 	));
 	if (badLocales.length === 0) {
 		console.log('Locale safety: PASS');
 		return 0;
+	}
+	if (allowTranslationEdits) {
+		console.log(`Locale safety: authorized translation edits (${badLocales.length} files); building and verifying runtime languages.`);
+		const buildStatus = normalizeStatus(runCommand('pnpm', ['--filter', 'i18n', 'build'], repoRoot));
+		if (buildStatus !== 0) return buildStatus;
+		return normalizeStatus(runCommand('pnpm', ['--filter', 'i18n', 'verify'], repoRoot));
 	}
 	for (const file of badLocales) console.error(`forbidden locale change: ${file}`);
 	return 1;
@@ -207,12 +221,23 @@ function runLocaleSafety(changedFiles) {
  * CLI 引数または環境変数から基準 ref を取り出す。
  *
  * @param {string[]} args
- * @returns {string | null | undefined}
+ * @returns {{ baseRef: string | null, allowTranslationEdits: boolean } | undefined}
  */
 function parseBaseRef(args) {
-	if (args.length === 0) return process.env.MISSKEY_BASE_REF || null;
-	if (args.length === 2 && args[0] === '--base' && args[1] !== '' && !args[1].startsWith('--')) return args[1];
-	return undefined;
+	let baseRef = process.env.MISSKEY_BASE_REF || null;
+	let allowTranslationEdits = false;
+	let hasBase = false;
+	for (let i = 0; i < args.length; i++) {
+		if (args[i] === '--allow-translation-edits' && !allowTranslationEdits) {
+			allowTranslationEdits = true;
+		} else if (args[i] === '--base' && !hasBase && args[i + 1] && !args[i + 1].startsWith('--')) {
+			baseRef = args[++i];
+			hasBase = true;
+		} else {
+			return undefined;
+		}
+	}
+	return { baseRef, allowTranslationEdits };
 }
 
 /**
@@ -221,9 +246,9 @@ function parseBaseRef(args) {
  * @returns {number}
  */
 function main() {
-	const baseRef = parseBaseRef(process.argv.slice(2));
-	if (baseRef === undefined) {
-		console.error('usage: node scripts/check-shipping.mjs [--base <ref>]');
+	const options = parseBaseRef(process.argv.slice(2));
+	if (options === undefined) {
+		console.error('usage: node scripts/check-shipping.mjs [--base <ref>] [--allow-translation-edits]');
 		return 2;
 	}
 
@@ -232,19 +257,19 @@ function main() {
 		if (repoRoot === undefined) throw new OperationalError('git リポジトリの外で実行された');
 		process.chdir(repoRoot);
 
-		const base = resolveMergeBase(baseRef);
+		const base = resolveMergeBase(options.baseRef);
 		const changedFiles = listChangedFiles(base);
 		const lint = runChangedFileLint(changedFiles, repoRoot);
 		const spdxStatus = runSpdx(base, repoRoot);
-		const localeStatus = runLocaleSafety(changedFiles);
+		const localeStatus = runLocaleSafety(changedFiles, options.allowTranslationEdits, repoRoot);
 
 		console.log('');
 		console.log('Shipping checks:');
 		console.log(`Lint:          ${lint.summary}`);
 		console.log(`SPDX:          ${spdxStatus === 0 ? 'PASS' : spdxStatus === 1 ? 'FAIL' : 'ERROR'}`);
-		console.log(`Locale safety: ${localeStatus === 0 ? 'PASS' : 'FAIL'}`);
+		console.log(`Locale safety: ${localeStatus === 0 ? 'PASS' : localeStatus === 1 ? 'FAIL' : 'ERROR'}`);
 
-		if (lint.status === 2 || spdxStatus === 2) return 2;
+		if (lint.status === 2 || spdxStatus === 2 || localeStatus === 2) return 2;
 		if (lint.status === 1 || spdxStatus === 1 || localeStatus === 1) return 1;
 		return 0;
 	} catch (error) {

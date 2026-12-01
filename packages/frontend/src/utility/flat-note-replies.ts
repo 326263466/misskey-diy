@@ -65,6 +65,7 @@ export function createFlatNoteRepliesLoader<T>(
 export interface CommentPaginator<T> extends Omit<IPagedPaginator<T>, 'loadMoreError'> {
 	hasMore: Ref<boolean>;
 	hasPrevious: Ref<boolean>;
+	remainingCount: Ref<number | null>;
 	loadMore(): Promise<void>;
 	loadPrevious(): Promise<void>;
 	collapse(): Promise<void>;
@@ -100,6 +101,7 @@ export function createCommentPaginator<T extends { id: string }>(
 		error: ref(false),
 		hasMore: ref(true),
 		hasPrevious: ref(false),
+		remainingCount: ref<number | null>(null),
 		reload: () => load(options.append === false ? paginator.page.value : 1, 'replace'),
 		reset() {
 			paginator.invalidate();
@@ -107,6 +109,7 @@ export function createCommentPaginator<T extends { id: string }>(
 			paginator.total.value = null;
 			paginator.hasMore.value = true;
 			paginator.hasPrevious.value = false;
+			paginator.remainingCount.value = null;
 			pages.clear();
 			visiblePages.clear();
 			nextPage = 1;
@@ -173,6 +176,11 @@ export function createCommentPaginator<T extends { id: string }>(
 		while (visiblePages.has(nextPage)) nextPage++;
 		paginator.hasPrevious.value = first > 1;
 		paginator.hasMore.value = nextPage <= pageCount;
+		// 按服务器页范围统计尚未展开的回复，不把前方旧页、过滤或去重的条目算作剩余。
+		const total = paginator.total.value ?? 0;
+		const pageSize = paginator.pageSize.value;
+		const visibleCount = numbers.reduce((count, number) => count + Math.min(pageSize, Math.max(0, total - (number - 1) * pageSize)), 0);
+		paginator.remainingCount.value = Math.max(0, total - (first - 1) * pageSize - visibleCount);
 	}
 
 	function load(page: number, mode: LoadMode, anchorId?: string, signal?: AbortSignal): Promise<void> {

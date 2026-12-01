@@ -15,36 +15,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="_gaps">
 				<div class="_adminPanel">
 					<MkPaginationBar v-slot="{ items }" :items="relays" inPageFooter>
-						<div class="_adminTableContainer">
-							<table class="_adminTable">
-								<thead>
-									<tr>
-										<th scope="col">{{ i18n.ts.inboxUrl }}</th>
-										<th scope="col">{{ i18n.ts.state }}</th>
-										<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
-									</tr>
-								</thead>
-								<tbody>
-									<tr v-if="relays.length === 0">
-										<td colspan="3" class="_adminTableEmpty"><MkResult type="empty"/></td>
-									</tr>
-									<tr v-for="relay in items" :key="relay.inbox">
-										<td class="_adminTableMain"><span class="_adminTableText _monospace _selectable" :title="relay.inbox">{{ relay.inbox }}</span></td>
-										<td>
-											<span class="_adminTableStatus" :style="{ '--admin-statusColor': relay.status === 'accepted' ? 'var(--MI_THEME-success)' : relay.status === 'rejected' ? 'var(--MI_THEME-error)' : 'var(--MI_THEME-fgTransparentWeak)' }">
-												<i v-if="relay.status === 'accepted'" class="ti ti-check" aria-hidden="true"></i>
-												<i v-else-if="relay.status === 'rejected'" class="ti ti-ban" aria-hidden="true"></i>
-												<i v-else class="ti ti-clock" aria-hidden="true"></i>
-												{{ i18n.ts._relayStatus[relay.status] }}
-											</span>
-										</td>
-										<td class="_adminTableActions">
-											<button type="button" class="_button _textButton" style="color: var(--MI_THEME-error)" @click="remove(relay.inbox)"> {{ i18n.ts.remove }}</button>
-										</td>
-									</tr>
-								</tbody>
-							</table>
-						</div>
+						<MkAdminTable :columns="tableColumns" :empty="relays.length === 0">
+							<tr v-for="relay in items" :key="relay.inbox">
+								<td class="_adminTableMain"><span class="_adminTableText _monospace _selectable">{{ relay.inbox }}</span></td>
+								<td>
+									<MkStatusTag :type="relay.status === 'accepted' ? 'success' : relay.status === 'rejected' ? 'danger' : 'info'">
+										<i v-if="relay.status === 'accepted'" class="ti ti-check" aria-hidden="true"></i>
+										<i v-else-if="relay.status === 'rejected'" class="ti ti-ban" aria-hidden="true"></i>
+										<i v-else class="ti ti-clock" aria-hidden="true"></i>
+										{{ i18n.ts._relayStatus[relay.status] }}
+									</MkStatusTag>
+								</td>
+								<td class="_adminTableActions">
+									<button type="button" class="_button _textButton" style="color: var(--MI_THEME-error)" :disabled="removing.has(relay.inbox)" @click="remove(relay.inbox)"> {{ i18n.ts.remove }}</button>
+								</td>
+							</tr>
+						</MkAdminTable>
 					</MkPaginationBar>
 				</div>
 			</div>
@@ -54,7 +40,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import MkStatusTag from '@/components/MkStatusTag.vue';
+import MkAdminTable from '@/components/MkAdminTable.vue';
+import { ref, onScopeDispose } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkPaginationBar from '@/components/MkPaginationBar.vue';
@@ -63,10 +51,17 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 
+const tableColumns = [
+	{ label: i18n.ts.inboxUrl },
+	{ label: i18n.ts.state },
+	{ label: i18n.ts.operations, labelClassName: '_adminTableActions' },
+];
+
 const relays = ref<Misskey.entities.AdminRelaysListResponse>([]);
 
 async function addRelay() {
 	const { canceled, result: inbox } = await os.inputText({
+		admin: true,
 		title: i18n.ts.addRelay,
 		type: 'url',
 		placeholder: i18n.ts.inboxUrl,
@@ -76,19 +71,25 @@ async function addRelay() {
 	os.apiWithDialog('admin/relays/add', {
 		inbox,
 	}).then(() => {
-		os.toast(i18n.ts.added, 'success');
 		refresh();
 	}, () => {});
 }
 
-function remove(inbox: string) {
-	// 失败提示由 apiWithDialog 处理
-	os.apiWithDialog('admin/relays/remove', {
-		inbox,
-	}).then(() => {
-		os.toast(i18n.ts.removed, 'success');
+const removing = ref(new Set<string>());
+let disposed = false;
+onScopeDispose(() => { disposed = true; });
+
+async function remove(inbox: string) {
+	if (removing.value.has(inbox)) return;
+	removing.value.add(inbox);
+	try {
+		const { canceled } = await os.confirm({ admin: true, type: 'warning', title: i18n.ts.remove, text: inbox, okText: i18n.ts.remove });
+		if (canceled || disposed) return;
+		await os.apiWithDialog('admin/relays/remove', { inbox });
 		refresh();
-	}, () => {});
+	} catch { /* apiWithDialog 显示错误。 */ } finally {
+		removing.value.delete(inbox);
+	}
 }
 
 function refresh() {

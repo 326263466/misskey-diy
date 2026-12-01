@@ -50,6 +50,7 @@ import MkModal from './MkModal.vue';
 import MkMenu from './MkMenu.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { MenuAlign, MenuSide } from '@/utility/menu-position.js';
+import { usePopupMenuAnchor } from '@/composables/use-popup-menu-anchor.js';
 
 const props = defineProps<{
 	items: MenuItem[];
@@ -79,6 +80,8 @@ const modal = useTemplateRef('modal');
 const menu = useTemplateRef('menu');
 const manualShowing = ref(true);
 const hiding = ref(false);
+
+usePopupMenuAnchor(() => props.anchorElement);
 
 function getContentHeight() {
 	return menu.value?.getContentHeight?.();

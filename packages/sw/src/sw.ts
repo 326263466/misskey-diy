@@ -3,14 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { get, set } from 'idb-keyval';
-import { formatPageTitle } from 'i18n/const';
+import { get } from 'idb-keyval';
 import * as Misskey from 'misskey-js';
 import refreshIcon from '@@/icons/refresh.svg';
+import fishingScene from './offline-fishing.webp';
 import { FETCH_TIMEOUT_MS } from '@/const.js';
 import type { PushNotificationDataMap } from '@/types.js';
-import type { I18n } from '@@/js/i18n.js';
-import type { Locale } from 'i18n';
 import { createEmptyNotification, createNotification } from '@/scripts/create-notification.js';
 import { swLang } from '@/scripts/lang.js';
 import * as swos from '@/scripts/operations.js';
@@ -24,7 +22,7 @@ async function respondToNavigation(request: Request): Promise<Response> {
 	try {
 		const response = await fetch(request, { signal: controller.signal });
 
-		if (response?.status && response.status < 500) return response;
+		if (response?.status && (response.status < 500 || response.headers.get('X-Misskey-Error-Page') === '1')) return response;
 		if (response?.type === 'opaqueredirect') return response;
 	} catch (error) {
 		if (_DEV_) {
@@ -45,19 +43,9 @@ async function respondToNavigation(request: Request): Promise<Response> {
 }
 
 async function offlineContentHTML() {
-	let i18n: Partial<I18n<Locale>>;
-	try {
-		i18n = await (swLang.i18n ?? await swLang.fetchLocale()) as Partial<I18n<Locale>>;
-	} catch {
-		i18n = {};
-	}
-
-	const messages = {
-		title: i18n.ts?._offlineScreen.title ?? 'Connection unavailable',
-		header: i18n.ts?._offlineScreen.header ?? 'Unable to connect to the server',
-		description: i18n.ts?._offlineScreen.description ?? '',
-		reload: i18n.ts?.reload ?? 'Reload',
-	};
+	const lang = await swLang.lang;
+	const messages = _OFFLINE_MESSAGES_[lang];
+	const offline = globalThis.navigator.onLine === false;
 	const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character => ({
 		'&': '&amp;',
 		'<': '&lt;',
@@ -65,294 +53,151 @@ async function offlineContentHTML() {
 		'"': '&quot;',
 		"'": '&#39;',
 	}[character] ?? character));
-	const descriptionMarkup = messages.description.length > 0
-		? `<p class="description">${escapeHtml(messages.description)}</p>`
-		: '';
-	const pageLang = await swLang.lang.catch(() => 'zh-CN');
-	const siteName = await get<string>('siteName').catch(() => undefined);
 
 	return `<!DOCTYPE html>
-<html lang="${escapeHtml(pageLang)}">
+<html lang="${escapeHtml(lang)}" dir="auto">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f2f3f5">
-<title>${escapeHtml(formatPageTitle(messages.title, siteName || location.host))}</title>
+<meta name="color-scheme" content="light dark">
+<title data-offline="${escapeHtml(messages.offlineTab)}" data-unavailable="${escapeHtml(messages.unavailableTab)}">${escapeHtml(offline ? messages.offlineTab : messages.unavailableTab)}</title>
 <style>
-:root {
-	color-scheme: light;
-	--background: #f3f8fc;
-	--silver: #c9dce9;
-	--foreground: #10243e;
-	--muted: #526b83;
-	--accent: #145fe6;
-	--cyan: #35c8e8;
-	--ease: cubic-bezier(.22, 1, .36, 1);
-}
+${_DOCUMENT_THEME_.styles}
 * { box-sizing: border-box; }
-html {
-	min-width: 320px;
-	background: var(--background);
-}
 body {
-	position: relative;
-	margin: 0;
-	min-height: 100vh;
-	min-height: 100svh;
-	overflow-x: hidden;
-	background:
-		radial-gradient(ellipse at 85% 8%, rgba(84, 174, 242, .12), transparent 52%),
-		linear-gradient(135deg, #fcfdff, var(--background) 56%, var(--silver));
-	color: var(--foreground);
-	font-family: "Avenir Next", "Aptos", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-	line-height: 1.6;
-	-webkit-font-smoothing: antialiased;
-}
-.page::before {
-	content: "";
-	position: fixed;
-	z-index: 0;
-	inset: 0;
-	pointer-events: none;
-	background:
-		linear-gradient(0deg, rgba(244, 249, 253, .66), transparent 18%),
-		linear-gradient(120deg, rgba(244, 249, 253, .96) 12%, rgba(244, 249, 253, .7) 34%, transparent 66%);
-}
-.page {
-	position: relative;
-	z-index: 1;
-	isolation: isolate;
-	width: 100%;
-	min-height: 100vh;
-	min-height: 100svh;
-	padding: 48px clamp(28px, 8vw, 120px) 0;
 	display: grid;
-	grid-template-rows: minmax(min-content, 1fr) auto;
-}
-.content {
-	position: relative;
-	align-self: center;
-	justify-self: center;
-	width: min(1040px, 100%);
-	margin: -10svh 0 0;
-	padding: 40px 0 64px;
-	text-align: left;
-}
-.signal {
-	/* 固定曲面边界，光谱单独平移，避免大面积背景逐帧重绘。 */
-	position: fixed;
-	z-index: -1;
-	left: -10vw;
-	top: 52svh;
-	width: 130vw;
-	height: max(88svh, 50vw);
-	overflow: hidden;
-	border-radius: 50% 50% 0 0 / 31svh 31svh 0 0;
-	background: var(--silver);
-	transform: rotate(-11deg);
-	pointer-events: none;
-}
-.signal::before,
-.signal::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-}
-.signal::before {
-	right: -960px;
-	background: linear-gradient(90deg, var(--silver), #e6f1f8 13%, #4a8cf0 26%, var(--accent) 39%, #319edc 49%, #b6d3e6 64%, #f2faff 73%, var(--cyan) 78%, #afeaf5 82%, #e6f1f8 86%, var(--silver)) 0 0 / 960px 100% repeat-x;
-	will-change: transform;
-	animation: light-flow 24s linear infinite;
-}
-.signal::after {
-	background: linear-gradient(174deg, rgba(245, 250, 254, .8), rgba(235, 246, 253, .38) 10%, transparent 29%, rgba(12, 63, 125, .1) 65%, rgba(235, 248, 255, .52) 92%);
-}
-h1 {
-	max-width: 9em;
+	place-items: center;
+	min-height: 100vh;
+	min-height: 100svh;
 	margin: 0;
-	font-family: "Avenir Next", "DengXian", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-	font-size: clamp(2.5rem, 4.8vw, 4.5rem);
-	font-weight: 500;
-	letter-spacing: -.035em;
-	line-height: 1.45;
-	line-break: strict;
-	text-wrap: balance;
+	padding: 2.5rem 1.5rem max(2.5rem, 12svh);
+	background: var(--MI_THEME-bg);
+	color: var(--MI_THEME-fg);
+	font: 1rem/1.6 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+main {
+	width: min(100%, 31rem);
 	overflow-wrap: anywhere;
+	text-align: center;
 }
-.description {
-	max-width: 30em;
-	margin: 24px 0 0;
-	color: var(--muted);
-	font-size: 1rem;
-	line-height: 1.9;
-	text-wrap: pretty;
+.pond {
+	position: relative;
+	display: block;
+	width: min(100%, 24rem);
+	margin: 0 auto 1.75rem;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+	touch-action: manipulation;
 }
-.retry {
+.pond img { display: block; width: 100%; height: auto; }
+.pond svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; forced-color-adjust: none; }
+.fish { opacity: 0; }
+.pond.bite .fish { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+	.float { transform-origin: 248px 27px; animation: bob 2.8s ease-in-out infinite; }
+	.ripple { transform-box: fill-box; transform-origin: center; animation: spread 2.8s ease-out infinite; }
+	.pond.bite .fish { animation: leap 1s ease-in-out both; }
+	.pond.bite .float { animation: tug .5s ease-in-out 2; }
+}
+@keyframes bob { 50% { transform: scaleY(.98); } }
+@keyframes tug { 50% { transform: scaleY(1.035); } }
+@keyframes spread {
+	from { transform: scale(.5); opacity: .85; }
+	to { transform: scale(1.6); opacity: 0; }
+}
+@keyframes leap {
+	0% { transform: translate(15px, 24px) rotate(-20deg); opacity: 0; }
+	18% { opacity: 1; }
+	50% { transform: translate(0, -5px) rotate(-4deg); opacity: 1; }
+	85% { opacity: 1; }
+	100% { transform: translate(-14px, 24px) rotate(20deg); opacity: 0; }
+}
+.fish { transform-box: fill-box; transform-origin: center; }
+h1 { margin: 0 0 1rem; font-size: 2.25rem; font-weight: 650; line-height: 1.25; }
+p { margin: 0; color: var(--MI_THEME-fgTransparent); }
+.recovery { margin-block-start: .25rem; }
+#retry {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: .625rem;
-	min-width: 9.5rem;
-	min-height: 3.125rem;
+	gap: .5rem;
 	max-width: 100%;
-	margin-top: 2rem;
-	padding: .8125rem 1.625rem;
-	border: .0625rem solid rgba(15, 67, 169, .18);
-	border-radius: 999rem;
-	background: var(--accent);
-	color: #fff;
+	min-height: 44px;
+	margin-block-start: 1.75rem;
+	padding: .5rem 1.25rem;
+	border: 1px solid transparent;
+	border-radius: 6px;
+	background: var(--MI_THEME-accent);
+	color: var(--MI_THEME-fgOnAccent);
 	font: inherit;
-	font-size: .9375rem;
-	font-weight: 500;
-	line-height: 1.3;
+	font-weight: 600;
 	cursor: pointer;
-	box-shadow: inset 0 .0625rem 0 rgba(255, 255, 255, .12);
-	transition:
-		background-color .2s ease,
-		transform .2s var(--ease);
-	-webkit-tap-highlight-color: transparent;
 }
-.retry svg {
-	width: 1.0625rem;
-	height: 1.0625rem;
-	flex: none;
+#retry:hover { background: var(--MI_THEME-accentHover); }
+#retry:active { box-shadow: inset 0 2px 4px #0002; }
+button:focus-visible { outline: 2px solid var(--MI_THEME-link); outline-offset: 4px; }
+#retry svg { flex: none; width: 1rem; height: 1rem; }
+@media (max-width: 42rem) {
+	main { width: min(100%, 24rem); }
+	.pond { margin-block-end: 1.5rem; }
+	h1 { font-size: 1.875rem; }
 }
-@media (hover: hover) and (pointer: fine) {
-	.retry:hover {
-		background-color: #0e4ec4;
-		transform: translateY(-.0625rem);
-	}
-}
-.retry:active {
-	transform: translateY(.0625rem);
-}
-.retry:focus-visible {
-	outline: .1875rem solid var(--accent);
-	outline-offset: .25rem;
-}
-.foot {
-	position: relative;
-	z-index: 1;
-	justify-self: center;
-	width: min(1040px, 100%);
-	padding: 20px 0 28px;
-	color: var(--foreground);
-	font-size: 12px;
-	letter-spacing: .02em;
-	text-align: left;
-}
-.version {
-	font-variant-numeric: tabular-nums;
-}
-@keyframes light-flow {
-	/* 光谱平移一个完整周期，不回跳，也不淡出。 */
-	from { transform: translate3d(0, 0, 0); }
-	to { transform: translate3d(-960px, 0, 0); }
-}
-@media (max-width: 760px) {
-	.signal {
-		left: -20vw;
-		top: 59svh;
-		width: 180vw;
-		height: max(72svh, 65vw);
-		border-radius: 50% 50% 0 0 / 25svh 25svh 0 0;
-		transform: rotate(-17deg);
-	}
-	.page::before {
-		background:
-			linear-gradient(0deg, rgba(244, 249, 253, .66), transparent 18%),
-			linear-gradient(180deg, rgba(244, 249, 253, .92) 8%, rgba(244, 249, 253, .64) 35%, transparent 74%);
-	}
-	.page {
-		padding: 28px 28px 0;
-	}
-	.content {
-		margin-top: -13svh;
-		padding: 28px 0 40px;
-	}
-	h1 {
-		max-width: 6.8em;
-		font-size: clamp(2.25rem, 9.6vw, 3.75rem);
-		letter-spacing: -.035em;
-	}
-	.description {
-		max-width: 24em;
-		margin-top: 22px;
-		font-size: .9375rem;
-	}
-	.retry {
-		gap: .5rem;
-		min-width: 8.5rem;
-		min-height: 2.75rem;
-		margin-top: 1.75rem;
-		padding: .6875rem 1.375rem;
-		font-size: .875rem;
-	}
-	.retry svg { width: 1rem; height: 1rem; }
-	.foot { padding: 18px 0 24px; }
-}
-@media (max-height: 480px) and (min-width: 761px) {
-	.page { padding-top: 24px; }
-	.content { margin-top: 0; padding: 20px 0 28px; }
-	h1 { font-size: 2.75rem; }
-	.description { margin-top: 16px; }
-	.retry { margin-top: 1.25rem; }
-}
-@media (prefers-reduced-motion: reduce) {
-	*, *::before, *::after {
-		animation: none !important;
-		transition: none !important;
-		scroll-behavior: auto !important;
-	}
-	.signal::before { will-change: auto; }
-	.retry:active, .retry:hover { transform: none; }
+@media (forced-colors: active) {
+	#retry { border-color: ButtonText; }
 }
 </style>
+<script>${_DOCUMENT_THEME_.script}</script>
 </head>
 <body>
-<main class="page" aria-labelledby="title">
-	<section class="content">
-		<div class="signal" aria-hidden="true"></div>
-		<h1 id="title">${escapeHtml(messages.header)}</h1>
-		${descriptionMarkup}
-		<button class="retry" id="retry" type="button">
-		${refreshIcon}
-		<span>${escapeHtml(messages.reload)}</span>
-		</button>
-	</section>
-	<footer class="foot">
-		<span class="version">v${_VERSION_}</span>
-	</footer>
+<main aria-labelledby="title">
+	<button id="pond" class="pond" type="button" aria-label="${escapeHtml(messages.playFishing)}" title="${escapeHtml(messages.playFishing)}">
+		<img src="${fishingScene}" width="720" height="480" alt="" draggable="false">
+		<svg viewBox="0 0 300 200" aria-hidden="true" focusable="false">
+			<ellipse class="ripple" cx="244" cy="150" rx="8" ry="2" fill="none" stroke="#caefeb" stroke-width="1"/>
+			<g class="float">
+				<path d="M248 27 Q251 85 244 148" fill="none" stroke="#77887d" stroke-width=".8"/>
+				<path d="M243 143h2v3h1v4h-4v-4h1z" fill="#f6ebcc" stroke="#45554b" stroke-width=".7"/>
+				<path d="M243 143h2v3h-2z" fill="#df7540"/>
+			</g>
+			<g transform="translate(214 131)">
+				<g class="fish" shape-rendering="crispEdges">
+					<path d="M0 4h2V2h4V0h4v2h4v2h2V2h3v8h-3V8h-3v2H8v2H5v-2H2V8H0z" fill="#564630"/>
+					<path d="M1 5h2V3h10v2h3l2-1v4l-3-1h-3v2H4V8H2z" fill="#eaa650"/>
+					<path d="M3 7h7v2H4z" fill="#f9da86"/><path d="M4 4h2v2H4z" fill="#35392f"/>
+				</g>
+			</g>
+		</svg>
+	</button>
+	<div class="message" aria-live="polite">
+		<h1 id="title" data-offline="${escapeHtml(messages.title)}" data-unavailable="${escapeHtml(messages.header)}">${escapeHtml(offline ? messages.title : messages.header)}</h1>
+		<p id="hint" data-offline="${escapeHtml(messages.offlineHint)}" data-unavailable="${escapeHtml(messages.unavailableHint)}">${escapeHtml(offline ? messages.offlineHint : messages.unavailableHint)}</p>
+	</div>
+	<p class="recovery">${escapeHtml(messages.description)}</p>
+	<button id="retry" type="button">${refreshIcon}<span>${escapeHtml(messages.retry)}</span></button>
 </main>
 <script>
 (() => {
 	const retry = document.getElementById('retry');
-	let refreshing = false;
-	let active = true;
-	let request = null;
-	retry.addEventListener('click', () => location.reload());
-	async function checkServer() {
-		if (!active || refreshing || request) return;
-		const controller = new AbortController();
-		request = controller;
-		const timeout = setTimeout(() => controller.abort(), ${FETCH_TIMEOUT_MS});
-		try {
-			const response = await fetch('/api/meta', { method: 'POST', body: '{}', cache: 'no-store', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'cache-control': 'no-cache' }, signal: controller.signal });
-			if (active && response.ok) { refreshing = true; location.reload(); }
-		} catch {} finally {
-			clearTimeout(timeout);
-			request = null;
+	const pond = document.getElementById('pond');
+	pond.addEventListener('click', () => {
+		if (pond.classList.contains('bite')) return;
+		pond.classList.add('bite');
+		setTimeout(() => pond.classList.remove('bite'), 1000);
+	});
+	function updateConnectionMessage() {
+		const key = navigator.onLine === false ? 'offline' : 'unavailable';
+		for (const element of document.querySelectorAll('[data-offline]')) {
+			if (element.textContent !== element.dataset[key]) element.textContent = element.dataset[key];
 		}
 	}
-	const connectionTimer = setInterval(checkServer, 2500);
-	window.addEventListener('online', checkServer);
-	window.addEventListener('pagehide', () => {
-		active = false;
-		clearInterval(connectionTimer);
-		window.removeEventListener('online', checkServer);
-		request?.abort();
-	}, { once: true });
-	checkServer();
+	window.addEventListener('online', updateConnectionMessage);
+	window.addEventListener('offline', updateConnectionMessage);
+	retry.addEventListener('click', () => {
+		location.reload();
+	});
+	window.addEventListener('pageshow', updateConnectionMessage);
 })();
 </script>
 </body>
@@ -360,9 +205,6 @@ h1 {
 }
 
 globalThis.addEventListener('install', (ev) => {
-	// 离线页是导航失败时才会显示，更新后立即接管才能避免继续返回旧页面。
-	ev.waitUntil(globalThis.skipWaiting());
-
 	// 次の問題が発生するため、ServiceWorkerAutoPreload をオプトアウトする必要がある
 	// ルールを1つでも登録すればオプトアウトされる
 	// https://issues.chromium.org/issues/466790291
@@ -574,7 +416,6 @@ globalThis.addEventListener('message', (ev: ServiceWorkerGlobalScopeEventMap['me
 
 			if (otype === 'object') {
 				if (ev.data.msg === 'initialize') {
-					if (typeof ev.data.siteName === 'string') await set('siteName', ev.data.siteName).catch(() => {});
 					await swLang.setLang(ev.data.lang);
 				}
 			}

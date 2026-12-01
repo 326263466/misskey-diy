@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard :tabs="headerTabs">
+<PageWithHeader contentCard>
 	<div class="_pageBody">
 		<div v-if="channelId == null || channel != null" class="_gaps_m">
 			<MkInfo v-if="channel?.isArchived">{{ i18n.ts.thisChannelArchived }}</MkInfo>
@@ -16,11 +16,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts.description }}</template>
 			</MkTextarea>
 
+			<MkSelect v-model="listingType" :items="listingTypes" :disabled="!canSetAdmission">
+				<template #label>{{ i18n.ts._homeCircles.listingType }}</template>
+			</MkSelect>
+			<MkInput v-if="listingType === 'paid'" v-model="admissionPrice" type="number" required :readonly="!canSetAdmission" :min="1" :max="1000000" :step="1">
+				<template #label>{{ i18n.ts._homeCircles.admissionPrice }}</template>
+			</MkInput>
+
 			<MkSwitch v-model="isSensitive">
 				<template #label>{{ i18n.ts.sensitive }}</template>
 			</MkSwitch>
 
-			<MkSwitch v-model="allowRenoteToExternal">
+			<MkSwitch v-if="listingType === 'free'" v-model="allowRenoteToExternal">
 				<template #label>{{ i18n.ts._channel.allowRenoteToExternal }}</template>
 			</MkSwitch>
 
@@ -32,7 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 
-			<MkFolder :defaultOpen="true">
+			<MkFolder v-if="channel == null || channel.canRead" :defaultOpen="true">
 				<template #label>{{ i18n.ts.pinnedNotes }}</template>
 
 				<div class="_gaps">
@@ -65,8 +72,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkFolder>
 
 			<div class="_buttons" :aria-busy="saving">
-				<MkButton primary :disabled="saving || !validContent" :wait="pendingAction === 'save'" :minWait="400" @click="save()"><i class="ti ti-device-floppy"></i> {{ editingChannelId ? i18n.ts.save : i18n.ts.create }}</MkButton>
-				<MkButton v-if="editingChannelId" :danger="!channel?.isArchived" :disabled="saving" :wait="pendingAction === 'archive'" :minWait="400" @click="archive()"><i :class="channel?.isArchived ? 'ti ti-archive-off' : 'ti ti-archive'"></i> {{ channel?.isArchived ? i18n.ts.unarchive : i18n.ts.archive }}</MkButton>
+				<MkButton primary :disabled="saving || !validContent" :wait="pendingAction === 'save'" @click="save()"><i class="ti ti-device-floppy"></i> {{ editingChannelId ? i18n.ts.save : i18n.ts.create }}</MkButton>
+				<MkButton v-if="editingChannelId" :danger="!channel?.isArchived" :disabled="saving" :wait="pendingAction === 'archive'" @click="archive()"><i :class="channel?.isArchived ? 'ti ti-archive-off' : 'ti ti-archive'"></i> {{ channel?.isArchived ? i18n.ts.unarchive : i18n.ts.archive }}</MkButton>
 			</div>
 			<div v-if="actionStatus" role="status" :class="[$style.actionStatus, { [$style.actionError]: actionStatus === 'error' }]"><i :class="actionStatus === 'error' ? 'ti ti-alert-circle' : 'ti ti-check'"></i> {{ actionStatus === 'error' ? i18n.ts.error : actionStatus === 'archived' ? i18n.ts.archived : i18n.ts.saved }}</div>
 		</div>
@@ -82,6 +89,7 @@ import type * as Misskey from 'misskey-js';
 import { themeManager } from '@/theme.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
+import MkSelect from '@/components/MkSelect.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { selectFile } from '@/utility/drive.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -98,6 +106,7 @@ import MkTime from '@/components/global/MkTime.vue';
 import { useRouter } from '@/router.js';
 import { deepEqual } from '@/utility/deep-equal.js';
 import { DI } from '@/di.js';
+import { $i } from '@/i.js';
 
 const router = useRouter();
 
@@ -107,13 +116,22 @@ const props = defineProps<{
 
 const channel = ref<Misskey.entities.Channel | null>(null);
 const editingChannelId = computed(() => props.channelId ?? channel.value?.id);
+const canSetAdmission = computed(() => editingChannelId.value == null || ($i != null && channel.value?.userId === $i.id));
 const pageActive = inject(DI.pageActive, ref(true));
 let active = true;
 const name = ref<string>('');
 const description = ref<string | null>(null);
+const listingType = ref<Misskey.entities.Channel['listingType']>('free');
+const admissionPrice = ref<number | null>(null);
+const listingTypes: { value: Misskey.entities.Channel['listingType']; label: string }[] = [
+	{ value: 'free', label: i18n.ts._homeCircles.free },
+	{ value: 'exclusive', label: i18n.ts._homeCircles.exclusive },
+	{ value: 'paid', label: i18n.ts._homeCircles.paid },
+];
 const bannerUrl = ref<string | null>(null);
 const bannerId = ref<string | null>(null);
 const validContent = computed(() => name.value.trim() !== '' &&
+	(!canSetAdmission.value || listingType.value !== 'paid' || (admissionPrice.value != null && Number.isInteger(admissionPrice.value) && admissionPrice.value >= 1 && admissionPrice.value <= 1000000)) &&
 	(name.value === channel.value?.name || Array.from(name.value).length <= CONTENT_LIMITS.channelName) &&
 	(description.value === channel.value?.description || Array.from(description.value ?? '').length <= CONTENT_LIMITS.channelDescription));
 
@@ -146,6 +164,8 @@ onBeforeUnmount(() => { active = false; channelGeneration++; });
 function getDraft() {
 	return {
 		name: name.value,
+		listingType: listingType.value,
+		admissionPrice: listingType.value === 'paid' ? admissionPrice.value : null,
 		description: description.value,
 		bannerId: bannerId.value,
 		color: color.value,
@@ -157,6 +177,8 @@ function getDraft() {
 
 function applySavedChannel(result: Misskey.entities.Channel, submitted: ReturnType<typeof getDraft>) {
 	if (name.value === submitted.name) name.value = result.name;
+	if (listingType.value === submitted.listingType) listingType.value = result.listingType;
+	if (admissionPrice.value === submitted.admissionPrice) admissionPrice.value = result.admissionPrice;
 	if (description.value === submitted.description) description.value = result.description;
 	if (bannerId.value === submitted.bannerId) {
 		bannerId.value = result.bannerId;
@@ -169,18 +191,20 @@ function applySavedChannel(result: Misskey.entities.Channel, submitted: ReturnTy
 	channel.value = result;
 	void fetchPinnedNotes();
 	return !deepEqual(getDraft(), {
-		name: result.name, description: result.description, bannerId: result.bannerId,
+		name: result.name, listingType: result.listingType, admissionPrice: result.admissionPrice, description: result.description, bannerId: result.bannerId,
 		color: result.color ?? defaultAccent(), isSensitive: result.isSensitive,
 		allowRenoteToExternal: result.allowRenoteToExternal, pinnedNoteIds: result.pinnedNoteIds,
 	});
 }
 
-watch([name, description, color, bannerId, isSensitive, allowRenoteToExternal, pinnedNoteIds], () => {
+watch([name, listingType, admissionPrice, description, color, bannerId, isSensitive, allowRenoteToExternal, pinnedNoteIds], () => {
 	actionStatus.value = null;
 }, { flush: 'sync', deep: true });
 
 function applyChannel(result: Misskey.entities.Channel) {
 	name.value = result.name;
+	listingType.value = result.listingType;
+	admissionPrice.value = result.admissionPrice;
 	description.value = result.description;
 	bannerId.value = result.bannerId;
 	bannerUrl.value = result.bannerUrl;
@@ -202,6 +226,8 @@ watch(() => props.channelId, async (channelId, _, onCleanup) => {
 	channel.value = null;
 	if (channelId == null) {
 		name.value = '';
+		listingType.value = 'free';
+		admissionPrice.value = null;
 		description.value = null;
 		bannerId.value = null;
 		bannerUrl.value = null;
@@ -284,7 +310,9 @@ async function save() {
 			const updated = await os.apiWithDialog('channels/update', {
 				...params,
 				channelId,
-				pinnedNoteIds: pins,
+				listingType: canSetAdmission.value && params.listingType !== channel.value?.listingType ? params.listingType : undefined,
+				admissionPrice: canSetAdmission.value && params.admissionPrice !== channel.value?.admissionPrice ? params.admissionPrice : undefined,
+				...(channel.value?.canRead && !deepEqual(pins, channel.value.pinnedNoteIds) ? { pinnedNoteIds: pins } : {}),
 			});
 			if (propChannelId !== props.channelId) return;
 			if (generation !== channelGeneration || !active || !pageActive.value) {
@@ -355,7 +383,7 @@ async function archive() {
 			os.success(i18n.ts.saved);
 		}
 		const savedDraft = {
-			name: updated.name, description: updated.description, bannerId: updated.bannerId,
+			name: updated.name, listingType: updated.listingType, admissionPrice: updated.admissionPrice, description: updated.description, bannerId: updated.bannerId,
 			color: updated.color ?? defaultAccent(), isSensitive: updated.isSensitive,
 			allowRenoteToExternal: updated.allowRenoteToExternal, pinnedNoteIds: updated.pinnedNoteIds,
 		};
@@ -384,8 +412,6 @@ function removeBannerImage() {
 	bannerId.value = null;
 	bannerUrl.value = null;
 }
-
-const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: editingChannelId.value ? i18n.ts._channel.edit : i18n.ts._channel.create,

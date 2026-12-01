@@ -18,7 +18,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div><dt><i class="ti ti-ticket" aria-hidden="true"></i>{{ i18n.ts._checkin.makeupCards }}</dt><dd data-testid="checkin-makeup-cards">{{ status.makeupCards }}</dd></div>
 				</dl>
 				<button ref="checkinButton" type="button" class="_button" :class="[$style.checkinButton, { [$style.checkedInButton]: status.checkedInToday }]" :disabled="loading || posting || statusStale" data-testid="checkin-submit" @click="checkIn">
-					<i :class="['ti', pendingOperation === 'checkin' ? 'ti-loader-2' : status.checkedInToday ? 'ti-check' : 'ti-calendar-check', { [$style.spin]: pendingOperation === 'checkin' }]" aria-hidden="true"></i>
+					<MkLoading v-if="pendingOperation === 'checkin'" em/>
+					<i v-else :class="['ti', status.checkedInToday ? 'ti-check' : 'ti-calendar-check']" aria-hidden="true"></i>
 					{{ status.checkedInToday ? i18n.ts._checkin.checkedIn : i18n.ts._checkin.checkIn }}
 				</button>
 			</div>
@@ -215,7 +216,7 @@ function showSuccess(result: entities.ICheckinStatusResponse) {
 	if (successDialog || !active || !pageActive.value) return;
 	const reward = lastReward?.date === result.today ? lastReward : undefined;
 	successDialog = os.popup(MkCheckinSuccessDialog, {
-		points: reward?.points ?? 1,
+		points: reward?.points ?? result.todayPoints ?? null,
 		consecutiveDays: result.consecutiveDays,
 		earnedMakeupCards: reward?.cards ?? (result.rewardDates.includes(result.today) ? 1 : 0),
 		returnFocusTo: checkinButton.value ?? undefined,
@@ -878,19 +879,9 @@ definePage(() => ({ title: i18n.ts._checkin.dailyCheckin, icon: 'ti ti-calendar-
 	outline-offset: 3px;
 }
 
-.spin {
-	animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-	to { transform: rotate(1turn); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-	.monthButton,
-	.spin {
+	.monthButton {
 		transition: none;
-		animation: none;
 	}
 }
 

@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader v-model:tab="src" pageScroll :embedded="mobileLayout" translucentOnScroll :class="{ [$style.mobile]: mobileLayout }" :actions="headerActions" :tabs="headerTabs" :swipable="true" :canOmitTitle="true">
 	<div class="_pageBody" :class="$style.body">
-		<MkPostForm v-if="$i && !mobileLayout && prefer.r.showFixedPostForm.value" class="_panel" fixed :autofocus="false" style="margin-bottom: var(--MI-pageHeaderGap);"/>
+		<TimelineComposer v-if="$i" :accountId="$i.id"/>
 		<KeepAlive :max="prefer.s.numberOfPageCache">
 			<TabPage ref="tlComponent" :key="timelineKey" :component="MkStreamingNotesTimeline" :identity="timelineKey" :isSelected="isTimelineSelected" :pageProps="timelineProps"/>
 		</KeepAlive>
@@ -19,18 +19,17 @@ import { computed, inject, KeepAlive, watch, useTemplateRef, onMounted, onActiva
 import type { Ref } from 'vue';
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
 import type { MenuItem } from '@/types/menu.js';
-import type { BasicTimelineType } from '@/timelines.js';
+import type { BasicTimelineType, TimelineTab } from '@/timelines.js';
 import type { PageHeaderItem } from '@/types/page-header.js';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
-import MkPostForm from '@/components/MkPostForm.vue';
+import TimelineComposer from './timeline/composer.vue';
 import * as os from '@/os.js';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { definePage } from '@/page.js';
 import { deviceKind } from '@/utility/device-kind.js';
-import { deepMerge } from '@/utility/merge.js';
-import { isAvailableBasicTimeline } from '@/timelines.js';
+import { isAvailableBasicTimeline, resolveTimelineTab } from '@/timelines.js';
 import { prefer } from '@/preferences.js';
 import { useRouter } from '@/router.js';
 import { TabPage } from '@/composables/use-tab-page.js';
@@ -45,32 +44,25 @@ const mobileLayout = inject<Readonly<Ref<boolean>>>('mobileLayout', computed(() 
 
 const tlComponent = useTemplateRef<TabPageHandle<{ reloadTimeline: () => void; refreshing: boolean }>>('tlComponent');
 
-type TimelinePageSrc = 'recommended' | 'latest' | 'following';
-
-// 路径未指定标签时（/timeline）沿用上次的选择
-const src = computed<TimelinePageSrc>({
-	get: () => {
-		if (props.initialTab === 'recommended' || props.initialTab === 'latest') return props.initialTab;
-		if (!$i) return 'recommended';
-		if (props.initialTab === 'following') return 'following';
-		return store.r.tl.value.tab ?? (store.r.tl.value.src === 'home' ? 'following' : 'recommended');
-	},
-	set: (x: TimelinePageSrc) => setSrc(x),
+const src = computed<TimelineTab>({
+	get: () => resolveTimelineTab(props.initialTab, store.r.tl.value.tab),
+	set: (tab) => setSrc(tab),
 });
 
-function setSrc(newSrc: TimelinePageSrc, replace = false) {
-	saveSrc(newSrc);
+function setSrc(newSrc: TimelineTab, replace = false) {
 	if (props.initialTab === newSrc) return;
-	if (replace) router.replace('/timeline/:initialTab?', { params: { initialTab: newSrc } });
-	else router.push('/timeline/:initialTab?', { params: { initialTab: newSrc } });
+	const path = `/timeline?tab=${newSrc}`;
+	if (replace) router.replaceByPath(path);
+	else router.pushByPath(path);
 }
 
 // 推荐和最新使用相同范围，受原时间线角色策略约束。
 const recommendedScope = computed<'global' | 'local'>(() => isAvailableBasicTimeline('global') ? 'global' : 'local');
 
-// 立即同步标签前先初始化推荐源，直接刷新 /timeline/recommended 时才能保存选择。
 watch(() => props.initialTab, (tab) => {
-	if ($i && (tab === 'recommended' || tab === 'latest' || tab === 'following')) saveSrc(tab);
+	if ($i && (tab === 'recommended' || tab === 'latest' || tab === 'following') && tab !== store.s.tl.tab) {
+		store.set('tl', { tab, filter: store.s.tl.filter });
+	}
 }, { immediate: true });
 
 const effectiveSrc = computed(() => src.value === 'following' ? 'home' : src.value === 'latest' ? recommendedScope.value : 'recommended');
@@ -98,18 +90,8 @@ const timelineProps = computed(() => ({
 	recommendationScope: recommendedScope.value, withSensitive: withSensitive.value, onlyFiles: onlyFiles.value, sound: true,
 }));
 
-const showFixedPostForm = prefer.model('showFixedPostForm');
-
-function saveSrc(newSrc: TimelinePageSrc): void {
-	const storedSrc = newSrc === 'following' ? 'home' : recommendedScope.value;
-	const out = deepMerge({ src: storedSrc, tab: newSrc }, store.s.tl);
-
-	store.set('tl', out);
-}
-
 function saveTlFilter(key: 'withRenotes' | 'withSensitive' | 'onlyFiles', newValue: boolean) {
-	const out = deepMerge({ filter: { [key]: newValue } }, store.s.tl);
-	store.set('tl', out);
+	store.set('tl', { tab: src.value, filter: { ...store.s.tl.filter, [key]: newValue } });
 }
 
 function switchTlIfNeeded() {
@@ -153,14 +135,6 @@ const headerActions = computed<PageHeaderItem[]>(() => {
 				text: i18n.ts.fileAttachedOnly,
 				ref: onlyFiles,
 			});
-			if ($i && !mobileLayout.value) {
-				menuItems.push({ type: 'divider' }, {
-					type: 'switch',
-					text: i18n.ts.showFixedPostForm,
-					ref: showFixedPostForm,
-				});
-			}
-
 			os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
 		},
 	}];

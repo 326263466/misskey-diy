@@ -7,41 +7,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader contentCard paginationFooter>
 	<template #header-actions>
 		<div class="_adminToolbar _adminHeaderToolbar">
+			<div class="_adminToolbarActions">
+				<MkButton small primary :disabled="generating || createDialogOpen" @click="openCreateDialog($event)"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.createInviteCode }}</MkButton>
+			</div>
+		</div>
+	</template>
+	<div class="_pageBody">
+		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
 			<MkSelect v-model="type" :items="typeDef" class="_adminToolbarField">
 				<template #label>{{ i18n.ts.state }}</template>
 			</MkSelect>
 			<MkSelect v-model="sort" :items="sortDef" class="_adminToolbarField" style="--admin-fieldWidth: 200px;">
 				<template #label>{{ i18n.ts.sort }}</template>
 			</MkSelect>
-			<div class="_adminToolbarActions">
-				<MkButton small :disabled="generating || createDialogOpen" @click="openCreateDialog($event)"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.createInviteCode }}</MkButton>
-			</div>
 		</div>
-	</template>
-	<div class="_pageBody">
 		<div class="_gaps_m">
 			<div class="_adminPanel">
 				<MkPagination :paginator="paginator" pageEmpty inPageFooter>
 					<template #default="{ items }">
-						<div class="_adminTableContainer">
-							<table class="_adminTable">
-								<thead>
-									<tr>
-										<th scope="col">{{ i18n.ts.invitationCode }}</th>
-										<th scope="col">{{ i18n.ts.state }}</th>
-										<th scope="col">{{ i18n.ts._adminTable.createdBy }}</th>
-										<th scope="col">{{ i18n.ts._adminTable.usedBy }}</th>
-										<th scope="col">{{ i18n.ts._adminTable.createdAt }}</th>
-										<th scope="col">{{ i18n.ts._adminTable.expiresAt }}</th>
-										<th scope="col">{{ i18n.ts.usedAt }}</th>
-										<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
-									</tr>
-								</thead>
-								<tbody>
-									<MkInviteCode v-for="item in items" :key="item.id" :invite="item" :onDeleted="deleted" moderator table/>
-								</tbody>
-							</table>
-						</div>
+						<MkAdminTable :columns="tableColumns">
+							<MkInviteCode v-for="item in items" :key="item.id" :invite="item" :onDeleted="deleted" moderator table/>
+						</MkAdminTable>
 					</template>
 				</MkPagination>
 			</div>
@@ -51,15 +37,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 <Teleport to="#misskey-popups" defer>
 	<MkModalWindow
 		v-if="createDialogOpen"
+		ref="createWindow"
 		:width="480"
 		:height="520"
 		autoHeight
+		closeButtonRight
+		:withCloseButton="!generating"
 		:closeOnBackdrop="false"
 		headerIcon="ti ti-user-plus"
 		role="dialog"
 		tabindex="-1"
 		aria-modal="true"
 		:aria-label="i18n.ts.createInviteCode"
+		@close="closeCreateDialog"
 		@closed="onCreateDialogClosed"
 	>
 		<template #header>{{ i18n.ts.createInviteCode }}</template>
@@ -75,14 +65,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkInput>
 		</div>
 		<template #footer>
-			<MkButton primary :disabled="generating || !validCreateOptions" @click="createWithOptions">{{ i18n.ts.create }}</MkButton>
+			<MkAdminDialogFooter :busy="generating" :disabled="!validCreateOptions" :submitLabel="i18n.ts.create" @cancel="closeCreateDialog" @save="createWithOptions"/>
 		</template>
 	</MkModalWindow>
 </Teleport>
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, ref, inject, watch, onActivated, onDeactivated, nextTick } from 'vue';
+import MkAdminTable from '@/components/MkAdminTable.vue';
+import { computed, markRaw, ref, inject, watch, onActivated, onDeactivated, nextTick, useTemplateRef } from 'vue';
+import MkAdminDialogFooter from '@/components/MkAdminDialogFooter.vue';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import MkButton from '@/components/MkButton.vue';
@@ -96,6 +88,17 @@ import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { DI } from '@/di.js';
+
+const tableColumns = [
+	{ label: i18n.ts.invitationCode },
+	{ label: i18n.ts.state },
+	{ label: i18n.ts._adminTable.createdBy },
+	{ label: i18n.ts._adminTable.usedBy },
+	{ label: i18n.ts._adminTable.createdAt },
+	{ label: i18n.ts._adminTable.expiresAt },
+	{ label: i18n.ts.usedAt },
+	{ label: i18n.ts.operations, labelClassName: '_adminTableActions' },
+];
 
 const {
 	model: type,
@@ -137,6 +140,7 @@ const generating = ref(false);
 const validCreateOptions = computed(() => Number.isInteger(createCount.value) && createCount.value >= 1 && createCount.value <= 100 &&
 	(noExpirationDate.value || expiresAt.value !== '' && Number.isFinite(Date.parse(expiresAt.value))));
 const createDialogOpen = ref(false);
+const createWindow = useTemplateRef('createWindow');
 const pageActive = inject(DI.pageActive, ref(true));
 const componentActive = ref(true);
 let createFocusTarget: HTMLElement | null = null;
@@ -144,7 +148,14 @@ let createFocusTarget: HTMLElement | null = null;
 function openCreateDialog(event: PointerEvent) {
 	if (!pageActive.value || !componentActive.value || generating.value || createDialogOpen.value) return;
 	createFocusTarget = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+	noExpirationDate.value = true;
+	expiresAt.value = '';
+	createCount.value = 1;
 	createDialogOpen.value = true;
+}
+
+function closeCreateDialog() {
+	if (!generating.value) createWindow.value?.close();
 }
 
 function onCreateDialogClosed() {
@@ -182,7 +193,9 @@ async function createWithOptions() {
 	try {
 		// 已生成的邀请码仍需显示，即使提交期间离开了页面。
 		const tickets = await os.apiWithDialog('admin/invite/create', options);
+		createWindow.value?.close();
 		os.alert({
+			admin: true,
 			type: 'success',
 			title: i18n.ts.inviteCodeCreated,
 			text: tickets.map(x => x.code).join('\n'),

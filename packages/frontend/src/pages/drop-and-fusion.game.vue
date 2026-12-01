@@ -5,9 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_pageBody" :class="$style.root">
-	<div v-if="!gameLoaded" :class="$style.loadingScreen">
-		<div>{{ i18n.ts.loading }}<MkEllipsis/></div>
-	</div>
+	<MkLoading v-if="!gameLoaded" page data-content-loading/>
 	<!-- ↓に対してTransitionコンポーネントを使うと何故かkeyを指定していてもキャッシュが効かず様々なコンポーネントが都度再評価されてパフォーマンスが低下する -->
 	<div v-show="gameLoaded" :class="$style.layout">
 		<div v-if="readyGo === 'ready'" :class="$style.readyGo_bg">
@@ -1309,11 +1307,6 @@ definePage(() => ({
 	}
 }
 
-.loadingScreen {
-	text-align: center;
-	padding: 32px;
-}
-
 .readyGo_bg {
 	position: absolute;
 	top: 0;
@@ -1648,7 +1641,7 @@ definePage(() => ({
 	width: 36px;
 	height: 36px;
 	padding: 0;
-	border-inline-start: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+	border-inline-start: var(--MI-divider);
 	border-radius: 0;
 }
 
@@ -1669,7 +1662,7 @@ definePage(() => ({
 	text-align: center;
 
 	+ .scoreMetric {
-		border-inline-start: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+		border-inline-start: var(--MI-divider);
 	}
 }
 

@@ -4,14 +4,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="el" class="_pageLayout _adminScope" :class="[$style.layout, { _pageLayoutWithSidebar: !narrow && !inWindow, [$style.sidebarCollapsed]: sidebarCompact, [$style.drawerOpen]: mobileSidebarOpen, [$style.narrow]: narrow, [$style.inWindow]: inWindow, [$style.noAnimation]: !prefer.s.animation }]">
+<div ref="el" class="_pageLayout _adminScope _adminTheme" data-admin-presentation :class="[$style.layout, { _pageLayoutWithSidebar: !narrow && !inWindow, [$style.sidebarCollapsed]: sidebarCompact, [$style.drawerOpen]: mobileSidebarOpen, [$style.narrow]: narrow, [$style.inWindow]: inWindow, [$style.noAnimation]: !prefer.s.animation }]">
 	<nav v-show="!inWindow" :id="navigationId" ref="navigation" class="_pageNavigation _pageNavigationFill" :class="$style.navigation" :aria-label="i18n.ts.controlPanel" :aria-hidden="narrow && !mobileSidebarOpen ? true : undefined" :inert="narrow && !mobileSidebarOpen" @keydown="onNavigationKeydown">
 		<div :class="$style.brand">
 			<MkA to="/admin/overview" :class="$style.brandLink" :aria-label="instance.name ?? i18n.ts.controlPanel">
-				<img :src="instance.iconUrl || '/favicon.ico'" alt="" :class="$style.brandIcon"/>
-				<span :class="$style.brandTitle" :title="instance.name ?? i18n.ts.controlPanel">{{ instance.name ?? i18n.ts.controlPanel }}</span>
+				<img :src="instanceIconUrl" alt="" loading="eager" fetchpriority="high" data-image-fade="off" :class="$style.brandIcon"/>
+				<span :class="$style.brandTitle">{{ instance.name ?? i18n.ts.controlPanel }}</span>
 			</MkA>
-			<button v-if="narrow" type="button" class="_button" :class="$style.drawerClose" :aria-label="i18n.ts.close" @click="closeSidebar"><i class="ti ti-x" aria-hidden="true"></i></button>
+			<MkCloseButton v-if="narrow" :class="$style.drawerClose" @click="closeSidebar"/>
 		</div>
 
 		<div :class="$style.navigationBody">
@@ -32,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 			<template v-if="activeMenuItem && activePage !== 'overview'">
 				<span :class="$style.separator" aria-hidden="true">{{ ' / ' }}</span>
-				<span :class="$style.breadcrumbCurrent" :title="activeMenuItem.text" aria-current="page">{{ activeMenuItem.text }}</span>
+				<span :class="$style.breadcrumbCurrent" aria-current="page">{{ activeMenuItem.text }}</span>
 			</template>
 		</nav>
 		<div :class="$style.toolbarActions">
@@ -57,10 +57,13 @@ import type { Ref } from 'vue';
 import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
 import { i18n } from '@/i18n.js';
 import { navigationIcons } from '@/navigation-icons.js';
+import { provideAdminPresentation } from '@/admin/context.js';
 import { $i, iAmAdmin } from '@/i.js';
 import { getAccountMenu } from '@/accounts.js';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
+import MkCloseButton from '@/components/MkCloseButton.vue';
 import { instance } from '@/instance.js';
+import { instanceIconUrl } from '@/utility/instance-branding.js';
 import * as os from '@/os.js';
 import { definePage } from '@/page.js';
 import { useRouter } from '@/router.js';
@@ -68,7 +71,7 @@ import { DI } from '@/di.js';
 import { prefer } from '@/preferences.js';
 import { miLocalStorage } from '@/local-storage.js';
 import '@/styles/table.scss';
-import '@/styles/admin.scss';
+import '@/admin/styles/index.scss';
 import { ABUSE_REPORT_ICON } from '@/utility/abuse-report.js';
 
 const router = useRouter();
@@ -86,7 +89,7 @@ const indexInfo = {
 };
 
 provide('shouldOmitHeaderTitle', true);
-provide('adminTableMode', true);
+provideAdminPresentation(true);
 provide('pagePlainCanvas', true);
 
 const narrow = ref(window.innerWidth < 600);
@@ -126,6 +129,7 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 	collapsible: true,
 	items: [
 		{ icon: 'ti ti-users', text: i18n.ts._adminMenu.users, to: '/admin/users', active: activePage.value === 'users' },
+		{ icon: 'ti ti-badges', text: i18n.ts._adminMenu.roles, to: '/admin/roles', active: activePage.value === 'roles' },
 		{ icon: 'ti ti-user-plus', text: i18n.ts.invitationCode, to: '/admin/invites', active: activePage.value === 'invites' },
 		...(instance.disableRegistration ? [{
 			type: 'button' as const,
@@ -133,7 +137,6 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 			text: i18n.ts.createInviteCode,
 			action: invite,
 		}] : []),
-		{ icon: 'ti ti-badges', text: i18n.ts._adminMenu.roles, to: '/admin/roles', active: activePage.value === 'roles' },
 	],
 }, {
 	title: i18n.ts._adminMenu._groups.governance,
@@ -142,8 +145,7 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 	items: [
 		{ icon: ABUSE_REPORT_ICON, text: i18n.ts.abuseReports, to: '/admin/abuses', active: activePage.value === 'abuses' || activePage.value === 'abuse-report-notification-recipient' },
 		{ icon: 'ti ti-list-search', text: i18n.ts.moderationLogs, to: '/admin/modlog', active: activePage.value === 'modlog' },
-		{ icon: 'ti ti-shield', text: i18n.ts.moderationSettings, to: '/admin/moderation', active: activePage.value === 'moderation' },
-		{ icon: 'ti ti-lock', text: i18n.ts._adminMenu.security, to: '/admin/security', active: activePage.value === 'security' },
+		{ icon: 'ti ti-shield', text: i18n.ts._adminMenu.moderation, to: '/admin/moderation', active: activePage.value === 'moderation' },
 	],
 }, {
 	title: i18n.ts._adminMenu._groups.content,
@@ -157,10 +159,12 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		] : []),
 		...(iAmAdmin || $i?.policies.canManageCustomEmojis ? [
 			{ icon: 'ti ti-icons', text: i18n.ts._adminMenu.emojis, to: '/admin/emojis', active: activePage.value === 'emojis' },
-			{ icon: 'ti ti-icons', text: i18n.ts._adminMenu.emojisBeta, to: '/admin/emojis2', active: activePage.value === 'emojis2' },
 		] : []),
 		...(iAmAdmin || $i?.policies.canManageAvatarDecorations ? [
 			{ icon: 'ti ti-sparkles', text: i18n.ts.avatarDecorations, to: '/admin/avatar-decorations', active: activePage.value === 'avatarDecorations' },
+		] : []),
+		...(iAmAdmin || $i?.policies.canManageCustomEmojis ? [
+			{ icon: 'ti ti-icons', text: i18n.ts._adminMenu.emojisBeta, to: '/admin/emojis2', active: activePage.value === 'emojis2' },
 		] : []),
 	],
 }, {
@@ -170,9 +174,6 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 	items: [
 		{ icon: 'ti ti-speakerphone', text: i18n.ts._adminMenu.announcements, to: '/admin/announcements', active: activePage.value === 'announcements' },
 		{ icon: 'ti ti-ad', text: i18n.ts._adminMenu.ads, to: '/admin/ads', active: activePage.value === 'ads' },
-		...(iAmAdmin ? [
-			{ icon: 'ti ti-qrcode', text: i18n.ts._benefits.adminTitle, to: '/admin/benefits', active: activePage.value === 'benefits' },
-		] : []),
 	],
 }, ...(iAmAdmin ? [{
 	title: i18n.ts._adminMenu._groups.commerce,
@@ -180,6 +181,7 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 	collapsible: true,
 	items: [
 		{ icon: 'ti ti-wallet', text: i18n.ts._wallet.adminTitle, to: '/admin/wallet', active: activePage.value === 'wallet' },
+		{ icon: 'ti ti-qrcode', text: i18n.ts._benefits.adminTitle, to: '/admin/benefits', active: activePage.value === 'benefits' },
 		{ icon: 'ti ti-percentage', text: i18n.ts._payments.title, to: '/admin/payments', active: activePage.value === 'payments' },
 	],
 }] : []), {
@@ -188,8 +190,8 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 	collapsible: true,
 	items: [
 		{ icon: 'ti ti-whirl', text: i18n.ts._adminMenu.instances, to: '/admin/federation', active: activePage.value === 'federation' },
-		{ icon: 'ti ti-clock-play', text: i18n.ts._adminMenu.federationJobs, to: '/admin/federation-job-queue', active: activePage.value === 'federationJobQueue' },
 		{ icon: 'ti ti-planet', text: i18n.ts._adminMenu.relays, to: '/admin/relays', active: activePage.value === 'relays' },
+		{ icon: 'ti ti-clock-play', text: i18n.ts._adminMenu.federationJobs, to: '/admin/federation-job-queue', active: activePage.value === 'federationJobQueue' },
 	],
 }, {
 	title: i18n.ts._adminMenu._groups.site,
@@ -198,6 +200,13 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 	items: [
 		{ icon: 'ti ti-settings', text: i18n.ts.general, to: '/admin/settings', active: activePage.value === 'settings' },
 		{ icon: 'ti ti-paint', text: i18n.ts.branding, to: '/admin/branding', active: activePage.value === 'branding' },
+		{ icon: 'ti ti-lock', text: i18n.ts._adminMenu.security, to: '/admin/security', active: activePage.value === 'security' },
+	],
+}, {
+	title: i18n.ts._adminMenu._groups.integrations,
+	icon: 'ti ti-plug-connected',
+	collapsible: true,
+	items: [
 		{ icon: 'ti ti-mail', text: i18n.ts._adminMenu.email, to: '/admin/email-settings', active: activePage.value === 'email-settings' },
 		{ icon: 'ti ti-link', text: i18n.ts.externalServices, to: '/admin/external-services', active: activePage.value === 'external-services' },
 		{ icon: 'ti ti-webhook', text: i18n.ts._adminMenu.systemWebhook, to: '/admin/system-webhook', active: activePage.value === 'system-webhook' },
@@ -208,9 +217,9 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 	collapsible: true,
 	items: [
 		{ icon: 'ti ti-clock-play', text: i18n.ts.jobQueue, to: '/admin/job-queue', active: activePage.value === 'jobQueue' },
-		{ icon: 'ti ti-bolt', text: i18n.ts._adminMenu.performance, to: '/admin/performance', active: activePage.value === 'performance' },
 		{ icon: 'ti ti-database', text: i18n.ts.database, to: '/admin/database', active: activePage.value === 'database' },
 		{ icon: 'ti ti-cloud', text: i18n.ts.objectStorage, to: '/admin/object-storage', active: activePage.value === 'object-storage' },
+		{ icon: 'ti ti-bolt', text: i18n.ts._adminMenu.performance, to: '/admin/performance', active: activePage.value === 'performance' },
 	],
 }]);
 
@@ -327,10 +336,13 @@ function onNavigationKeydown(event: KeyboardEvent) {
 	}
 }
 
-function invite() {
+async function invite() {
+	const { canceled } = await os.confirm({ admin: true, type: 'question', title: i18n.ts.createInviteCode, okText: i18n.ts.create });
+	if (canceled || !parentPageActive.value || !ownsCurrentRoute.value) return;
 	// 生成的邀请码需要用户查看，保留对话框；失败提示由 apiWithDialog 处理
 	os.apiWithDialog('admin/invite/create', {}).then(x => {
 		os.alert({
+			admin: true,
 			type: 'info',
 			text: x[0].code,
 		});
@@ -369,11 +381,7 @@ definePage(indexInfo);
 </script>
 
 <style lang="scss" module>
-@use './table.scss' as admin-table;
-
 .layout:global(._pageLayout) {
-	@include admin-table.surface;
-
 	--MI-pageTopInset: 0px;
 	--MI-pageScrollReach: 0px;
 	--MI-pageHeaderRadius: var(--MI-cardRadius);
@@ -384,6 +392,10 @@ definePage(indexInfo);
 	--MI-formLabelFontSize: 1em;
 	--MI-formCaptionFontSize: 0.9em;
 	--MI-pageNavigationWidth: 210px;
+	--MI-pageScrollbarWidth: thin;
+	--MI-scrollbarSize: 6px;
+	--MI_THEME-scrollbarHandle: color-mix(in srgb, var(--MI_THEME-fgTransparentWeak) 30%, transparent);
+	--MI_THEME-scrollbarHandleHover: color-mix(in srgb, var(--MI_THEME-fgTransparentWeak) 50%, transparent);
 	--admin-toolbarHeight: 56px;
 	--admin-contentInset: 10px;
 	--admin-itemRadius: 6px;
@@ -398,6 +410,10 @@ definePage(indexInfo);
 	padding: 0;
 	gap: 0;
 	overflow: clip;
+
+	@supports selector(::-webkit-scrollbar) {
+		--MI-pageScrollbarWidth: auto;
+	}
 }
 
 .layout.sidebarCollapsed {
@@ -419,7 +435,7 @@ definePage(indexInfo);
 		max-height: 100%;
 		grid-column: 1;
 		grid-row: 1 / -1;
-		border-inline-end: 1px solid color-mix(in srgb, var(--MI_THEME-accent) 7%, transparent);
+		border-inline-end: var(--MI-divider);
 	}
 
 	> :global(._pageContent) {
@@ -612,12 +628,11 @@ definePage(indexInfo);
 	min-height: var(--admin-toolbarHeight);
 	padding: 0 var(--admin-contentInset) 0 0;
 	box-sizing: border-box;
-	border-bottom: var(--MI-dividerWidth) solid color-mix(in srgb, var(--MI-dividerColor) 35%, transparent);
+	border-bottom: var(--MI-divider);
 	background: var(--admin-navigationBg);
 }
 
-.hamburger,
-.drawerClose {
+.hamburger {
 	display: flex;
 	flex: 0 0 auto;
 	align-items: center;
@@ -636,7 +651,8 @@ definePage(indexInfo);
 
 .drawerClose {
 	width: 36px;
-	color: var(--MI_THEME-fg);
+	height: var(--admin-toolbarHeight);
+	font-size: 1.25em;
 }
 
 .breadcrumbs {
@@ -779,7 +795,9 @@ definePage(indexInfo);
 	position: absolute;
 	inset: 0;
 	z-index: 4;
-	background: var(--MI_THEME-modalBg);
+	background: var(--MI-modalBg);
+	-webkit-backdrop-filter: var(--MI-modalBgFilter);
+	backdrop-filter: var(--MI-modalBgFilter);
 }
 
 .layout.inWindow {

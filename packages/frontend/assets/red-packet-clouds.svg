@@ -1,0 +1,20 @@
+<!--
+SPDX-FileCopyrightText: syuilo and misskey-project
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="216" height="136" viewBox="0 0 216 136" fill="none" stroke="white" stroke-width=".95" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <g id="cloud">
+      <path d="M0 48C18 48 24 38 40 38S58 45 68 41C76 38 77 30 71 28C67 26 62 28 60 31C58 34 54 34 53 31C50 24 57 18 64 18C69 18 72 21 76 20C80 19 79 14 83 10C89 3 102 2 109 9C114 14 112 18 116 19C120 20 123 14 131 15C142 16 148 26 143 35C139 42 129 44 124 39C120 35 122 29 127 29C130 29 132 31 132 33"/>
+      <path d="M143 35C136 47 146 53 160 49C172 46 174 41 185 41S200 48 216 48"/>
+      <path opacity=".72" d="M0 54C19 54 27 44 40 44S59 51 73 45C81 42 84 36 85 30C86 25 89 21 94 21C99 21 102 25 101 29C100 32 97 33 95 32M148 45C152 47 159 45 165 42C173 38 178 35 186 35C199 35 201 42 216 42"/>
+      <path opacity=".72" d="M0 42C16 42 24 32 38 32M174 51C185 46 191 48 198 51C205 54 209 54 216 54"/>
+    </g>
+    <pattern id="brocade" patternUnits="userSpaceOnUse" width="216" height="136">
+      <use href="#cloud"/>
+      <use href="#cloud" x="-110" y="68"/>
+      <use href="#cloud" x="106" y="68"/>
+    </pattern>
+  </defs>
+  <rect width="216" height="136" fill="url(#brocade)" stroke="none"/>
+</svg>

@@ -175,10 +175,6 @@ onUnmounted(() => {
 	if (aiscript) aiscript.abort();
 });
 
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
-
 const showns = computed(() => {
 	if (root.value == null) return new Set<string>();
 	const result = new Set<string>();

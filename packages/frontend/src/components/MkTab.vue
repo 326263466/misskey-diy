@@ -62,12 +62,7 @@ function update(key: T['key']) {
 
 	&.active {
 		--MI-tabUnderlineOpacity: 1;
-		color: var(--MI_THEME-accent);
 		cursor: default;
-	}
-
-	&:not(.active):hover {
-		color: var(--MI_THEME-fgHighlighted);
 	}
 
 	> .icon {

@@ -5,12 +5,17 @@
 
 import { computed } from 'vue';
 import type { Ref, ShallowRef } from 'vue';
+import { dateOnlyFormat } from '@@/js/intl-const.js';
 
 export function getDateText(dateInstance: Date) {
-	const date = dateInstance.getDate();
-	const month = dateInstance.getMonth() + 1;
-	return `${month.toString()}/${date.toString()}`;
+	return dateOnlyFormat.format(dateInstance);
 }
+
+// 生日分隔标题只显示月日，沿用共享日期格式的语言与回退结果。
+const monthDayFormat = new Intl.DateTimeFormat(dateOnlyFormat.resolvedOptions().locale, {
+	month: 'numeric',
+	day: 'numeric',
+});
 
 // TODO: いちいちDateインスタンス作成するのは無駄感あるから文字列のまま解析したい
 export function isSeparatorNeeded(
@@ -37,9 +42,9 @@ export function getSeparatorInfo(
 	const nextDate = new Date(next);
 	return {
 		prevDate,
-		prevText: getDateText(prevDate),
+		prevText: monthDayFormat.format(prevDate),
 		nextDate,
-		nextText: getDateText(nextDate),
+		nextText: monthDayFormat.format(nextDate),
 	};
 }
 

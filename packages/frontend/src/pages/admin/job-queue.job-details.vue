@@ -96,7 +96,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-else-if="tab === 'logs'" class="_gaps_s" :aria-busy="logsState === 'loading'">
 			<div :class="$style.logToolbar">
 				<strong>{{ i18n.ts._queue.logs }}</strong>
-				<MkButton small :disabled="!interactive || busy != null || removed" :wait="logsState === 'loading'" :minWait="400" @click="loadLogs"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts._queue.loadLogs }}</MkButton>
+				<MkButton small :disabled="!interactive || busy != null || removed" :wait="logsState === 'loading'" @click="loadLogs"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts._queue.loadLogs }}</MkButton>
 			</div>
 			<div v-if="logsState === 'loading'" :class="$style.emptyState"><MkLoading inline showLabel/></div>
 			<div v-else-if="logsState === 'failed'" role="alert" :class="[$style.message, $style.errorText]">{{ i18n.ts._queue.logsLoadFailed }}</div>
@@ -112,7 +112,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="feedback" :role="feedback.error ? 'alert' : 'status'" :class="[$style.message, feedback.error ? $style.errorText : $style.successText]">{{ feedback.text }}</div>
 		<div class="_buttons" :class="$style.actions">
 			<MkButton small :disabled="!interactive || busy != null || removed" @click="copyRaw"><i class="ti ti-copy" aria-hidden="true"></i> {{ i18n.ts._queue.copyRaw }}</MkButton>
-			<MkButton small :disabled="!interactive || busy != null || removed" :wait="busy === 'refresh'" :minWait="400" @click="refresh"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts._queue.refreshJob }}</MkButton>
+			<MkButton small :disabled="!interactive || busy != null || removed" :wait="busy === 'refresh'" @click="refresh"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts._queue.refreshJob }}</MkButton>
 			<MkButton small :disabled="!interactive || busy != null || !canRetry" :wait="busy === 'retry'" @click="retryJob"><i class="ti ti-player-track-next" aria-hidden="true"></i> {{ retryLabel }}</MkButton>
 			<MkButton small danger :disabled="!interactive || busy != null || removed || removeDisabledReason != null" :wait="busy === 'remove'" :title="removeDisabledReason" :class="$style.removeButton" @click="removeJob"><i class="ti ti-trash" aria-hidden="true"></i> {{ i18n.ts._queue.removeJob }}</MkButton>
 		</div>
@@ -320,6 +320,7 @@ async function retryJob() {
 	feedback.value = null;
 	try {
 		const { canceled } = await os.confirm({
+			admin: true,
 			type: 'warning',
 			title: retryLabel.value,
 			text: currentJob.value.finishedOn != null
@@ -354,6 +355,7 @@ async function removeJob() {
 	feedback.value = null;
 	try {
 		const { canceled } = await os.confirm({
+			admin: true,
 			type: 'warning',
 			title: i18n.ts._queue.removeJob,
 			text: currentJob.value.opts.repeat != null

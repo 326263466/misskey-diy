@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.title" data-search-highlight>
 		<div :class="$style.nameRow">
 			<MkUserNameGroup :user="user">
-				<MkA :class="$style.name" :to="userPage(user)"><span v-if="remarkName" :title="`${i18n.ts.name}: ${user.name ?? user.username}`">{{ remarkName }}</span><MkUserName v-else :user="user" :nowrap="true"/></MkA>
+				<MkA :class="$style.name" :to="userPage(user)"><MkUserName :user="user" :nowrap="true"/></MkA>
 			</MkUserNameGroup>
 			<MkUserRoles :user="user" compact/>
 		</div>
@@ -41,19 +41,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkA :class="$style.statusItem" :to="userPage(user, 'notes')">
 			<p :class="$style.statusItemLabel">{{ i18n.ts.notes }}</p><span :class="$style.statusItemValue">{{ number(user.notesCount) }}</span>
 		</MkA>
-		<MkA v-if="isFollowingVisibleForMe(user)" :class="$style.statusItem" :to="userPage(user, 'following')">
+		<button v-if="isFollowingVisibleForMe(user)" type="button" class="_button" :class="$style.statusItem" @click="openUserFollowDialog(user, 'following')">
 			<p :class="$style.statusItemLabel">{{ i18n.ts.following }}</p><span :class="$style.statusItemValue">{{ number(user.followingCount) }}</span>
-		</MkA>
-		<MkA v-if="isFollowersVisibleForMe(user)" :class="$style.statusItem" :to="userPage(user, 'followers')">
+		</button>
+		<button v-if="isFollowersVisibleForMe(user)" type="button" class="_button" :class="$style.statusItem" @click="openUserFollowDialog(user, 'followers')">
 			<p :class="$style.statusItemLabel">{{ i18n.ts.followers }}</p><span :class="$style.statusItemValue">{{ number(user.followersCount) }}</span>
-		</MkA>
+		</button>
 	</div>
 	<MkFollowButton v-if="user.id != $i?.id" :class="$style.follow" :user="user"/>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { ref, unref, useTemplateRef, watch } from 'vue';
+import { ref, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import MkUserNameGroup from '@/components/MkUserNameGroup.vue';
@@ -63,12 +63,12 @@ import { userPage } from '@@/js/user.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
+import { openUserFollowDialog } from '@/utility/user-follow-dialog.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
 import { prefer } from '@/preferences.js';
 import { useUserStatistics } from '@/composables/use-user-statistics.js';
 import { useUserStatisticsVisibility } from '@/composables/use-user-statistics-visibility.js';
 import { useUserProfile } from '@/composables/use-user-profile.js';
-import { useUserRemark } from '@/composables/use-user-remark.js';
 
 const props = defineProps<{
 	user: Misskey.entities.UserDetailed;
@@ -79,7 +79,6 @@ const user = useUserProfile(sourceUser);
 const rootEl = useTemplateRef('rootEl');
 const cardVisible = useUserStatisticsVisibility(rootEl);
 useUserStatistics(sourceUser, { active: cardVisible });
-const remarkName = useUserRemark(() => unref(cardVisible) ? user.value.id : null);
 watch(() => props.user, value => {
 	sourceUser.value = value;
 });
@@ -197,6 +196,8 @@ watch(() => props.user, value => {
 
 .statusItem {
 	color: var(--MI_THEME-fgTransparent);
+	font: inherit;
+	text-align: inherit;
 	display: inline-block;
 	width: 33%;
 }

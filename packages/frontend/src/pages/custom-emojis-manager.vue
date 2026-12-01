@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkInput>
 			</template>
 			<div class="_adminToolbarActions">
-				<MkButton small @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.addEmoji }}</MkButton>
+				<MkButton small primary @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.addEmoji }}</MkButton>
 				<MkButton small @click="menu"><i class="ti ti-dots" aria-hidden="true"></i> {{ i18n.ts.more }}</MkButton>
 			</div>
 		</div>
@@ -87,8 +87,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts.noCustomEmojis" page :loading="fetching"/></template>
 					<template #default="{items}">
 						<div class="ldhfsamy">
-							<button v-for="emoji in items" :key="emoji.id" type="button" class="emoji _panel _button" aria-haspopup="menu" @click="remoteMenu(emoji as RemoteEmoji, $event)">
-								<img :src="getProxiedImageUrl(emoji.url, 'emoji')" class="img" :alt="emoji.name"/>
+							<div v-for="emoji in items" :key="emoji.id" class="emoji _panel">
+								<button type="button" class="_button" :aria-label="`${i18n.ts.preview} · ${emoji.name}`" aria-haspopup="dialog" @click="detailRemoteEmoji(emoji as RemoteEmoji)">
+									<img :src="getProxiedImageUrl(emoji.url, 'emoji')" :class="$style.remotePreview" :alt="emoji.name"/>
+								</button>
 								<div class="body">
 									<div class="name _monospace">{{ emoji.name }}</div>
 									<div class="info">{{ emoji.host }}</div>
@@ -97,8 +99,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 										<div :class="$style.metadata" :title="`${i18n.ts._customEmojisManager._gridCommon.aliases}: ${emoji.aliases.join(', ') || i18n.ts.none}`">{{ i18n.ts._customEmojisManager._gridCommon.aliases }}: {{ emoji.aliases.join(', ') || i18n.ts.none }}</div>
 										<div :class="$style.metadata" :title="`${i18n.ts.license}: ${emoji.license || i18n.ts.notSet}`">{{ i18n.ts.license }}: {{ emoji.license || i18n.ts.notSet }}</div>
 									</template>
+									<button type="button" class="_button _textButton" aria-haspopup="dialog" @click="detailRemoteEmoji(emoji as RemoteEmoji)">{{ i18n.ts.import }}</button>
 								</div>
-							</button>
+							</div>
 						</div>
 					</template>
 				</MkPagination>
@@ -110,7 +113,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import * as Misskey from 'misskey-js';
-import { computed, inject, markRaw, ref } from 'vue';
+import { computed, markRaw, ref } from 'vue';
+import { useAdminPresentation } from '@/admin/context.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkPagination from '@/components/MkPagination.vue';
@@ -128,7 +132,7 @@ import { definePage } from '@/page.js';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { useSearchQuery } from '@/composables/use-search-query.js';
 
-const adminTableMode = inject('adminTableMode', false);
+const adminTableMode = useAdminPresentation();
 const tab = ref('local');
 const query = ref<string | null>(null);
 const queryRemote = ref<string | null>(null);
@@ -180,7 +184,7 @@ const add = async () => {
 			}
 		},
 		closed: () => dispose(),
-	});
+	}, undefined, { admin: adminTableMode.value });
 };
 
 const edit = async (emoji: Misskey.entities.EmojiDetailed) => {
@@ -191,9 +195,10 @@ const edit = async (emoji: Misskey.entities.EmojiDetailed) => {
 			if (result.updated || result.deleted) void paginator.reload();
 		},
 		closed: () => dispose(),
-	});
+	}, undefined, { admin: adminTableMode.value });
 };
 
+let importDialogOpen = false;
 const detailRemoteEmoji = (emoji: {
 	id: string,
 	name: string,
@@ -201,46 +206,17 @@ const detailRemoteEmoji = (emoji: {
 	license: string | null,
 	url: string
 }) => {
+	if (importDialogOpen) return;
+	importDialogOpen = true;
 	const { dispose } = os.popup(MkRemoteEmojiEditDialog, {
 		emoji: emoji,
 	}, {
-		done: () => {
-			dispose();
-		},
+		done: () => { void paginator.reload(); },
 		closed: () => {
+			importDialogOpen = false;
 			dispose();
 		},
-	});
-};
-
-const importEmoji = (emojiId: string) => {
-	// 失败提示由 apiWithDialog 处理
-	os.apiWithDialog('admin/emoji/copy', {
-		emojiId: emojiId,
-	}).then(() => {
-		os.toast(i18n.ts.added, 'success');
-	}, () => {});
-};
-
-const remoteMenu = (emoji: {
-	id: string,
-	name: string,
-	host: string,
-	license: string | null,
-	url: string
-}, ev: PointerEvent) => {
-	os.popupMenu([{
-		type: 'label',
-		text: ':' + emoji.name + ':',
-	}, {
-		text: i18n.ts.details,
-		icon: 'ti ti-info-circle',
-		action: () => { detailRemoteEmoji(emoji); },
-	}, {
-		text: i18n.ts.import,
-		icon: 'ti ti-plus',
-		action: () => { importEmoji(emoji.id); },
-	}], ev.currentTarget ?? ev.target);
+	}, { admin: adminTableMode.value });
 };
 
 const menu = (ev: PointerEvent) => {
@@ -252,6 +228,7 @@ const menu = (ev: PointerEvent) => {
 			})
 				.then(() => {
 					os.alert({
+						admin: adminTableMode.value,
 						type: 'info',
 						text: i18n.ts.exportRequested,
 					});
@@ -273,6 +250,7 @@ const menu = (ev: PointerEvent) => {
 			})
 				.then(() => {
 					os.alert({
+						admin: adminTableMode.value,
 						type: 'info',
 						text: i18n.ts.importRequested,
 					});
@@ -285,6 +263,7 @@ const menu = (ev: PointerEvent) => {
 
 const setCategoryBulk = async () => {
 	const { canceled, result } = await os.inputText({
+		admin: adminTableMode.value,
 		title: i18n.ts.category,
 	});
 	if (canceled) return;
@@ -298,6 +277,7 @@ const setCategoryBulk = async () => {
 
 const setLicenseBulk = async () => {
 	const { canceled, result } = await os.inputText({
+		admin: adminTableMode.value,
 		title: i18n.ts.license,
 	});
 	if (canceled) return;
@@ -311,6 +291,7 @@ const setLicenseBulk = async () => {
 
 const addTagBulk = async () => {
 	const { canceled, result } = await os.inputText({
+		admin: adminTableMode.value,
 		title: i18n.ts._customEmojisManager._gridCommon.aliases,
 	});
 	if (canceled || result == null) return;
@@ -324,6 +305,7 @@ const addTagBulk = async () => {
 
 const removeTagBulk = async () => {
 	const { canceled, result } = await os.inputText({
+		admin: adminTableMode.value,
 		title: i18n.ts._customEmojisManager._gridCommon.aliases,
 	});
 	if (canceled || result == null) return;
@@ -337,6 +319,7 @@ const removeTagBulk = async () => {
 
 const setTagBulk = async () => {
 	const { canceled, result } = await os.inputText({
+		admin: adminTableMode.value,
 		title: i18n.ts._customEmojisManager._gridCommon.aliases,
 	});
 	if (canceled || result == null) return;
@@ -350,6 +333,7 @@ const setTagBulk = async () => {
 
 const delBulk = async () => {
 	const { canceled } = await os.confirm({
+		admin: adminTableMode.value,
 		type: 'warning',
 		text: i18n.ts.deleteConfirm,
 	});
@@ -457,20 +441,6 @@ definePage(() => ({
 				padding: 12px;
 				text-align: left;
 
-				&:hover {
-					color: var(--MI_THEME-accent);
-
-					> .body > .info {
-						color: inherit;
-					}
-				}
-
-				> .img {
-					width: 32px;
-					height: 32px;
-					object-fit: contain;
-				}
-
 				> .body {
 					padding: 0 0 0 8px;
 					white-space: nowrap;
@@ -500,6 +470,13 @@ definePage(() => ({
 </style>
 
 <style lang="scss" module>
+.remotePreview {
+	display: block;
+	width: 32px;
+	height: 32px;
+	object-fit: contain;
+}
+
 .metadata {
 	margin-top: 3px;
 	color: var(--MI_THEME-fgTransparentWeak);

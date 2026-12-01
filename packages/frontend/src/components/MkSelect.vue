@@ -14,7 +14,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:aria-describedby="`${id}-value ${id}-caption`"
 		:aria-disabled="disabled || readonly"
 		:aria-expanded="opening"
-		:title="currentValueText ?? undefined"
 		aria-haspopup="menu"
 		:class="[$style.input, { [$style.inline]: inline, [$style.disabled]: disabled, [$style.readonly]: readonly, [$style.focused]: focused || opening, [$style.animated]: prefer.s.animation }]"
 		@focus="focused = true"
@@ -76,12 +75,14 @@ export type GetMkSelectValueTypesFromDef<T extends MkSelectItem[]> = T[number] e
 </script>
 
 <script lang="ts" setup generic="const ITEMS extends MkSelectItem[], MODELT extends OptionValue">
+import { useAdminPresentation } from '@/admin/context.js';
 import { onMounted, onUnmounted, nextTick, ref, watch, computed, toRefs, useTemplateRef, useId } from 'vue';
 import type { CSSProperties } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 
+const adminPresentation = useAdminPresentation();
 const props = defineProps<{
 	items: ITEMS;
 	required?: boolean;
@@ -215,6 +216,7 @@ function show() {
 	}
 
 	os.popupMenu(menu, container.value, {
+		admin: adminPresentation.value || undefined,
 		matchAnchorWidth: true,
 		width: container.value?.getBoundingClientRect().width,
 		style: props.menuStyle,
@@ -271,9 +273,11 @@ function show() {
 		outline: none;
 	}
 
-	&:focus-visible {
-		outline: 2px solid var(--MI_THEME-focus);
-		outline-offset: 2px;
+	@media (forced-colors: active) {
+		&:focus-visible {
+			outline: 2px solid Highlight;
+			outline-offset: 2px;
+		}
 	}
 
 	&.readonly {
@@ -289,12 +293,11 @@ function show() {
 
 	// 焦点在外层容器上，状态与文本输入框一致。
 	&:hover:not(.focused, .disabled, .readonly) > .inputCore {
-		border-color: var(--MI-accentBorder);
+		border-color: var(--MI_THEME-inputBorderHover);
 		background: transparent;
 	}
 
 	&.focused > .inputCore {
-		border-color: var(--MI-inputFocusBorder);
 		background: transparent;
 	}
 }

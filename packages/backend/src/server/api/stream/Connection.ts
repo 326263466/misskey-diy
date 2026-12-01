@@ -12,6 +12,7 @@ import { isJsonObject } from '@/misc/json-value.js';
 import type { JsonObject, JsonValue } from '@/misc/json-value.js';
 import { ChannelMutingService } from '@/core/ChannelMutingService.js';
 import { ChannelFollowingService } from '@/core/ChannelFollowingService.js';
+import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import type { GlobalEvents, StreamEventEmitter } from '@/core/GlobalEventService.js';
 import type { MiFollowing } from '@/models/_.js';
 import type { MiMeta } from '@/models/_.js';
@@ -278,6 +279,7 @@ export default class Connection {
 	@bindThis
 	private async onNoteStreamMessage(data: GlobalEvents['note']['payload']) {
 		if (this.blockedUserIds.has(data.body.userId)) return;
+		if (data.body.channelId && !await this.moduleRef.get(NoteEntityService, { strict: false }).canReadChannel(data.body.channelId, this.user?.id ?? null)) return;
 		// 自分自身ではないかつ
 		if (data.body.userId !== this.user?.id) {
 			// 公開範囲が指名で自分が含まれてない

@@ -4,21 +4,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_pageLayout _pageLayoutThreeColumnWidth">
+<div class="_pageLayout">
 	<PageWithHeader class="_pageContent" hideHeader :class="[$style.root, { [$style.still]: !prefer.s.animation }]">
 		<template #header>
 			<MkPageHeader hideTitle tabsInline translucentOnScroll :class="[$style.toolbar, { [$style.mobileSearchOpen]: searchExpanded, [$style.withFilters]: tab === 'owned' || (tab === 'search' && routeQuery !== '') }]" :tabs="searchExpanded ? [] : headerTabs" :tab="tab" @update:tab="selectSection">
 				<template #actions>
 					<div :class="$style.controls">
 						<button ref="mobileSearchButton" type="button" class="_button" :class="$style.mobileSearchToggle" :aria-label="i18n.ts.search" :title="i18n.ts.search" :aria-expanded="searchExpanded" :aria-controls="searchFormId" @click="openMobileSearch"><i class="ti ti-search" aria-hidden="true"></i></button>
-						<form :id="searchFormId" :class="$style.search" role="search" :aria-label="i18n.ts._channel.searchPlaceholder" @submit.prevent="search" @keydown.esc="onMobileSearchEscape">
-							<div :class="$style.searchField">
-								<i class="ti ti-search" :class="$style.searchIcon" aria-hidden="true"></i>
-								<input ref="searchInput" v-model="query" :class="$style.searchInput" type="search" enterkeyhint="search" :placeholder="i18n.ts._channel.searchPlaceholder" :aria-label="i18n.ts._channel.searchPlaceholder" @keydown="onSearchKeydown($event, search)">
-								<button v-if="tab === 'search'" type="button" class="_button" :class="$style.searchClear" :title="i18n.ts.clear" :aria-label="i18n.ts.clear" @click="clearSearch"><i class="ti ti-x" aria-hidden="true"></i></button>
-							</div>
-							<button type="submit" class="_button" :class="$style.searchButton" :disabled="query.trim() === ''">{{ i18n.ts.search }}</button>
-						</form>
+						<MkSearchBar :id="searchFormId" ref="searchInput" v-model="query" :class="$style.search" :placeholder="i18n.ts._channel.searchPlaceholder" :clearable="tab === 'search'" @search="search" @clear="clearSearch" @keydown.esc="onMobileSearchEscape"/>
 						<button type="button" class="_button" :class="$style.mobileSearchClose" :aria-label="i18n.ts.close" :title="i18n.ts.close" @click="closeMobileSearch"><i class="ti ti-x" aria-hidden="true"></i></button>
 						<MkButton v-if="$i?.policies.canCreateChannel" type="routerLink" small to="/channels/new" :class="$style.create" :aria-label="i18n.ts._channel.create" :title="i18n.ts._channel.create"><i class="ti ti-plus" aria-hidden="true"></i><span :class="$style.createLabel">{{ i18n.ts._channel.create }}</span></MkButton>
 					</div>
@@ -35,6 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
+import MkSearchBar from '@/components/MkSearchBar.vue';
 import { computed, nextTick, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkPageHeader from '@/components/global/MkPageHeader.vue';
@@ -43,7 +37,6 @@ import { navigationIcons } from '@/navigation-icons.js';
 import { $i } from '@/i.js';
 import { definePage } from '@/page.js';
 import { useRouter } from '@/router.js';
-import { onSearchKeydown } from '@/utility/search-keydown.js';
 import { prefer } from '@/preferences.js';
 
 const router = useRouter();
@@ -78,13 +71,13 @@ const routeType = computed(() => currentRoute.value.child?.props.get('type') ===
 const query = ref(routeQuery.value);
 const searchExpanded = ref(false);
 const searchFormId = useId();
-const searchInput = useTemplateRef<HTMLInputElement>('searchInput');
+const searchInput = useTemplateRef('searchInput');
 const mobileSearchButton = useTemplateRef<HTMLButtonElement>('mobileSearchButton');
 
 async function openMobileSearch() {
 	searchExpanded.value = true;
 	await nextTick();
-	if (searchExpanded.value && searchInput.value?.getClientRects().length) searchInput.value.focus({ preventScroll: true });
+	if (searchExpanded.value) searchInput.value?.focus({ preventScroll: true });
 }
 
 async function closeMobileSearch() {
@@ -122,8 +115,6 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
-@use '../../styles/search.scss' as search;
-
 .root {
 	min-width: 0;
 	container: channel-directory / inline-size;
@@ -156,41 +147,6 @@ definePage(() => ({
 	max-width: 100%;
 	min-width: 0;
 	font-size: 1rem;
-}
-
-.searchField {
-	@include search.container;
-	flex: 1;
-	gap: 6px;
-	padding: 0 10px;
-	border: var(--MI-divider);
-	border-radius: 999px;
-	background: var(--MI_THEME-panel);
-}
-
-.searchIcon {
-	@include search.icon;
-}
-
-.searchInput {
-	@include search.input;
-	@include search.hideNativeClear;
-}
-
-.searchClear {
-	@include search.clear;
-	color: var(--MI_THEME-fg);
-}
-
-.searchButton {
-	@include search.button;
-	min-width: 60px;
-	height: var(--MI-searchHeight);
-	border-radius: var(--MI-radius);
-	font-size: 1rem;
-	background: transparent;
-	color: var(--MI_THEME-fgTransparentWeak);
-	&:enabled:hover { background: var(--MI_THEME-panelHighlight); color: var(--MI_THEME-accent); }
 }
 
 .toolbar .create {

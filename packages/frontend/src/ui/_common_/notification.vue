@@ -15,9 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<slot>
 		<XNotification v-if="notification" :notification="notification" class="notification" :class="$style.content" :contentVisibilityAuto="false" :full="false" compact/>
 	</slot>
-	<button type="button" class="_button" :class="$style.close" :aria-label="i18n.ts.close" @click.stop="dismiss">
-		<i class="ti ti-x" aria-hidden="true"></i>
-	</button>
+	<MkCloseButton :class="$style.close" @click.stop="dismiss"/>
 </div>
 </template>
 
@@ -25,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { onBeforeUnmount, onMounted } from 'vue';
 import * as Misskey from 'misskey-js';
 import XNotification from '@/components/MkNotification.vue';
-import { i18n } from '@/i18n.js';
+import MkCloseButton from '@/components/MkCloseButton.vue';
 
 defineProps<{
 	notification?: Misskey.entities.Notification;
@@ -123,19 +121,10 @@ onBeforeUnmount(clearTimer);
 	top: 8px;
 	right: 8px;
 	z-index: 3;
-	display: grid;
-	place-items: center;
 	width: 24px;
 	height: 24px;
-	border-radius: var(--MI-radius);
-	color: var(--MI_THEME-fg);
 	font-size: 0.8em;
 	line-height: 1;
 	pointer-events: auto;
-
-	&:hover,
-	&:focus-visible {
-		background: var(--MI_THEME-buttonHoverBg);
-	}
 }
 </style>

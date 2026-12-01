@@ -169,7 +169,6 @@ function rename() {
 			name: name,
 		}).then(async updated => {
 			globalEvents.emit('driveFilesUpdated', [updated]);
-			os.toast(i18n.ts.saved, 'success');
 			await _fetch_();
 		}, () => {}); // 失败提示由 apiWithDialog 处理
 	});
@@ -190,7 +189,6 @@ async function describe() {
 				comment: caption.length === 0 ? null : caption,
 			}).then(async updated => {
 				globalEvents.emit('driveFilesUpdated', [updated]);
-				os.toast(i18n.ts.saved, 'success');
 				await _fetch_();
 			}, () => {}); // 失败提示由 apiWithDialog 处理
 		},
@@ -216,7 +214,6 @@ async function deleteFile() {
 		await os.apiWithDialog('drive/files/delete', {
 			fileId: target.id,
 		});
-		os.toast(i18n.ts.deleteSucceeded, 'success');
 
 		globalEvents.emit('driveFilesDeleted', [target]);
 

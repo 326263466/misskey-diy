@@ -4,13 +4,31 @@
  */
 
 import * as Misskey from 'misskey-js';
-import { ref } from 'vue';
+import { ref, toRaw } from 'vue';
 import { apiUrl } from '@@/js/config.js';
 import { $i } from '@/i.js';
 import { getAccountSessionErrorReason, markAccountSessionErrorHandled } from '@/utility/account-session-error.js';
 import { getUserAgentClientHints } from '@/utility/get-user-environment.js';
 import { globalEvents } from '@/events.js';
 export const pendingApiRequestsCount = ref(0);
+
+const httpErrors = new WeakMap<object, number>();
+
+export function getApiErrorStatus(error: unknown): number | undefined {
+	return typeof error === 'object' && error != null ? httpErrors.get(toRaw(error)) : undefined;
+}
+
+async function readApiError(res: Response): Promise<{ code?: string }> {
+	// A proxy can return an HTML error page instead of Misskey's JSON envelope.
+	const body = await res.json().catch((err: unknown) => {
+		if (!(err instanceof SyntaxError)) throw err;
+		return null;
+	});
+	const error = body?.error != null && typeof body.error === 'object' ? body.error : new Error(`HTTP ${res.status}`);
+	httpErrors.set(error, res.status);
+	if (error.code === 'LOGIN_REQUIRED') globalEvents.emit('siteLoginRequired');
+	return error;
+}
 
 // Implements Misskey.api.ApiClient.request
 export function misskeyApi<
@@ -57,24 +75,22 @@ export function misskeyApi<
 		};
 
 		sendRequest().then(async (res) => {
-			const body = res.status === 204 ? null : await res.json();
-
 			if (res.status === 200) {
-				resolve(body);
+				resolve(await res.json());
 			} else if (res.status === 204) {
 				resolve(undefined as _ResT); // void -> undefined
 			} else {
-				if (body.error?.code === 'LOGIN_REQUIRED') globalEvents.emit('siteLoginRequired');
-				if (res.status >= 400 && res.status < 500 && $i && requestToken === $i.token && getAccountSessionErrorReason(body.error)) {
+				const error = await readApiError(res);
+				if (res.status >= 400 && res.status < 500 && $i && requestToken === $i.token && getAccountSessionErrorReason(error)) {
 					// Mark before rejecting so API dialogs do not duplicate the session alert.
-					markAccountSessionErrorHandled(body.error);
+					markAccountSessionErrorHandled(error);
 					// Keep the API module independent of account/UI initialization. Do not
 					// keep the failed request pending while waiting for user acknowledgement.
 					void import('@/accounts.js')
-						.then(({ handleInvalidSession }) => handleInvalidSession(body.error, requestToken))
+						.then(({ handleInvalidSession }) => handleInvalidSession(error, requestToken))
 						.catch(err => console.error('Failed to recover the invalid session', err));
 				}
-				reject(body.error);
+				reject(error);
 			}
 		}).catch(reject);
 	});
@@ -111,15 +127,12 @@ export function misskeyApiGet<
 			cache: 'default',
 			signal,
 		}).then(async (res) => {
-			const body = res.status === 204 ? null : await res.json();
-
 			if (res.status === 200) {
-				resolve(body);
+				resolve(await res.json());
 			} else if (res.status === 204) {
 				resolve(undefined as _ResT); // void -> undefined
 			} else {
-				if (body.error?.code === 'LOGIN_REQUIRED') globalEvents.emit('siteLoginRequired');
-				reject(body.error);
+				reject(await readApiError(res));
 			}
 		}).catch(reject);
 	});

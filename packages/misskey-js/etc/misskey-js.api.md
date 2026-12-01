@@ -1197,6 +1197,9 @@ type ChannelsFollowedResponse = operations['channels___followed']['responses']['
 type ChannelsFollowRequest = operations['channels___follow']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type ChannelsInviteRequest = operations['channels___invite']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
 type ChannelsMuteCreateRequest = operations['channels___mute___create']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -1222,6 +1225,12 @@ type ChannelsParticipantsRequest = operations['channels___participants']['reques
 
 // @public (undocumented)
 type ChannelsParticipantsResponse = operations['channels___participants']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type ChannelsPurchaseRequest = operations['channels___purchase']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type ChannelsPurchaseResponse = operations['channels___purchase']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type ChannelsRecentNotesRequest = operations['channels___recent-notes']['requestBody']['content']['application/json'];
@@ -2118,6 +2127,7 @@ declare namespace entities {
         ChannelsFollowRequest,
         ChannelsFollowedRequest,
         ChannelsFollowedResponse,
+        ChannelsInviteRequest,
         ChannelsMuteCreateRequest,
         ChannelsMuteDeleteRequest,
         ChannelsMuteListResponse,
@@ -2127,6 +2137,8 @@ declare namespace entities {
         ChannelsOwnedResponse,
         ChannelsParticipantsRequest,
         ChannelsParticipantsResponse,
+        ChannelsPurchaseRequest,
+        ChannelsPurchaseResponse,
         ChannelsRecentNotesRequest,
         ChannelsRecentNotesResponse,
         ChannelsSearchRequest,
@@ -2398,6 +2410,7 @@ declare namespace entities {
         ICheckinStatusRequest,
         ICheckinStatusResponse,
         IClaimAchievementRequest,
+        IContentCountsResponse,
         IDeleteAccountRequest,
         IExportFollowingRequest,
         IFavoritesRequest,
@@ -2783,7 +2796,6 @@ declare namespace entities {
         MetaLite,
         MetaDetailedOnly,
         MetaDetailed,
-        MetaClientOptions,
         UserWebhook,
         SystemWebhook,
         AbuseReportNotificationRecipient,
@@ -3225,6 +3237,9 @@ type ICheckinStatusResponse = operations['i___checkin-status']['responses']['200
 type IClaimAchievementRequest = operations['i___claim-achievement']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type IContentCountsResponse = operations['i___content-counts']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type ID = string;
 
 // @public (undocumented)
@@ -3494,9 +3509,6 @@ type MeDetailed = components['schemas']['MeDetailed'];
 
 // @public (undocumented)
 type MeDetailedOnly = components['schemas']['MeDetailedOnly'];
-
-// @public (undocumented)
-type MetaClientOptions = components['schemas']['MetaClientOptions'];
 
 // @public (undocumented)
 type MetaDetailed = components['schemas']['MetaDetailed'];

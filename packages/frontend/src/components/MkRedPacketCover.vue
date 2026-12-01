@@ -47,17 +47,12 @@ watch(() => props.imageUrl, () => { failed.value = false; });
 	position: absolute;
 	inset: 0;
 	z-index: -1;
-	background: repeating-radial-gradient(circle at 105% -20%, transparent 0 24px, color-mix(in srgb, var(--MI-redPacketGold) 16%, transparent) 25px 26px, transparent 27px 48px);
+	pointer-events: none;
 }
 
-.root::before {
-	content: '';
-	position: absolute;
-	inset: 52% -10% -70%;
-	z-index: -1;
-	border: 1px solid color-mix(in srgb, var(--MI-redPacketGold) 35%, transparent);
-	border-radius: 50%;
-	background: color-mix(in srgb, var(--MI-redPacketGold) 6%, transparent);
+.root:not(.custom) .pattern {
+	background: color-mix(in srgb, var(--MI-redPacketGold) 40%, transparent);
+	mask: url('../../assets/red-packet-clouds.svg') center / 180px auto repeat;
 }
 
 .seal {

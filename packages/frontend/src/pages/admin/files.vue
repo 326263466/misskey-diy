@@ -7,6 +7,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader contentCard paginationFooter>
 	<template #header-actions>
 		<div class="_adminToolbar _adminHeaderToolbar">
+			<div class="_adminToolbarActions">
+				<div :class="$style.viewModes">
+					<button v-tooltip.noDelay="i18n.ts.preview" type="button" class="_button" :class="[$style.viewButton, { [$style.active]: viewMode === 'grid' }]" :aria-label="i18n.ts.preview" :aria-pressed="viewMode === 'grid'" @click="viewMode = 'grid'"><i class="ti ti-layout-grid" aria-hidden="true"></i></button>
+					<button v-tooltip.noDelay="i18n.ts.details" type="button" class="_button" :class="[$style.viewButton, { [$style.active]: viewMode === 'table' }]" :aria-label="i18n.ts.details" :aria-pressed="viewMode === 'table'" @click="viewMode = 'table'"><i class="ti ti-list-details" aria-hidden="true"></i></button>
+				</div>
+				<MkButton small @click="lookupFile"><i class="ti ti-search" aria-hidden="true"></i> {{ i18n.ts.lookup }}</MkButton>
+				<MkButton small @click="clear"><i class="ti ti-trash" aria-hidden="true"></i> {{ i18n.ts.clearCachedFiles }}</MkButton>
+			</div>
+		</div>
+	</template>
+	<div class="_pageBody">
+		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
 			<MkSelect v-model="origin" :items="originDef" class="_adminToolbarField">
 				<template #label>{{ i18n.ts.instance }}</template>
 			</MkSelect>
@@ -19,17 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInput v-model="type" type="search" class="_adminToolbarField" @compositionstart="searchComposing = true" @compositionend="searchComposing = false">
 				<template #label>{{ i18n.ts.mimeType }}</template>
 			</MkInput>
-			<div class="_adminToolbarActions">
-				<div :class="$style.viewModes">
-					<button v-tooltip.noDelay="i18n.ts.preview" type="button" class="_button" :class="[$style.viewButton, { [$style.active]: viewMode === 'grid' }]" :aria-label="i18n.ts.preview" :aria-pressed="viewMode === 'grid'" @click="viewMode = 'grid'"><i class="ti ti-layout-grid" aria-hidden="true"></i></button>
-					<button v-tooltip.noDelay="i18n.ts.details" type="button" class="_button" :class="[$style.viewButton, { [$style.active]: viewMode === 'table' }]" :aria-label="i18n.ts.details" :aria-pressed="viewMode === 'table'" @click="viewMode = 'table'"><i class="ti ti-list-details" aria-hidden="true"></i></button>
-				</div>
-				<MkButton small @click="lookupFile"><i class="ti ti-search" aria-hidden="true"></i> {{ i18n.ts.lookup }}</MkButton>
-				<MkButton small @click="clear"><i class="ti ti-trash" aria-hidden="true"></i> {{ i18n.ts.clearCachedFiles }}</MkButton>
-			</div>
 		</div>
-	</template>
-	<div class="_pageBody">
 		<div class="_gaps">
 			<div class="_adminPanel">
 				<MkFileListForAdmin :paginator="paginator" :viewMode="viewMode" inPageFooter/>
@@ -85,6 +87,7 @@ const paginator = markRaw(new PagedPaginator('admin/drive/files', {
 
 function clear() {
 	os.confirm({
+		admin: true,
 		type: 'warning',
 		text: i18n.ts.clearCachedFilesConfirm,
 	}).then(({ canceled }) => {

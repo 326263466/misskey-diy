@@ -137,7 +137,6 @@ async function del(): Promise<void> {
 	await os.apiWithDialog('i/webhooks/delete', {
 		webhookId: props.webhookId,
 	});
-	os.toast(i18n.ts.deleteSucceeded, 'success');
 
 	router.push('/settings/connect');
 }

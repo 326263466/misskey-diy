@@ -9,6 +9,7 @@ import ms from 'ms';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { ChannelsRepository, DriveFilesRepository } from '@/models/_.js';
 import type { MiChannel } from '@/models/Channel.js';
+import { channelListingTypes } from '@/models/json-schema/channel.js';
 import { IdService } from '@/core/IdService.js';
 import { ChannelEntityService } from '@/core/entities/ChannelEntityService.js';
 import { DI } from '@/di-symbols.js';
@@ -37,6 +38,7 @@ export const meta = {
 	},
 
 	errors: {
+		priceRequired: { message: 'Set an admission price for a paid channel.', code: 'CHANNEL_PRICE_REQUIRED', id: '0a2e5ac1-fb96-4713-980a-a27ed67f24fa' },
 		noSuchFile: {
 			message: 'No such file.',
 			code: 'NO_SUCH_FILE',
@@ -49,6 +51,8 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		name: { type: 'string', minLength: 1, maxLength: CONTENT_LIMITS.channelName },
+		listingType: { type: 'string', enum: channelListingTypes, default: 'free' },
+		admissionPrice: { type: 'integer', minimum: 1, maximum: 1000000, nullable: true },
 		description: { type: 'string', nullable: true, maxLength: CONTENT_LIMITS.channelDescription },
 		bannerId: { type: 'string', format: 'misskey:id', nullable: true },
 		color: { type: 'string', minLength: 1, maxLength: 16 },
@@ -71,6 +75,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private channelEntityService: ChannelEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
+			if (ps.listingType === 'paid' && ps.admissionPrice == null) throw new ApiError(meta.errors.priceRequired);
 			let banner = null;
 			if (ps.bannerId != null) {
 				banner = await this.driveFilesRepository.findOneBy({
@@ -87,6 +92,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				id: this.idService.gen(),
 				userId: me.id,
 				name: ps.name,
+				listingType: ps.listingType,
+				admissionPrice: ps.listingType === 'paid' ? ps.admissionPrice : null,
 				description: ps.description ?? null,
 				bannerId: banner ? banner.id : null,
 				isSensitive: ps.isSensitive ?? false,

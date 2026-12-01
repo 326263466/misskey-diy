@@ -7,6 +7,9 @@ import type { entities } from 'misskey-js';
 import type { ArticleCoverSource } from '@/utility/article-cover.js';
 import { genId } from '@/utility/id.js';
 
+// A draft open in another composer must not be offered for restoration.
+export const activeComposerDrafts = new Set<string>();
+
 export type GeneratedArticleCover = ArticleCoverSource & { kind: 'generated' };
 
 export type ArticleDraft = {

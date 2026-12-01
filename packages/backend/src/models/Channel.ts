@@ -7,6 +7,7 @@ import { PrimaryColumn, Entity, Index, JoinColumn, Column, ManyToOne } from 'typ
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
 import { MiDriveFile } from './DriveFile.js';
+import type { channelListingTypes } from './json-schema/channel.js';
 
 @Entity('channel')
 export class MiChannel {
@@ -38,6 +39,12 @@ export class MiChannel {
 		comment: 'The name of the Channel.',
 	})
 	public name: string;
+
+	@Column('varchar', { length: 16, default: 'free' })
+	public listingType: typeof channelListingTypes[number];
+
+	@Column('integer', { nullable: true })
+	public admissionPrice: number | null;
 
 	@Column('varchar', {
 		length: 2048, nullable: true,

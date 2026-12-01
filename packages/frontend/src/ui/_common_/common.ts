@@ -78,7 +78,7 @@ export function openInstanceMenu(ev: PointerEvent) {
 		type: 'link',
 		text: i18n.ts.inquiry,
 		icon: 'ti ti-help-circle',
-		to: '/contact',
+		to: '/about#contact',
 	});
 
 	if (instance.impressumUrl) {

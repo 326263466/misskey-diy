@@ -16,7 +16,9 @@ import XEditor from '@/pages/chat/XEditor.vue';
 import { i18n, updateI18n } from '@/i18n.js';
 
 const mocks = vi.hoisted(() => ({ api: vi.fn(), me: { id: 'me' } }));
-vi.mock('@/i.js', () => ({ ensureSignin: () => mocks.me }));
+vi.mock('@/i.js', () => ({ $i: mocks.me, ensureSignin: () => mocks.me }));
+vi.mock('@/router.js', () => ({ useRouter: vi.fn() }));
+vi.mock('@/preferences.js', () => ({ prefer: { s: { 'chat.sendOnEnter': false }, r: { animation: { value: false } } } }));
 vi.mock('@/utility/misskey-api-with-toast.js', () => ({ misskeyApiWithErrorToast: mocks.api }));
 vi.mock('@/os.js', () => ({}));
 vi.mock('@/utility/autocomplete.js', () => ({ Autocomplete: class { detach = vi.fn(); } }));

@@ -21,6 +21,7 @@ import type { MiChannel } from '@/models/Channel.js';
 import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import { QueryService } from '@/core/QueryService.js';
+import { getParticipatingChannelIds } from '@/misc/channel-membership.js';
 import { DriveFileEntityService } from './DriveFileEntityService.js';
 import { NoteEntityService } from './NoteEntityService.js';
 
@@ -60,10 +61,13 @@ export class ChannelEntityService {
 			muting?: Set<MiChannel['id']>;
 			pinnedNotes?: Map<MiNote['id'], MiNote>;
 			stats?: Map<MiChannel['id'], ChannelStats>;
+			participatingChannels?: Set<MiChannel['id']>;
 		},
 	): Promise<Packed<'Channel'>> {
 		const channel = typeof src === 'object' ? src : await this.channelsRepository.findOneByOrFail({ id: src });
 		const stats = opts?.stats?.get(channel.id) ?? (await this.countStats([channel.id])).get(channel.id)!;
+		const participating = opts?.participatingChannels ?? await getParticipatingChannelIds(this.channelsRepository.manager, [channel], me?.id);
+		const canRead = channel.listingType === 'free' || participating.has(channel.id);
 
 		let bannerFile: MiDriveFile | null = null;
 		if (channel.bannerId) {
@@ -98,7 +102,7 @@ export class ChannelEntityService {
 		}
 
 		const pinnedNotes = Array.of<MiNote>();
-		if (channel.pinnedNoteIds.length > 0) {
+		if (detailed && canRead && channel.pinnedNoteIds.length > 0) {
 			pinnedNotes.push(
 				...(
 					opts?.pinnedNotes
@@ -114,11 +118,15 @@ export class ChannelEntityService {
 			createdAt: this.idService.parse(channel.id).date.toISOString(),
 			lastNotedAt: channel.lastNotedAt ? channel.lastNotedAt.toISOString() : null,
 			name: channel.name,
+			listingType: channel.listingType,
+			canPost: !channel.isArchived && participating.has(channel.id),
+			canRead,
+			admissionPrice: channel.listingType === 'paid' ? channel.admissionPrice : null,
 			description: channel.description,
 			userId: channel.userId,
 			bannerUrl: bannerFile ? this.driveFileEntityService.getPublicUrl(bannerFile) : null,
 			bannerId: channel.bannerId,
-			pinnedNoteIds: channel.pinnedNoteIds,
+			pinnedNoteIds: canRead ? channel.pinnedNoteIds : [],
 			color: channel.color,
 			isArchived: channel.isArchived,
 			usersCount: stats.usersCount,
@@ -230,7 +238,10 @@ export class ChannelEntityService {
 			})
 			.then(it => new Map(it.map(it => [it.id, it])));
 
-		const stats = await this.countStats(channels.map(it => it.id));
+		const [stats, participatingChannels] = await Promise.all([
+			this.countStats(channels.map(it => it.id)),
+			getParticipatingChannelIds(this.channelsRepository.manager, channels, me?.id),
+		]);
 
 		return Promise.all(channels.map(it => this.pack(it, me, detailed, {
 			bannerFiles,
@@ -239,6 +250,7 @@ export class ChannelEntityService {
 			muting,
 			pinnedNotes,
 			stats,
+			participatingChannels,
 		})));
 	}
 }

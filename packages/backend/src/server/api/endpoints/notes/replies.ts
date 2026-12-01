@@ -37,7 +37,7 @@ export const paramDef = {
 	properties: {
 		noteId: { type: 'string', format: 'misskey:id' },
 		...paginationParams,
-		sort: { type: 'string', enum: ['newest', 'oldest'], default: 'newest' },
+		sort: { type: 'string', enum: ['newest', 'oldest', 'hot'], default: 'newest', description: 'Hot sorts by likes plus distinct reacting users, then newest first.' },
 		recursive: { type: 'boolean', default: false, description: 'Return all visible descendants as one flat page, without traversing invisible parents.' },
 		anchorId: { type: 'string', format: 'misskey:id' },
 	},

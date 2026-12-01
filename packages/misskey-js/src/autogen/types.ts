@@ -1420,6 +1420,15 @@ export type paths = {
          */
         post: operations['channels___followed'];
     };
+    '/channels/invite': {
+        /**
+         * channels/invite
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:channels*
+         */
+        post: operations['channels___invite'];
+    };
     '/channels/mute/create': {
         /**
          * channels/mute/create
@@ -1473,6 +1482,16 @@ export type paths = {
          *     **Credential required**: *No*
          */
         post: operations['channels___participants'];
+    };
+    '/channels/purchase': {
+        /**
+         * channels/purchase
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes*
+         */
+        post: operations['channels___purchase'];
     };
     '/channels/recent-notes': {
         /**
@@ -2954,6 +2973,15 @@ export type paths = {
          */
         post: operations['i___claim-achievement'];
     };
+    '/i/content-counts': {
+        /**
+         * i/content-counts
+         * @description Get the signed-in author’s public article count and their number of article comments and post replies.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         */
+        post: operations['i___content-counts'];
+    };
     '/i/delete-account': {
         /**
          * i/delete-account
@@ -4080,7 +4108,7 @@ export type paths = {
          * products/list
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         *     **Credential required**: *No* / **Permission**: *read:account*
          */
         post: operations['products___list'];
     };
@@ -4098,7 +4126,7 @@ export type paths = {
          * products/show
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         *     **Credential required**: *No* / **Permission**: *read:account*
          */
         post: operations['products___show'];
     };
@@ -6001,6 +6029,17 @@ export type components = {
             /** Format: date-time */
             lastNotedAt: string | null;
             name: string;
+            /**
+             * @description The channel’s admission type.
+             * @enum {string}
+             */
+            listingType: 'free' | 'exclusive' | 'paid';
+            /** @description Whether the current viewer can post in this channel. */
+            canPost: boolean;
+            /** @description Whether the current viewer can read posts in the channel. */
+            canRead: boolean;
+            /** @description One-time admission price in points, when configured for a paid channel. */
+            admissionPrice: number | null;
             description: string | null;
             /** Format: id */
             userId: string | null;
@@ -6490,7 +6529,6 @@ export type components = {
             feedbackUrl: string | null;
             defaultDarkTheme: string | null;
             defaultLightTheme: string | null;
-            clientOptions: components['schemas']['MetaClientOptions'];
             loginRequired: boolean;
             disableRegistration: boolean;
             emailRequiredForSignup: boolean;
@@ -6508,6 +6546,7 @@ export type components = {
             swPublickey: string | null;
             /** @default /assets/ai.png */
             mascotImageUrl: string;
+            backgroundImageUrl: string | null;
             bannerUrl: string | null;
             serverErrorImageUrl: string | null;
             infoImageUrl: string | null;
@@ -6552,7 +6591,6 @@ export type components = {
             } | null;
             mediaProxy: string;
             enableUrlPreview: boolean;
-            backgroundImageUrl: string | null;
             impressumUrl: string | null;
             logoImageUrl: string | null;
             privacyPolicyUrl: string | null;
@@ -6590,12 +6628,6 @@ export type components = {
             cacheRemoteSensitiveFiles: boolean;
         };
         MetaDetailed: components['schemas']['MetaLite'] & components['schemas']['MetaDetailedOnly'];
-        MetaClientOptions: {
-            /** @enum {string} */
-            entrancePageStyle: 'classic' | 'simple';
-            showTimelineForVisitor: boolean;
-            showActivitiesForVisitor: boolean;
-        };
         UserWebhook: {
             /** Format: id */
             id: string;
@@ -11541,6 +11573,7 @@ export interface operations {
                         swPublickey: string | null;
                         /** @default /assets/ai.png */
                         mascotImageUrl: string | null;
+                        backgroundImageUrl: string | null;
                         bannerUrl: string | null;
                         serverErrorImageUrl: string | null;
                         infoImageUrl: string | null;
@@ -11618,12 +11651,10 @@ export interface operations {
                         perUserListTimelineCacheMax: number;
                         enableReactionsBuffering: boolean;
                         notesPerOneAd: number;
-                        backgroundImageUrl: string | null;
                         deeplAuthKey: string | null;
                         deeplIsPro: boolean;
                         defaultDarkTheme: string | null;
                         defaultLightTheme: string | null;
-                        clientOptions: components['schemas']['MetaClientOptions'];
                         description: string | null;
                         disableRegistration: boolean;
                         impressumUrl: string | null;
@@ -15397,25 +15428,19 @@ export interface operations {
                     themeColor?: string | null;
                     mascotImageUrl?: string | null;
                     bannerUrl?: string | null;
+                    backgroundImageUrl?: string | null;
                     serverErrorImageUrl?: string | null;
                     infoImageUrl?: string | null;
                     notFoundImageUrl?: string | null;
                     iconUrl?: string | null;
                     app192IconUrl?: string | null;
                     app512IconUrl?: string | null;
-                    backgroundImageUrl?: string | null;
                     logoImageUrl?: string | null;
                     name?: string | null;
                     shortName?: string | null;
                     description?: string | null;
                     defaultLightTheme?: string | null;
                     defaultDarkTheme?: string | null;
-                    clientOptions?: {
-                        /** @enum {string} */
-                        entrancePageStyle?: 'classic' | 'simple';
-                        showTimelineForVisitor?: boolean;
-                        showActivitiesForVisitor?: boolean;
-                    };
                     cacheRemoteFiles?: boolean;
                     cacheRemoteSensitiveFiles?: boolean;
                     emailRequiredForSignup?: boolean;
@@ -16745,10 +16770,11 @@ export interface operations {
                     /** @default 20 */
                     pageSize?: number;
                     /**
+                     * @description Hot sorts by comment likes, then newest first.
                      * @default newest
                      * @enum {string}
                      */
-                    sort?: 'newest' | 'oldest';
+                    sort?: 'newest' | 'oldest' | 'hot';
                     /**
                      * Format: misskey:id
                      * @description Return the page containing this visible comment. For top-level comments, locate its visible root.
@@ -18682,6 +18708,12 @@ export interface operations {
             content: {
                 'application/json': {
                     name: string;
+                    /**
+                     * @default free
+                     * @enum {string}
+                     */
+                    listingType?: 'free' | 'exclusive' | 'paid';
+                    admissionPrice?: number | null;
                     description?: string | null;
                     /** Format: misskey:id */
                     bannerId?: string | null;
@@ -19017,6 +19049,82 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    channels___invite: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    channelId: string;
+                    /** Format: misskey:id */
+                    userId: string;
+                    /** @default false */
+                    revoke?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (without any results) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19427,6 +19535,89 @@ export interface operations {
                     'application/json': components['schemas']['Error'];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    channels___purchase: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    channelId: string;
+                    expectedPrice: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @description Whether this request charged for a new membership. */
+                        purchased: boolean;
+                        /** @description Points charged by this request, or zero for an existing membership. */
+                        amount: number;
+                        /** @description The buyer wallet balance after this request. */
+                        balance: number;
+                    };
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
             /** @description Forbidden error */
             403: {
                 headers: {
@@ -19639,6 +19830,8 @@ export interface operations {
                 'application/json': {
                     /** Format: misskey:id */
                     channelId: string;
+                    /** @default true */
+                    detail?: boolean;
                 };
             };
         };
@@ -19916,6 +20109,9 @@ export interface operations {
                 'application/json': {
                     /** Format: misskey:id */
                     channelId: string;
+                    /** @enum {string} */
+                    listingType?: 'free' | 'exclusive' | 'paid';
+                    admissionPrice?: number | null;
                     name?: string;
                     description?: string | null;
                     /** Format: misskey:id */
@@ -23558,7 +23754,7 @@ export interface operations {
                      * @default consecutive
                      * @enum {string}
                      */
-                    type?: 'consecutive' | 'total' | 'monthly';
+                    type?: 'today' | 'consecutive' | 'total' | 'monthly';
                     /** @default 0 */
                     offset?: number;
                     /** @default 20 */
@@ -23578,10 +23774,14 @@ export interface operations {
                         today: string;
                         month: string;
                         /** @enum {string} */
-                        type: 'consecutive' | 'total' | 'monthly';
+                        type: 'today' | 'consecutive' | 'total' | 'monthly';
                         items: {
                             rank: number;
                             days: number;
+                            /** Format: date-time */
+                            checkedInAt: string;
+                            /** @description Total points earned from check-in rewards, excluding makeup and other wallet transactions. */
+                            checkinPoints: number;
                             user: components['schemas']['UserDetailedNotMe'];
                         }[];
                         myRank: {
@@ -31178,6 +31378,8 @@ export interface operations {
                         today: string;
                         month: string;
                         checkedInToday: boolean;
+                        /** @description Points credited for today’s check-in. Null if the reward was not recorded in the ledger. */
+                        todayPoints: number | null;
                         totalDays: number;
                         consecutiveDays: number;
                         lastCheckinDate: string | null;
@@ -31378,6 +31580,8 @@ export interface operations {
                         today: string;
                         month: string;
                         checkedInToday: boolean;
+                        /** @description Points credited for today’s check-in. Null if the reward was not recorded in the ledger. */
+                        todayPoints: number | null;
                         totalDays: number;
                         consecutiveDays: number;
                         lastCheckinDate: string | null;
@@ -31480,6 +31684,8 @@ export interface operations {
                         today: string;
                         month: string;
                         checkedInToday: boolean;
+                        /** @description Points credited for today’s check-in. Null if the reward was not recorded in the ledger. */
+                        todayPoints: number | null;
                         totalDays: number;
                         consecutiveDays: number;
                         lastCheckinDate: string | null;
@@ -31603,6 +31809,76 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'i___content-counts': {
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        articles: number;
+                        comments: number;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34639,7 +34915,7 @@ export interface operations {
                         }[];
                         types: {
                             /** @enum {string} */
-                            type: 'exchange' | 'adminAdjustment' | 'redPacketSend' | 'redPacketClaim' | 'redPacketRefund' | 'redPacketReservationRelease' | 'tipSend' | 'tipReceive' | 'transferSend' | 'transferReceive' | 'transferRefund' | 'transferReservationRelease' | 'checkinReward' | 'checkinAdminGrant' | 'checkinAdminRevoke' | 'redemptionReward' | 'orderPayment' | 'orderIncome' | 'pointsOpeningBalance' | 'pointsUnification';
+                            type: 'channelAdmissionPayment' | 'channelAdmissionIncome' | 'exchange' | 'adminAdjustment' | 'redPacketSend' | 'redPacketClaim' | 'redPacketRefund' | 'redPacketReservationRelease' | 'tipSend' | 'tipReceive' | 'transferSend' | 'transferReceive' | 'transferRefund' | 'transferReservationRelease' | 'checkinReward' | 'checkinAdminGrant' | 'checkinAdminRevoke' | 'redemptionReward' | 'orderPayment' | 'orderIncome' | 'pointsOpeningBalance' | 'pointsUnification';
                             income: number;
                             expense: number;
                         }[];
@@ -34827,7 +35103,7 @@ export interface operations {
                             /** Format: date-time */
                             createdAt: string;
                             /** @enum {string} */
-                            type: 'exchange' | 'adminAdjustment' | 'redPacketSend' | 'redPacketClaim' | 'redPacketRefund' | 'redPacketReservationRelease' | 'tipSend' | 'tipReceive' | 'transferSend' | 'transferReceive' | 'transferRefund' | 'transferReservationRelease' | 'checkinReward' | 'checkinAdminGrant' | 'checkinAdminRevoke' | 'redemptionReward' | 'orderPayment' | 'orderIncome' | 'pointsOpeningBalance' | 'pointsUnification';
+                            type: 'channelAdmissionPayment' | 'channelAdmissionIncome' | 'exchange' | 'adminAdjustment' | 'redPacketSend' | 'redPacketClaim' | 'redPacketRefund' | 'redPacketReservationRelease' | 'tipSend' | 'tipReceive' | 'transferSend' | 'transferReceive' | 'transferRefund' | 'transferReservationRelease' | 'checkinReward' | 'checkinAdminGrant' | 'checkinAdminRevoke' | 'redemptionReward' | 'orderPayment' | 'orderIncome' | 'pointsOpeningBalance' | 'pointsUnification';
                             /** @enum {string} */
                             currency: 'points';
                             amount: number;
@@ -36391,7 +36667,7 @@ export interface operations {
                     'application/json': components['schemas']['Error'];
                 };
             };
-            /** @description Forbidden error */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38236,10 +38512,11 @@ export interface operations {
                     /** @default 20 */
                     pageSize?: number;
                     /**
+                     * @description Hot sorts by likes plus distinct reacting users, then newest first.
                      * @default newest
                      * @enum {string}
                      */
-                    sort?: 'newest' | 'oldest';
+                    sort?: 'newest' | 'oldest' | 'hot';
                     /**
                      * @description Return all visible descendants as one flat page, without traversing invisible parents.
                      * @default false
@@ -39160,7 +39437,7 @@ export interface operations {
                     'application/json': components['schemas']['Error'];
                 };
             };
-            /** @description Forbidden error */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -41075,7 +41352,7 @@ export interface operations {
                         total: number;
                         page: number;
                         pageSize: number;
-                        points: number;
+                        points: number | null;
                         categories: string[];
                     };
                 };
@@ -41747,6 +42024,7 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
+                    i?: string | null;
                     /** @enum {string} */
                     kind: 'direct' | 'group';
                     /** @enum {string} */
@@ -41760,17 +42038,17 @@ export interface operations {
                     totalCoins: number;
                     count: number;
                     /**
+                     * @description Legacy clients may specify the fixed 24-hour lifetime.
+                     * @enum {integer}
+                     */
+                    expiresInHours?: 24;
+                    /**
                      * @description Greeting, at most 18 Unicode characters.
                      * @default
                      */
                     message?: string;
-                    /** @description New challenge phrases allow at most 18 Unicode characters. Up to 32 are accepted only to recover an existing request. */
+                    /** @description Challenge phrase, at most 18 Unicode characters. */
                     password?: string | null;
-                    /**
-                     * @description New packets last 24 hours. Other durations are accepted only to recover an existing request.
-                     * @default 24
-                     */
-                    expiresInHours?: number;
                     requestId: string;
                     /**
                      * @default classic

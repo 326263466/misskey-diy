@@ -139,7 +139,7 @@ describe('article category snapshot writes', () => {
 	test('the endpoint requires a snapshot only for category writes and never starts a write when it is missing', async () => {
 		const service = { fetch: vi.fn().mockResolvedValue({}), update: vi.fn().mockResolvedValue({}) };
 		const log = { log: vi.fn() };
-		const endpoint = new UpdateMeta({} as MiMeta, service as never, log as never);
+		const endpoint = new UpdateMeta(service as never, log as never);
 		const account = { id: 'admin' } as MiLocalUser;
 		await expect(endpoint.exec({ articleCategories: [], name: 'stale' }, account, null)).rejects.toMatchObject({ code: 'INVALID_PARAM' });
 		expect(service.fetch).not.toHaveBeenCalled();
@@ -151,7 +151,7 @@ describe('article category snapshot writes', () => {
 	test('the endpoint passes the original snapshot separately and maps conflicts without logging success', async () => {
 		const service = { fetch: vi.fn().mockResolvedValue({}), update: vi.fn().mockRejectedValue(new MetaService.ArticleCategoriesConflictError()) };
 		const log = { log: vi.fn() };
-		const endpoint = new UpdateMeta({} as MiMeta, service as never, log as never);
+		const endpoint = new UpdateMeta(service as never, log as never);
 		const expected = [{ id: 'category-one', name: ' 历史分类 ' }];
 		await expect(endpoint.exec({ articleCategories: [{ id: 'category-one', name: ' 新分类 ' }], expectedArticleCategories: expected }, { id: 'admin' } as MiLocalUser, null)).rejects.toMatchObject({ code: 'ARTICLE_CATEGORIES_CONFLICT', httpStatusCode: 409 });
 		expect(service.update).toHaveBeenCalledExactlyOnceWith({ articleCategories: [{ id: 'category-one', name: '新分类' }] }, expected);

@@ -18,6 +18,7 @@ import { IdService } from '@/core/IdService.js';
 import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 import { isDeletedReply, isOrdinaryReply } from '@/misc/is-reply.js';
 import { countNoteComments } from '@/misc/note-comments.js';
+import { readableChannels } from '@/misc/channel-membership.js';
 import { isQuotePacked, isRenotePacked } from '@/misc/is-renote.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { CacheService } from '@/core/CacheService.js';
@@ -30,7 +31,7 @@ import type { NoteLikeService } from '../NoteLikeService.js';
 import type { RedPacketService } from '../RedPacketService.js';
 import type { QueryService } from '../QueryService.js';
 
-type NoteVisibilityData = Pick<Packed<'Note'>, 'id' | 'createdAt' | 'user' | 'userId' | 'visibility' | 'visibleUserIds' | 'mentions'> & { reply?: { userId: string } | null };
+type NoteVisibilityData = Pick<Packed<'Note'>, 'id' | 'createdAt' | 'user' | 'userId' | 'visibility' | 'visibleUserIds' | 'mentions' | 'channelId'> & { reply?: { userId: string } | null };
 type NoteFavoriteState = { favoritesCount: number; isFavorited: boolean };
 
 // is-renote.tsとよしなにリンク
@@ -161,7 +162,14 @@ export class NoteEntityService implements OnModuleInit {
 	}
 
 	@bindThis
-	public async shouldHideNote(packedNote: NoteVisibilityData, meId: MiUser['id'] | null): Promise<boolean> {
+	public async canReadChannel(channelId: string | null | undefined, meId: string | null, known?: Map<string, boolean>): Promise<boolean> {
+		if (channelId == null) return true;
+		return known?.get(channelId) ?? (await readableChannels(this.channelsRepository.manager, [channelId], meId)).get(channelId) ?? false;
+	}
+
+	@bindThis
+	public async shouldHideNote(packedNote: NoteVisibilityData, meId: MiUser['id'] | null, known?: Map<string, boolean>): Promise<boolean> {
+		if (!await this.canReadChannel(packedNote.channelId, meId, known)) return true;
 		if (meId === packedNote.userId) return false;
 		if (meId != null && (await this.cacheService.getBlockedUserIds(meId)).has(packedNote.userId)) return true;
 		// TODO: isVisibleForMe を使うようにしても良さそう(型違うけど)
@@ -222,6 +230,15 @@ export class NoteEntityService implements OnModuleInit {
 		packedNote.poll = undefined;
 		packedNote.redPacket = undefined;
 		packedNote.hasRedPacket = undefined;
+		packedNote.hasPoll = undefined;
+		packedNote.tags = undefined;
+		packedNote.emojis = undefined;
+		packedNote.mentions = undefined;
+		packedNote.reactionAndUserPairCache = undefined;
+		packedNote.reactionEmojis = {};
+		packedNote.reactions = {};
+		packedNote.reactionCount = 0;
+		packedNote.myReactions = undefined;
 		packedNote.isHidden = true;
 		packedNote.likeCount = 0;
 		packedNote.isLiked = false;
@@ -337,12 +354,13 @@ export class NoteEntityService implements OnModuleInit {
 	@bindThis
 	public async isContentVisible(note: MiNote, me?: { id: MiUser['id'] } | null, author?: Packed<'UserLite'>): Promise<boolean> {
 		if (isDeletedReply(note)) return false;
-		if (me?.id === note.userId) return true;
+		if (me?.id === note.userId) return this.canReadChannel(note.channelId, me.id);
 		if (me != null && (await this.cacheService.getBlockedUserIds(me.id)).has(note.userId)) return false;
 		const visibilityNote: NoteVisibilityData = {
 			id: note.id, createdAt: this.idService.parse(note.id).date.toISOString(), userId: note.userId,
 			user: author ?? await this.userEntityService.pack(note.user ?? note.userId, me),
 			visibility: note.visibility, visibleUserIds: note.visibleUserIds, mentions: note.mentions,
+			channelId: note.channelId ?? undefined,
 			reply: note.replyUserId == null ? null : { userId: note.replyUserId },
 		};
 		this.treatVisibility(visibilityNote);
@@ -368,6 +386,7 @@ export class NoteEntityService implements OnModuleInit {
 
 	@bindThis
 	public async isVisibleForMe(note: MiNote, meId: MiUser['id'] | null): Promise<boolean> {
+		if (!await this.canReadChannel(note.channelId, meId)) return false;
 		// This code must always be synchronized with the checks in QueryService.generateVisibilityQuery.
 		// visibility が specified かつ自分が指定されていなかったら非表示
 		if (note.visibility === 'specified') {
@@ -453,6 +472,7 @@ export class NoteEntityService implements OnModuleInit {
 				redPackets?: Map<MiNote['id'], NonNullable<Packed<'Note'>['redPacket']>>;
 				reactionOrders?: Map<MiNote['id'], string[]>;
 				commentCounts?: Map<MiNote['id'], number>;
+				channelAccess?: Map<string, boolean>;
 			};
 		},
 	): Promise<Packed<'Note'>> {
@@ -542,7 +562,7 @@ export class NoteEntityService implements OnModuleInit {
 				name: channel.name,
 				color: channel.color,
 				isSensitive: channel.isSensitive,
-				allowRenoteToExternal: channel.allowRenoteToExternal,
+				allowRenoteToExternal: channel.listingType === 'free' && channel.allowRenoteToExternal,
 				userId: channel.userId,
 			} : undefined,
 			mentions: note.mentions.length > 0 ? note.mentions : undefined,
@@ -588,7 +608,7 @@ export class NoteEntityService implements OnModuleInit {
 
 		this.treatVisibility(packed);
 
-		if (!opts.skipHide && (await this.shouldHideNote(packed, meId))) {
+		if (!opts.skipHide && (await this.shouldHideNote(packed, meId, opts._hint_?.channelAccess))) {
 			this.hideNote(packed);
 		}
 		for (const relation of ['reply', 'renote'] as const) {
@@ -618,6 +638,12 @@ export class NoteEntityService implements OnModuleInit {
 		},
 	) {
 		if (notes.length === 0) return [];
+		const channelIds = [...new Set(notes.flatMap(n => [n.channelId, n.reply?.channelId, n.renote?.channelId]).filter(id => id != null))];
+		const channelAccess = !options?.skipHide && channelIds.length ? await readableChannels(this.channelsRepository.manager, channelIds, me?.id ?? null) : undefined;
+		if (channelAccess) {
+			notes = notes.filter(n => n.channelId == null || channelAccess.get(n.channelId));
+			if (notes.length === 0) return [];
+		}
 		if (me != null && !options?.skipHide) {
 			const blockedUserIds = await this.cacheService.getBlockedUserIds(me.id);
 			notes = notes.filter(note => !blockedUserIds.has(note.userId));
@@ -682,6 +708,7 @@ export class NoteEntityService implements OnModuleInit {
 				redPackets,
 				reactionOrders,
 				commentCounts,
+				channelAccess,
 			},
 		})));
 	}
@@ -735,6 +762,7 @@ export class NoteEntityService implements OnModuleInit {
 			select: {
 				id: true,
 				threadId: true,
+				channelId: true,
 				userId: true,
 				userHost: true,
 				visibility: true,

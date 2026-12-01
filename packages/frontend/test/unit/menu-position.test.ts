@@ -206,6 +206,22 @@ describe('select dropdown positioning', () => {
 	});
 
 	test.each([
+		{ top: 300, bottom: 332, side: 'bottom' },
+		{ top: 480, bottom: 512, side: 'top' },
+	])('keeps a tall picker clear of its trigger at $top', ({ top, bottom, side }) => {
+		const anchor = { left: 740, right: 772, top, bottom };
+		const position = calcDropdownPosition({ width: 320, height: 750 }, anchor, viewport, {
+			initialSide: 'top', initialAlign: 'end', allowSideFlip: false, keepAnchorVisible: true,
+		});
+		expect(position).toMatchObject({ side, left: anchor.right - 320, overlapsAnchor: false });
+		expect(position.maxHeight).toBeGreaterThan(0);
+		const panelBottom = position.top + position.maxHeight!;
+		expect(side === 'top' ? top - panelBottom : position.top - bottom).toBe(8);
+		expect(position.top).toBeGreaterThanOrEqual(16);
+		expect(panelBottom).toBeLessThanOrEqual(viewport.height - 16);
+	});
+
+	test.each([
 		{ top: 250, bottom: 290, side: 'bottom', originY: 254 },
 		{ top: 500, bottom: 540, side: 'top', originY: 504 },
 	])('limits an oversized menu to the full viewport at $top', ({ top, bottom, side, originY }) => {

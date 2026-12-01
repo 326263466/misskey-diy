@@ -14,7 +14,7 @@ vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: mocks.api }));
 vi.mock('@/utility/media-proxy.js', () => ({ getProxiedImageUrlNullable: () => null }));
 
 function renderStatusbar(themeColor: string | null, colored = true) {
-	mocks.api.mockResolvedValue([{ id: 'remote', host: 'remote.test', themeColor }]);
+	mocks.api.mockResolvedValue({ items: [{ id: 'remote', host: 'remote.test', themeColor }] });
 	return render(StatusbarFederation, {
 		props: { display: 'marquee', colored, refreshIntervalSec: 60 },
 		global: {

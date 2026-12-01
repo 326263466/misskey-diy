@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkA v-user-preview="canonical" :class="[$style.root, { [$style.isMe]: isMe }]" :to="url" :behavior="navigationBehavior">
+<MkA :class="[$style.root, { [$style.isMe]: isMe }]" :to="url" :behavior="navigationBehavior">
 	<img :class="$style.icon" :src="avatarUrl" alt="">
 	<span :class="$style.content">
 		<span>@{{ username }}</span>
@@ -46,13 +46,14 @@ const avatarUrl = computed(() => {
 .root {
 	--mention-color: var(--MI_THEME-fgTransparent);
 
-	// 保持普通行内文本，提及文字与前后文字共用同一行盒和基线。
-	display: inline;
+	// 自动高度包含头像和内边距，文字仍与正文共用基线。
+	display: inline-block;
+	vertical-align: baseline;
 	white-space: nowrap;
 	padding: 1px 6px;
 	border-radius: 999px;
-	box-decoration-break: clone;
 	font: inherit;
+	line-height: 1.2;
 	color: var(--mention-color);
 	background: color(from var(--MI_THEME-fg) srgb r g b / 0.06);
 	text-decoration: none;
@@ -80,9 +81,9 @@ const avatarUrl = computed(() => {
 .icon {
 	display: inline-block;
 	// 头像中心对齐当前字体的文字中线。
-	vertical-align: -0.15em;
-	width: 1em;
-	height: 1em;
+	vertical-align: -0.25em;
+	width: 1.2em;
+	height: 1.2em;
 	object-fit: cover;
 	margin: 0 0.25em 0 0;
 	border-radius: 100%;

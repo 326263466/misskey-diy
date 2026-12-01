@@ -56,7 +56,7 @@
 
 CHANGELOG 与提交消息的**格式不同**：
 
-- CHANGELOG: `- Enhance: ノートの表示を改善`（首字母大写的英文 Prefix + 冒号 + 日文正文）
+- CHANGELOG: `- Enhance: 改进帖子显示`（首字母大写的英文 Prefix + 冒号 + 简中文案）
 - 提交消息: `enhance(frontend): improve note display`（小写 + 作用域 + 冒号 + 英文正文。详情见 [CONTRIBUTING.md](../../../../../CONTRIBUTING.md)）
 
 在同一个 PR 中更新两者时，不要混淆。

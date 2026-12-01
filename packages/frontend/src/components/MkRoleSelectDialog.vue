@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInfo v-if="infoMessage">{{ infoMessage }}</MkInfo>
 
 			<div :class="$style.buttons">
-				<MkButton primary @click="onOkClicked">{{ i18n.ts.ok }}</MkButton>
+				<MkButton primary @click="onOkClicked">{{ i18n.ts._dialog.confirmSelection }}</MkButton>
 				<MkButton @click="onCancelClicked">{{ i18n.ts.cancel }}</MkButton>
 			</div>
 		</div>
@@ -105,7 +105,7 @@ async function addRole() {
 		.filter(r => !selectedRoleIds.value.includes(r.id))
 		.map(r => ({ label: r.name, value: r.id }));
 
-	const { canceled, result: roleId } = await os.select({ items });
+	const { canceled, result: roleId } = await os.select({ admin: true, items });
 	if (canceled || roleId == null) return;
 
 	selectedRoleIds.value.push(roleId);

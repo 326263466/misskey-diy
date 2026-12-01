@@ -9,34 +9,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="tab === '-'" class="_gaps">
 			<MkLoading v-if="queuesFetching"/>
 			<MkError v-else-if="queuesError" @retry="fetchQueues"/>
-			<div v-else class="_adminTableContainer">
-				<table class="_adminTable">
-					<thead>
-						<tr>
-							<th scope="col">{{ i18n.ts._adminTable.queue }}</th>
-							<th scope="col">{{ i18n.ts.state }}</th>
-							<th scope="col" class="_adminTableNumber" :title="i18n.ts._queue.succeededTotalDescription">{{ i18n.ts._queue.succeededTotal }}</th>
-							<th scope="col" class="_adminTableNumber">{{ i18n.ts._queue.failed }}</th>
-							<th scope="col" class="_adminTableNumber">{{ i18n.ts._queue.active }}</th>
-							<th scope="col" class="_adminTableNumber">{{ i18n.ts._queue.waiting }}</th>
-							<th scope="col" class="_adminTableNumber">{{ i18n.ts._queue.delayed }}</th>
-							<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
-						</tr>
-					</thead>
-					<tbody>
-						<tr v-for="q in queueInfos" :key="q.name">
-							<td class="_adminTableMain"><button type="button" class="_button _textButton" :title="q.name" @click="tab = q.name">{{ i18n.ts._queue._types[q.name] }}</button></td>
-							<td><span class="_adminTableStatus" :style="{ '--admin-statusColor': q.isPaused ? 'var(--MI_THEME-warn)' : 'var(--MI_THEME-success)' }">{{ q.isPaused ? i18n.ts._dashboard.paused : i18n.ts.enabled }}</span></td>
-							<td class="_adminTableNumber" :class="{ [$style.success]: q.metrics.completed.meta.count > 0 }">{{ number(q.metrics.completed.meta.count) }}</td>
-							<td class="_adminTableNumber" :class="{ [$style.error]: q.counts.failed > 0 }">{{ number(q.counts.failed) }}</td>
-							<td class="_adminTableNumber" :class="{ [$style.active]: q.counts.active > 0 }">{{ number(q.counts.active) }}</td>
-							<td class="_adminTableNumber">{{ number(q.counts.waiting) }}</td>
-							<td class="_adminTableNumber" :class="{ [$style.warning]: q.counts.delayed > 0 }">{{ number(q.counts.delayed) }}</td>
-							<td class="_adminTableActions"><button type="button" class="_button _textButton" @click="tab = q.name">{{ i18n.ts.details }}</button></td>
-						</tr>
-					</tbody>
-				</table>
-			</div>
+			<MkAdminTable v-else :columns="tableColumns">
+				<tr v-for="q in queueInfos" :key="q.name">
+					<td class="_adminTableMain"><button type="button" class="_button _textButton" @click="tab = q.name">{{ i18n.ts._queue._types[q.name] }}</button></td>
+					<td><span class="_adminTableStatus" :style="{ '--admin-statusColor': q.isPaused ? 'var(--MI_THEME-warn)' : 'var(--MI_THEME-success)' }">{{ q.isPaused ? i18n.ts._dashboard.paused : i18n.ts.enabled }}</span></td>
+					<td class="_adminTableNumber" :class="{ [$style.success]: q.metrics.completed.meta.count > 0 }">{{ number(q.metrics.completed.meta.count) }}</td>
+					<td class="_adminTableNumber" :class="{ [$style.error]: q.counts.failed > 0 }">{{ number(q.counts.failed) }}</td>
+					<td class="_adminTableNumber" :class="{ [$style.active]: q.counts.active > 0 }">{{ number(q.counts.active) }}</td>
+					<td class="_adminTableNumber">{{ number(q.counts.waiting) }}</td>
+					<td class="_adminTableNumber" :class="{ [$style.warning]: q.counts.delayed > 0 }">{{ number(q.counts.delayed) }}</td>
+					<td class="_adminTableActions">
+						<button v-if="q.isPaused" type="button" class="_button _textButton" :disabled="!canOperateQueue" @click="resumeQueue(q.name)">{{ i18n.ts._queue.resumeQueue }}</button>
+						<button v-else type="button" class="_button _textButton" :disabled="!canOperateQueue" @click="pauseQueue(q.name)">{{ i18n.ts._queue.pauseQueue }}</button>
+					</td>
+				</tr>
+			</MkAdminTable>
 		</div>
 		<div v-else class="_gaps">
 			<MkError v-if="queueStatsError && !queueInfo" @retry="fetchCurrentQueue"/>
@@ -46,13 +33,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkFolder :defaultOpen="true">
 					<template #label>{{ i18n.tsx._queue.overviewOf({ name: i18n.ts._queue._types[tab] }) }}</template>
 					<template #icon><i class="ti ti-http-que"></i></template>
-					<template #suffix><span :class="$style.queueConnection" :title="`#${queueInfo.db.processId}:${queueInfo.db.port} / ${queueInfo.db.runId}`">#{{ queueInfo.db.processId }}:{{ queueInfo.db.port }} / {{ queueInfo.db.runId }}</span></template>
+					<template #suffix><span :class="$style.queueConnection">#{{ queueInfo.db.processId }}:{{ queueInfo.db.port }} / {{ queueInfo.db.runId }}</span></template>
 					<template #caption>{{ queueInfo.qualifiedName }}</template>
 					<template #footer>
 						<div class="_buttons">
 							<MkButton rounded :disabled="!canOperateQueue" :wait="queueAction === 'promote'" @click="promoteAllJobs"><i class="ti ti-player-track-next"></i> {{ i18n.ts._queue.promoteAllJobs }}</MkButton>
-							<MkButton v-if="queueInfo.isPaused" rounded :disabled="!canOperateQueue" :wait="queueAction === 'resume'" @click="resumeQueue"><i class="ti ti-player-play"></i> {{ i18n.ts._queue.resumeQueue }}</MkButton>
-							<MkButton v-else rounded danger :disabled="!canOperateQueue" :wait="queueAction === 'pause'" @click="pauseQueue"><i class="ti ti-player-pause"></i> {{ i18n.ts._queue.pauseQueue }}</MkButton>
+							<MkButton v-if="queueInfo.isPaused" rounded :disabled="!canOperateQueue" :wait="queueAction === 'resume'" @click="resumeQueue(tab)"><i class="ti ti-player-play"></i> {{ i18n.ts._queue.resumeQueue }}</MkButton>
+							<MkButton v-else rounded danger :disabled="!canOperateQueue" :wait="queueAction === 'pause'" @click="pauseQueue(tab)"><i class="ti ti-player-pause"></i> {{ i18n.ts._queue.pauseQueue }}</MkButton>
 							<MkButton rounded danger :disabled="!canOperateQueue || searchQuery.trim() !== ''" :wait="queueAction === 'clear'" @click="clearQueue"><i class="ti ti-trash"></i> {{ i18n.ts._queue.emptyQueue }}</MkButton>
 						</div>
 					</template>
@@ -143,7 +130,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 					<template #footer>
 						<div class="_buttons">
-							<MkButton rounded :disabled="!canOperateQueue" :wait="jobsFetching" :minWait="400" @click="refreshJobs"><i class="ti ti-refresh"></i> {{ i18n.ts._queue.refreshView }}</MkButton>
+							<MkButton rounded :disabled="!canOperateQueue" :wait="jobsFetching" @click="refreshJobs"><i class="ti ti-refresh"></i> {{ i18n.ts._queue.refreshView }}</MkButton>
 							<MkButton rounded danger :disabled="!canDeleteJobs" :wait="queueAction === 'clear'" style="margin-left: auto;" @click="removeJobs"><i class="ti ti-trash"></i> {{ i18n.ts._queue.removeJobs }}</MkButton>
 						</div>
 					</template>
@@ -199,6 +186,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import MkAdminTable from '@/components/MkAdminTable.vue';
 import { ref, computed, watch, inject, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
 import { queueTypes } from 'misskey-js';
 import type * as Misskey from 'misskey-js';
@@ -221,6 +209,17 @@ import MkInput from '@/components/MkInput.vue';
 import bytes from '@/filters/bytes.js';
 import { DI } from '@/di.js';
 import { useRouter } from '@/router.js';
+
+const tableColumns = [
+	{ label: i18n.ts._adminTable.queue },
+	{ label: i18n.ts.state },
+	{ label: i18n.ts._queue.succeededTotal, labelClassName: '_adminTableNumber', title: i18n.ts._queue.succeededTotalDescription },
+	{ label: i18n.ts._queue.failed, labelClassName: '_adminTableNumber' },
+	{ label: i18n.ts._queue.active, labelClassName: '_adminTableNumber' },
+	{ label: i18n.ts._queue.waiting, labelClassName: '_adminTableNumber' },
+	{ label: i18n.ts._queue.delayed, labelClassName: '_adminTableNumber' },
+	{ label: i18n.ts.operations, labelClassName: '_adminTableActions' },
+];
 
 const props = defineProps<{ queue?: string }>();
 type QueueType = typeof Misskey.queueTypes[number];
@@ -269,7 +268,7 @@ const componentActive = ref(true);
 type QueueAction = 'clear' | 'promote' | 'pause' | 'resume';
 const queueAction = ref<QueueAction | null>(null);
 const busyJobs = ref(new Set<string>());
-const canOperateQueue = computed(() => tab.value !== '-' && pageActive.value && componentActive.value && queueAction.value == null && busyJobs.value.size === 0 && !jobsFetching.value);
+const canOperateQueue = computed(() => pageActive.value && componentActive.value && queueAction.value == null && busyJobs.value.size === 0 && (tab.value === '-' || !jobsFetching.value));
 const canDeleteJobs = computed(() => canOperateQueue.value && jobState.value !== 'latest' && searchQuery.value.trim() === '');
 let viewRevision = 0;
 let queuesRequest = 0;
@@ -277,15 +276,18 @@ let queueStatsRequest = 0;
 let jobsRequest = 0;
 
 async function fetchQueues() {
-	if (!pageActive.value || !componentActive.value) return;
+	if (!pageActive.value || !componentActive.value) return false;
 	const request = ++queuesRequest;
 	queuesError.value = false;
 	queuesFetching.value = queueInfos.value.length === 0;
 	try {
 		const result = await misskeyApi('admin/queue/queues');
-		if (request === queuesRequest) queueInfos.value = result;
+		if (request !== queuesRequest) return false;
+		queueInfos.value = result;
+		return true;
 	} catch {
 		if (request === queuesRequest) queuesError.value = true;
+		return false;
 	} finally {
 		if (request === queuesRequest) queuesFetching.value = false;
 	}
@@ -416,22 +418,23 @@ onBeforeUnmount(() => {
 });
 
 async function runQueueAction(action: QueueAction, queue: QueueType, operation: () => Promise<unknown>, successText: string, confirmation?: { title: string; text: string }) {
-	if (!canOperateQueue.value || tab.value !== queue) return;
+	const sourceTab = tab.value;
+	if (!canOperateQueue.value || (sourceTab !== '-' && sourceTab !== queue)) return;
 	const revision = viewRevision;
-	const isCurrentQueue = () => tab.value === queue && pageActive.value && componentActive.value;
+	const isCurrentView = () => tab.value === sourceTab && pageActive.value && componentActive.value;
 	queueAction.value = action;
 	try {
 		if (confirmation) {
-			const { canceled } = await os.confirm({ type: 'warning', ...confirmation, okText: confirmation.title, cancelText: i18n.ts.cancel });
-			if (canceled || revision !== viewRevision || !isCurrentQueue()) return;
+			const { canceled } = await os.confirm({ admin: true, type: 'warning', ...confirmation, okText: confirmation.title, cancelText: i18n.ts.cancel });
+			if (canceled || revision !== viewRevision || !isCurrentView()) return;
 		}
 		await operation();
-		if (!isCurrentQueue()) return;
+		if (!pageActive.value || !componentActive.value || (tab.value !== '-' && tab.value !== queue)) return;
 		// 先完成写入，再读取同一队列；旧的读取结果不能覆盖操作后的状态。
 		invalidateRequests();
 		const refreshRevision = viewRevision;
-		const refreshed = await Promise.all([fetchCurrentQueue(), fetchJobs()]);
-		if (refreshRevision === viewRevision && isCurrentQueue()) os.toast(refreshed.every(Boolean) ? successText : i18n.ts._queue.operationQueueRefreshFailed, refreshed.every(Boolean) ? 'success' : 'warning');
+		const refreshed = tab.value === '-' ? await fetchQueues() : (await Promise.all([fetchCurrentQueue(), fetchJobs()])).every(Boolean);
+		if (refreshRevision === viewRevision && isCurrentView()) os.toast(refreshed ? successText : i18n.ts._queue.operationQueueRefreshFailed, refreshed ? 'success' : 'warning');
 	} catch {
 		// apiWithDialog 已提示失败，不刷新或丢弃原列表。
 	} finally {
@@ -457,19 +460,18 @@ function promoteAllJobs() {
 	});
 }
 
-function pauseQueue() {
-	const queue = tab.value;
-	if (queue === '-') return;
+function pauseQueue(queue: QueueType) {
 	return runQueueAction('pause', queue, () => os.apiWithDialog('admin/queue/pause', { queue }), i18n.ts._queue.queuePaused, {
 		title: i18n.ts._queue.pauseQueue,
 		text: i18n.tsx._queue.pauseQueueConfirm({ name: i18n.ts._queue._types[queue] }),
 	});
 }
 
-function resumeQueue() {
-	const queue = tab.value;
-	if (queue === '-') return;
-	return runQueueAction('resume', queue, () => os.apiWithDialog('admin/queue/resume', { queue }), i18n.ts._queue.queueResumed);
+function resumeQueue(queue: QueueType) {
+	return runQueueAction('resume', queue, () => os.apiWithDialog('admin/queue/resume', { queue }), i18n.ts._queue.queueResumed, {
+		title: i18n.ts._queue.resumeQueue,
+		text: i18n.ts._queue._types[queue],
+	});
 }
 
 function removeJobs() {

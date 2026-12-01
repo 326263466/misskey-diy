@@ -72,9 +72,10 @@ function openFile(file: Misskey.entities.DriveFile) {
 
 definePage(() => ({
 	title: folder.value ? folder.value.name : i18n.ts.drive,
+	documentTitle: routeFolder.value ? folder.value?.id === routeFolder.value ? folder.value.name : null : undefined,
 	icon: navigationIcons.drive,
 	hideHeader: true,
-}));
+}), { titleForChildren: true });
 </script>
 
 <style lang="scss" module>

@@ -218,16 +218,6 @@ async function saveValue(value: CustomStatus | null): Promise<void> {
 	max-width: 250px;
 	min-width: 0;
 	height: 24px;
-
-	// 独立绘制下划线，不改变文字布局。
-	&:has(> .input:focus, > .textButton:focus-visible)::after {
-		content: '';
-		position: absolute;
-		inset: auto 0 0;
-		height: 2px;
-		background: var(--MI_THEME-accent);
-		pointer-events: none;
-	}
 }
 
 .icons {

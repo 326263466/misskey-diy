@@ -6,7 +6,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <section :class="$style.root" @click.stop @contextmenu.stop>
 	<button type="button" class="_button" :class="$style.card" :data-cover="packet.coverId" :aria-haspopup="canViewDetails ? 'dialog' : undefined" :disabled="loading || !canViewDetails" @click="open">
-		<MkRedPacketCover :imageUrl="packet.coverUrl" :message="packet.password || packet.message"><span :class="$style.coverStatus"><span :class="$style.statusText">{{ packet.password ? i18n.ts._redPacket.passwordPacket : packet.kind === 'direct' && packet.audience === 'room' ? i18n.ts._redPacket.exclusivePacket : '' }} {{ packet.claimedCoins != null ? i18n.ts._redPacket.claimedShort : stateLabel }}</span><i v-if="canViewDetails" class="ti ti-chevron-right" aria-hidden="true"></i></span></MkRedPacketCover>
+		<MkRedPacketCover :imageUrl="packet.coverUrl" :message="packet.password || packet.message">
+			<span :class="$style.coverStatus">
+				<span :class="$style.statusText"><template v-if="!packet.password && packet.kind === 'direct' && packet.audience === 'room'">{{ i18n.ts._redPacket.exclusivePacket }} </template>{{ packet.claimedCoins != null ? i18n.ts._redPacket.claimedShort : stateLabel }}</span>
+				<i v-if="canViewDetails" class="ti ti-chevron-right" aria-hidden="true"></i>
+			</span>
+		</MkRedPacketCover>
 	</button>
 </section>
 </template>

@@ -17,7 +17,7 @@ export async function editUserMemo(userId: string, current: string | null | unde
 			type: 'string',
 			required: false,
 			multiline: true,
-			label: i18n.ts.memo,
+			label: i18n.ts._userIdentity.privateNote,
 			default: previous,
 		},
 	});

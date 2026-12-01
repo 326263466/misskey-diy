@@ -348,6 +348,23 @@ function realtimeSubscribe(props: {
 	};
 }
 
+export function subscribeQueuedNote(note: Misskey.entities.Note): () => void {
+	const onFetched = (data: PartialNoteFetchData) => {
+		if (data.deleted) globalEvents.emit('noteDeleted', note.id, note.replyId, note.renoteId, data.deletedBy ?? note.deletedBy);
+	};
+	fetchEvent.on(note.id, onFetched);
+	const stopPolling = pollingSubscribe({ note });
+	const stopRealtime = $i && store.s.realtimeMode ? realtimeSubscribe({ note }) : null;
+	requestNoteRefresh(note.id);
+
+	return () => {
+		stopRealtime?.();
+		stopPolling();
+		fetchEvent.off(note.id, onFetched);
+		if (!pollingQueue.has(note.id)) pendingRefreshNoteIds.delete(note.id);
+	};
+}
+
 // 同一帖子的多个实例会收到同一份服务器数据；各自复制一份，否则回应变化会被重复计算。
 function copyReactions(reactions: Misskey.entities.Note['reactions']): Misskey.entities.Note['reactions'] {
 	const copied: Misskey.entities.Note['reactions'] = {};

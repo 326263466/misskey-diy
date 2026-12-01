@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="$style.root" :style="themeColorStyle">
-	<img v-if="faviconUrl" :class="$style.icon" :src="faviconUrl"/>
+	<img v-if="faviconUrl" :class="$style.icon" :src="faviconUrl" alt=""/>
 	<div :class="$style.name">{{ instanceName }}</div>
 </div>
 </template>
@@ -15,6 +15,7 @@ import { computed } from 'vue';
 import { instanceName as localInstanceName } from '@@/js/config.js';
 import type { CSSProperties } from 'vue';
 import { instance as localInstance } from '@/instance.js';
+import { instanceIconUrl } from '@/utility/instance-branding.js';
 import { getProxiedImageUrlNullable } from '@/utility/media-proxy.js';
 
 const props = defineProps<{
@@ -30,17 +31,8 @@ const props = defineProps<{
 const instanceName = computed(() => props.host == null ? localInstanceName : props.instance?.name ?? props.host);
 
 const faviconUrl = computed(() => {
-	let imageSrc: string | null = null;
-	if (props.host == null) {
-		if (localInstance.iconUrl == null) {
-			return '/favicon.ico';
-		} else {
-			imageSrc = localInstance.iconUrl;
-		}
-	} else {
-		imageSrc = props.instance?.faviconUrl ?? null;
-	}
-	return getProxiedImageUrlNullable(imageSrc);
+	if (props.host == null) return instanceIconUrl.value;
+	return getProxiedImageUrlNullable(props.instance?.faviconUrl);
 });
 
 const themeColorStyle = computed<CSSProperties>(() => {

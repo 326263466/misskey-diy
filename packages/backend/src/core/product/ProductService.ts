@@ -32,8 +32,8 @@ export type ProductListOptions = {
 export class ProductService {
 	constructor(@Inject(DI.db) private db: DataSource) {}
 
-	public pack(product: MiProduct, userId: string, purchasedQuantity = 0, privateFields = false) {
-		const isOwner = product.sellerId === userId;
+	public pack(product: MiProduct, userId: string | null, purchasedQuantity = 0, privateFields = false) {
+		const isOwner = userId != null && product.sellerId === userId;
 		const availability = purchaseAvailability(product, purchasedQuantity);
 		return {
 			id: product.id, name: product.name, description: product.description, price: product.price,
@@ -43,6 +43,7 @@ export class ProductService {
 			// 发布人的编辑页可以读取交付说明，目录始终排除私密内容。
 			deliveryText: privateFields && isOwner ? product.deliveryText : null,
 			...availability,
+			remainingAllowance: userId == null ? null : availability.remainingAllowance,
 			maxQuantity: isOwner || !product.enabled ? 0 : availability.maxQuantity,
 			unavailableReason: !product.enabled ? 'unlisted' : isOwner ? 'own-product' : availability.unavailableReason,
 		};
@@ -75,11 +76,11 @@ export class ProductService {
 		return products.map(product => this.pack(product, userId, 0, true));
 	}
 
-	public async findVisible(manager: EntityManager, userId: string, productId: string) {
+	public async findVisible(manager: EntityManager, userId: string | null, productId: string) {
 		const product = await manager.findOneBy(MiProduct, { id: productId });
 		if (!product) throw new NoSuchProductError();
 		const seller = product.sellerId ? await manager.findOneBy(MiUser, { id: product.sellerId }) : null;
-		if (product.sellerId !== userId && (!product.enabled || !canTrade(seller))) throw new NoSuchProductError();
+		if ((userId == null || product.sellerId !== userId) && (!product.enabled || !canTrade(seller))) throw new NoSuchProductError();
 		return product;
 	}
 

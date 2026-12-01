@@ -29,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</td>
 									<td class="_adminTableNumber">{{ order.quantity.toLocaleString() }}</td>
 									<td class="_adminTableNumber" :class="$style.amount">{{ order.total.toLocaleString() }} <small>{{ i18n.ts._marketplace.pointUnit }}</small></td>
-									<td :class="$style.date"><time :datetime="order.createdAt">{{ new Date(order.createdAt).toLocaleDateString() }}<span class="_adminTableSecondary">{{ new Date(order.createdAt).toLocaleTimeString() }}</span></time></td>
+									<td :class="$style.date"><time :datetime="order.createdAt">{{ dateOnlyFormat.format(new Date(order.createdAt)) }}<span class="_adminTableSecondary">{{ timeOnlyFormat.format(new Date(order.createdAt)) }}</span></time></td>
 									<td class="_adminTableActions"><button type="button" class="_button _textButton" :aria-label="`${i18n.ts.details}: ${order.name}`" aria-haspopup="dialog" @click="showOrder(order, $event)">{{ i18n.ts.details }}</button></td>
 								</tr>
 							</tbody>
@@ -45,6 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, inject, markRaw, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import type { entities } from 'misskey-js';
+import { dateOnlyFormat, timeOnlyFormat } from '@@/js/intl-const.js';
 import XOrderDialog from './orders.detail-dialog.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import * as os from '@/os.js';

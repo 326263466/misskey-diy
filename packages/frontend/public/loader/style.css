@@ -90,7 +90,7 @@ html {
 	filter: saturate(2) opacity(0.85);
 	opacity: 0;
 	animation: splashWave 3s ease-in-out infinite;
-	animation-delay: calc(var(--n) * 0.15s);
+	animation-delay: calc(var(--n) * 0.15s - 0.9s);
 }
 
 @keyframes splashWave {

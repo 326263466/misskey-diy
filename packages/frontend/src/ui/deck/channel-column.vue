@@ -9,13 +9,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<i :class="navigationIcons.channels"></i><span style="margin-left: 8px;"><Mfm :text="column.name || column.timelineNameCache || i18n.ts._deck._columns.channel" :plain="true" :nowrap="true"/></span>
 	</template>
 
-	<div v-if="column.channelId" class="_gaps_s">
-		<MkPostForm v-if="$i && channel != null && channel.id === column.channelId && prefer.r.showFixedPostFormInChannel.value" :key="channel.id" :channel="channel" :class="$style.postForm" fixed :autofocus="false"/>
-		<div v-else style="padding: 10px 8px 0; text-align: center;">
+	<div v-if="channel?.id === column.channelId && channel?.canRead" class="_gaps_s">
+		<MkPostForm v-if="channel.canPost && prefer.r.showFixedPostFormInChannel.value" :key="channel.id" :channel="channel" :class="$style.postForm" fixed :autofocus="false"/>
+		<div v-else-if="channel.canPost" style="padding: 10px 8px 0; text-align: center;">
 			<MkButton primary gradate rounded inline small @click="post"><i class="ti ti-pencil"></i></MkButton>
 		</div>
-		<MkStreamingNotesTimeline ref="timeline" src="channel" :channel="column.channelId"/>
+		<MkStreamingNotesTimeline ref="timeline" src="channel" :channel="channel.id"/>
 	</div>
+	<MkA v-else-if="channel && channel.id === column.channelId" :to="`/channels/${channel.id}`">{{ i18n.ts._channel.viewChannel }}</MkA>
 </XColumn>
 </template>
 
@@ -34,7 +35,6 @@ import * as os from '@/os.js';
 import { favoritedChannelsCache } from '@/cache.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
-import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { navigationIcons } from '@/navigation-icons.js';
 import { soundSettingsButton } from '@/ui/deck/tl-note-notification.js';
@@ -48,14 +48,14 @@ const timeline = useTemplateRef('timeline');
 const channel = shallowRef<Misskey.entities.Channel>();
 const soundSetting = ref<SoundStore>(props.column.soundSetting ?? { type: null, volume: 1 });
 
-watch([() => props.column.channelId, () => prefer.r.showFixedPostFormInChannel.value], ([newChannelId, showFixedPostForm], oldValue, onCleanup) => {
+watch([() => props.column.channelId, () => prefer.r.showFixedPostFormInChannel.value], ([newChannelId], oldValue, onCleanup) => {
 	if (newChannelId == null) {
 		// 設定値の変更だけで選択ダイアログを開かないよう、初回実行時か channelId が変わったときのみ
 		// (複数ソースの immediate watcher では初回の oldValue が空配列になる)
 		if (oldValue == null || !(0 in oldValue) || oldValue[0] !== newChannelId) setChannel();
 		return;
 	}
-	if (!showFixedPostForm && props.column.name) return;
+
 	if (channel.value != null && channel.value.id === newChannelId) return;
 
 	let invalidated = false;
@@ -85,7 +85,7 @@ async function setChannel() {
 	const { canceled, result: chosenChannelId } = await os.select({
 		title: i18n.ts.selectChannel,
 		items: channels.map(x => ({
-			value: x.id, label: x.name,
+			value: x.id, label: x.listingType === 'free' ? x.name : `${x.name} (${i18n.ts._homeCircles[x.listingType]})`,
 		})),
 		default: channels.find(x => x.id === props.column.channelId)?.id,
 	});
@@ -105,6 +105,7 @@ async function post() {
 		});
 	}
 
+	if (!channel.value?.canPost) return;
 	os.post({
 		channel: channel.value,
 	});

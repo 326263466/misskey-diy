@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div v-if="unavailable" class="_pageBody">
-	<MkResult type="notFound" :text="i18n.ts.notFoundDescription" page/>
+	<MkResult type="notFound" :text="i18n.ts.notFoundDescription"/>
 </div>
 <PageWithHeader v-else hideHeader :pageScroll="!inWindow">
 	<div class="_pageBody" :class="[$style.reader, { [$style.inWindow]: inWindow }]">
@@ -36,7 +36,7 @@ import MkRemoteCaution from '@/components/MkRemoteCaution.vue';
 import MkNoteRecommendations from '@/components/MkNoteRecommendations.vue';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { definePage } from '@/page.js';
+import { definePage, notFoundPageMetadata, usePageResourceError } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { dateString } from '@/filters/date.js';
 import { pleaseLogin } from '@/utility/please-login.js';
@@ -63,18 +63,14 @@ const appearNote = computed(() => note.value == null ? null : getAppearNote(note
 const error = ref<unknown>(null);
 // 不存在、已删除和因拉黑不可见的帖子都由 notes/show 返回 NO_SUCH_NOTE。
 const unavailable = computed(() => (error.value as { code?: string } | null)?.code === NOTE_UNAVAILABLE_ERROR);
+const signinRequired = computed(() => SIGNIN_REQUIRED_ERRORS.includes((error.value as { id?: string } | null)?.id ?? ''));
+usePageResourceError(() => signinRequired.value ? null : error.value, NOTE_UNAVAILABLE_ERROR);
 let request = 0;
 
 async function fetchNote(): Promise<void> {
 	const current = ++request;
 	note.value = null;
 	error.value = null;
-	// 服务端已确认 404，首屏直接显示结果，省掉重复请求。
-	if (serverContext?.notFound?.noteId === props.noteId) {
-		delete serverContext.notFound;
-		error.value = { code: NOTE_UNAVAILABLE_ERROR };
-		return;
-	}
 	try {
 		const result = CTX_NOTE?.id === props.noteId ? CTX_NOTE : await misskeyApi('notes/show', { noteId: props.noteId });
 		if (current !== request) return;
@@ -103,9 +99,8 @@ onBeforeUnmount(() => { request++; });
 
 // 缓存中的后台页面不弹登录框，回到该页面时再提示。
 watch([error, active, pageActive], ([err, isActive, isPageActive]) => {
-	if (!isActive || !isPageActive) return;
-	const id = (err as { id?: string } | null)?.id;
-	if (id == null || !SIGNIN_REQUIRED_ERRORS.includes(id)) return;
+	if (!isActive || !isPageActive || !signinRequired.value) return;
+	const id = (err as { id: string }).id;
 	pleaseLogin({
 		path: '/',
 		message: id === SIGNIN_REQUIRED_ERRORS[0] ? i18n.ts.thisContentsAreMarkedAsSigninRequiredByAuthor : i18n.ts.signinOrContinueOnRemote,
@@ -125,10 +120,7 @@ watch(sidebarEl, (element, _previous, onCleanup) => {
 	onCleanup(() => observer.disconnect());
 }, { flush: 'post' });
 
-definePage(() => unavailable.value ? {
-	title: '404',
-	icon: 'ti ti-alert-triangle',
-} : {
+definePage(() => unavailable.value ? notFoundPageMetadata : {
 	title: i18n.ts.noteDetails,
 	...note.value ? {
 		subtitle: dateString(note.value.createdAt),

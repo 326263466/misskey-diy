@@ -27,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.meta">
 				<i class="ti ti-calendar-check" aria-hidden="true"></i>
 				<span :class="$style.metaLabel">{{ i18n.ts._achievements.earnedAt }}</span>
-				<MkTime :time="unlockedAt"/>
+				<MkTime :time="unlockedAt" mode="absolute" precision="minute"/>
 			</div>
 		</div>
 	</section>

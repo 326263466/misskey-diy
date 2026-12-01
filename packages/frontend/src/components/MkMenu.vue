@@ -6,8 +6,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div
 	role="menu"
+	:data-admin-presentation="adminPresentation || undefined"
 	:class="{
 		[$style.root]: true,
+		_adminTheme: adminPresentation,
 		[$style.center]: align === 'center',
 		[$style.big]: big,
 		[$style.asDrawer]: asDrawer,
@@ -32,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@mouseleave.passive="onMouseLeave"
 	>
 		<template v-for="item in visibleItems">
-			<div v-if="item.type === 'divider'" role="separator" tabindex="-1" :class="$style.divider"></div>
+			<hr v-if="item.type === 'divider'" tabindex="-1" :class="$style.divider"/>
 
 			<div v-else-if="item.type === 'label'" role="menuitem" tabindex="-1" :class="[$style.label]">
 				<span>{{ item.text }}</span>
@@ -170,7 +172,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:aria-checked="!!unref(item.active)"
 				tabindex="0"
 				:class="['_button', $style.item, $style.radio, { [$style.active]: unref(item.active) }]"
-				@click.prevent="unref(item.active) ? null : clicked(item.action, $event, false)"
+				:disabled="unref(item.disabled)"
+				@click.prevent="(item.closeOnSelect || !unref(item.active)) && clicked(item.action, $event, !!item.closeOnSelect)"
 				@mouseenter.passive="onItemMouseEnter"
 			>
 				<div :class="$style.icon">
@@ -186,15 +189,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<button
 				v-else-if="item.type === 'parent'"
-				:title="item.truncateCaption ? unref(item.caption) ?? undefined : undefined"
+				type="button"
 				role="menuitem"
 				tabindex="0"
+				aria-haspopup="menu"
+				:aria-expanded="childShowingItem === item"
+				:disabled="unref(item.disabled)"
 				:class="['_button', $style.item, $style.parent, { [$style.active]: childShowingItem === item }]"
 				@mouseenter.prevent="onParentMouseEnter(item, $event)"
 				@mouseleave.passive="onMenuMouseLeave"
 				@mousemove="parentMouseMove"
-				@keydown.enter.prevent="preferClick ? null : openChildImmediately(item, $event)"
-				@click.prevent="!preferClick ? null : openChildImmediately(item, $event)"
+				@keydown.right.prevent="openChildImmediately(item, $event)"
+				@keydown.enter.prevent="openChildImmediately(item, $event)"
+				@click.prevent="childShowingItem !== item && openChildImmediately(item, $event)"
 			>
 				<i v-if="item.icon" class="ti-fw" :class="[$style.icon, item.icon]" style="pointer-events: none;"></i>
 				<div :class="$style.item_content">
@@ -269,6 +276,7 @@ import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMo
 import type { MenuItem, InnerMenuItem, MenuPending, MenuAction, MenuSwitch, MenuRadio, MenuRadioOption, MenuParent } from '@/types/menu.js';
 import type { Keymap } from '@/utility/hotkey.js';
 import MkSwitchButton from '@/components/MkSwitch.button.vue';
+import { useAdminPresentation } from '@/admin/context.js';
 import MkStatusIcon from '@/components/MkStatusIcon.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
@@ -282,6 +290,7 @@ const childrenCache = new WeakMap<MenuParent, MenuItem[]>();
 <script lang="ts" setup>
 const XChild = defineAsyncComponent(() => import('./MkMenu.child.vue'));
 
+const adminPresentation = useAdminPresentation();
 const props = withDefaults(defineProps<{
 	items: MenuItem[];
 	asDrawer?: boolean;
@@ -411,7 +420,7 @@ function cancelHover() {
 }
 
 function openChild(item: MenuParent | MenuRadio, anchorElement: HTMLElement) {
-	if (disposed) return;
+	if (disposed || unref(item.disabled)) return;
 	const request = ++childRequest;
 	if (item.type === 'radio') {
 		showRadioOptions(item, anchorElement);
@@ -725,7 +734,7 @@ defineExpose({
 	&:not(.asDrawer):not(.widthSpecified) {
 		> .menu {
 			width: max-content;
-			max-width: min(400px, calc(100vw - 32px));
+			max-width: calc(100vw - 32px);
 		}
 	}
 
@@ -988,16 +997,16 @@ defineExpose({
 .item_content_text {
 	min-width: 0;
 	flex: 1;
-	max-width: calc(100vw - 4rem);
 }
 
 .item_content_text_title {
-	text-overflow: ellipsis;
-	overflow: hidden;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 .item_content_text_caption {
 	text-wrap: auto;
+	overflow-wrap: anywhere;
 	font-size: 85%;
 	line-height: 1.25;
 	color: var(--MI-menuCaptionFg, var(--MI_THEME-fgTransparentWeak));
@@ -1017,8 +1026,6 @@ defineExpose({
 
 .switchText {
 	margin-left: 8px;
-	overflow: hidden;
-	text-overflow: ellipsis;
 }
 
 .icon {
@@ -1051,18 +1058,16 @@ defineExpose({
 	position: relative;
 	padding: 6px 16px;
 	box-sizing: border-box;
-	white-space: nowrap;
+	white-space: normal;
 	font-size: 0.7em;
 	text-align: left;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	overflow-wrap: anywhere;
 	color: var(--MI_THEME-fgTransparentWeak);
 	pointer-events: none;
 }
 
 .divider {
 	margin: 8px 0;
-	border-top: var(--MI-divider);
 }
 
 .radioIcon {

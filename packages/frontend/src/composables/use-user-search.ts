@@ -19,13 +19,13 @@ export function useUserSearch(query: Ref<string>, host: Ref<string | undefined>,
 	let controller: AbortController | undefined;
 	let version = 0;
 
-	function cancel() {
+	function cancel(options: { preserveState?: boolean } = {}) {
 		version++;
 		window.clearTimeout(timer);
 		timer = undefined;
 		controller?.abort();
 		controller = undefined;
-		fetching.value = false;
+		if (!options.preserveState) fetching.value = false;
 	}
 
 	async function run(append = false) {

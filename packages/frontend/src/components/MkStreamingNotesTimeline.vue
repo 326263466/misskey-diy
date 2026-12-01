@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div v-else ref="rootEl">
 		<MkError v-if="paginator.refreshError?.value" @retry="reloadTimeline"/>
-		<MkNewContentButton :items="paginator.queuedAheadItems" :formatLabel="i18n.tsx.showNNewNotes" data-timeline-new-notes @click="releaseQueue"/>
+		<MkNewContentButton :items="paginator.queuedAheadItems" :formatLabel="i18n.tsx.showNNewContents" data-timeline-new-notes @click="releaseQueue"/>
 		<component
 			:is="prefer.s.animation ? TransitionGroup : 'div'"
 			:class="[$style.notes, { [$style.plain]: plain, '_card': !plain }]"
@@ -76,6 +76,8 @@ import { Paginator } from '@/utility/paginator.js';
 import { RecommendationPaginator } from '@/utility/recommendation-paginator.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { flushNoteViews } from '@/composables/use-note-views.js';
+import { subscribeQueuedNote } from '@/composables/use-note-capture.js';
+import { useQueuedContentCapture } from '@/composables/use-queued-content-capture.js';
 
 const props = withDefaults(defineProps<{
 	src: BasicTimelineType | 'recommended' | 'mentions' | 'directs' | 'list' | 'antenna' | 'channel' | 'role';
@@ -209,6 +211,7 @@ if (props.src === 'recommended') {
 
 const fetching = computed(() => paginator.fetching.value || paginator.fetchingOlder.value || paginator.fetchingNewer.value);
 const recommendations = paginator instanceof RecommendationPaginator ? paginator : null;
+useQueuedContentCapture(() => paginator.queuedAheadItems, () => liveActive.value, subscribeQueuedNote);
 
 function fetchOlder() {
 	if (!liveActive.value || fetching.value) return;
@@ -605,10 +608,6 @@ defineExpose({
 .note {
 	position: relative;
 	border-radius: 0;
-
-	&:active {
-		background: color-mix(in srgb, var(--MI_THEME-panelHighlight) 72%, var(--MI_THEME-panel));
-	}
 }
 
 .note:not(:empty) {

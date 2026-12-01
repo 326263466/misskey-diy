@@ -10,7 +10,7 @@ frontmatter (`name` + `description` + `tools`) 是 Claude **判断是否自动�
 
 为避免增加过多审查环节，按以下方式分工：
 
-- **这 `.claude/agents/` 中的 2 个代理**：对 backend endpoint / Vue SFC 进行 **Misskey 专用的机械检查**（endpoint-list 注册遗漏、misskey-js 重新生成遗漏、仅限 ja-JP.yml、配套 Storybook 等）。
+- **这 `.claude/agents/` 中的 2 个代理**：对 backend endpoint / Vue SFC 进行 **Misskey 专用的机械检查**（endpoint-list 注册遗漏、misskey-js 重新生成遗漏、简中源与已授权的多语言编辑、配套 Storybook 等）。
   只用于值得在独立上下文中检查差异的领域。
 - **`pr-review-toolkit` 插件 (code-reviewer / silent-failure-hunter 等)**：不依赖语言的通用代码质量、缺陷和设计审查。不检查 Misskey 专用规范
 - **`working-on-*` skill 的 checklist**：**写代码时**的自查（是实现指南，而非专用于审查）

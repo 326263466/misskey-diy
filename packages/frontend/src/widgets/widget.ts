@@ -3,9 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { defineAsyncComponent, reactive, watch } from 'vue';
+import { defineAsyncComponent, provide, reactive, watch } from 'vue';
 import { throttle } from 'throttle-debounce';
 import type { Reactive } from 'vue';
+import { DI } from '@/di.js';
 import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import { getDefaultFormValues } from '@/utility/form.js';
 import * as os from '@/os.js';
@@ -41,6 +42,7 @@ export const useWidgetPropsManager = <F extends FormWithDefault>(
 	save: () => void;
 	configure: () => void;
 } => {
+	provide(DI.inWidget, true);
 	const widgetProps = reactive((() => {
 		const np = getDefaultFormValues(propsDef);
 		if (props.widget?.data != null) {

@@ -6,8 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModalWindow
 	ref="dialogEl"
+	:loading="loadingRecent"
 	:withOkButton="false"
-	autoHeight
 	@close="cancel()"
 	@closed="emit('closed')"
 >
@@ -67,7 +67,7 @@ import { hostname } from '@@/js/config.js';
 import MkInput from '@/components/MkInput.vue';
 import FormSplit from '@/components/form/split.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import { getRecentUsers, rememberUser } from '@/utility/user-suggestions.js';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
@@ -106,6 +106,7 @@ const active = ref(true);
 const searchState = useUserSearch(username, computed(() => computedLocalOnly.value ? '.' : host.value || undefined), computed(() => active.value && !composing.value && props.candidates == null && (username.value.trim() !== '' || host.value.trim() !== '')));
 const users = searchState.items;
 const recentUsers = ref<Misskey.entities.UserLite[]>([]);
+const loadingRecent = ref(props.candidates == null && !searchOnly);
 const excludedIds = computed(() => new Set(props.excludeUserIds));
 const candidateIds = computed(() => props.candidates == null ? null : new Set(props.candidates.map(user => user.id)));
 const selected = ref<Misskey.entities.UserLite | null>(null);
@@ -121,14 +122,15 @@ const displayedRecentUsers = computed(() => [...new Map(recentUsers.value.filter
 const submitting = ref(false);
 const searching = searchState.fetching;
 const dialogEl = useTemplateRef('dialogEl');
+const recentController = new AbortController();
 let disposed = false;
 let canceled = false;
 let completed = false;
-onBeforeUnmount(() => { disposed = true; cancelSearch(); });
+onBeforeUnmount(() => { disposed = true; recentController.abort(); active.value = false; searchState.cancel(); });
 
 function cancelSearch() {
-	active.value = false;
-	searchState.cancel();
+	recentController.abort();
+	searchState.cancel({ preserveState: true });
 }
 
 function allowed(user: Misskey.entities.UserLite) {
@@ -154,7 +156,7 @@ async function ok() {
 		cancelSearch();
 		emit('ok', user);
 		dialogEl.value?.close();
-		store.set('recentlyUsedUsers', [id, ...store.s.recentlyUsedUsers.filter(recentId => recentId !== id)].slice(0, 16));
+		rememberUser(id);
 	} catch {
 		// 获取资料失败后保留选择，允许重试。
 	} finally {
@@ -172,11 +174,9 @@ function cancel() {
 
 onMounted(() => {
 	if (props.candidates != null) return;
-	misskeyApi('users/show', {
-		userIds: store.s.recentlyUsedUsers,
-	}).then(foundUsers => {
-		if (!disposed && !canceled) recentUsers.value = foundUsers;
-	}).catch(() => { /* 最近联系人失败不影响搜索和已选用户。 */ });
+	getRecentUsers(recentController.signal).then(foundUsers => {
+		if (!disposed && !canceled && !completed) recentUsers.value = foundUsers;
+	}).catch(() => { /* 最近联系人失败不影响搜索和已选用户。 */ }).finally(() => { if (!disposed && !canceled && !completed) loadingRecent.value = false; });
 });
 </script>
 

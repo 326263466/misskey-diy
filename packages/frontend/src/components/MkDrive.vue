@@ -473,7 +473,6 @@ async function createFolder() {
 	try {
 		const createdFolder = await os.apiWithDialog('drive/folders/create', { name, parentId });
 		globalEvents.emit('driveFoldersUpdated', [createdFolder]);
-		os.toast(i18n.ts.saved, 'success');
 	} catch { /* 公共弹窗已显示失败原因。 */ }
 }
 

@@ -7,59 +7,45 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader contentCard paginationFooter>
 	<template #header-actions>
 		<div class="_adminToolbar _adminHeaderToolbar">
-			<MkSelect v-model="filterType" :items="filterTypeDef" class="_adminToolbarField">
-				<template #label>{{ i18n.ts.state }}</template>
-			</MkSelect>
 			<div ref="editorActions" class="_adminToolbarActions">
-				<MkButton small :disabled="editingAd != null || saving" @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</MkButton>
+				<MkButton small primary :disabled="editingAd != null || saving" @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</MkButton>
 			</div>
 		</div>
 	</template>
 	<div ref="pageContainer" class="_pageBody">
+		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
+			<MkSelect v-model="filterType" :items="filterTypeDef" class="_adminToolbarField">
+				<template #label>{{ i18n.ts.state }}</template>
+			</MkSelect>
+		</div>
 		<div class="_adminPanel">
 			<MkPagination v-slot="{ items }" :paginator="paginator" pageEmpty inPageFooter>
-				<div class="_adminTableContainer">
-					<table class="_adminTable">
-						<thead>
-							<tr>
-								<th scope="col">{{ i18n.ts.ads }}</th>
-								<th scope="col">{{ i18n.ts.memo }}</th>
-								<th scope="col">{{ i18n.ts._ad.shape }}</th>
-								<th scope="col">{{ i18n.ts.sensitive }}</th>
-								<th scope="col" class="_adminTableNumber">{{ i18n.ts.ratio }}</th>
-								<th scope="col" class="_adminTableDate">{{ i18n.ts._adminTable.startsAt }}</th>
-								<th scope="col" class="_adminTableDate">{{ i18n.ts._adminTable.endsAt }}</th>
-								<th scope="col">{{ i18n.ts._ad.schedule }}</th>
-								<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
-							</tr>
-						</thead>
-						<tbody>
-							<tr v-for="ad in items" :key="ad.id" :class="$style.adRow" @click="openFromRow(ad, $event)">
-								<td class="_adminTableMain" :class="$style.adCell">
-									<div class="_adminTableIdentity">
-										<img v-if="ad.imageUrl" :src="ad.imageUrl" alt="" loading="lazy" decoding="async" draggable="false" :class="$style.thumbnail"/>
-										<span v-else :class="[$style.thumbnail, $style.thumbnailEmpty]"><i class="ti ti-ad" aria-hidden="true"></i></span>
-										<span class="_selectable _adminTableText" :title="ad.url">{{ ad.url || i18n.ts.draft }}</span>
-									</div>
-								</td>
-								<td><span class="_adminTableText" :title="ad.memo">{{ ad.memo || '-' }}</span></td>
-								<td :class="$style.shape">
-									{{ ad.place === 'square' ? i18n.ts._ad.placeSquare : ad.place === 'horizontal' ? i18n.ts._ad.placeHorizontal : i18n.ts._ad.placeHorizontalBig }}
-								</td>
-								<td>{{ ad.isSensitive ? i18n.ts.yes : i18n.ts.no }}</td>
-								<td class="_adminTableNumber">{{ ad.ratio }}</td>
-								<td class="_adminTableDate"><MkTime :key="ad.startsAt" :time="ad.startsAt" mode="absolute"/></td>
-								<td class="_adminTableDate"><MkTime :key="ad.expiresAt" :time="ad.expiresAt" mode="absolute"/></td>
-								<td>{{ daysOfWeek.filter((_, index) => (ad.dayOfWeek & (1 << index)) !== 0).join(', ') || i18n.ts.none }}</td>
-								<td class="_adminTableActions">
-									<button type="button" class="_button _textButton" @click="openEditor(ad, $event)">
-										 {{ i18n.ts.edit }}
-									</button>
-								</td>
-							</tr>
-						</tbody>
-					</table>
-				</div>
+				<MkAdminTable :columns="tableColumns">
+					<tr v-for="ad in items" :key="ad.id" :class="$style.adRow" @click="openFromRow(ad, $event)">
+						<td class="_adminTableMain" :class="$style.adCell">
+							<div class="_adminTableIdentity">
+								<img v-if="ad.imageUrl" :src="ad.imageUrl" alt="" loading="lazy" decoding="async" draggable="false" :class="$style.thumbnail"/>
+								<span v-else :class="[$style.thumbnail, $style.thumbnailEmpty]"><i class="ti ti-ad" aria-hidden="true"></i></span>
+								<span class="_selectable _adminTableText">{{ ad.url || i18n.ts.draft }}</span>
+							</div>
+						</td>
+						<td><span class="_adminTableText">{{ ad.memo || '-' }}</span></td>
+						<td :class="$style.shape">
+							{{ ad.place === 'square' ? i18n.ts._ad.placeSquare : ad.place === 'horizontal' ? i18n.ts._ad.placeHorizontal : i18n.ts._ad.placeHorizontalBig }}
+						</td>
+						<td>{{ ad.isSensitive ? i18n.ts.yes : i18n.ts.no }}</td>
+						<td class="_adminTableNumber">{{ ad.ratio }}</td>
+						<td class="_adminTableDate"><MkTime :key="ad.startsAt" :time="ad.startsAt" mode="absolute"/></td>
+						<td class="_adminTableDate"><MkTime :key="ad.expiresAt" :time="ad.expiresAt" mode="absolute"/></td>
+						<td>{{ daysOfWeek.filter((_, index) => (ad.dayOfWeek & (1 << index)) !== 0).join(', ') || i18n.ts.none }}</td>
+						<td class="_adminTableActions">
+							<div class="_adminTableTools">
+								<button type="button" class="_button _textButton" :disabled="saving" @click="openEditor(ad, $event)">{{ i18n.ts.edit }}</button>
+								<button type="button" class="_button _textButton" :class="$style.dangerAction" :disabled="saving" @click="remove(ad)">{{ i18n.ts.delete }}</button>
+							</div>
+						</td>
+					</tr>
+				</MkAdminTable>
 			</MkPagination>
 		</div>
 	</div>
@@ -68,22 +54,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkModalWindow
 		v-if="editingAd"
 		ref="editorWindow"
-		:class="$style.editorWindow"
 		:width="680"
 		:height="700"
 		autoHeight
+		closeButtonRight
 		:closeOnBackdrop="false"
 		:withCloseButton="!saving"
 		headerIcon="ti ti-ad"
 		role="dialog"
 		tabindex="-1"
 		aria-modal="true"
-		:aria-label="i18n.ts.edit"
+		:aria-label="(!editingAd.id ? i18n.ts.create : i18n.ts.edit) + ' · ' + i18n.ts.ads"
 		@close="closeEditor"
 		@esc="closeEditor"
 		@closed="onEditorClosed"
 	>
-		<template #header>{{ i18n.ts.edit }} · {{ i18n.ts.ads }}</template>
+		<template #header>{{ (!editingAd.id ? i18n.ts.create : i18n.ts.edit) + ' · ' + i18n.ts.ads }}</template>
 		<div :class="$style.editor">
 			<div class="_gaps_m">
 				<MkAd v-if="editingAd.url" :key="editingAd.id" :specify="editingAd"/>
@@ -140,24 +126,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #label>{{ i18n.ts.memo }}</template>
 				</MkTextarea>
 
-				<div class="_buttons">
-					<MkButton inline primary :wait="saving" :disabled="saving" @click="save(editingAd)">
-						<i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}
-					</MkButton>
-					<MkButton inline danger :disabled="saving" @click="remove(editingAd)">
-						<i class="ti ti-trash"></i> {{ i18n.ts.delete }}
-					</MkButton>
-				</div>
 			</div>
 		</div>
+		<template #footer>
+			<MkAdminDialogFooter :busy="saving" :submitLabel="!editingAd.id ? i18n.ts.create : i18n.ts.save" @cancel="closeEditor" @save="save(editingAd)"/>
+		</template>
 	</MkModalWindow>
 </Teleport>
 </template>
 
 <script lang="ts" setup>
+import MkAdminTable from '@/components/MkAdminTable.vue';
 import { ref, computed, markRaw, watch, onBeforeUnmount, onActivated, onDeactivated, inject, nextTick, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
+import MkAdminDialogFooter from '@/components/MkAdminDialogFooter.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -176,6 +159,18 @@ import { useMkSelect } from '@/composables/use-mkselect.js';
 import { DI } from '@/di.js';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { formatDateTimeString } from '@/utility/format-time-string.js';
+
+const tableColumns = [
+	{ label: i18n.ts.ads },
+	{ label: i18n.ts.memo },
+	{ label: i18n.ts._ad.shape },
+	{ label: i18n.ts.sensitive },
+	{ label: i18n.ts.ratio, labelClassName: '_adminTableNumber' },
+	{ label: i18n.ts._adminTable.startsAt, labelClassName: '_adminTableDate' },
+	{ label: i18n.ts._adminTable.endsAt, labelClassName: '_adminTableDate' },
+	{ label: i18n.ts._ad.schedule },
+	{ label: i18n.ts.operations, labelClassName: '_adminTableActions' },
+];
 
 type Ad = Misskey.entities.Ad & {
 	place: 'square' | 'horizontal' | 'horizontal-big';
@@ -318,33 +313,31 @@ async function save(ad: Ad) {
 		void fetchInstance(true).catch(() => {});
 		if (!disposed && pageActive.value && componentActive.value) void paginator.reload();
 		if (!isCurrentEditor(ad, revision)) return;
-		os.toast(i18n.ts.saved, 'success');
 		editorWindow.value?.close();
 	} catch { /* 保留编辑器，错误由 API 弹窗显示。 */ } finally {
 		saving.value = false;
 	}
 }
 
-async function remove(ad: Ad) {
+async function remove(ad: Misskey.entities.Ad) {
 	const revision = editorRevision;
-	if (saving.value || !isCurrentEditor(ad, revision)) return;
-	const { canceled } = await os.confirm({
-		type: 'warning',
-		text: i18n.tsx.deleteAreYouSure({ x: ad.url }),
-	});
-	if (canceled || saving.value || !isCurrentEditor(ad, revision)) return;
-	if (ad.id === '') {
-		editorWindow.value?.close();
-		return;
-	}
+	const isCurrent = () => !disposed && componentActive.value && pageActive.value && editorRevision === revision;
+	if (saving.value || !isCurrent()) return;
 	saving.value = true;
 	try {
-		await os.apiWithDialog('admin/ad/delete', { id: ad.id });
-		void fetchInstance(true).catch(() => {});
-		if (!disposed && pageActive.value && componentActive.value) void paginator.reload();
-		if (!isCurrentEditor(ad, revision)) return;
-		os.toast(i18n.ts.deleteSucceeded, 'success');
-		editorWindow.value?.close();
+		const { canceled } = await os.confirm({
+			admin: true,
+			type: 'warning',
+			text: i18n.tsx.deleteAreYouSure({ x: ad.url }),
+		});
+		if (canceled || !isCurrent()) return;
+		if (ad.id !== '') {
+			await os.apiWithDialog('admin/ad/delete', { id: ad.id });
+			void fetchInstance(true).catch(() => {});
+			if (!disposed) void paginator.reload();
+			if (!isCurrent()) return;
+		}
+		if (editingAd.value === ad) editorWindow.value?.close();
 	} catch { /* 保留编辑器，错误由 API 弹窗显示。 */ } finally {
 		saving.value = false;
 	}
@@ -357,12 +350,6 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
-@use './table.scss' as admin-table;
-
-.editorWindow {
-	@include admin-table.surface;
-}
-
 .editor {
 	padding: var(--MI-cardPadding);
 }
@@ -391,6 +378,10 @@ definePage(() => ({
 
 .adRow {
 	cursor: pointer;
+}
+
+.dangerAction {
+	color: var(--MI_THEME-error);
 }
 
 .shape {

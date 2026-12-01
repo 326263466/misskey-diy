@@ -57,13 +57,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</MkInfo>
 
 						<template v-else>
-							<MkButton primary @click="addSecurityKey">{{ i18n.ts._2fa.registerSecurityKey }}</MkButton>
+							<MkInfo v-if="localhostUrl" warn>
+								{{ i18n.ts.passkeySiteAddressRequired }}
+								<a :href="localhostUrl" class="_link" rel="noreferrer">{{ i18n.ts.passkeyOpenSite }}</a>
+							</MkInfo>
+							<MkButton v-else primary @click="addSecurityKey">{{ i18n.ts._2fa.registerSecurityKey }}</MkButton>
 							<MkFolder v-for="key in $i.securityKeysList!" :key="key.id">
 								<template #label>{{ key.name }}</template>
 								<template #suffix><I18n :src="i18n.ts.lastUsedAt"><template #t><MkTime :time="key.lastUsed"/></template></I18n></template>
-								<div class="_buttons">
-									<MkButton @click="renameKey(key)"><i class="ti ti-forms"></i> {{ i18n.ts.rename }}</MkButton>
-									<MkButton danger @click="unregisterKey(key)"><i class="ti ti-trash"></i> {{ i18n.ts.unregister }}</MkButton>
+								<div class="_gaps_s">
+									<I18n :src="i18n.ts.lastUsedAt"><template #t><MkTime :time="key.lastUsed" mode="absolute"/></template></I18n>
+									<div class="_buttons">
+										<MkButton @click="renameKey(key)"><i class="ti ti-forms"></i> {{ i18n.ts.rename }}</MkButton>
+										<MkButton danger @click="unregisterKey(key)"><i class="ti ti-trash"></i> {{ i18n.ts.unregister }}</MkButton>
+									</div>
 								</div>
 							</MkFolder>
 						</template>
@@ -83,7 +90,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser';
 import * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
@@ -97,8 +104,10 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { updateCurrentAccount } from '@/accounts.js';
+import { getPasskeyLocalhostUrl, passkeyErrorMessage } from '@/utility/passkey.js';
 
 const $i = ensureSignin();
+const localhostUrl = ref<string | null>(null);
 
 // メモ: 各エンドポイントはmeUpdatedを発行するため、refreshAccountは不要
 
@@ -191,6 +200,8 @@ async function addSecurityKey() {
 		password: auth.result.password,
 		token: auth.result.token,
 	});
+	localhostUrl.value = getPasskeyLocalhostUrl(registrationOptions.rp.id, window.location, '/settings/security');
+	if (localhostUrl.value) return;
 
 	const name = await os.inputText({
 		title: i18n.ts._2fa.registerSecurityKey,
@@ -204,9 +215,10 @@ async function addSecurityKey() {
 	const credential = await os.promiseDialog(
 		startRegistration({ optionsJSON: registrationOptions }),
 		null,
-		() => {}, // ユーザーのキャンセルはrejectなのでエラーダイアログを出さない
+		err => os.alert({ type: 'error', text: passkeyErrorMessage(err) }),
 		i18n.ts._2fa.tapSecurityKey,
-	);
+		{ loadingVariant: 'spinner' },
+	).catch(() => null);
 	if (!credential) return;
 
 	const auth2 = await os.authenticateDialog();

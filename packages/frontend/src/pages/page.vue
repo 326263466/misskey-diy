@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div ref="layoutEl" class="_pageBody" :class="[$style.layout, { [$style.withSidebar]: !narrow }]">
 	<div :class="$style.main">
-		<MkError v-if="error" @retry="fetchPage()"/>
+		<MkError v-if="error || pluginFailed" @retry="fetchPage()"/>
 		<MkLoading v-else-if="!page" page fillHeight data-content-loading/>
 		<div v-else class="_gaps _cardStack">
 			<section class="_panel" :class="$style.hero">
@@ -24,8 +24,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<p v-if="page.summary" :class="$style.summary"><Mfm :text="page.summary" :plain="true"/></p>
 						<div :class="$style.meta">
 							<MkA :to="`/@${username}`" :class="$style.author"><MkAvatar :user="page.user" :class="$style.avatar" :link="false" preview/><MkUserName :user="page.user" :class="$style.authorName"/></MkA>
-							<span :class="$style.createdAt"><i class="ti ti-clock" aria-hidden="true"></i><MkTime :time="page.createdAt" mode="date"/></span>
-							<span v-if="page.createdAt !== page.updatedAt" :class="$style.updatedAt"><i class="ti ti-clock-edit" aria-hidden="true"></i>{{ i18n.ts.updatedAt }} <MkTime :time="page.updatedAt" mode="date"/></span>
+							<span :class="$style.createdAt"><i class="ti ti-clock" aria-hidden="true"></i><MkTime :time="page.createdAt"/></span>
+							<span v-if="page.createdAt !== page.updatedAt" :class="$style.updatedAt"><i class="ti ti-clock-edit" aria-hidden="true"></i>{{ i18n.ts.updatedAt }} <MkTime :time="page.updatedAt"/></span>
 							<span :title="i18n.ts.viewsCount"><i class="ti ti-eye" aria-hidden="true"></i>{{ (page.articleViews ?? 0).toLocaleString() }}</span>
 							<span :title="i18n.ts.numberOfLikes"><i :class="page.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'" aria-hidden="true"></i>{{ page.likedCount.toLocaleString() }}</span>
 						</div>
@@ -33,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.heroActions">
 						<button v-tooltip="page.isLiked ? i18n.ts._pages.unlike : i18n.ts._pages.like" type="button" class="_button" :class="[$style.iconButton, { [$style.iconButtonActive]: page.isLiked }]" :aria-label="page.isLiked ? i18n.ts._pages.unlike : i18n.ts._pages.like" :aria-pressed="page.isLiked" @click="like($event)"><i :class="page.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'" aria-hidden="true"></i></button>
 						<MkCopyButton :class="$style.iconButton" :text="`${url}/@${page.user.username}/pages/${page.name}`" :label="i18n.ts.copyLink" icon="ti ti-link" iconOnly transparent/>
-						<button v-tooltip="i18n.ts.share" type="button" class="_button" :class="$style.iconButton" :aria-label="i18n.ts.share" @click="share"><i class="ti ti-share" aria-hidden="true"></i></button>
+						<button v-tooltip="i18n.ts.share" type="button" class="_button" :class="$style.iconButton" :aria-label="i18n.ts.share" @click="share"><i :class="navigationIcons.share" aria-hidden="true"></i></button>
 						<button v-if="page.userId === $i?.id" v-tooltip="i18n.ts._pages.editThisPage" type="button" class="_button" :class="$style.iconButton" :aria-label="i18n.ts._pages.editThisPage" @click="edit"><i class="ti ti-pencil" aria-hidden="true"></i></button>
 						<button v-if="$i" v-tooltip="i18n.ts.more" type="button" class="_button" :class="$style.iconButton" :aria-label="i18n.ts.more" aria-haspopup="menu" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 					</div>
@@ -60,7 +60,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkPagination v-slot="{items}" :paginator="otherPagesPaginator">
 							<ul :class="$style.otherPages">
 								<li v-for="item in items" :key="item.id">
-									<MkA :to="isArticle(item) ? `/articles/${item.id}` : `/@${item.user.username}/pages/${item.name}`" :target="isArticle(item) ? '_blank' : undefined" :class="$style.otherPagesItem" :title="item.title || item.name">
+									<MkA :to="isArticle(item) ? `/articles/${item.id}` : `/@${item.user.username}/pages/${item.name}`" :target="isArticle(item) ? '_blank' : undefined" :class="$style.otherPagesItem">
 										<span :class="$style.otherPagesTitle"><Mfm :text="item.title || item.name" :plain="true"/></span>
 										<span v-if="item.summary" :class="$style.otherPagesSummary"><Mfm :text="item.summary" :plain="true" :nowrap="true"/></span>
 										<span :class="$style.otherPagesMeta">
@@ -96,7 +96,8 @@ import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
-import { definePage } from '@/page.js';
+import { navigationIcons } from '@/navigation-icons.js';
+import { definePage, usePageResourceError } from '@/page.js';
 import { deepClone } from '@/utility/clone.js';
 import { $i } from '@/i.js';
 import { openShareDialog } from '@/utility/share-dialog.js';
@@ -120,6 +121,8 @@ const sidebarEl = useTemplateRef('sidebarEl');
 const narrow = usePageNavigationNarrow(layoutEl);
 const page = ref<Misskey.entities.Page | null>(null);
 const error = ref<unknown>(null);
+usePageResourceError(error, 'NO_SUCH_PAGE');
+const pluginFailed = ref(false);
 let request = 0;
 
 const otherPagesPaginator = markRaw(new PagedPaginator('users/pages', {
@@ -133,12 +136,19 @@ async function fetchPage() {
 	const sequence = ++request;
 	page.value = null;
 	error.value = null;
+	pluginFailed.value = false;
+	let result: Misskey.entities.Page;
 	try {
-		const result = await misskeyApi('pages/show', {
+		result = await misskeyApi('pages/show', {
 			name: props.pageName,
 			username: props.username,
 		});
-		if (sequence !== request) return;
+	} catch (err) {
+		if (sequence === request) error.value = err;
+		return;
+	}
+	if (sequence !== request) return;
+	try {
 		let value = result;
 		// 插件可以改写页面内容
 		const pageViewInterruptors = getPluginHandlers('page_view_interruptor');
@@ -150,9 +160,8 @@ async function fetchPage() {
 		}
 		if (sequence !== request) return;
 		page.value = value;
-	} catch (err) {
-		if (sequence !== request) return;
-		error.value = err;
+	} catch {
+		if (sequence === request) pluginFailed.value = true;
 	}
 }
 
@@ -224,12 +233,6 @@ function showMenu(ev: PointerEvent) {
 	const menuItems: MenuItem[] = [];
 
 	if ($i && $i.id === page.value.userId) {
-		menuItems.push({
-			icon: 'ti ti-pencil',
-			text: i18n.ts.edit,
-			action: edit,
-		});
-
 		if ($i.pinnedPageId === page.value.id) {
 			menuItems.push({
 				icon: 'ti ti-pinned-off',
@@ -274,6 +277,7 @@ watch(() => path.value, fetchPage, { immediate: true });
 
 definePage(() => ({
 	title: page.value ? page.value.title || page.value.name : i18n.ts.pages,
+	documentTitle: page.value?.title ?? null,
 	...page.value ? {
 		avatar: page.value.user,
 		path: `/@${page.value.user.username}/pages/${page.value.name}`,

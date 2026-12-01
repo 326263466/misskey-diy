@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <component :is="prefer.s.enablePullToRefresh ? MkPullToRefresh : 'div'" :refresher="() => reload()">
 	<div class="_pageBody">
-		<div ref="rootEl" class="ftskorzw" :class="{ wide: !narrow }" style="container-type: inline-size;">
+		<div ref="rootEl" class="ftskorzw" style="container-type: inline-size;">
 			<div class="main _gaps _cardStack">
 				<div class="profile _gaps _cardStack">
 					<MkAccountMoved v-if="user.movedTo" :movedTo="user.movedTo"/>
@@ -17,15 +17,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div class="banner-container">
 							<div class="banner">
 								<div v-if="bannerUrl" class="banner-image" :style="{ backgroundImage: `url(${JSON.stringify(bannerUrl)})` }">
-									<img data-image-fade-background :src="bannerUrl" alt="" style="display: none;"/>
+									<img :src="bannerUrl" alt="" loading="eager" fetchpriority="high" data-image-fade="off" style="display: none;"/>
 								</div>
 							</div>
 							<div class="fade"></div>
 							<div class="title">
 								<div class="name" :class="$style.nameRow">
 									<MkUserNameGroup :user="user" :class="$style.profileName">
-										<button v-if="remarkName" type="button" class="_button" :class="[$style.displayName, $style.remark]" :disabled="remarkLoading || remarkSaving" :title="`${i18n.ts.name}: ${user.name ?? user.username}`" :aria-label="`${i18n.ts._userIdentity.editRemarkName}: ${remarkName}`" @click="editRemarkName">{{ remarkName }}</button>
-										<MkUserName v-else :class="$style.displayName" :user="user" :nowrap="true"/>
+										<MkUserName :class="$style.displayName" :user="user" :nowrap="true"/>
+										<button v-if="remarkName" type="button" class="_button" :class="[$style.displayName, $style.remark]" :disabled="remarkLoading || remarkSaving" :title="remarkName" :aria-label="`${i18n.ts._userIdentity.editRemarkName}: ${remarkName}`" @click="editRemarkName">({{ remarkName }})</button>
 									</MkUserNameGroup>
 									<MkUserRoles :user="user"/>
 								</div>
@@ -38,15 +38,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-else-if="$i && $i.id != user.id && user.isFollowed" class="followed">{{ i18n.ts.followsYou }}</span>
 							<div class="actions">
 								<button v-tooltip="i18n.ts.more" class="menu _button" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots"></i></button>
-								<MkFollowButton v-if="$i?.id != user.id" v-model:user="user" large class="koudoku"/>
+								<MkFollowButton v-if="$i?.id != user.id" v-model:user="user" large class="koudoku _imageOverlayButton"/>
 							</div>
 						</div>
 						<MkAvatar class="avatar" :user="user" indicator/>
 						<div class="title">
 							<div class="name" :class="[$style.nameRow, $style.centeredNameRow]">
 								<MkUserNameGroup :user="user" :class="$style.profileName">
-									<button v-if="remarkName" type="button" class="_button" :class="[$style.displayName, $style.remark]" :disabled="remarkLoading || remarkSaving" :title="`${i18n.ts.name}: ${user.name ?? user.username}`" :aria-label="`${i18n.ts._userIdentity.editRemarkName}: ${remarkName}`" @click="editRemarkName">{{ remarkName }}</button>
-									<MkUserName v-else :class="$style.displayName" :user="user" :nowrap="true"/>
+									<MkUserName :class="$style.displayName" :user="user" :nowrap="true"/>
+									<button v-if="remarkName" type="button" class="_button" :class="[$style.displayName, $style.remark]" :disabled="remarkLoading || remarkSaving" :title="remarkName" :aria-label="`${i18n.ts._userIdentity.editRemarkName}: ${remarkName}`" @click="editRemarkName">({{ remarkName }})</button>
 								</MkUserNameGroup>
 								<MkUserRoles :user="user"/>
 							</div>
@@ -55,68 +55,77 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<span v-if="user.isLocked"><i class="ti ti-lock"></i></span>
 							</div>
 						</div>
-						<div v-if="user.followedMessage != null" class="followedMessage">
+						<div :class="$style.status">
+							<MkA :class="$style.statistic" :to="userPage(user, 'notes')">
+								<b>{{ number(user.notesCount) }}</b>
+								<span>{{ i18n.ts.notes }}</span>
+							</MkA>
+							<button v-if="isFollowingVisibleForMe(user)" type="button" class="_button" :class="$style.statistic" @click="openUserFollowDialog(user, 'following')">
+								<b>{{ number(user.followingCount) }}</b>
+								<span>{{ i18n.ts.following }}</span>
+							</button>
+							<button v-if="isFollowersVisibleForMe(user)" type="button" class="_button" :class="$style.statistic" @click="openUserFollowDialog(user, 'followers')">
+								<b>{{ number(user.followersCount) }}</b>
+								<span>{{ i18n.ts.followers }}</span>
+							</button>
+						</div>
+						<div v-if="$i?.id === user.id && user.followedMessage != null" class="followedMessage">
 							<MkFukidashi class="fukidashi" :tail="narrow ? 'none' : 'left'" negativeMargin>
 								<div class="messageHeader">{{ i18n.ts.messageToFollower }}</div>
 								<div><MkSparkle><Mfm :plain="true" :text="user.followedMessage" :author="user" class="_selectable"/></MkSparkle></div>
 							</MkFukidashi>
 						</div>
-						<div class="description">
+					</div>
+					<div class="_panel">
+						<section :class="$style.description" :aria-labelledby="`${sectionId}-description`">
+							<h2 :id="`${sectionId}-description`" :class="$style.descriptionHeading">{{ i18n.ts._profile.description }}</h2>
 							<MkOmit>
 								<Mfm v-if="user.description" :text="user.description" :isNote="false" :author="user" class="_selectable"/>
-								<p v-else class="empty">{{ i18n.ts.noAccountDescription }}</p>
+								<p v-else :class="$style.emptyDescription">{{ i18n.ts.noAccountDescription }}</p>
 							</MkOmit>
-						</div>
-						<div class="fields">
-							<dl v-if="user.location" class="field">
-								<dt class="name"><i class="ti ti-map-pin ti-fw"></i> {{ i18n.ts.location }}</dt>
-								<dd class="value"><Mfm :text="user.location" :plain="true" :author="user" class="_selectable"/></dd>
-							</dl>
-							<dl v-if="user.company" class="field">
-								<dt class="name"><i class="ti ti-building ti-fw" aria-hidden="true"></i> {{ i18n.ts._profile.company }}</dt>
-								<dd class="value"><Mfm :text="user.company" :plain="true" :author="user" class="_selectable"/></dd>
-							</dl>
-							<dl v-if="user.jobTitle" class="field">
-								<dt class="name"><i class="ti ti-briefcase ti-fw" aria-hidden="true"></i> {{ i18n.ts._profile.jobTitle }}</dt>
-								<dd class="value"><Mfm :text="user.jobTitle" :plain="true" :author="user" class="_selectable"/></dd>
-							</dl>
-							<dl v-if="user.birthday" class="field">
-								<dt class="name"><i class="ti ti-cake ti-fw"></i> {{ i18n.ts.birthday }}</dt>
-								<dd class="value">{{ user.birthday.replace('-', '/').replace('-', '/') }} ({{ i18n.tsx.yearsOld({ age }) }})</dd>
-							</dl>
-							<dl class="field">
-								<dt class="name"><i class="ti ti-calendar ti-fw"></i> {{ i18n.ts.registeredDate }}</dt>
-								<dd class="value">{{ dateString(user.createdAt) }} (<MkTime :time="user.createdAt"/>)</dd>
-							</dl>
-							<!-- 离线时才有值；与在线状态一起实时推送，下线后立即显示，重新上线后立即隐藏。 -->
-							<dl v-if="user.lastActiveAt && user.onlineStatus === 'offline'" class="field">
-								<dt class="name"><i class="ti ti-clock ti-fw" aria-hidden="true"></i> {{ i18n.ts.lastActiveDate }}</dt>
-								<dd class="value"><MkTime :time="user.lastActiveAt"/></dd>
-							</dl>
-							<dl v-for="(field, i) in user.fields" :key="`custom-${i}`" class="field">
-								<dt class="name">
-									<Mfm :text="field.name" :author="user" :plain="true" :colored="false" class="_selectable"/>
-								</dt>
-								<dd class="value">
-									<Mfm :text="field.value" :author="user" :colored="false" class="_selectable"/>
-									<i v-if="user.verifiedLinks.includes(field.value)" v-tooltip:dialog="i18n.ts.verifiedLink" class="ti ti-circle-check" :class="$style.verifiedLink"></i>
-								</dd>
-							</dl>
-						</div>
-						<div class="status">
-							<MkA :to="userPage(user, 'notes')">
-								<b>{{ number(user.notesCount) }}</b>
-								<span>{{ i18n.ts.notes }}</span>
-							</MkA>
-							<MkA v-if="isFollowingVisibleForMe(user)" :to="userPage(user, 'following')">
-								<b>{{ number(user.followingCount) }}</b>
-								<span>{{ i18n.ts.following }}</span>
-							</MkA>
-							<MkA v-if="isFollowersVisibleForMe(user)" :to="userPage(user, 'followers')">
-								<b>{{ number(user.followersCount) }}</b>
-								<span>{{ i18n.ts.followers }}</span>
-							</MkA>
-						</div>
+						</section>
+						<section :class="$style.profileSection" :aria-labelledby="`${sectionId}-basic`">
+							<h2 :id="`${sectionId}-basic`" :class="$style.sectionHeading">{{ i18n.ts._profile.basicSection }}</h2>
+							<div :class="$style.basicFields">
+								<dl v-if="user.location" :class="$style.field">
+									<dt><i class="ti ti-map-pin ti-fw" aria-hidden="true"></i> {{ i18n.ts.location }}</dt>
+									<dd><Mfm :text="user.location" :plain="true" :author="user" class="_selectable"/></dd>
+								</dl>
+								<dl v-if="user.company" :class="$style.field">
+									<dt><i class="ti ti-building ti-fw" aria-hidden="true"></i> {{ i18n.ts._profile.company }}</dt>
+									<dd><Mfm :text="user.company" :plain="true" :author="user" class="_selectable"/></dd>
+								</dl>
+								<dl v-if="user.jobTitle" :class="$style.field">
+									<dt><i class="ti ti-briefcase ti-fw" aria-hidden="true"></i> {{ i18n.ts._profile.jobTitle }}</dt>
+									<dd><Mfm :text="user.jobTitle" :plain="true" :author="user" class="_selectable"/></dd>
+								</dl>
+								<dl v-if="user.birthday" :class="$style.field">
+									<dt><i class="ti ti-cake ti-fw" aria-hidden="true"></i> {{ i18n.ts.birthday }}</dt>
+									<dd>{{ user.birthday.replace('-', '/').replace('-', '/') }} ({{ i18n.tsx.yearsOld({ age }) }})</dd>
+								</dl>
+								<dl :class="$style.field">
+									<dt><i class="ti ti-calendar ti-fw" aria-hidden="true"></i> {{ i18n.ts.registeredDate }}</dt>
+									<dd>{{ dateString(user.createdAt) }} (<MkTime :time="user.createdAt"/>)</dd>
+								</dl>
+								<!-- 离线时才有值；与在线状态一起实时推送，下线后立即显示，重新上线后立即隐藏。 -->
+								<dl v-if="user.lastActiveAt && user.onlineStatus === 'offline'" :class="$style.field">
+									<dt><i class="ti ti-clock ti-fw" aria-hidden="true"></i> {{ i18n.ts.lastActiveDate }}</dt>
+									<dd><MkTime :time="user.lastActiveAt"/></dd>
+								</dl>
+							</div>
+						</section>
+						<section v-if="user.fields.length > 0" :class="$style.profileSection" :aria-labelledby="`${sectionId}-custom`">
+							<h2 :id="`${sectionId}-custom`" :class="$style.sectionHeading">{{ i18n.ts._profile.metadata }}</h2>
+							<div :class="$style.customFields">
+								<dl v-for="(field, i) in user.fields" :key="`custom-${i}`" :class="$style.field">
+									<dt :class="$style.customFieldName"><Mfm :text="field.name" :author="user" :plain="true" :colored="false" class="_selectable"/></dt>
+									<dd>
+										<Mfm :text="field.value" :author="user" :colored="false" class="_selectable"/>
+										<i v-if="user.verifiedLinks.includes(field.value)" v-tooltip:dialog="i18n.ts.verifiedLink" class="ti ti-circle-check" :class="$style.verifiedLink" role="img" :aria-label="i18n.ts.verifiedLink"></i>
+									</dd>
+								</dl>
+							</div>
+						</section>
 					</div>
 				</div>
 
@@ -125,11 +134,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div v-if="user.pinnedNotes.length > 0" class="_gaps _cardStack">
 						<MkNote v-for="note in user.pinnedNotes" :key="note.id" class="note _panel" :note="note" :pinned="true"/>
 					</div>
-					<template v-if="narrow">
-						<MkLazy>
-							<XActivity :key="user.id" :user="user"/>
-						</MkLazy>
-					</template>
 					<div v-if="!disableNotes">
 						<MkLazy>
 							<XTimeline ref="timelineEl" :user="user"/>
@@ -137,16 +141,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 			</div>
-			<div v-if="!narrow && !blockLabel" class="sub _gaps _cardStack" style="container-type: inline-size;">
-				<XActivity :key="user.id" :user="user"/>
-			</div>
 		</div>
 	</div>
 </component>
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, computed, inject, onActivated, onDeactivated, onMounted, watch, ref, useTemplateRef } from 'vue';
+import { defineAsyncComponent, computed, inject, onActivated, onDeactivated, onMounted, watch, ref, useId, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkNote from '@/components/MkNote.vue';
 import MkFollowButton from '@/components/MkFollowButton.vue';
@@ -158,6 +159,7 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkUserRoles from '@/components/MkUserRoles.vue';
 import MkUserNameGroup from '@/components/MkUserNameGroup.vue';
 import { getUserMenu } from '@/utility/get-user-menu.js';
+import { openUserFollowDialog } from '@/utility/user-follow-dialog.js';
 import number from '@/filters/number.js';
 import { userPage } from '@@/js/user.js';
 import * as os from '@/os.js';
@@ -194,7 +196,6 @@ function calcAge(birthdate: string): number {
 	return yearDiff;
 }
 
-const XActivity = defineAsyncComponent(() => import('./index.activity.vue'));
 const XTimeline = defineAsyncComponent(() => import('./index.timeline.vue'));
 
 const props = withDefaults(defineProps<{
@@ -211,6 +212,7 @@ const props = withDefaults(defineProps<{
 });
 
 const router = useRouter();
+const sectionId = useId();
 
 const user = ref(props.user);
 const pageActive = inject(DI.pageActive, ref(true));
@@ -242,6 +244,7 @@ const age = computed(() => {
 function menu(ev: PointerEvent) {
 	const actions = remarkEditor.captureActions();
 	const { menu, cleanup } = getUserMenu(user.value, router, {
+		context: 'profile',
 		profileRemark: {
 			name: remarkName.value,
 			busy: remarkLoading.value || remarkSaving.value,
@@ -353,6 +356,8 @@ onMounted(() => {
 
 						> .koudoku {
 							margin-left: 4px;
+							--MI-overlayFill: color-mix(in srgb, var(--MI-imageControlFg) 10%, transparent);
+							--MI-overlayHoverFill: color-mix(in srgb, var(--MI-imageControlFg) 16%, transparent);
 						}
 					}
 
@@ -421,7 +426,7 @@ onMounted(() => {
 				}
 
 				> .followedMessage {
-					padding: var(--MI-cardPadding) var(--MI-cardPadding) 0 154px;
+					padding: 0 var(--MI-cardPadding) var(--MI-cardPadding) 154px;
 
 					> .fukidashi {
 						display: block;
@@ -436,80 +441,6 @@ onMounted(() => {
 					}
 				}
 
-				> .description {
-					padding: var(--MI-cardPadding) var(--MI-cardPadding) var(--MI-cardPadding) 154px;
-					font-size: 0.95em;
-
-					.empty {
-						margin: 0;
-						opacity: 0.5;
-					}
-				}
-
-				> .fields {
-					padding: 8px var(--MI-cardPadding);
-					font-size: 0.9em;
-					border-top: var(--MI-divider);
-
-					> .field {
-						display: flex;
-						gap: 16px;
-						padding: 6px 0;
-						margin: 0;
-						align-items: center;
-
-						> .name {
-							flex-shrink: 0;
-							width: 30%;
-							min-width: 0;
-							overflow: hidden;
-							white-space: nowrap;
-							text-overflow: ellipsis;
-							font-weight: bold;
-							text-align: left;
-							opacity: 0.85;
-						}
-
-						> .value {
-							flex: 1;
-							min-width: 0;
-							overflow: hidden;
-							white-space: nowrap;
-							text-overflow: ellipsis;
-							margin: 0;
-						}
-					}
-				}
-
-				> .status {
-					display: flex;
-					padding: var(--MI-cardPadding);
-					border-top: var(--MI-divider);
-
-					> a, > div {
-						flex: 1;
-						min-width: 0;
-						text-align: center;
-						overflow-wrap: anywhere;
-
-						&.active {
-							color: var(--MI_THEME-accent);
-						}
-
-						&:hover {
-							text-decoration: none;
-						}
-
-						> b {
-							display: block;
-							line-height: 16px;
-						}
-
-						> span {
-							font-size: 85%;
-						}
-					}
-				}
 			}
 		}
 
@@ -517,22 +448,6 @@ onMounted(() => {
 			> .content {
 				margin-bottom: var(--MI-margin);
 			}
-		}
-	}
-
-	&.wide {
-		display: flex;
-		width: 100%;
-
-		> .main {
-			width: 100%;
-			min-width: 0;
-		}
-
-		> .sub {
-			max-width: 350px;
-			min-width: 350px;
-			margin-left: var(--MI-margin);
 		}
 	}
 }
@@ -568,21 +483,9 @@ onMounted(() => {
 				}
 
 				> .followedMessage {
-					padding: var(--MI-cardPadding) var(--MI-cardPadding) 0;
+					padding: 0 var(--MI-cardPadding) var(--MI-cardPadding);
 				}
 
-				> .description {
-					padding: var(--MI-cardPadding);
-					text-align: center;
-				}
-
-				> .fields {
-					padding: 16px var(--MI-cardPadding);
-				}
-
-				> .status {
-					padding: var(--MI-cardPadding);
-				}
 			}
 
 			> .contents {
@@ -596,6 +499,127 @@ onMounted(() => {
 </style>
 
 <style lang="scss" module>
+.description {
+	box-sizing: border-box;
+	padding: var(--MI-cardPadding);
+	border-bottom: var(--MI-divider);
+	font-size: .95em;
+	line-height: 1.7;
+	overflow-wrap: anywhere;
+}
+
+.emptyDescription {
+	margin: 0;
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.descriptionHeading {
+	margin: 0 0 calc(var(--MI-marginHalf) / 2);
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: .85em;
+	font-weight: normal;
+	line-height: 1.4;
+}
+
+.sectionHeading {
+	margin: 0 0 var(--MI-marginHalf) 0;
+	color: var(--MI_THEME-fgHighlighted);
+	font-size: .95em;
+	font-weight: 700;
+	line-height: 1.4;
+}
+
+.profileSection {
+	min-width: 0;
+	padding: var(--MI-cardPadding);
+
+	& + & { border-top: var(--MI-divider); }
+}
+
+.basicFields,
+.customFields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--MI-marginHalf) calc(var(--MI-margin) * 2);
+}
+
+.field {
+	display: flex;
+	align-items: baseline;
+	gap: .5em;
+	min-width: 0;
+	max-width: 100%;
+	margin: 0;
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+
+	> dt {
+		flex-shrink: 0;
+		min-width: 0;
+		white-space: nowrap;
+		color: var(--MI_THEME-fgTransparentWeak);
+		font-size: .85em;
+	}
+
+	> dd {
+		min-width: 0;
+		margin: 0;
+		color: var(--MI_THEME-fg);
+		font-size: .95em;
+	}
+}
+
+.customFieldName {
+	max-width: 12em;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.status {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--MI-marginHalf) calc(var(--MI-margin) * 1.5);
+	box-sizing: border-box;
+	min-height: 72px;
+	padding: var(--MI-marginHalf) var(--MI-cardPadding) var(--MI-marginHalf) 154px;
+}
+
+.statistic {
+	display: inline-flex;
+	align-items: baseline;
+	gap: .35em;
+	min-width: 0;
+	font: inherit;
+	line-height: 1.5;
+	white-space: nowrap;
+
+	&:hover {
+		color: var(--MI_THEME-accent);
+		text-decoration: none;
+	}
+
+	&:global(.active) { color: var(--MI_THEME-accent); }
+
+	> b {
+		font-size: 1.1em;
+	}
+
+	> span {
+		color: var(--MI_THEME-fgTransparentWeak);
+		font-size: .9em;
+	}
+}
+
+@container (max-width: 500px) {
+	.status {
+		justify-content: center;
+		min-height: 0;
+		padding: var(--MI-margin) var(--MI-cardPadding);
+	}
+}
+
 .bannerUserInfo {
 	display: flex;
 	align-items: center;
@@ -634,11 +658,15 @@ onMounted(() => {
 	text-overflow: ellipsis;
 }
 
+.profileName {
+	gap: .15em;
+}
+
 .profileName > .remark {
 	display: block;
 	flex: 0 1 auto;
 	min-width: 0;
-	max-width: 100%;
+	max-width: 12em;
 	color: inherit;
 	font: inherit;
 	white-space: nowrap;

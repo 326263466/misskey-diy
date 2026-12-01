@@ -7,11 +7,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader contentCard paginationFooter>
 	<template #header-actions>
 		<div class="_adminToolbar _adminHeaderToolbar" :class="$style.userToolbar">
-			<span v-if="role.target === 'manual'" :class="$style.usersTitle"><i class="ti ti-users" aria-hidden="true"></i> {{ i18n.ts.users }} <span class="_adminTableSecondary">{{ role.usersCount }}</span></span>
-			<MkButton small :disabled="busy || editing" @click="edit"><i class="ti ti-pencil"></i> {{ i18n.ts.edit }}</MkButton>
+			<span v-if="role.target === 'manual'" :class="$style.usersTitle"><i class="ti ti-users" aria-hidden="true"></i> {{ i18n.ts.users }} <span class="_adminTableSecondary">{{ usersPaginator.total.value ?? role.usersCount }}</span></span>
+			<MkButton v-if="iAmAdmin" small :disabled="busy || dialogMode != null" aria-haspopup="dialog" @click="openDialog('edit', $event)"><i class="ti ti-pencil"></i> {{ i18n.ts._role.edit }}</MkButton>
 			<MkButton small @click="openInfoDialog($event)"><i class="ti ti-info-circle" aria-hidden="true"></i> {{ i18n.ts.info }}</MkButton>
-			<MkButton small danger :disabled="busy || editing" @click="del"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
-			<MkButton v-if="role.target === 'manual'" small :disabled="busy || editing" @click="assign"><i class="ti ti-plus"></i> {{ i18n.ts.assign }}</MkButton>
+			<MkButton v-if="iAmAdmin" small danger :disabled="busy || dialogMode != null" @click="del"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
+			<MkButton v-if="canEditRoleMembers(role)" small :disabled="busy || dialogMode != null" aria-haspopup="dialog" @click="openDialog('members', $event)"><i class="ti ti-plus"></i> {{ i18n.ts.assign }}</MkButton>
 		</div>
 	</template>
 	<div class="_pageBody">
@@ -22,36 +22,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #empty><MkResult type="empty" :text="i18n.ts.noUsers"/></template>
 
 						<template #default="{ items }">
-							<div class="_adminTableContainer">
-								<table class="_adminTable">
-									<thead>
-										<tr>
-											<th scope="col">{{ i18n.ts.user }}</th>
-											<th scope="col">{{ i18n.ts._adminTable.assignedAt }}</th>
-											<th scope="col">{{ i18n.ts.period }}</th>
-											<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
-										</tr>
-									</thead>
-									<tbody>
-										<tr v-for="item in items" :key="item.id">
-											<td class="_adminTableMain">
-												<MkA class="_adminTableIdentity" :to="`/admin/user/${item.user.id}`" behavior="window" :title="`@${item.user.username}`">
-													<MkAvatar class="_adminTableAvatar" :user="item.user" imageOnly/>
-													<MkUserName class="_adminTableText" :user="item.user"/>
-												</MkA>
-											</td>
-											<td :class="$style.date"><MkTime :time="item.createdAt" mode="absolute"/></td>
-											<td :class="$style.date">{{ item.expiresAt ? new Date(item.expiresAt).toLocaleString() : i18n.ts.indefinitely }}</td>
-											<td class="_adminTableActions">
-												<div class="_adminTableTools">
-													<MkA class="_textButton" :to="`/admin/user/${item.user.id}`" behavior="window">{{ i18n.ts.details }}</MkA>
-													<button type="button" class="_button _textButton" :disabled="busy || editing" style="color: var(--MI_THEME-error)" @click="unassign(item.user.id, $event)"> {{ i18n.ts.unassign }}</button>
-												</div>
-											</td>
-										</tr>
-									</tbody>
-								</table>
-							</div>
+							<MkAdminTable :columns="tableColumns">
+								<tr v-for="item in items" :key="item.id">
+									<td class="_adminTableMain">
+										<MkA class="_adminTableIdentity" :to="`/admin/user/${item.user.id}`" behavior="window" :title="`@${item.user.username}`">
+											<MkAvatar class="_adminTableAvatar" :user="item.user" imageOnly/>
+											<MkUserName class="_adminTableText" :user="item.user"/>
+										</MkA>
+									</td>
+									<td :class="$style.date"><MkTime :time="item.createdAt" mode="absolute"/></td>
+									<td :class="$style.date"><MkTime v-if="item.expiresAt" :time="item.expiresAt" mode="absolute"/><span v-else>{{ i18n.ts.indefinitely }}</span></td>
+									<td v-if="canEditRoleMembers(role)" class="_adminTableActions">
+										<div class="_adminTableTools">
+											<button type="button" class="_button _textButton" :disabled="busy || dialogMode != null" style="color: var(--MI_THEME-error)" @click="unassign(item.user)"> {{ i18n.ts.unassign }}</button>
+										</div>
+									</td>
+								</tr>
+							</MkAdminTable>
 						</template>
 					</MkPagination>
 				</section>
@@ -61,6 +48,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 </PageWithHeader>
 <Teleport to="#misskey-popups" defer>
+	<RoleEditorDialog v-if="dialogMode === 'edit'" :role="role" :returnFocusTo="dialogTrigger" @saved="refreshRole" @closed="dialogMode = null"/>
+	<RoleMembershipDialog v-if="dialogMode === 'members'" :subject="{ kind: 'role', role }" :returnFocusTo="dialogTrigger" @updated="usersPaginator.reload()" @closed="dialogMode = null"/>
 	<MkModalWindow
 		v-if="infoDialogOpen"
 		:width="640"
@@ -80,11 +69,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import MkAdminTable from '@/components/MkAdminTable.vue';
 import { computed, markRaw, reactive, ref, inject, watch, onActivated, onBeforeUnmount, onDeactivated, nextTick } from 'vue';
 import * as Misskey from 'misskey-js';
 import XEditor from './roles.editor.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
-import MkPageWindow from '@/components/MkPageWindow.vue';
+import RoleEditorDialog from './roles.editor-dialog.vue';
+import RoleMembershipDialog from './roles.membership-dialog.vue';
+import { acct } from '@@/js/user.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
@@ -98,6 +90,8 @@ import { DI } from '@/di.js';
 import { rolesCache } from '@/cache.js';
 import { globalEvents } from '@/events.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
+import { iAmAdmin } from '@/i.js';
+import { canEditRoleMembers } from '@/composables/use-admin-account-actions.js';
 
 const router = useRouter();
 const closeWindow = inject<(() => void) | null>('pageWindowClose', null);
@@ -117,7 +111,8 @@ const infoDialogOpen = ref(false);
 const pageActive = inject(DI.pageActive, ref(true));
 const componentActive = ref(true);
 const busy = ref(false);
-const editing = ref(false);
+const dialogMode = ref<'edit' | 'members' | null>(null);
+const dialogTrigger = ref<HTMLElement | null>(null);
 let pageGeneration = 0;
 let infoFocusTarget: HTMLElement | null = null;
 
@@ -142,6 +137,7 @@ function onInfoDialogClosed() {
 }
 
 function dismissInfoDialog() {
+	dialogMode.value = null;
 	infoFocusTarget = null;
 	infoDialogOpen.value = false;
 }
@@ -165,40 +161,42 @@ const role = reactive(await misskeyApi('admin/roles/show', {
 	roleId: props.id,
 }));
 
-function edit() {
-	if (busy.value || editing.value || !pageActive.value || !componentActive.value) return;
-	editing.value = true;
-	const roleId = role.id;
-	const { dispose } = os.popup(MkPageWindow, { initialPath: `/admin/roles/${role.id}/edit` }, {
-		closed: async () => {
-			dispose();
-			try {
-				const result = await misskeyApi('admin/roles/show', { roleId });
-				if (props.id === roleId) Object.assign(role, result);
-			} catch (error) {
-				if (props.id === roleId && !isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
-			} finally {
-				editing.value = false;
-			}
-		},
-	});
+const tableColumns = computed(() => [
+	{ label: i18n.ts.user },
+	{ label: i18n.ts._adminTable.assignedAt },
+	{ label: i18n.ts.period },
+	...(canEditRoleMembers(role) ? [{ label: i18n.ts.operations, labelClassName: '_adminTableActions' }] : []),
+]);
+
+function openDialog(mode: 'edit' | 'members', event: MouseEvent) {
+	dialogTrigger.value = event.currentTarget as HTMLElement;
+	dialogMode.value = mode;
+}
+
+async function refreshRole() {
+	try {
+		Object.assign(role, await misskeyApi('admin/roles/show', { roleId: role.id }));
+	} catch (error) {
+		if (!isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
+	}
 }
 
 async function del() {
-	if (busy.value || editing.value || !pageActive.value || !componentActive.value) return;
+	if (busy.value || dialogMode.value != null || !pageActive.value || !componentActive.value) return;
 	const roleId = role.id;
 	const generation = pageGeneration;
 	busy.value = true;
 	try {
 		const { canceled } = await os.confirm({
+			admin: true,
 			type: 'warning',
 			text: i18n.tsx.deleteAreYouSure({ x: role.name }),
 		});
 		if (canceled || !isCurrent(generation, roleId)) return;
 		await os.apiWithDialog('admin/roles/delete', { roleId });
 		rolesCache.delete();
+		void rolesCache.fetch().catch(() => {});
 		if (!isCurrent(generation, roleId)) return;
-		os.toast(i18n.ts.deleteSucceeded, 'success');
 		if (closeWindow) closeWindow();
 		else router.push('/admin/roles');
 	} catch {
@@ -208,83 +206,30 @@ async function del() {
 	}
 }
 
-async function assign() {
-	if (busy.value || editing.value || !pageActive.value || !componentActive.value) return;
-	const roleId = role.id;
+async function unassign(user: Misskey.entities.UserLite) {
+	if (busy.value || !canEditRoleMembers(role)) return;
 	const generation = pageGeneration;
+	const roleId = role.id;
 	busy.value = true;
 	try {
-		const user = await os.selectUser({ includeSelf: true });
-		if (!user || !isCurrent(generation, roleId)) return;
-
-		const { canceled: canceled2, result: period } = await os.select({
-			title: i18n.ts.period + ': ' + role.name,
-			items: [{
-				value: 'indefinitely', label: i18n.ts.indefinitely,
-			}, {
-				value: 'oneHour', label: i18n.ts.oneHour,
-			}, {
-				value: 'oneDay', label: i18n.ts.oneDay,
-			}, {
-				value: 'oneWeek', label: i18n.ts.oneWeek,
-			}, {
-				value: 'oneMonth', label: i18n.ts.oneMonth,
-			}],
-			default: 'indefinitely',
-		});
-		if (canceled2 || !isCurrent(generation, roleId)) return;
-
-		const expiresAt = period === 'indefinitely' ? null
-			: period === 'oneHour' ? Date.now() + (1000 * 60 * 60)
-			: period === 'oneDay' ? Date.now() + (1000 * 60 * 60 * 24)
-			: period === 'oneWeek' ? Date.now() + (1000 * 60 * 60 * 24 * 7)
-			: period === 'oneMonth' ? Date.now() + (1000 * 60 * 60 * 24 * 30)
-			: null;
-
-		await os.apiWithDialog('admin/roles/assign', { roleId, userId: user.id, expiresAt });
-		globalEvents.emit('userRolesUpdated', user.id);
+		const { canceled } = await os.confirm({ admin: true, type: 'warning', title: i18n.ts.unassign, text: `@${acct(user)} · ${role.name}`, okText: i18n.ts.unassign });
+		if (canceled || !isCurrent(generation, roleId)) return;
+		await os.apiWithDialog('admin/roles/unassign', { roleId, userId: user.id });
 		rolesCache.delete();
+		globalEvents.emit('userRolesUpdated', user.id);
 		if (isCurrent(generation, roleId)) {
-			os.toast(i18n.ts.added, 'success');
 			await usersPaginator.reload();
 		}
 	} catch {
-		// apiWithDialog 和分页组件负责请求错误提示。
+		// apiWithDialog reports write failures.
 	} finally {
 		busy.value = false;
 	}
 }
 
-async function unassign(userId: Misskey.entities.User['id'], ev: PointerEvent) {
-	if (busy.value || editing.value || !pageActive.value || !componentActive.value) return;
-	const roleId = role.id;
-	const generation = pageGeneration;
-	os.popupMenu([{
-		text: i18n.ts.unassign,
-		icon: 'ti ti-x',
-		danger: true,
-		action: async () => {
-			if (busy.value || editing.value || !isCurrent(generation, roleId)) return;
-			busy.value = true;
-			try {
-				await os.apiWithDialog('admin/roles/unassign', { roleId, userId });
-				globalEvents.emit('userRolesUpdated', userId);
-				rolesCache.delete();
-				if (isCurrent(generation, roleId)) {
-					os.toast(i18n.ts.removed, 'success');
-					await usersPaginator.reload();
-				}
-			} catch {
-				// apiWithDialog 和分页组件负责请求错误提示。
-			} finally {
-				busy.value = false;
-			}
-		},
-	}], ev.currentTarget ?? ev.target);
-}
-
 definePage(() => ({
 	title: `${i18n.ts.role}: ${role.name}`,
+	documentTitle: role.name,
 	icon: 'ti ti-badge',
 }));
 </script>

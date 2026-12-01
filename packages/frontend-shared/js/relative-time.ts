@@ -39,11 +39,11 @@ export function parseTime(time: Date | string | number | null): number {
  */
 export function formatRelativeTime(ago: number, locale: RelativeTimeLocale): string {
 	return (
-		ago >= 31536000 ? locale.ago.yearsAgo({ n: Math.round(ago / 31536000).toString() }) :
-		ago >= 2592000 ? locale.ago.monthsAgo({ n: Math.round(ago / 2592000).toString() }) :
-		ago >= 604800 ? locale.ago.weeksAgo({ n: Math.round(ago / 604800).toString() }) :
-		ago >= 86400 ? locale.ago.daysAgo({ n: Math.round(ago / 86400).toString() }) :
-		ago >= 3600 ? locale.ago.hoursAgo({ n: Math.round(ago / 3600).toString() }) :
+		ago >= 31536000 ? locale.ago.yearsAgo({ n: Math.floor(ago / 31536000).toString() }) :
+		ago >= 2592000 ? locale.ago.monthsAgo({ n: Math.floor(ago / 2592000).toString() }) :
+		ago >= 604800 ? locale.ago.weeksAgo({ n: Math.floor(ago / 604800).toString() }) :
+		ago >= 86400 ? locale.ago.daysAgo({ n: Math.floor(ago / 86400).toString() }) :
+		ago >= 3600 ? locale.ago.hoursAgo({ n: Math.floor(ago / 3600).toString() }) :
 		ago >= 60 ? locale.ago.minutesAgo({ n: (~~(ago / 60)).toString() }) :
 		ago >= 10 ? locale.ago.secondsAgo({ n: (~~(ago % 60)).toString() }) :
 		ago >= -3 ? locale.justNow :
@@ -51,8 +51,8 @@ export function formatRelativeTime(ago: number, locale: RelativeTimeLocale): str
 		ago < -2592000 ? locale.timeIn.months({ n: Math.round(-ago / 2592000).toString() }) :
 		ago < -604800 ? locale.timeIn.weeks({ n: Math.round(-ago / 604800).toString() }) :
 		ago < -86400 ? locale.timeIn.days({ n: Math.round(-ago / 86400).toString() }) :
-		ago < -3600 ? locale.timeIn.hours({ n: Math.round(-ago / 3600).toString() }) :
-		ago < -60 ? locale.timeIn.minutes({ n: (~~(-ago / 60)).toString() }) :
+		ago <= -3600 ? locale.timeIn.hours({ n: Math.round(-ago / 3600).toString() }) :
+		ago <= -60 ? locale.timeIn.minutes({ n: (~~(-ago / 60)).toString() }) :
 		locale.timeIn.seconds({ n: (~~(-ago % 60)).toString() })
 	);
 }

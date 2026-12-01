@@ -7,16 +7,79 @@ import type { ILocale } from './types.js';
 
 // 本分支补充或调整的简中文案，同时用于生成词条类型和运行时语言包。
 export const zhCNOverrides = {
+	_menuGroup: { userManagement: '用户管理' },
+	_wallet: { adminTitle: '积分调整' },
+	_adminMenu: {
+		moderation: '规则与审核',
+		_groups: {
+			governance: '审核管理',
+			content: '内容管理',
+			operations: '运营管理',
+			commerce: '积分管理',
+			site: '站点设置',
+			integrations: '服务集成',
+		},
+	},
+	_payments: {
+		title: '交易设置',
+		loadFailed: '交易设置加载失败，请重试。',
+		saveFailed: '交易设置保存失败，请重试。',
+	},
+	_forgotPassword: {
+		enterEmail: '忘记密码别着急，填好用户名和绑定邮箱，收封邮件重新设置。',
+		notEnabled: '邮件找回暂未开启，请联系管理员',
+		sendResetLink: '发送重置邮件',
+		requestAccepted: '如果用户名与已验证的邮箱匹配，你会收到密码重置邮件。请检查收件箱和垃圾邮件。',
+	},
+	_aboutSite: {
+		title: '关于本站',
+		introduction: '这里是一个分享生活、交流想法的社区。你可以发布帖子与文章、分享图片、关注感兴趣的人，并收藏喜欢的内容。',
+		shareTitle: '记录与分享',
+		shareDescription: '用帖子记录此刻，用文章整理值得留下的经验，也可以用图片表达生活中的发现。',
+		connectTitle: '找到聊得来的人',
+		connectDescription: '通过关注、评论和聊天延续交流，让一次分享成为新的相遇。',
+		manageTitle: '按自己的节奏使用',
+		manageDescription: '收藏想再读的内容，管理通知和可见范围；需要时，也可以静音或屏蔽不想接收的信息。',
+		contactDescription: '使用问题、账号问题或对处理结果有异议时，请通过以下渠道联系管理员。说明相关页面和经过即可，请勿发送密码、验证码或访问令牌。',
+		contactEmpty: '管理员尚未填写联系渠道。登录后，可从帖子或用户菜单举报内容问题。',
+	},
+	_communityGuidelines: {
+		title: '社区公约',
+		description: '这些约定帮助我们友善交流、尊重彼此。发布内容和参与讨论前，请先阅读。',
+		empty: '本站暂未发布社区公约。',
+	},
+	_authPage: {
+		welcomeTitle: '社区入口',
+		signinTitle: '欢迎回来',
+		signupTitle: '欢迎加入',
+		recoveryTitle: '找回密码',
+		signinDescription: '登录一下，看看大家今天在聊什么。',
+		signupDescription: '注册个账号，一起分享生活里的小发现。',
+		backToSignin: '返回登录',
+		backToSignup: '返回注册',
+		noAccount: '还没有账号？',
+		haveAccount: '已有账号？',
+		signinAction: '登录账号',
+		signupAction: '创建账号',
+		signupTab: '注册账号',
+		tagline: '记录日常，遇见同频的人。',
+		siteLoginRequired: '当前网站需要登录后访问',
+		welcomeDescription: '新朋友先注册，老朋友直接登录。',
+	},
+	_notFoundPage: {
+		title: '哎呀，走岔路了',
+		description: '这里没有找到你想看的页面，换条路继续逛逛吧。',
+	},
 	emoji: '表情符号',
 	emojis: '表情符号',
 	emojiPicker: '表情符号选择器',
 	chooseEmoji: '选择表情符号',
 	enterEmoji: '输入表情符号',
 	customEmojis: '自定义表情符号',
+	noteDetails: '帖子详情',
 	_emojiPicker: {
 		unicodeTab: '表情符号',
 	},
-	noteDetails: '帖子详情',
 	// 确认提示先说清操作，再说明结果；弹窗标题保持简短。
 	noteDeleteConfirm: '删除这篇帖子？删除后无法恢复。',
 	deleteAndEditConfirm: '删除后重新编辑这篇帖子？原帖的回应、转发和回复也会删除，重新发布后不会恢复。',
@@ -123,7 +186,7 @@ export const zhCNOverrides = {
 		recentDiscussions: '最近讨论',
 		noDiscussions: '暂无可见讨论',
 		discussionsLoadFailed: '讨论加载失败',
-		viewChannel: '进入频道',
+		viewChannel: '进入圈子',
 	},
 	postComposerDraftRestorable: '正在发布草稿。点按即可恢复。',
 	numberOfProfileView: '资料查看次数（含用户卡片）',
@@ -143,13 +206,13 @@ export const zhCNOverrides = {
 	removeAllFollowing: '移除来自该服务器的所有粉丝',
 	_chat: {
 		removeMemberConfirm: '将 {name} 移出群聊？对方将无法继续参与这个群聊。',
-		invitationFollowersOnly: '对方只允许自己的粉丝发起聊天',
-		thisUserAllowsChatOnlyFromFollowers: '该用户仅允许自己的粉丝发起聊天。',
+		invitationFollowersOnly: '对方只允许自己的粉丝邀请其加入群聊',
+		thisUserAllowsChatOnlyFromFollowers: '该用户仅接收自己粉丝的私信。',
 		blockMessages: '屏蔽群提醒和未读',
 		_chatAllowedUsers: { followers: '仅我的粉丝' },
 	},
 	_followApproval: {
-		description: '注册未达指定时长的账户的关注将作为关注请求予以保留。这不影响现有的粉丝。已开启「自动允许我关注的人的关注请求」的话，对方的关注请求将被自动批准。',
+		description: '注册未达指定时长的账号需要先提交关注申请，现有粉丝不受影响。若已开启“自动允许我关注的人的关注申请”，这些申请会自动通过。',
 	},
 	_accountSettings: {
 		makeNotesFollowersOnlyBefore: '将过去的帖子设为仅粉丝可见',
@@ -159,8 +222,8 @@ export const zhCNOverrides = {
 		_postNote: { _visibility: { followers: '仅作者及粉丝可见，只有作者可转发。' } },
 	},
 	_accountMigration: {
-		moveAccountDescription: '迁移后，粉丝转向新账户，本账户停止发帖并取消关注。请提前导出关系列表，在新账户导入。不同 ActivityPub 软件的支持情况可能不同。',
-		postMigrationNote: '迁移后，关注数和粉丝数显示为 0；24 小时后取消所有关注。原粉丝仍可查看此账户仅粉丝可见的帖子。',
+		moveAccountDescription: '迁移后，粉丝会转向新账号，本账号停止发帖并取消所有关注。请先导出关注、列表、静音和拉黑名单，再到新账号导入。不同 ActivityPub 软件的支持情况可能不同。',
+		postMigrationNote: '迁移后，关注数和粉丝数显示为 0；24 小时后取消所有关注。原粉丝仍可查看此账号仅粉丝可见的帖子。',
 	},
 	_achievements: {
 		_types: {

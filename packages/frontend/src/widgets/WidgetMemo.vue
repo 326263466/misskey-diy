@@ -109,11 +109,6 @@ defineExpose<WidgetComponentExpose>({
 	box-sizing: border-box;
 	font: inherit;
 	font-size: 0.9em;
-
-	&:focus-visible {
-		outline: 2px solid var(--MI_THEME-focus);
-		outline-offset: -2px;
-	}
 }
 
 .save {

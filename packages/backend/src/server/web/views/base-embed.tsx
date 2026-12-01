@@ -5,7 +5,7 @@
 
 import { formatPageTitle } from 'i18n/const';
 import type { CommonProps } from '@/server/web/views/_.js';
-import { Splash } from '@/server/web/views/_splash.js';
+import { resolveAppleTouchIcon, resolveBrandIcon } from '@/server/web/branding.js';
 import type { PropsWithChildren, Children } from '@kitajs/html';
 
 export function BaseEmbed(props: PropsWithChildren<CommonProps<{
@@ -30,7 +30,7 @@ export function BaseEmbed(props: PropsWithChildren<CommonProps<{
 	return (
 		<>
 			{'<!DOCTYPE html>'}
-			<html lang="zh-CN">
+			<html lang={props.lang}>
 				<head>
 					<meta charset="UTF-8" />
 					<meta name="application-name" content={props.instanceName} />
@@ -41,8 +41,8 @@ export function BaseEmbed(props: PropsWithChildren<CommonProps<{
 					<meta property="instance_url" content={props.instanceUrl} />
 					<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 					<meta name="format-detection" content="telephone=no,date=no,address=no,email=no,url=no" />
-					<link rel="icon" href={props.icon ?? '/favicon.ico'} />
-					<link rel="apple-touch-icon" href={props.appleTouchIcon ?? '/apple-touch-icon.png'} />
+					<link rel="icon" href={resolveBrandIcon(props.icon)} />
+					<link rel="apple-touch-icon" href={resolveAppleTouchIcon(props.appleTouchIcon, props.icon)} />
 
 					{props.frontendEmbedViteFiles == null ? <script type="module" src="/embed_vite/@vite/client"></script> : null}
 
@@ -76,7 +76,6 @@ export function BaseEmbed(props: PropsWithChildren<CommonProps<{
 							Please turn on your JavaScript
 						</p>
 					</noscript>
-					<Splash icon={props.icon} />
 					{props.children}
 				</body>
 			</html>

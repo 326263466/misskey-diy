@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkWindow :class="$style.window" headerIcon="ti ti-brand-youtube" :initialWidth="640" :initialHeight="399" :contentAspectRatio="playerAspectRatio" :modal="mobileLayout" :canResize="true" :closeButton="true" @closed="emit('closed')">
+<MkWindow class="_floatingPageWindow" headerIcon="ti ti-brand-youtube" :initialWidth="640" :initialHeight="399" :contentAspectRatio="playerAspectRatio" :modal="mobileLayout" :canResize="true" :closeButton="true" @closed="emit('closed')">
 	<template #header>
 		<span>{{ title ?? 'YouTube' }}</span>
 	</template>
@@ -117,10 +117,6 @@ void ytFetch();
 </script>
 
 <style lang="scss" module>
-.window > :global(._shadow) {
-	box-shadow: 0 16px 48px 8px var(--MI_THEME-shadow) !important;
-}
-
 .root {
 	position: relative;
 	overflow: hidden;

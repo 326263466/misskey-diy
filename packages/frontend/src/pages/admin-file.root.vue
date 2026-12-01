@@ -51,11 +51,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkA>
 
 			<div>
-				<MkSwitch :modelValue="isSensitive" @update:modelValue="toggleSensitive">{{ i18n.ts.sensitive }}</MkSwitch>
+				<MkSwitch :modelValue="isSensitive" :disabled="pending || deleted" @update:modelValue="toggleSensitive">{{ i18n.ts.sensitive }}</MkSwitch>
 			</div>
 
 			<div>
-				<MkButton danger @click="del"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
+				<MkButton danger :disabled="pending || deleted" @click="del"><i class="ti ti-trash" aria-hidden="true"></i> {{ i18n.ts.delete }}</MkButton>
 			</div>
 		</div>
 		<div v-else-if="tab === 'usage' && info" class="_gaps_m">
@@ -96,7 +96,8 @@ import FormSection from '@/components/form/section.vue';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import bytes from '@/filters/bytes.js';
-import * as os from '@/os.js';
+import { deleteFile } from '@/utility/get-drive-file-menu.js';
+import { setFileSensitivity } from '@/utility/get-file-menu.js';
 import { i18n } from '@/i18n.js';
 import { iAmAdmin, iAmModerator } from '@/i.js';
 import MkTabs from '@/components/MkTabs.vue';
@@ -108,41 +109,31 @@ const props = defineProps<{
 
 const tab = ref('overview');
 const isSensitive = ref(props.file.isSensitive);
+const pending = ref(false);
+const deleted = ref(false);
 const usageTab = ref<'note' | 'chat'>('note');
 const XNotes = defineAsyncComponent(() => import('./drive.file.notes.vue'));
 const XChat = defineAsyncComponent(() => import('./admin-file.chat.vue'));
 
 async function del() {
-	const { canceled } = await os.confirm({
-		type: 'warning',
-		text: i18n.tsx.deleteAreYouSure({ x: props.file.name }),
-	});
-	if (canceled) return;
-
-	// 失败提示由 apiWithDialog 处理
-	os.apiWithDialog('drive/files/delete', {
-		fileId: props.file.id,
-	}).then(() => {
-		os.toast(i18n.ts.deleteSucceeded, 'success');
-	}, () => {});
+	if (pending.value || deleted.value) return;
+	pending.value = true;
+	try {
+		deleted.value = await deleteFile(props.file);
+	} finally {
+		pending.value = false;
+	}
 }
 
-async function toggleSensitive() {
-	const { canceled } = await os.confirm({
-		type: 'warning',
-		text: isSensitive.value ? i18n.ts.unmarkAsSensitiveConfirm : i18n.ts.markAsSensitiveConfirm,
-	});
-
-	if (canceled) return;
-	isSensitive.value = !isSensitive.value;
-
-	// 按钮状态即为成功反馈；失败提示由 apiWithDialog 处理，并还原状态
-	os.apiWithDialog('drive/files/update', {
-		fileId: props.file.id,
-		isSensitive: !props.file.isSensitive,
-	}).catch(() => {
-		isSensitive.value = !isSensitive.value;
-	});
+async function toggleSensitive(value: boolean) {
+	if (pending.value || deleted.value) return;
+	pending.value = true;
+	try {
+		const updated = await setFileSensitivity(props.file, value);
+		if (updated) isSensitive.value = updated.isSensitive;
+	} finally {
+		pending.value = false;
+	}
 }
 
 const headerActions = computed(() => [{

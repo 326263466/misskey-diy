@@ -41,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkForm :key="formKey" v-model="settings" :form="form" @canSaveStateChange="onCanSaveStateChanged"/>
 				<div class="_dialogActions">
 					<MkButton v-if="canReset" @click="resetToDefault"><i class="ti ti-restore" aria-hidden="true"></i> {{ i18n.ts.resetToDefaultValue }}</MkButton>
-					<MkButton primary :disabled="!canSave" @click="save()">{{ i18n.ts.confirm }} <i class="ti ti-check" aria-hidden="true"></i></MkButton>
+					<MkButton primary :disabled="!canSave" @click="save()">{{ i18n.ts.save }} <i class="ti ti-check" aria-hidden="true"></i></MkButton>
 				</div>
 			</div>
 		</template>

@@ -41,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkUserName v-else :user="message.fromUser" :class="$style.senderName"/>
 			</span>
 			<span v-if="message.editedAt" :class="$style.edited">{{ i18n.ts._chat.edited }}</span>
-			<time :class="$style.time" :datetime="message.createdAt" :title="messageDate">{{ messageTime }}</time>
+			<MkTime :class="$style.time" :time="message.createdAt" mode="absolute" precision="minute" omitDateIfToday/>
 		</div>
 		<div ref="bubbleEl" :class="$style.bubble" data-chat-bubble data-target-highlight-surface tabindex="0" :aria-label="i18n.ts.more" @contextmenu.stop="onContextmenu" @keydown="onBubbleKeydown" @pointerdown="startLongPress" @pointermove="moveLongPress" @pointerup="cancelLongPress" @pointercancel="cancelLongPress" @click.capture="suppressLongPressClick">
 			<button v-if="message.replyType" type="button" class="_button" :class="[$style.reply, { [$style.quote]: message.replyType === 'quote' }]" data-chat-reply :disabled="!message.reply" :aria-label="i18n.ts._chat.originalMessage" @click.stop="showReply">
@@ -99,7 +99,6 @@ import type { Ref } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { isLink } from '@@/js/is-link.js';
-import { dateTimeFormat } from '@@/js/intl-const.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { NormalizedChatMessage } from './room.vue';
 import type { ChatComposeAction } from './composer.js';
@@ -164,11 +163,6 @@ const deleted = ref(false);
 const lifecycleController = new AbortController();
 const reactionAnimations = new Set<Animation>();
 const isMe = computed(() => props.message.fromUserId === $i.id);
-const messageDate = computed(() => dateTimeFormat.format(new Date(props.message.createdAt)));
-const messageTime = computed(() => {
-	const date = new Date(props.message.createdAt);
-	return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-});
 const urls = computed(() => props.message.text ? extractUrlFromMfm(mfm.parse(props.message.text)) : []);
 // 引用/回复预览固定单行：换行压成空格，超长交给省略号
 const replyPreviewText = computed(() => {
@@ -612,6 +606,7 @@ function onAvatarContextmenu(ev: PointerEvent) {
 
 .header {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 7px;
 	max-width: 100%;
@@ -651,6 +646,8 @@ function onAvatarContextmenu(ev: PointerEvent) {
 
 .time {
 	flex-shrink: 0;
+	max-width: 100%;
+	overflow-wrap: anywhere;
 	font-variant-numeric: tabular-nums;
 	color: var(--MI_THEME-fgTransparentWeak);
 }

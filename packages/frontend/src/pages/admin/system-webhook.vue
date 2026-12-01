@@ -8,38 +8,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<PageWithHeader contentCard paginationFooter>
 		<template #header-actions>
 			<div class="_adminToolbar _adminHeaderToolbar">
-				<MkInput v-model="filterText" class="_adminToolbarField" type="search" :placeholder="i18n.ts.search">
-					<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
-				</MkInput>
 				<SearchMarker class="_adminToolbarActions">
-					<MkButton small @click="onCreateWebhookClicked">
+					<MkButton small primary @click="onCreateWebhookClicked">
 						<i class="ti ti-plus" aria-hidden="true"></i> <SearchLabel>{{ i18n.ts._webhookSettings.createWebhook }}</SearchLabel>
 					</MkButton>
 				</SearchMarker>
 			</div>
 		</template>
 		<div class="_pageBody">
+			<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
+				<MkInput v-model="filterText" class="_adminToolbarField" type="search" :placeholder="i18n.ts.search">
+					<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
+				</MkInput>
+			</div>
 			<div class="_gaps_m">
 				<div class="_adminPanel">
 					<MkPaginationBar v-slot="{ items }" v-model:page="page" :items="filteredWebhooks" inPageFooter>
-							<div class="_adminTableContainer">
-								<table class="_adminTable">
-									<thead>
-										<tr>
-											<th scope="col">{{ i18n.ts.name }}</th>
-											<th scope="col">{{ i18n.ts._adminTable.url }}</th>
-											<th scope="col">{{ i18n.ts.state }}</th>
-											<th scope="col">{{ i18n.ts.latestStatus }}</th>
-											<th scope="col">{{ i18n.ts.lastCommunication }}</th>
-											<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
-										</tr>
-									</thead>
-									<tbody>
-										<XItem v-for="item in items" :key="item.id" :entity="item" @edit="onEditButtonClicked" @delete="onDeleteButtonClicked"/>
-										<tr v-if="filteredWebhooks.length === 0"><td colspan="6" class="_adminTableEmpty"><MkResult type="empty"/></td></tr>
-									</tbody>
-								</table>
-							</div>
+							<MkAdminTable :columns="tableColumns" :empty="filteredWebhooks.length === 0">
+								<XItem v-for="item in items" :key="item.id" :entity="item" @edit="onEditButtonClicked" @delete="onDeleteButtonClicked"/>
+							</MkAdminTable>
 					</MkPaginationBar>
 				</div>
 			</div>
@@ -49,6 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import MkAdminTable from '@/components/MkAdminTable.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { entities } from 'misskey-js';
 import XItem from './system-webhook.item.vue';
@@ -60,6 +48,15 @@ import MkPaginationBar from '@/components/MkPaginationBar.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { showSystemWebhookEditorDialog } from '@/components/MkSystemWebhookEditor.impl.js';
 import * as os from '@/os.js';
+
+const tableColumns = [
+	{ label: i18n.ts.name },
+	{ label: i18n.ts._adminTable.url },
+	{ label: i18n.ts.state },
+	{ label: i18n.ts.latestStatus },
+	{ label: i18n.ts.lastCommunication },
+	{ label: i18n.ts.operations, labelClassName: '_adminTableActions' },
+];
 
 const webhooks = ref<entities.SystemWebhook[]>([]);
 const filterText = ref('');
@@ -90,6 +87,7 @@ async function onEditButtonClicked(webhook: entities.SystemWebhook) {
 
 async function onDeleteButtonClicked(webhook: entities.SystemWebhook) {
 	const result = await os.confirm({
+		admin: true,
 		type: 'warning',
 		title: i18n.ts._webhookSettings.deleteConfirm,
 	});
@@ -98,7 +96,6 @@ async function onDeleteButtonClicked(webhook: entities.SystemWebhook) {
 		await os.apiWithDialog('admin/system-webhook/delete', {
 			id: webhook.id,
 		});
-		os.toast(i18n.ts.deleteSucceeded, 'success');
 		await fetchWebhooks();
 	}
 }

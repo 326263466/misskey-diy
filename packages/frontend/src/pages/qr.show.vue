@@ -31,6 +31,7 @@ import { url, host, instanceName } from '@@/js/config.js';
 import type { Directive } from 'vue';
 import type * as Misskey from 'misskey-js';
 import { instance } from '@/instance.js';
+import { DEFAULT_INSTANCE_ICON_URL, instanceIconUrl } from '@/utility/instance-branding.js';
 import { ensureSignin } from '@/i.js';
 import { userPage } from '@@/js/user.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
@@ -56,7 +57,7 @@ const qrSvg = computed(() => qrcode(userProfileUrl.value, {
 	color: tinycolor(`hsl(${qrHsl.value.h}, 100, 18)`).toRgbString(),
 	background: tinycolor(`hsl(${qrHsl.value.h}, 100, 97)`).toRgbString(),
 	logo: {
-		imageUrl: instance.iconUrl ? getStaticImageUrl(instance.iconUrl) : `${url}/favicon.ico`,
+		imageUrl: instanceIconUrl.value === DEFAULT_INSTANCE_ICON_URL ? new URL(instanceIconUrl.value, url).href : getStaticImageUrl(instanceIconUrl.value),
 		size: 0.25,
 		margin: 16,
 	},

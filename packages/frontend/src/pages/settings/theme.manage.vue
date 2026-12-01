@@ -35,7 +35,6 @@ import MkButton from '@/components/MkButton.vue';
 import MkCopyButton from '@/components/MkCopyButton.vue';
 import { removeTheme } from '@/theme.js';
 import { getBuiltinThemes } from '@@/js/theme.js';
-import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
@@ -80,7 +79,6 @@ function uninstall() {
 	removeTheme(selectedTheme.value as Theme);
 	installedThemes.value = installedThemes.value.filter(t => t.id !== selectedThemeId.value);
 	selectedThemeId.value = null;
-	os.toast(i18n.ts.uninstalled, 'success');
 }
 
 definePage(() => ({

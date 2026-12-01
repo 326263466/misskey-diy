@@ -54,8 +54,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i v-else-if="appearNote.visibility === 'followers'" class="ti ti-lock"></i>
 					<i v-else-if="appearNote.visibility === 'specified'" class="ti ti-mail"></i>
 				</div>
-				<button ref="menuButton" type="button" class="_button" :class="$style.noteHeaderMenuButton" :aria-label="i18n.ts.more" aria-haspopup="menu" @click.stop="showDetailMenu">
-					<i class="ti ti-dots"></i>
+				<button ref="menuButton" type="button" class="_button" :class="$style.noteHeaderMenuButton" :aria-label="i18n.ts.more" aria-haspopup="menu" :aria-expanded="isPopupMenuOpen(menuButton)" @click.stop="showDetailMenu">
+					<i class="ti ti-dots" aria-hidden="true"></i>
 				</button>
 			</div>
 			<div :class="$style.main">
@@ -192,6 +192,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { inject, provide, ref, useTemplateRef, markRaw, computed, onBeforeUnmount, watch, nextTick } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useNote } from '@/composables/use-note.js';
+import { isPopupMenuOpen } from '@/composables/use-popup-menu-anchor.js';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
 import { getMyReactions, isEmojiReaction } from '@/utility/normalize-reaction.js';
@@ -611,12 +612,12 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 	}
 }
 
-@media (hover: hover) {
-	.noteHeaderMenuButton {
+@media (hover: hover) and (pointer: fine) {
+	.noteHeaderMenuButton:not([aria-expanded='true']) {
 		opacity: 0;
 	}
 
-	.section:is(:hover, :focus-within) > .note > .noteHeader > .noteHeaderMenuButton {
+	.section:is(:hover, :has(:focus-visible)) > .note > .noteHeader > .noteHeaderMenuButton {
 		opacity: 1;
 	}
 }
@@ -702,13 +703,11 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 
 .tab {
 	padding: 14px 0;
-	color: var(--MI_THEME-fgTransparentWeak);
-	transition: color 0.15s ease;
+	color: var(--MI_THEME-fg);
 }
 
 .tabActive {
 	--MI-tabUnderlineOpacity: 1;
-	color: var(--MI_THEME-accent);
 }
 
 .tab_renotes {
@@ -732,7 +731,6 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 
 .reactionTabActive {
 	--MI-tabUnderlineOpacity: 1;
-	color: var(--MI_THEME-accent);
 }
 
 @container (max-width: 500px) {

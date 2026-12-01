@@ -43,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton v-else-if="!firstUploadAttempted" primary rounded :disabled="!uploader.readyForUpload.value" @click="upload()">{{ i18n.ts.upload }}</MkButton>
 
 			<MkButton v-if="canRetry" rounded @click="upload()">{{ i18n.ts.retry }}</MkButton>
-			<MkButton v-if="canDone" rounded @click="done()">{{ i18n.ts.done }}</MkButton>
+			<MkButton v-if="canDone" rounded @click="done()">{{ i18n.ts._uploader.useUploaded }}</MkButton>
 		</div>
 	</template>
 </MkModalWindow>

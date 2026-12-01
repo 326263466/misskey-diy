@@ -122,8 +122,6 @@ async function uninstall(plugin: Plugin) {
 	if (canceled) return;
 
 	await uninstallPlugin(plugin);
-
-	os.toast(i18n.ts.uninstalled, 'success');
 }
 
 function reload(plugin: Plugin) {

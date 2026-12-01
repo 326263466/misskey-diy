@@ -14,7 +14,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			class="_button _tabUnderline"
 			:class="[$style.tab, {
 				[$style.active]: t.key != null && t.key === tab,
-				[$style.animate]: prefer.s.animation,
 				_tabUnderlineAnimated: prefer.s.animation,
 			}]"
 			:aria-label="t.title"
@@ -30,14 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				>
 					{{ t.title }}
 				</div>
-				<Transition
-					v-else
-					mode="in-out"
-					@enter="enter"
-					@afterEnter="afterEnter"
-					@leave="leave"
-					@afterLeave="afterLeave"
-				>
+				<Transition v-else mode="in-out" v-bind="tabTitleTransition">
 					<div v-show="t.key === tab" :class="[$style.tabTitle, $style.animate]">{{ t.title }}</div>
 				</Transition>
 			</div>
@@ -58,6 +50,7 @@ export type Tab<K = string> = {
 
 <script lang="ts" setup generic="const T extends Tab">
 import { prefer } from '@/preferences.js';
+import { tabTitleTransition } from '@/utility/tab-title-transition.js';
 
 const props = withDefaults(defineProps<{
 	tabs?: T[];
@@ -91,36 +84,6 @@ function onTabClick(t: Tab, ev: PointerEvent): void {
 	if (t.key && t.key !== tab.value) {
 		tab.value = t.key;
 	}
-}
-
-function enter(el: Element) {
-	if (!(el instanceof HTMLElement)) return;
-	const elementWidth = el.getBoundingClientRect().width;
-	el.style.width = '0';
-	el.style.paddingLeft = '0';
-	el.offsetWidth; // reflow
-	el.style.width = `${elementWidth}px`;
-	el.style.paddingLeft = '';
-}
-
-function afterEnter(el: Element) {
-	if (!(el instanceof HTMLElement)) return;
-	el.style.width = '';
-}
-
-function leave(el: Element) {
-	if (!(el instanceof HTMLElement)) return;
-	const elementWidth = el.getBoundingClientRect().width;
-	el.style.width = `${elementWidth}px`;
-	el.style.paddingLeft = '';
-	el.offsetWidth; // reflow
-	el.style.width = '0';
-	el.style.paddingLeft = '0';
-}
-
-function afterLeave(el: Element) {
-	if (!(el instanceof HTMLElement)) return;
-	el.style.width = '';
 }
 
 </script>
@@ -166,26 +129,12 @@ function afterLeave(el: Element) {
 	&.active {
 		--MI-tabUnderlineOpacity: 1;
 	}
-
-	&:hover > .tabInner {
-		color: var(--MI_THEME-fgHighlighted);
-	}
-
-	&.active > .tabInner {
-		color: var(--MI_THEME-accent);
-	}
-
-	&.animate > .tabInner {
-		@media (prefers-reduced-motion: no-preference) {
-			transition: color 0.15s ease;
-		}
-	}
 }
 
 .tabInner {
 	display: flex;
 	align-items: center;
-	color: var(--MI_THEME-fgTransparent);
+	color: var(--MI_THEME-fg);
 }
 
 .tabIcon + .tabTitle {

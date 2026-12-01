@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span>{{ i18n.ts._chat.members }} ({{ room.memberCount }})</span>
 				<div :class="$style.headingActions">
 					<button type="button" class="_button" :class="$style.searchButton" :aria-expanded="searchOpen" :aria-label="searchOpen ? i18n.ts.close : i18n.ts._chat.searchMembers" @click="toggleSearch"><i class="ti ti-search" aria-hidden="true"></i></button>
-					<button v-if="!pageMode" type="button" class="_button" :class="$style.searchButton" :aria-label="i18n.ts.close" @click="emit('close')"><i class="ti ti-x" aria-hidden="true"></i></button>
+					<MkCloseButton v-if="!pageMode" :class="$style.closeButton" @click="emit('close')"/>
 				</div>
 			</div>
 			<div v-if="searchOpen" :class="$style.search" @keydown.esc.stop="toggleSearch">
@@ -58,6 +58,7 @@ import { i18n } from '@/i18n.js';
 import { roomMembers } from './member-menu.js';
 import type { ChatMember } from './member-menu.js';
 import MkInput from '@/components/MkInput.vue';
+import MkCloseButton from '@/components/MkCloseButton.vue';
 import XMemberActivity from './member.activity.vue';
 
 const props = defineProps<{
@@ -204,7 +205,7 @@ function toggleSearch() {
 @container (max-width: 180px) {
 	.announcementText { margin-inline: 6px; -webkit-line-clamp: 3; }
 	.heading { padding-inline: 6px; gap: 2px; }
-	.searchButton { width: 24px; }
+	.searchButton, .closeButton { width: 24px; }
 	.member { margin-inline: 2px; padding: 6px 2px; gap: 4px; }
 	.avatar { width: 24px; height: 24px; }
 	.memberMenu { width: 20px; }

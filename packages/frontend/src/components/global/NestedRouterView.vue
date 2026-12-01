@@ -9,8 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<RoutePage :key="key" :router="router" :resolved="currentPage" :component="currentPageComponent" :viewKey="key" :depth="currentDepth"/>
 
 		<template #fallback>
-			<MkLoading v-if="!hideLoading" page fillHeight data-content-loading/>
-			<div v-else data-content-loading></div>
+			<MkLoading page fillHeight data-content-loading/>
 		</template>
 	</Suspense>
 </KeepAlive>
@@ -30,7 +29,6 @@ import { RoutePage } from '@/composables/use-route-page.js';
 const props = defineProps<{
 	router?: Router;
 	initialRoute?: PathResolvedResult;
-	hideLoading?: boolean;
 }>();
 
 const router = props.router ?? inject(DI.router);
@@ -63,7 +61,7 @@ function resolveNested(current: PathResolvedResult, d = 0): PathResolvedResult |
 }
 
 const current = resolveNested(router.current) ?? resolveNested(ownerRoute)!;
-const currentPageComponent = shallowRef('component' in current.route ? current.route.component : props.hideLoading ? 'div' : MkLoadingPage);
+const currentPageComponent = shallowRef('component' in current.route ? current.route.component : MkLoadingPage);
 const currentPageProps = ref(current.props);
 const currentPage = shallowRef(current);
 let currentRoutePath = current.route.path;

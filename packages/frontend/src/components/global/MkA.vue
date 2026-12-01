@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<a ref="el" :href="to" :class="[$style.root, active ? activeClass : null]" :aria-current="active ? 'page' : undefined" @click="nav" @contextmenu.prevent.stop="onContextmenu">
+<a ref="el" :href="to" :target="documentLink ? '_blank' : target ?? undefined" :rel="linkRel" :class="[$style.root, active ? activeClass : null]" :aria-current="active ? 'page' : undefined" @click="nav" @auxclick.middle="modifiedClick" @contextmenu="onContextmenu">
 	<slot></slot>
 </a>
 </template>
@@ -29,11 +29,11 @@ export function getLinkMenu(to: string, router: Router, options?: { plainCanvas?
 		icon: 'ti ti-app-window',
 		text: i18n.ts.openInWindow,
 		action: () => {
-			os.pageWindow(to, options);
+			os.pageWindow(to, options, router);
 		},
 	}, {
 		icon: 'ti ti-player-eject',
-		text: i18n.ts.showInPage,
+		text: i18n.ts.openInCurrentPage,
 		action: () => {
 			router.pushByPath(to, 'forcePage');
 		},
@@ -42,8 +42,7 @@ export function getLinkMenu(to: string, router: Router, options?: { plainCanvas?
 		icon: 'ti ti-external-link',
 		text: i18n.ts.openInNewTab,
 		action: () => {
-			if (!router.checkBeforeNavigate(to)) return;
-			window.open(to, '_blank', 'noopener');
+			router.withEntryPermission(to, documentPath => os.openBrowserWindow(documentPath ?? to));
 		},
 	}, {
 		icon: 'ti ti-link',
@@ -54,6 +53,7 @@ export function getLinkMenu(to: string, router: Router, options?: { plainCanvas?
 	});
 	return items;
 }
+
 </script>
 
 <style lang="scss" module>
@@ -66,9 +66,12 @@ export function getLinkMenu(to: string, router: Router, options?: { plainCanvas?
 <script lang="ts" setup>
 import { computed, inject, useTemplateRef } from 'vue';
 import { useRouter } from '@/router.js';
+import { isPublicDocumentLink } from '@/utility/public-document-link.js';
 
 const props = withDefaults(defineProps<{
 	to: string;
+	target?: string | null;
+	rel?: string | null;
 	activeClass?: null | string;
 	exact?: boolean;
 	behavior?: MkABehavior;
@@ -88,6 +91,10 @@ const el = useTemplateRef('el');
 defineExpose({ $el: el });
 
 const router = useRouter();
+const documentLink = computed(() => isPublicDocumentLink(props.to));
+const linkRel = computed(() => documentLink.value
+	? [...new Set(['noopener', 'noreferrer', ...(props.rel?.match(/\S+/g) ?? [])])].join(' ')
+	: props.rel ?? undefined);
 
 const active = computed(() => {
 	if (props.activeClass == null) return false;
@@ -98,31 +105,40 @@ const active = computed(() => {
 });
 
 function onContextmenu(ev: PointerEvent) {
+	if (documentLink.value) return;
+	ev.preventDefault();
+	ev.stopPropagation();
 	const selection = window.getSelection();
 	if (selection && selection.toString() !== '') return;
 	os.contextMenu(getLinkMenu(props.to, router, { plainCanvas: plainCanvas || undefined }), ev);
 }
 
 function openWindow() {
-	os.pageWindow(props.to, { plainCanvas: plainCanvas || undefined });
+	os.pageWindow(props.to, { plainCanvas: plainCanvas || undefined }, router);
 }
 
-function nav(ev: PointerEvent) {
-	if (!router.checkBeforeNavigate(props.to)) {
-		ev.preventDefault();
-		return;
-	}
-	// 制御キーとの組み合わせは無視（shiftを除く）
-	if (ev.metaKey || ev.altKey || ev.ctrlKey) return;
+function modifiedClick(ev: MouseEvent) {
+	if (documentLink.value) return;
+	const to = props.to;
+	const allowed = router.checkEntryPermission(to);
+	if (allowed === true) return;
+	ev.preventDefault();
+	void Promise.resolve(allowed).then(decision => {
+		if (decision) void os.openBrowserWindow(decision === true ? to : decision.documentPath);
+	});
+}
 
+function nav(ev: MouseEvent) {
+	if (documentLink.value) return;
+	if (ev.metaKey || ev.altKey || ev.ctrlKey) return modifiedClick(ev);
 	ev.preventDefault();
 
 	if (behavior.value === 'browser') {
-		if (isWindow) {
-			window.open(props.to, '_blank', 'noopener');
-		} else {
-			window.location.href = props.to;
-		}
+		const to = props.to;
+		router.withEntryPermission(to, documentPath => {
+			if (isWindow) void os.openBrowserWindow(documentPath ?? to);
+			else window.location.href = documentPath ?? to;
+		}, !isWindow);
 		return;
 	}
 
@@ -130,6 +146,6 @@ function nav(ev: PointerEvent) {
 		return openWindow();
 	}
 
-	router.pushByPath(props.to, ev.ctrlKey ? 'forcePage' : null);
+	router.pushByPath(props.to);
 }
 </script>

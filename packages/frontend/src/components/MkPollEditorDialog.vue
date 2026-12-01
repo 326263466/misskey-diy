@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div class="_dialogActions">
 			<MkButton v-if="poll != null" danger @click="remove">{{ i18n.ts._poll.removePoll }}</MkButton>
 			<MkButton @click="cancel">{{ i18n.ts.cancel }}</MkButton>
-			<MkButton primary :disabled="validationMessage != null" @click="save">{{ i18n.ts.save }}</MkButton>
+			<MkButton primary :disabled="validationMessage != null" @click="save">{{ i18n.ts.apply }}</MkButton>
 		</div>
 	</template>
 </MkModalWindow>

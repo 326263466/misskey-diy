@@ -35,14 +35,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<button type="button" class="_button" :class="$style.preview" :disabled="loading || importing" :aria-label="`${i18n.ts.details}: ${emoji.name}`" @click="showDetails(emoji)"><img :src="emoji.publicUrl" :alt="emoji.name" :title="emoji.publicUrl"/></button>
 						<div :class="$style.body">
 							<button type="button" class="_button _monospace" :class="$style.name" :title="[emoji.name, emoji.uri].filter(Boolean).join('\n')" :disabled="loading || importing" @click="showDetails(emoji)">{{ emoji.name }}</button>
-							<div :class="$style.source" :title="emoji.host ?? i18n.ts.unknown">{{ emoji.host ?? i18n.ts.unknown }}</div>
+							<div :class="$style.source">{{ emoji.host ?? i18n.ts.unknown }}</div>
 							<div :class="$style.meta">
-								<span :class="$style.ellipsis" :title="emoji.license ?? ''">{{ emoji.license || i18n.ts.notSet }}</span>
+								<span :class="$style.ellipsis">{{ emoji.license || i18n.ts.notSet }}</span>
 								<span v-if="emoji.isSensitive" class="_adminTableStatus" style="--admin-statusColor: var(--MI_THEME-warn)">{{ i18n.ts.sensitive }}</span>
 								<span v-if="emoji.localOnly" class="_adminTableStatus">{{ i18n.ts.localOnly }}</span>
 							</div>
 						</div>
-						<div :class="$style.itemActions"><button type="button" class="_button _textButton" :disabled="loading || importing" @click="showDetails(emoji)">{{ i18n.ts.details }}</button><button type="button" class="_button _textButton" :disabled="loading || importing" @click="importEmojis([emoji])">{{ i18n.ts.import }}</button></div>
+						<div :class="$style.itemActions"><button type="button" class="_button _textButton" :disabled="loading || importing" @click="importEmojis([emoji])">{{ i18n.ts.import }}</button></div>
 					</article>
 				</div>
 			</div></template>
@@ -305,7 +305,7 @@ function showDetails(emoji: Misskey.entities.EmojiDetailedAdmin) {
 			if (!disposed) void loadPage();
 		},
 		closed: () => dispose(),
-	});
+	}, { admin: true });
 }
 
 async function importEmojis(targets: Misskey.entities.EmojiDetailedAdmin[]) {
@@ -314,6 +314,7 @@ async function importEmojis(targets: Misskey.entities.EmojiDetailedAdmin[]) {
 	importing.value = true;
 	try {
 		const confirm = await os.confirm({
+			admin: true,
 			type: 'info',
 			title: i18n.ts._customEmojisManager._remote.confirmImportEmojisTitle,
 			text: i18n.tsx._customEmojisManager._remote.confirmImportEmojisDescription({ count: uniqueTargets.length }),
@@ -336,7 +337,7 @@ async function importEmojis(targets: Misskey.entities.EmojiDetailedAdmin[]) {
 			for (const item of selectionItems.value) if (importedIds.has(item.id)) item.checked = false;
 		}
 		if (result.some(entry => !entry.success)) {
-			await os.alert({ type: 'error', title: i18n.ts.somethingHappened, text: i18n.ts._customEmojisManager._gridCommon.alertEmojisRegisterFailedDescription });
+			await os.alert({ admin: true, type: 'error', title: i18n.ts.somethingHappened, text: i18n.ts._customEmojisManager._gridCommon.alertEmojisRegisterFailedDescription });
 		} else {
 			os.toast(i18n.ts.added, 'success');
 		}

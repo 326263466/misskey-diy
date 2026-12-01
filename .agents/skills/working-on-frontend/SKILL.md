@@ -1,6 +1,6 @@
 ---
 name: working-on-frontend
-description: Use whenever editing or adding code under `packages/frontend/`, Vue SFCs, SCSS Modules, Storybook stories, or frontend-facing UI text in `locales/ja-JP.yml`.
+description: Use before editing Misskey frontend Vue components, styles, Storybook, or UI translations. Follow this branch's Chinese-first i18n workflow; other locale YAML changes require an explicit multilingual editing request.
 ---
 
 # working-on-frontend

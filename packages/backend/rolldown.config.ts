@@ -15,6 +15,8 @@ export default defineConfig((args) => {
 	// 通常のビルド時にexternalとするモジュール
 	const externalModules: ExternalOption = [
 		/^slacc-.*/,
+		// Locale YAML is resolved relative to the i18n package at runtime.
+		/^i18n(?:\/|$)/,
 		'class-transformer',
 		'class-validator',
 		/^@sentry\/.*/,

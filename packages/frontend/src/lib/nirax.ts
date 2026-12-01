@@ -35,6 +35,7 @@ interface RouteDefWithRedirect extends RouteDefBase {
 export type RouteDef = RouteDefWithComponent | RouteDefWithRedirect;
 
 export type RouterFlag = 'forcePage';
+export type EntryDecision = boolean | { documentPath: string };
 
 export type NavigationType = 'initial' | 'push' | 'replace' | 'traverse';
 
@@ -268,21 +269,22 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 
 	public navHook: ((fullPath: string, flag?: RouterFlag) => boolean) | null = null;
 	public beforeNavigate: ((resolved: PathResolvedResult) => boolean) | null = null;
+	public beforeEnter: ((resolved: PathResolvedResult, current: () => boolean, beforeCommit: () => boolean | Promise<boolean>) => EntryDecision | Promise<EntryDecision>) | null = null;
 	public beforeLeave: (() => boolean | Promise<boolean>) | null = null;
 	public canNavigate: (() => boolean) | null = null;
 	private leaveDecision: Promise<boolean> | null = null;
 	private navigationAttempt = 0;
 
-	constructor(routes: DEF, currentFullPath: Nirax<DEF>['currentFullPath'], isLoggedIn: boolean, notFoundPageComponent: Component, initialEntryId = createPageHistoryEntryId()) {
+	constructor(routes: DEF, currentFullPath: string, isLoggedIn: boolean, notFoundPageComponent: Component, initialEntryId = createPageHistoryEntryId(), private readonly entranceForPath?: (fullPath: string) => RouteDefWithComponent | undefined) {
 		super();
 
 		this.routes = routes;
+		this.isLoggedIn = isLoggedIn;
+		this.notFoundPageComponent = notFoundPageComponent;
 		this.current = this.resolve(currentFullPath)!;
 		this.currentRef = shallowRef(this.current);
 		this.currentRoute = shallowRef(this.current.route);
 		this.currentFullPath = currentFullPath;
-		this.isLoggedIn = isLoggedIn;
-		this.notFoundPageComponent = notFoundPageComponent;
 		this.navigationRef = shallowRef<NavigationState>({ type: 'initial', entryId: initialEntryId });
 		this.historyRef = shallowRef([{ entryId: initialEntryId, resolved: this.current }]);
 		this.historyIndexRef = shallowRef(0);
@@ -326,6 +328,9 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 			queryString,
 			hash,
 		};
+
+		const entrance = !this.isLoggedIn && this.entranceForPath?.(fullPath);
+		if (entrance) return { route: entrance, props: new Map(), _parsedRoute };
 
 		function check(routes: RouteDef[], _parts: string[]): PathResolvedResult | null {
 			forEachRouteLoop:
@@ -465,8 +470,7 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 		const beforeFullPath = this.currentFullPath;
 
 		if (res.route.loginRequired && !this.isLoggedIn && 'component' in res.route) {
-			res.route.component = this.notFoundPageComponent;
-			res.route.notFound = true;
+			res.route = { ...res.route, component: this.notFoundPageComponent, notFound: true };
 			res.props.set('showLoginPopup', true);
 		}
 
@@ -550,8 +554,15 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 	}
 
 	/** どうしても必要な場合に使用（パスが確定している場合は `Nirax.push` を使用すること） */
-	public pushByPath(fullPath: string, flag?: RouterFlag | null) {
-		if (!this.checkBeforeNavigate(fullPath)) return;
+	public pushByPath(fullPath: string, flag?: RouterFlag | null, onEntered?: () => void) {
+		this.withEntryPermission(fullPath, documentPath => {
+			if (documentPath) this.emit('forcePush', { fullPath: documentPath, onInit: false });
+			else this.pushAfterEntryCheck(fullPath, flag);
+			onEntered?.();
+		}, fullPath !== this.currentFullPath);
+	}
+
+	private pushAfterEntryCheck(fullPath: string, flag?: RouterFlag | null) {
 		const beforeFullPath = this.currentFullPath;
 		if (fullPath === beforeFullPath) {
 			this.emit('same');
@@ -561,26 +572,38 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 			const cancel = this.navHook(fullPath, flag ?? undefined);
 			if (cancel) return;
 		}
-		this.guardNavigation(() => this.pushResolvedPath(fullPath));
+		this.pushResolvedPath(fullPath);
 	}
 
-	public checkBeforeNavigate(fullPath: string): boolean {
-		return this.beforeNavigate?.(this.resolveForNavigation(fullPath)) !== false;
-	}
-
-	private guardNavigation(navigate: () => void) {
-		if (this.canNavigate?.() === false) return;
+	public checkEntryPermission(fullPath: string, leaveCurrent = false, traversalCurrent?: () => boolean): EntryDecision | Promise<EntryDecision> {
 		const attempt = ++this.navigationAttempt;
-		const sourceId = this.navigationRef.value.entryId;
-		const commit = () => {
-			if (attempt === this.navigationAttempt && sourceId === this.navigationRef.value.entryId && this.canNavigate?.() !== false) navigate();
+		const target = this.resolveForNavigation(fullPath);
+		if (this.beforeNavigate?.(target) === false) return false;
+		const source = this.navigationRef.value.entryId;
+		const current = () => attempt === this.navigationAttempt && source === this.navigationRef.value.entryId && (traversalCurrent ? traversalCurrent() : !leaveCurrent || this.canNavigate?.() !== false);
+		let leave: boolean | Promise<boolean> | undefined;
+		const beforeCommit = () => {
+			if (!current()) return false;
+			leave ??= leaveCurrent ? this.checkBeforeLeave() : true;
+			return leave;
 		};
-		const allowed = this.checkBeforeLeave();
-		if (typeof allowed === 'boolean') {
-			if (allowed) commit();
-			return;
-		}
-		void allowed.then(result => { if (result) commit(); });
+		if (!current()) return false;
+		const finish = (decision: EntryDecision) => {
+			if (!decision || !current()) return false;
+			const allowed = beforeCommit();
+			return allowed instanceof Promise ? allowed.then(ok => ok && current() && decision) : allowed && decision;
+		};
+		const result = this.beforeEnter?.(target, current, beforeCommit) ?? true;
+		return result instanceof Promise ? result.then(finish) : finish(result);
+	}
+
+	public withEntryPermission(fullPath: string, navigate: (documentPath?: string) => void, leaveCurrent = false) {
+		const commit = (decision: EntryDecision) => {
+			if (decision) navigate(decision === true ? undefined : decision.documentPath);
+		};
+		const result = this.checkEntryPermission(fullPath, leaveCurrent);
+		if (result instanceof Promise) void result.then(commit);
+		else commit(result);
 	}
 
 	public cancelPendingNavigation() {
@@ -624,12 +647,10 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 
 	/** どうしても必要な場合に使用（パスが確定している場合は `Nirax.replace` を使用すること） */
 	public replaceByPath(fullPath: string) {
-		if (!this.checkBeforeNavigate(fullPath)) return;
-		if (fullPath !== this.currentFullPath) {
-			this.guardNavigation(() => this.replaceResolvedPath(fullPath));
-		} else {
-			this.replaceResolvedPath(fullPath);
-		}
+		this.withEntryPermission(fullPath, documentPath => {
+			if (documentPath) this.emit('forceReplace', { fullPath: documentPath, onInit: false });
+			else this.replaceResolvedPath(fullPath);
+		}, fullPath !== this.currentFullPath);
 	}
 
 	private replaceResolvedPath(fullPath: string) {
@@ -653,7 +674,10 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 	/** 浏览器前进后退保留原历史项；不能当作普通 replace 新建页面状态。 */
 	public traverseByPath(fullPath: string, entryId: string, skipLeaveGuard = false) {
 		if (!skipLeaveGuard && entryId !== this.navigationRef.value.entryId) {
-			this.guardNavigation(() => this.traverseByPath(fullPath, entryId, true));
+			this.withEntryPermission(fullPath, documentPath => {
+				if (documentPath) this.emit('forceReplace', { fullPath: documentPath, onInit: false });
+				else this.traverseByPath(fullPath, entryId, true);
+			}, true);
 			return;
 		}
 		const res = this.resolveForNavigation(fullPath);

@@ -49,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.header">
 						<span :class="$style.title">{{ getAchievementTitle(item) }}</span>
 						<span v-if="item.unlockedAt != null" :class="$style.time">
-							<time v-tooltip="new Date(item.unlockedAt).toLocaleString()">{{ new Date(item.unlockedAt).getFullYear() }}/{{ new Date(item.unlockedAt).getMonth() + 1 }}/{{ new Date(item.unlockedAt).getDate() }}</time>
+							<MkTime :time="item.unlockedAt" mode="date"/>
 						</span>
 					</div>
 					<div :class="$style.description">{{ withDescription ? getAchievementDescription(item) : '???' }}</div>

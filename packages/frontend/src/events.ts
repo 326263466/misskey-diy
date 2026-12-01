@@ -11,9 +11,11 @@ export type NoteEditContent = Pick<Misskey.entities.Note, 'text'> & Partial<Pick
 
 type Events = {
 	siteLoginRequired: () => void;
+	announcementRead: (accountId: string, announcement: Misskey.entities.Announcement) => void;
 	redPacketClaimed: (id: string) => void;
 	userBlockingChanged: (userId: string, blocking: boolean) => void;
 	userRolesUpdated: (userId: string) => void;
+	adminAccountUpdated: (userId: string, action: 'suspend' | 'unsuspend' | 'delete') => void;
 	chatRoomUpdated: (room: Misskey.entities.ChatRoom) => void;
 	chatRoomLeft: (roomId: string) => void;
 	chatConversationStarted: (user: Misskey.entities.UserLite) => void;

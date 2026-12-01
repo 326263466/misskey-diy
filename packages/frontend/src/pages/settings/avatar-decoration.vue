@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <SearchMarker path="/settings/avatar-decoration" :label="i18n.ts.avatarDecorations" :keywords="['avatar', 'icon', 'decoration']" icon="ti ti-sparkles">
-	<div>
+	<div :class="$style.root">
 		<div v-if="!loading && !loadError" class="_gaps">
 			<MkAvatar :class="$style.avatar" :user="$i" forceShowDecoration/>
 
@@ -208,7 +208,6 @@ async function saveDecoration(save: () => Promise<boolean>, complete?: (saved: b
 		return;
 	}
 	complete?.(result);
-	if (result) os.toast(i18n.ts.saved, 'success');
 }
 
 function detachAllDecorations() {
@@ -222,9 +221,7 @@ function detachAllDecorations() {
 				avatarDecorations: [],
 			});
 			updateCurrentAccount({ avatarDecorations: user.avatarDecorations });
-		}).then(() => {
-			os.toast(i18n.ts.removed, 'success');
-		}, () => {}); // 失败提示由 apiWithDialog 处理
+		}).catch(() => {}); // 失败提示由 apiWithDialog 处理
 	});
 }
 
@@ -235,6 +232,11 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.root {
+	// 分类和装饰网格沿用外层卡片的留白。
+	--MI-formGroupInset: 0px;
+}
+
 .sentinel { height: 1px; }
 
 .avatar {

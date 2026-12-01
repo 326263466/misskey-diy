@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="items.length > 0" :style="{ height: `${items.length * 28 + 8}px` }">
 		<MkEChart :option="option" :ariaLabel="summary" @click="onClick"/>
 	</div>
-	<p v-else :class="$style.empty">{{ i18n.ts.nothing }}</p>
+	<p v-else class="_emptyStateText" :class="$style.empty">{{ i18n.ts.nothing }}</p>
 	<div v-if="other > 0" :class="$style.other">{{ i18n.ts.other }} {{ number(other) }}</div>
 </div>
 </template>

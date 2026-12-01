@@ -17,6 +17,7 @@ import { IdService } from '@/core/IdService.js';
 import { MfmService } from "@/core/MfmService.js";
 import { parse as mfmParse } from 'mfm-js';
 import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
+import { readableChannelCondition } from '@/misc/channel-membership.js';
 
 @Injectable()
 export class FeedService {
@@ -49,15 +50,15 @@ export class FeedService {
 
 		const profile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });
 
-		const notes = await this.notesRepository.find({
-			where: {
+		const notes = await this.notesRepository.createQueryBuilder('note')
+			.where({
 				userId: user.id,
 				renoteId: IsNull(),
 				visibility: In(['public', 'home']),
-			},
-			order: { id: -1 },
-			take: 20,
-		}).then(notes => notes.filter(note => {
+			})
+			.andWhere(readableChannelCondition('note.channelId', false))
+			.orderBy('note.id', 'DESC')
+			.take(20).getMany().then(notes => notes.filter(note => {
 			const createdAt = this.idService.parse(note.id).date;
 			return !shouldHideNoteByTime(user.makeNotesHiddenBefore, createdAt)
 				&& !shouldHideNoteByTime(user.makeNotesFollowersOnlyBefore, createdAt);

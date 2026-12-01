@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-export { getPageTitle } from './page-titles.js';
+export { formatUserPageTitle, getPageStatusMessage, getPageTitle, getPageTitleAudience, isPublicDocumentPath, isRetryablePageStatus, requiresSiteLogin } from './page-titles.js';
 
 export const languages = [
 	'ar-SA',

@@ -3,8 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// 输入框聚焦与校验只改变描边，保持底色和尺寸稳定。
-// 透明边框常驻，状态切换只换颜色，避免 1px 位移。颜色变量见 style.scss 的 --MI-input*。
+// 输入框聚焦不增加边线；透明边框保留尺寸，仅校验错误时显示提示。
 
 @mixin states {
 	border: 1px solid transparent;
@@ -25,14 +24,6 @@
 	@include states;
 	outline: none;
 
-	&:focus {
-		border-color: var(--MI-inputFocusBorder);
-	}
-
-	&:focus-visible {
-		border-color: var(--MI_THEME-accent);
-	}
-
 	&:user-invalid,
 	&[aria-invalid='true'] {
 		border-color: var(--MI-inputErrorBorder);
@@ -42,14 +33,6 @@
 // 作用于包住输入框的容器，例如带图标或按钮的搜索框。
 @mixin field-within {
 	@include states;
-
-	&:focus-within {
-		border-color: var(--MI-inputFocusBorder);
-	}
-
-	&:has(:focus-visible) {
-		border-color: var(--MI_THEME-accent);
-	}
 
 	&:has(:user-invalid, [aria-invalid='true']) {
 		border-color: var(--MI-inputErrorBorder);

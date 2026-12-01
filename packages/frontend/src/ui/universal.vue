@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_pageBackdrop" :class="[$style.root, { '_forceShrinkSpacer': deviceKind === 'smartphone' }]">
+<div class="_pageBackdrop" :class="[$style.root, { '_forceShrinkSpacer': deviceKind === 'smartphone', [$style.withRightToolbar]: showFloatingActions }]">
 	<XTitlebar v-if="prefer.r.showTitlebar.value" style="flex-shrink: 0;" @contextmenu.stop="onContextmenu"/>
 
 	<div :class="$style.nonTitlebarArea">
@@ -22,36 +22,42 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<XStatusBars v-if="$i" :class="{ [$style.statusbars]: isMobile }"/>
 			</div>
 			<!-- 断点只改变布局，路由视图与其 DOM 祖先始终留在原位。 -->
-			<div :class="[$style.body, { [$style.edgeToEdge]: pageEditor || isChat || isAdminPage }]">
-				<div :class="[$style.columns, { [$style.wide]: wide, [$style.singleColumn]: singleColumn, [$style.navigationLayout]: navigationLayout, [$style.gameLayout]: gameLayout, [$style.marketplace]: marketplace, [$style.admin]: isAdminPage, [$style.pageEditor]: pageEditor, [$style.detailPage]: detailPage, [$style.noteDetail]: noteDetail, [$style.chat]: isChat, [$style.featureNavigation]: featureNavigation, [$style.notificationNavigation]: isNotificationsPage }]">
-					<XDock v-if="!isMobile && !wide && !singleColumn && !detailPage && !isChat && !featureNavigation" ref="desktopDock" :class="$style.dock" :articleCategories="isRoot"/>
+			<div ref="siteScroll" :class="[$style.viewport, { [$style.siteLayout]: siteLayout }]">
+				<div :class="$style.canvas">
+					<main :class="[$style.body, { [$style.edgeToEdge]: pageEditor || isChat || isAdminPage }]">
+						<div :class="[$style.columns, { [$style.wide]: wide, [$style.singleColumn]: singleColumn, [$style.announcementPage]: announcementPage, [$style.navigationLayout]: navigationLayout, [$style.gameLayout]: gameLayout, [$style.marketplace]: marketplace, [$style.admin]: isAdminPage, [$style.pageEditor]: pageEditor, [$style.detailPage]: detailPage, [$style.noteDetail]: noteDetail, [$style.chat]: isChat, [$style.featureNavigation]: featureNavigation, [$style.notificationNavigation]: isNotificationsPage }]">
+							<XDock v-if="!isMobile && !wide && !singleColumn && !detailPage && !isChat && !featureNavigation" ref="desktopDock" :class="$style.dock" :articleCategories="isRoot"/>
 
-					<div ref="mainContent" :class="$style.stream">
-						<div v-if="articleDetail && detailActionsLoading" :class="$style.detailActionsPlaceholder" aria-hidden="true">
-							<span v-for="icon in detailActionIcons" :key="icon"><i :class="icon"></i></span>
-						</div>
-						<div v-if="articleDetail" :class="$style.detailAuthorPlaceholder" aria-hidden="true" inert>
-							<MkUserCardMini v-if="cachedAuthor" :user="cachedAuthor.user" :cachePath="authorPath" :withChart="false" author preview/>
-							<div v-else :class="$style.authorSkeleton">
-								<div :class="$style.skeletonIdentity"><span></span><span></span></div>
-								<div :class="$style.skeletonStats"><span v-for="index in 3" :key="index"></span></div>
+							<div ref="mainContent" :class="$style.stream">
+								<div v-if="articleDetail && detailActionsLoading" :class="$style.detailActionsPlaceholder" aria-hidden="true">
+									<span v-for="icon in detailActionIcons" :key="icon"><i :class="icon"></i></span>
+								</div>
+								<div v-if="articleDetail" :class="$style.detailAuthorPlaceholder" aria-hidden="true" inert>
+									<MkUserCardMini v-if="cachedAuthor" :user="cachedAuthor.user" :cachePath="authorPath" :withChart="false" author preview/>
+									<div v-else :class="$style.authorSkeleton">
+										<div :class="$style.skeletonIdentity"><span></span><span></span></div>
+										<div :class="$style.skeletonStats"><span v-for="index in 3" :key="index"></span></div>
+									</div>
+								</div>
+								<StackingRouterView v-if="prefer.s['experimental.stackingRouterView']" :class="[$style.content, $style.stackedContent]" :scrollContainer="siteLayout ? siteScroll : null"/>
+								<RouterView v-else :class="$style.content" :scrollContainer="siteLayout ? siteScroll : null"/>
+							</div>
+
+							<div v-if="!isMobile && !wide && !singleColumn && !isChat && !detailPage && !isNotificationsPage" :class="$style.sidebar">
+								<div ref="pageSidebar" :class="$style.pageSidebar"></div>
+								<XAnnouncementCard v-if="isRoot || isTimeline"/>
+								<XCheckinCard v-if="isRoot || isTimeline"/>
+								<XWidgets/>
 							</div>
 						</div>
-						<StackingRouterView v-if="prefer.s['experimental.stackingRouterView']" :class="$style.content"/>
-						<RouterView v-else :class="$style.content"/>
-					</div>
-
-					<div v-if="!isMobile && !wide && !singleColumn && !isChat && !detailPage && !isNotificationsPage" :class="$style.sidebar">
-						<div ref="pageSidebar" :class="$style.pageSidebar"></div>
-						<XCheckinCard v-if="isRoot || isTimeline"/>
-						<XWidgets/>
-					</div>
+					</main>
+					<XSiteFooter v-if="siteLayout" ref="siteFooter"/>
 				</div>
 			</div>
 			<XMobileFooterMenu v-if="isMobile && showMobileFooter" ref="navFooter" v-model:drawerMenuShowing="drawerMenuShowing" v-model:widgetsShowing="widgetsShowing" :openChat="openChatWindow" :chatOpen="chatWindowOpen" :showPost="!isChat && !pageEditor"/>
 		</div>
 	</div>
-	<XFloatingActions v-if="!isMobile && !isChat && !pageEditor && !isAdminPage && !hideFloatingActions" :content="mainContent"/>
+	<XFloatingActions v-if="showFloatingActions" :content="siteLayout ? siteScroll : mainContent" :style="{ '--MI-siteFooterHeight': siteFooterHeight + 'px' }"/>
 	<XChatWindow v-if="$i && chatWindowCreated" v-model:open="chatWindowOpen" v-model:minimized="chatWindowMinimized" :visible="!pageEditor && !isAdminPage" :top="chatWindowTop" :restoreKey="chatWindowRestoreKey" :path="chatWindowPath" @openFullPage="openChatPage"/>
 
 	<div ref="pageOverlayHost" :class="$style.pageOverlayHost"></div>
@@ -76,10 +82,13 @@ import XTitlebar from '@/ui/_common_/titlebar.vue';
 import XHeader from '@/ui/_common_/header.vue';
 import XDock from '@/ui/_common_/dock.vue';
 import XCheckinCard from '@/ui/_common_/checkin-card.vue';
+import XAnnouncementCard from '@/ui/_common_/announcement-card.vue';
+import XSiteFooter from '@/ui/_common_/site-footer.vue';
 import XFloatingActions from '@/ui/_common_/floating-actions.vue';
 import { isPreviewMode as isThemePreviewMode } from '@/theme.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import { $i } from '@/i.js';
 import { provideDocumentMetadata } from '@/page.js';
 import { deviceKind } from '@/utility/device-kind.js';
@@ -110,7 +119,7 @@ watch(desktopDock, (dock, _previous, onCleanup) => {
 	updateVisibility();
 	onCleanup(() => observer.disconnect());
 }, { flush: 'post' });
-const pageEditor = computed(() => ['/articles/new', '/articles/edit/:articleId', '/compose'].includes(mainRouter.currentRoute.value.path));
+const pageEditor = computed(() => ['/articles/new', '/articles/edit/:articleId'].includes(mainRouter.currentRoute.value.path));
 const hasMobileHeader = computed(() => !$i && showMobileFooter.value && mainRouter.currentRoute.value.name !== 'index' && !isAdminPage.value);
 provide(DI.hasGlobalSearch, computed(() => isMobile.value ? hasMobileHeader.value : !pageEditor.value && !isAdminPage.value));
 const chatWindowCreated = ref(false);
@@ -264,7 +273,6 @@ const mobilePageNavigation = computed(() => {
 	if (resolved.route.name === 'article') return { back: '/', shell: false };
 	if (resolved.route.name === 'note') return { back: '/timeline', shell: true };
 	if (resolved.route.name === 'user') return { back: '/', shell: false };
-	if (path === '/compose') return { back: '/timeline', shell: false };
 	if (path === '/articles/new') return { back: '/', shell: false };
 	if (path === '/articles/edit/:articleId') return { back: `/articles/${param('articleId')}`, shell: false };
 	if (path === '/products/:productId') return { back: '/shop', shell: true };
@@ -277,9 +285,8 @@ const mobilePageNavigation = computed(() => {
 	if (path === '/channels/:channelId') return { back: '/channels', shell: true };
 	if (['/channels/:channelId/edit', '/channels/:channelId/members'].includes(path)) return { back: `/channels/${param('channelId')}`, shell: false };
 	if (path === '/channels/new') return { back: '/channels', shell: false };
-	if (['/@:acct/following', '/@:acct/followers'].includes(path)) return { back: `/@${param('acct')}`, shell: false };
 	if (['/clips/:clipId', '/list/:listId'].includes(path)) return { back: '/', shell: false };
-	if (path === '/announcements/:announcementId') return { back: $i ? '/my/notifications/announcements' : '/announcements', shell: false };
+	if (path === '/announcements/:announcementId') return { back: '/announcements', shell: false };
 	if (path === '/instance-info/:host') return { back: '/about', shell: false };
 	if (path === '/reversi/g/:gameId') return { back: '/reversi', shell: true };
 	return null;
@@ -307,24 +314,26 @@ provide(DI.detailActionsLoading, detailActionsLoading);
 watch(authorPath, () => { detailActionsLoading.value = true; }, { flush: 'sync' });
 // 与文章页左侧操作栏一一对应；举报项的显示条件和举报按钮相同，加载完成时不会多出或少一个。
 const detailActionIcons = computed(() => [
-	'ti ti-heart', 'ti ti-message-circle', 'ti ti-star', 'ti ti-share', 'ti ti-refresh',
+	'ti ti-heart', 'ti ti-message-circle', 'ti ti-star', navigationIcons.share, 'ti ti-refresh',
 	...($i != null && cachedAuthor.value?.user.id !== $i.id ? [ABUSE_REPORT_ICON] : []),
 ]);
 // 编辑页和控制面板提供自己的布局，进入后关闭聊天浮窗。
 watch(() => pageEditor.value || isAdminPage.value, value => { if (value) chatWindowOpen.value = false; });
 // 返回时堆叠的页面仍保持挂载，所以布局要跟随当前激活的路由
-const marketplace = computed(() => ['/shop', '/channels', '/play'].includes(mainRouter.currentRoute.value.path));
+const marketplace = computed(() => ['/shop', '/play'].includes(mainRouter.currentRoute.value.path));
 const gameLayout = computed(() => ['/games', '/bubble-game', '/reversi', '/reversi/g/:gameId'].includes(mainRouter.currentRoute.value.path));
-const singleColumn = computed(() => notFound.value || pageEditor.value || mainRouter.currentRoute.value.path.startsWith('/products') || /^\/(?:play|gallery|pages|channels)(?:\/|$)/.test(mainRouter.currentRoute.value.path) || [
+const announcementPage = computed(() => ['/announcements', '/announcements/:announcementId'].includes(mainRouter.currentRoute.value.path));
+const singleColumn = computed(() => notFound.value || pageEditor.value || announcementPage.value || mainRouter.currentRoute.value.path.startsWith('/products') || /^\/(?:play|gallery|pages|channels)(?:\/|$)/.test(mainRouter.currentRoute.value.path) || [
 	'/ads',
-	'/contact',
-	'/usage-notes',
+	'/membership',
+	'/cart',
+	'/coupons',
 	'/privacy-policy',
 	'/terms-of-service',
 	'/search',
 	'/shop',
 	'/orders/:orderId/result',
-	'/@:acct', '/@:acct/following', '/@:acct/followers',
+	'/@:acct',
 	'/@:username/pages/:pageName(*)',
 	'/community-ranking', '/checkin', '/games',
 	'/tags/:tag',
@@ -336,7 +345,7 @@ const singleColumn = computed(() => notFound.value || pageEditor.value || mainRo
 const navigationLayout = computed(() => [
 	'/settings', '/admin', '/my', '/@:acct', '/pages', '/gallery',
 	'/orders/:orderId/result',
-	'/channels/:channelId',
+	'/channels', '/channels/:channelId',
 	'/gallery/:postId', '/@:username/pages/:pageName(*)', '/tags/:tag',
 ].includes(mainRouter.currentRoute.value.path));
 
@@ -355,6 +364,20 @@ const wide = computed(() => !singleColumn.value && !detailPage.value && !isChat.
 const dockHidden = computed(() => singleColumn.value || detailPage.value || isChat.value || featureNavigation.value || wide.value || dockCollapsed.value);
 const widgetsShowing = ref(false);
 const mainContent = useTemplateRef('mainContent');
+const siteScroll = useTemplateRef('siteScroll');
+const siteFooter = useTemplateRef<InstanceType<typeof XSiteFooter>>('siteFooter');
+const siteFooterHeight = ref(0);
+watch(siteFooter, (footer, _, onCleanup) => {
+	const element = footer?.$el as HTMLElement | undefined;
+	siteFooterHeight.value = element?.offsetHeight ?? 0;
+	if (!element) return;
+	const observer = new ResizeObserver(() => { siteFooterHeight.value = element.offsetHeight; });
+	observer.observe(element, { box: 'border-box' });
+	onCleanup(() => observer.disconnect());
+}, { flush: 'post' });
+const siteLayout = computed(() => !isMobile.value && !pageEditor.value && !isAdminPage.value && !isChat.value
+	&& !gameLayout.value && !['/my', '/settings', '/bubble-game', '/reversi', '/clicker'].includes(mainRouter.currentRoute.value.path));
+const showFloatingActions = computed(() => !isMobile.value && !isChat.value && !pageEditor.value && !isAdminPage.value && !hideFloatingActions.value);
 const pageSidebar = useTemplateRef('pageSidebar');
 const sidebarVisible = ref(false);
 provide(DI.pageSidebar, computed(() => sidebarVisible.value ? pageSidebar.value : null));
@@ -440,6 +463,57 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 	flex-shrink: 0;
 }
 
+.withRightToolbar {
+	--MI-rightToolbarSpace: 56px;
+}
+
+.viewport,
+.canvas {
+	display: contents;
+}
+
+.viewport.siteLayout {
+	display: block;
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	container-type: size;
+	scrollbar-width: var(--MI-pageScrollbarWidth, none);
+
+	> .canvas {
+		display: flex;
+		flex-direction: column;
+		min-height: 100%;
+	}
+
+	.body {
+		flex: 1 0 auto;
+		padding-bottom: var(--MI-pageGap);
+	}
+
+	.columns {
+		height: auto;
+		align-items: flex-start;
+	}
+
+	.stream { height: auto; }
+
+	.dock,
+	.sidebar {
+		position: sticky;
+		top: 0;
+		height: auto;
+		max-height: 100cqh;
+	}
+
+	.stackedContent {
+		height: calc(100cqh - var(--MI-pageGap));
+
+		:global(._routeViewport) { overscroll-behavior-y: auto; }
+	}
+}
+
 .pageOverlayHost {
 	position: absolute;
 	inset: 0;
@@ -457,7 +531,7 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 	container: page-layout / inline-size;
 	flex: 1;
 	min-height: 0;
-	padding-inline: var(--MI-marginFull);
+	padding-inline: max(var(--MI-marginFull), var(--MI-rightToolbarSpace, 0px));
 	box-sizing: border-box;
 	background: var(--MI-pageViewportBg, var(--MI_THEME-bg));
 
@@ -523,6 +597,10 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 
 	&.singleColumn {
 		max-width: var(--MI-pageWidth);
+	}
+
+	&.announcementPage {
+		--MI-pageWidth: #{layout.to-rem(800px)};
 	}
 
 	&.navigationLayout,
@@ -649,18 +727,22 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 	@include layout.routeViewport;
 }
 
-// Keep scrolling available without reserving a scrollbar gutter in the content column.
+.contents .siteLayout .columns > .stream > .content:global(._routeViewport) {
+	// 本层只提供页面初始留白。吸顶工具栏相对外层滚动区的顶部定位。
+	--MI-pageScrollReach: 0px;
+	padding-top: var(--MI-pageScrollInset);
+	height: auto;
+	contain: none !important;
+	container-type: inline-size;
+	overflow: visible;
+}
+
+// 前台内容列隐藏滚动条，控制面板在自己的布局中启用。
 .columns > .stream {
-	// dock / sidebar と同じ方針: スクロール自体は残してバーだけ隠す。
-	// reversed 版 (chat など) も対になっているので必ず両方指定する
 	:global(._pageContainer),
 	:global(._pageScrollable),
 	:global(._pageScrollableReversed) {
-		scrollbar-width: none;
-
-		&::-webkit-scrollbar {
-			display: none;
-		}
+		scrollbar-width: var(--MI-pageScrollbarWidth, none);
 	}
 }
 
@@ -744,7 +826,7 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 		--MI-pageScrollbarGutter: auto;
 		padding-top: env(safe-area-inset-top, 0px);
 
-		> .body {
+		> .viewport > .canvas > .body {
 			padding-inline: 0;
 
 			> .columns {
@@ -765,7 +847,7 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 		background: var(--MI-pageViewportBg, var(--MI_THEME-bg));
 	}
 
-	> :not(.body) {
+	> :not(.viewport) {
 		flex-shrink: 0;
 	}
 }

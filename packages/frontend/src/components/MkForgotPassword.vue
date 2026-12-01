@@ -4,71 +4,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow
-	ref="dialog"
-	:closeOnBackdrop="!instance.enableEmail"
-	:width="370"
-	:height="400"
-	autoHeight
-	@close="dialog?.close()"
-	@closed="emit('closed')"
->
-	<template #header>{{ i18n.ts.forgotPassword }}</template>
-
-	<div class="_spacer _spacerCard">
-		<form v-if="instance.enableEmail" @submit.prevent="onSubmit">
-			<div class="_gaps_m">
-				<MkInput v-model="username" type="text" pattern="^[a-zA-Z0-9_]+$" :spellcheck="false" autofocus required>
-					<template #label>{{ i18n.ts.username }}</template>
-					<template #prefix>@</template>
-				</MkInput>
-
-				<MkInput v-model="email" type="email" :spellcheck="false" required>
-					<template #label>{{ i18n.ts.emailAddress }}</template>
-					<template #caption>{{ i18n.ts._forgotPassword.enterEmail }}</template>
-				</MkInput>
-
-				<MkButton type="submit" rounded :disabled="processing" primary style="margin: 0 auto;">{{ i18n.ts.send }}</MkButton>
-
-				<MkInfo>{{ i18n.ts._forgotPassword.ifNoEmail }}</MkInfo>
-			</div>
-		</form>
-		<div v-else>
-			{{ i18n.ts._forgotPassword.contactAdmin }}
-		</div>
-	</div>
-</MkModalWindow>
+<MkSigninDialog initialMode="forgot-password" autoSet @recoveryDone="emit('done')" @closed="emit('closed')"/>
 </template>
 
 <script lang="ts" setup>
-import { ref, useTemplateRef } from 'vue';
-import MkModalWindow from '@/components/MkModalWindow.vue';
-import MkButton from '@/components/MkButton.vue';
-import MkInput from '@/components/MkInput.vue';
-import MkInfo from '@/components/MkInfo.vue';
-import * as os from '@/os.js';
-import { instance } from '@/instance.js';
-import { i18n } from '@/i18n.js';
+import MkSigninDialog from '@/components/MkSigninDialog.vue';
 
 const emit = defineEmits<{
 	(ev: 'done'): void;
 	(ev: 'closed'): void;
 }>();
-
-const dialog = useTemplateRef('dialog');
-
-const username = ref('');
-const email = ref('');
-const processing = ref(false);
-
-async function onSubmit() {
-	processing.value = true;
-	await os.apiWithDialog('request-reset-password', {
-		username: username.value,
-		email: email.value,
-	});
-	os.toast(i18n.ts.sent, 'success');
-	emit('done');
-	dialog.value?.close();
-}
 </script>

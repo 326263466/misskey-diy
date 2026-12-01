@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.body">
 		<div>
 			<button v-click-anime v-tooltip="instance.name ?? i18n.ts.instance" :class="[$style.item, $style.instance]" class="_button" :aria-label="instance.name ?? i18n.ts.instance" @click="openInstanceMenu">
-				<img :class="$style.instanceIcon" :src="instance.iconUrl ?? '/favicon.ico'" alt="" draggable="false"/>
+				<img :class="$style.instanceIcon" :src="instanceIconUrl" alt="" loading="eager" fetchpriority="high" data-image-fade="off" draggable="false"/>
 			</button>
 			<MkA v-click-anime v-tooltip="i18n.ts.home" :class="$style.item" :activeClass="$style.active" :aria-label="i18n.ts.home" to="/" exact>
 				<i :class="[$style.itemIcon, navigationIcons.home]" class="ti-fw"></i>
@@ -36,11 +36,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="$i" v-click-anime v-tooltip="accountIconOnly ? userName($i) : null" :class="[$style.item, $style.account]" class="_button" :aria-label="`${i18n.ts.account}: @${$i.username}`" @click="openAccountMenu">
 				<MkAvatar :user="$i" :class="$style.avatar" title=""/><MkAcct :class="$style.acct" :user="$i"/>
 			</button>
-			<div :class="$style.post">
-				<MkButton v-tooltip="i18n.ts._postForm.post" :class="$style.postButton" :aria-label="i18n.ts._postForm.post" gradate rounded @click="os.post()">
-					<i class="ti ti-plus ti-fw"></i>
-				</MkButton>
-			</div>
 		</div>
 	</div>
 </div>
@@ -52,8 +47,8 @@ import { openInstanceMenu } from './common.js';
 import * as os from '@/os.js';
 import { navbarItemDef } from '@/navbar.js';
 import { navigationIcons } from '@/navigation-icons.js';
-import MkButton from '@/components/MkButton.vue';
 import { instance } from '@/instance.js';
+import { instanceIconUrl } from '@/utility/instance-branding.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import { getAccountMenu } from '@/accounts.js';
@@ -70,7 +65,7 @@ defineProps<{
 const settingsWindowed = ref(window.innerWidth > WINDOW_THRESHOLD);
 const accountMedia = window.matchMedia('(max-width: 1200px)');
 const accountIconOnly = ref(accountMedia.matches);
-const menu = ref(prefer.s.menu);
+const menu = prefer.r.menu;
 const otherNavItemIndicated = computed<boolean>(() => {
 	for (const def in navbarItemDef) {
 		if (menu.value.includes(def)) continue;
@@ -87,7 +82,8 @@ async function more(ev: PointerEvent) {
 		anchorElement: target,
 		anchor: { x: 'center', y: 'bottom' },
 		// 成就和二维码不再从“更多”展示
-		excludedItems: ['achievements', 'qr'],
+		excludedItems: [...menu.value, 'achievements', 'qr'],
+		includeMenuItems: true,
 	}, {
 		closed: () => dispose(),
 	});
@@ -232,18 +228,6 @@ onBeforeUnmount(() => {
 }
 .acrylic .right {
 	background: transparent;
-}
-
-.post {
-	display: inline-block;
-	margin-right: 8px;
-}
-
-.postButton {
-	width: 40px;
-	height: 40px;
-	padding: 0;
-	min-width: 0;
 }
 
 .account {

@@ -52,19 +52,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:leaveToClass="prefer.s.animation ? $style.transition_widgetsDrawer_leaveTo : ''"
 >
 	<div v-if="widgetsShowing" :class="$style.widgetsDrawer">
-		<button class="_button _iconButton" :class="$style.widgetsCloseButton" @click="widgetsShowing = false"><i class="ti ti-x"></i></button>
+		<MkCloseButton :class="$style.widgetsCloseButton" @click="widgetsShowing = false"/>
 		<XWidgets/>
 	</div>
 </Transition>
 
 <div id="misskey-popups" :class="$style.popupHost">
-	<component
-		:is="popup.component"
-		v-for="popup in popups"
-		:key="popup.id"
-		v-bind="popup.props"
-		v-on="popup.events"
-	/>
+	<PopupPresentation v-for="popup in popups" :key="popup.id" :admin="popup.admin">
+		<component :is="popup.component" v-bind="popup.props" v-on="popup.events"/>
+	</PopupPresentation>
 </div>
 
 <div
@@ -123,6 +119,8 @@ import * as Misskey from 'misskey-js';
 import { swInject } from './sw-inject.js';
 import XNotification from './notification.vue';
 import { isSafeMode } from '@@/js/config.js';
+import { PopupPresentation } from '@/admin/context.js';
+import '@/admin/styles/theme.scss';
 import { popups } from '@/os.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -136,6 +134,7 @@ import { globalEvents } from '@/events.js';
 import { store } from '@/store.js';
 import { mainRouter } from '@/router.js';
 import XNavbar from '@/ui/_common_/navbar.vue';
+import MkCloseButton from '@/components/MkCloseButton.vue';
 
 const XStreamIndicator = defineAsyncComponent(() => import('./stream-indicator.vue'));
 const XWidgets = defineAsyncComponent(() => import('./widgets.vue'));
@@ -352,14 +351,16 @@ if ($i) {
 	background: var(--MI_THEME-bg);
 }
 
-.widgetsCloseButton {
+.widgetsCloseButton:global(._button._popupClose) {
+	width: auto;
+	height: auto;
 	padding: 8px;
 	display: block;
 	margin: 0 auto;
 }
 
 @media (min-width: 370px) {
-	.widgetsCloseButton {
+	.widgetsCloseButton:global(._button._popupClose) {
 		display: none;
 	}
 }

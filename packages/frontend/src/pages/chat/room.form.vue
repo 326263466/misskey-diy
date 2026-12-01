@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button type="button" class="_button" :class="$style.removePacket" :disabled="sending || pending != null" :aria-label="i18n.ts.remove" @click="removeRedPacket"><i class="ti ti-x" aria-hidden="true"></i></button>
 		</section>
 		<div v-if="file" :class="$style.file">
-			<i class="ti ti-paperclip" aria-hidden="true"></i><span :class="$style.fileName" :title="file.name">{{ file.name }}</span>
+			<i class="ti ti-paperclip" aria-hidden="true"></i><span :class="$style.fileName">{{ file.name }}</span>
 			<button type="button" class="_button _iconButton" :class="$style.removeFile" :disabled="editLocked" :aria-label="i18n.ts.remove" @click="file = null"><i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
 	</div>
@@ -74,6 +74,7 @@ import XEditor from './XEditor.vue';
 import { chatTextForSend, toSingleLine } from './composer.js';
 import type { ChatReply, ChatComposeAction } from './composer.js';
 import { formatTimeString } from '@/utility/format-time-string.js';
+import { dateTimeFormat } from '@@/js/intl-const.js';
 import { selectFile } from '@/utility/drive.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
@@ -164,7 +165,7 @@ const canMention = computed(() => !editLocked.value && !creating.value && $i.pol
 const rootEl = useTemplateRef('rootEl');
 const canCreatePacket = computed(() => !editLocked.value && !creating.value && !redPacket.value && !isEditing.value && $i.policies.chatAvailability === 'available' && (!props.user || props.user.host === null));
 const silencePlaceholder = computed(() => !props.silenced ? undefined : props.silenceUntil
-	? i18n.tsx._chat.silencedUntil({ time: formatTimeString(new Date(props.silenceUntil), 'yyyy-MM-dd HH:mm:ss') })
+	? i18n.tsx._chat.silencedUntil({ time: dateTimeFormat.format(new Date(props.silenceUntil)) })
 	: i18n.ts._chat.silencedIndefinitely);
 
 const editingMessage = computed(() => props.editing ?? null);

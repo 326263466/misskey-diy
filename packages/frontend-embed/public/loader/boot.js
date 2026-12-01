@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+/* global window, document, localStorage, console, location, URLSearchParams, LANGS, CLIENT_ENTRY */
+
 'use strict';
 
 (async () => {
@@ -97,8 +99,7 @@ document.documentElement.lang = lang;
 			<div>${reload}</div>
 		</button>`;
 		addStyle(`
-		#misskey_app,
-		#splash {
+		#misskey_app {
 			display: none !important;
 		}
 

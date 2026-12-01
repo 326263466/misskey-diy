@@ -118,13 +118,12 @@ function onImageError(event: Event) {
 
 const self = computed(() => chosen.value?.url.startsWith(local));
 
-const shouldHide = ref(!prefer.s.forceShowAds && $i && $i.policies.canHideAds && (props.specify == null));
+const shouldHide = computed(() => props.specify == null && !prefer.s.forceShowAds && $i?.policies.canHideAds);
 
 function reduceFrequency(): void {
 	if (chosen.value == null) return;
 	if (store.s.mutedAds.includes(chosen.value.id)) return;
 	store.push('mutedAds', chosen.value.id);
-	os.toast(i18n.ts.applied, 'success');
 	selected.value = choseAd();
 }
 </script>

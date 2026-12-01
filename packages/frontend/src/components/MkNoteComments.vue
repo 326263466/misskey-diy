@@ -4,10 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkCommentSection ref="rootEl" :count="count" :showHeading="showHeading" :panel="panel" :showThreads="showThreads" :paginator="paginator" :active="active" @pageChange="cancelAnchor">
+<MkCommentSection ref="rootEl" :count="count" :showHeading="showHeading" :panel="panel" :showThreads="showThreads" :paginator="paginator" :active="active" :sort="sort" :sortDisabled="hasOpenReply" @pageChange="cancelAnchor" @update:sort="changeSort">
 	<template #composer>
 		<MkPostForm v-if="$i && !note.isHidden && !note.isDeleted" :key="note.id" ref="commentForm" :reply="note" commentMode fixed :autofocus="autofocus"/>
-		<MkCommentGuest v-else-if="!$i && !note.isHidden && !note.isDeleted" :key="note.id"/>
+		<MkCommentComposer v-else-if="!$i && !note.isHidden && !note.isDeleted" :key="note.id" :modelValue="''"/>
 	</template>
 	<template v-if="anchorError" #actionError>{{ anchorError }} <button v-if="anchorRetryable" type="button" class="_textButton" @click="locateComment">{{ i18n.ts.retry }}</button></template>
 	<template #default="{ items: pageReplies }">
@@ -21,11 +21,12 @@ import { computed, inject, markRaw, nextTick, onActivated, onBeforeUnmount, onDe
 import type { ComponentPublicInstance } from 'vue';
 import type { entities } from 'misskey-js';
 import MkCommentSection, { COMMENT_PAGE_SIZE } from '@/components/MkCommentSection.vue';
+import type { CommentSort } from '@/components/MkCommentSection.vue';
 import { COMMENT_REPLY_BATCH_SIZE } from '@/components/MkCommentThread.vue';
 import MkPostForm from '@/components/MkPostForm.vue';
 import MkNoteSub from '@/components/MkNoteSub.vue';
 import type { NoteReplyThread } from '@/components/MkNoteSub.vue';
-import MkCommentGuest from '@/components/MkCommentGuest.vue';
+import MkCommentComposer from '@/components/MkCommentComposer.vue';
 import { $i } from '@/i.js';
 import { DI } from '@/di.js';
 import { useGlobalEvent } from '@/events.js';
@@ -41,6 +42,7 @@ import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js
 import { checkWordMute } from '@/utility/check-word-mute.js';
 import { getScrollContainer, getStickyTop } from '@@/js/scroll.js';
 import { prefer } from '@/preferences.js';
+import { activeCommentReplyId } from '@/utility/comment-reply.js';
 
 const props = withDefaults(defineProps<{
 	note: entities.Note;
@@ -82,6 +84,8 @@ let anchorController: AbortController | null = null;
 let cancelHighlight: (() => void) | null = null;
 const componentActive = ref(true);
 const active = computed(() => pageActive.value && componentActive.value && !props.note.isDeleted && !props.note.isHidden);
+const sort = ref<CommentSort>('hot');
+let dismissedAnchor: string | undefined;
 const { $note, subscribe } = useNoteCapture({
 	note: { ...props.note, repliesCount: props.initialCount ?? props.note.repliesCount },
 	parentNote: null,
@@ -101,6 +105,10 @@ let countRevision = 0;
 let reconcilingCount = false;
 let reloadQueued = false;
 const paginator = shallowRef(makePaginator());
+const hasOpenReply = computed(() => {
+	const id = activeCommentReplyId.value;
+	return id != null && paginator.value.items.value.some(note => note.id === id || threadCache.get(note.id)?.paginator.items.value.some(reply => reply.id === id));
+});
 
 watch(count, value => {
 	countRevision++;
@@ -121,9 +129,11 @@ function queueReload() {
 
 function makePaginator() {
 	const noteId = props.note.id;
+	const order = sort.value;
+	const currentGeneration = generation;
 	return markRaw(createCommentPaginator<entities.Note>(props.note, async (params, signal) => {
 		const currentCount = countRevision;
-		const result = await misskeyApi('notes/replies', params, undefined, signal);
+		const result = await misskeyApi('notes/replies', { ...params, sort: order }, undefined, signal);
 		if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
 		if (currentCount === countRevision) {
 			// 当前页面和已挂载帖子通过同一 capture 事件校准。
@@ -139,7 +149,21 @@ function makePaginator() {
 			...result,
 			items: threads.map(thread => thread.note).filter(isVisibleReply),
 		};
-	}, { pageSize: COMMENT_PAGE_SIZE, recursive: false, append: false, active: () => active.value }));
+	}, { pageSize: COMMENT_PAGE_SIZE, recursive: false, append: false, active: () => active.value && currentGeneration === generation }));
+}
+
+function changeSort(value: CommentSort): void {
+	if (sort.value === value || !active.value || hasOpenReply.value) return;
+	dismissedAnchor = anchorId.value;
+	cancelAnchor();
+	anchorError.value = '';
+	anchorRetryable.value = false;
+	generation++;
+	invalidatePageLoad();
+	threadCache.clear();
+	sort.value = value;
+	paginator.value = makePaginator();
+	void paginator.value.reload();
 }
 
 function isVisibleReply(reply: entities.Note): boolean {
@@ -263,7 +287,7 @@ async function locateComment(): Promise<void> {
 	anchorError.value = '';
 	anchorRetryable.value = false;
 	const id = anchorId.value;
-	if (!id || !active.value || !props.showThreads) return;
+	if (!id || id === dismissedAnchor || !active.value || !props.showThreads) return;
 	if (hasScrollSnapshot.value && paginator.value.total.value != null) return;
 	const noteId = props.note.id;
 	if (id === noteId) {
@@ -408,6 +432,7 @@ useGlobalEvent('noteDeleted', (noteId, replyId) => {
 
 watch(() => props.note.id, () => {
 	generation++;
+	dismissedAnchor = undefined;
 	cancelAnchor();
 	anchorError.value = '';
 	invalidatePageLoad();
@@ -418,10 +443,11 @@ watch(() => props.note.id, () => {
 	if (!anchorId.value) void paginator.value.reload();
 }, { immediate: true });
 
+watch(anchorId, () => { dismissedAnchor = undefined; }, { flush: 'sync' });
 watch([anchorId, () => props.showThreads], () => { void locateComment(); }, { immediate: true, flush: 'post' });
 watch(active, value => {
 	if (value) {
-		if (anchorId.value && !(hasScrollSnapshot.value && paginator.value.total.value != null)) void locateComment();
+		if (anchorId.value && anchorId.value !== dismissedAnchor && !(hasScrollSnapshot.value && paginator.value.total.value != null)) void locateComment();
 		else void paginator.value.reload();
 	} else { cancelAnchor(); invalidatePageLoad(); }
 });

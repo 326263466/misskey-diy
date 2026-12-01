@@ -28,6 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<MkNotesTimeline :paginator="paginator" :detail="true" :withControl="false" pageEmpty/>
 		</div>
+		<MkError v-else-if="error" page @retry="reload++"/>
 	</div>
 </PageWithHeader>
 </template>
@@ -42,8 +43,10 @@ import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import MkPaginationControl from '@/components/MkPaginationControl.vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import * as os from '@/os.js';
-import { definePage } from '@/page.js';
+import { definePage, usePageResourceError } from '@/page.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
 import MkButton from '@/components/MkButton.vue';
 import { clipsCache, favoritedClipsCache } from '@/cache.js';
 import { openShareDialog } from '@/utility/share-dialog.js';
@@ -63,6 +66,9 @@ const props = defineProps<{
 }>();
 
 const clip = ref<Misskey.entities.Clip | null>(CTX_CLIP);
+const error = ref<unknown>(null);
+const reload = ref(0);
+usePageResourceError(error, 'NO_SUCH_CLIP');
 const favorited = ref(false);
 const favoritePending = ref(false);
 const editing = ref(false);
@@ -89,11 +95,12 @@ const paginator = markRaw(new Paginator('clips/notes', {
 
 const isOwned = computed<boolean | null>(() => $i && clip.value && ($i.id === clip.value.userId));
 
-watch(() => props.clipId, async (clipId, _, onCleanup) => {
+watch([() => props.clipId, reload], async ([clipId], _, onCleanup) => {
 	pageGeneration++;
 	let current = true;
 	onCleanup(() => { current = false; });
 	clip.value = null;
+	error.value = null;
 	favorited.value = false;
 	if (CTX_CLIP && CTX_CLIP.id === clipId) {
 		clip.value = CTX_CLIP;
@@ -102,12 +109,12 @@ watch(() => props.clipId, async (clipId, _, onCleanup) => {
 	}
 
 	try {
-		const result = await os.apiWithDialog('clips/show', { clipId });
+		const result = await misskeyApi('clips/show', { clipId });
 		if (!current) return;
 		clip.value = result;
 		favorited.value = result.isFavorited ?? false;
-	} catch {
-		// apiWithDialog 已提示错误，旧请求不覆盖后来打开的剪藏。
+	} catch (err) {
+		if (current) error.value = err;
 	}
 }, {
 	immediate: true,
@@ -180,7 +187,6 @@ const headerActions = computed<PageHeaderItem[] | null>(() => clip.value && isOw
 			if (props.clipId === target.id) {
 				clip.value = updated;
 				favorited.value = updated.isFavorited ?? false;
-				if (isCurrent(generation, target.id)) os.toast(i18n.ts.saved, 'success');
 			}
 		} catch {
 			// apiWithDialog 已提示错误，失败时不清除旧缓存。
@@ -189,7 +195,7 @@ const headerActions = computed<PageHeaderItem[] | null>(() => clip.value && isOw
 		}
 	},
 }, ...(clip.value.isPublic ? [{
-	icon: 'ti ti-share',
+	icon: navigationIcons.share,
 	text: i18n.ts.share,
 	handler: (): void => {
 		if (!clip.value) return;
@@ -215,7 +221,6 @@ const headerActions = computed<PageHeaderItem[] | null>(() => clip.value && isOw
 			await os.apiWithDialog('clips/delete', { clipId: target.id });
 			clipsCache.delete();
 			favoritedClipsCache.delete();
-			if (isCurrent(generation, target.id)) os.toast(i18n.ts.deleteSucceeded, 'success');
 		} catch {
 			// apiWithDialog 已提示错误。
 		} finally {
@@ -226,6 +231,7 @@ const headerActions = computed<PageHeaderItem[] | null>(() => clip.value && isOw
 
 definePage(() => ({
 	title: clip.value ? clip.value.name : i18n.ts.clip,
+	documentTitle: clip.value?.name ?? null,
 	icon: 'ti ti-bookmarks',
 }));
 </script>

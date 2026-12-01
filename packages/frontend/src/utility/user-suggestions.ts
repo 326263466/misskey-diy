@@ -5,11 +5,22 @@
 
 import type { entities } from 'misskey-js';
 import { $i } from '@/i.js';
+import { store } from '@/store.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { createSearchCache } from '@/utility/search-cache.js';
 
 export type UserSuggestions = { items: entities.UserLite[]; hasMore: boolean; nextOffset: number | null };
 export const userSuggestionCache = createSearchCache<UserSuggestions>();
+
+export function getRecentUsers(signal?: AbortSignal): Promise<entities.UserLite[]> {
+	const userIds = store.s.recentlyUsedUsers;
+	return userIds.length ? misskeyApi('users/show', { userIds }, undefined, signal) : Promise.resolve([]);
+}
+
+export function rememberUser(id: string): void {
+	store.set('recentlyUsedUsers', [id, ...store.s.recentlyUsedUsers.filter(recentId => recentId !== id)].slice(0, 16));
+}
+
 export function userSuggestionKey(query: string, host: string | undefined, offset: number): string {
 	return JSON.stringify([$i?.id ?? null, query.trim().toLowerCase(), host?.trim().toLowerCase(), offset]);
 }

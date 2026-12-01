@@ -6,7 +6,7 @@
 
 1. **SPDX 头** — `.vue` 使用 HTML 注释 `<!-- ... -->`，`.stories.impl.ts` 使用 TS 注释 `/* ... */`。缺失会导致 CI (`spdx` job) 失败
 2. **必须有 `Mk` 前缀** — 公共组件应像 `MkButton.vue` / `global/MkAvatar.vue` 一样，以 `Mk` 开头。页面专用 UI 不加 `Mk`，放在 `pages/` 下
-3. **只允许编辑 `locales/ja-JP.yml`** — 添加 i18n 键时，不要手动修改其他语言 (`en-US.yml` 等)。它们会被 Crowdin 自动分发覆盖，导致修改丢失。详情见 [tasks/adding-i18n-key.md](adding-i18n-key.md)
+3. **简体中文优先** — 新键添加到 `locales/zh-CN.yml` 或 `packages/i18n/src/zh-cn.ts`。其他 YAML 是 Crowdin 分发目标，只有用户明确要求多语言修改时才直接编辑，保留键、参数及功能含义。详情见 [tasks/adding-i18n-key.md](adding-i18n-key.md)
 4. **禁止直接写字符串字面量** — template / JS 中面向用户的文案必须通过 `i18n.ts.<key>` 或 `i18n.tsx.<key>(...)` 引用 → [knowledge/i18n-usage.md](../knowledge/i18n-usage.md)
 5. **不要直接调用浏览器标准 UI** — 禁止 `alert()` / `confirm()` / `window.prompt()`，必须使用 `os.alert` / `os.confirm` / `os.popup` → [knowledge/os-api.md](../knowledge/os-api.md)
 

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader contentCard>
 	<div class="_pageBody">
 		<div v-if="state === 'done'" class="_buttonsCenter">
 			<MkButton @click="close">{{ i18n.ts.close }}</MkButton>
@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -33,7 +33,6 @@ const state = ref<'fetching' | 'done'>('fetching');
 function _fetch_() {
 	const params = new URL(window.location.href).searchParams;
 
-	// acctのほうはdeprecated
 	let uri = params.get('uri') ?? params.get('acct');
 	if (uri == null) {
 		state.value = 'done';
@@ -97,10 +96,6 @@ function goToMisskey(): void {
 }
 
 _fetch_();
-
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
 
 definePage({
 	title: i18n.ts.lookup,

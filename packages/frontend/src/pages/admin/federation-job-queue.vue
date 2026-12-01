@@ -32,6 +32,7 @@ const tab: Ref<ApQueueDomain> = ref('deliver');
 
 function clear() {
 	os.confirm({
+		admin: true,
 		type: 'warning',
 		title: i18n.ts.clearQueueConfirmTitle,
 		text: i18n.ts.clearQueueConfirmText,
@@ -47,6 +48,7 @@ function clear() {
 
 function promoteAllQueues() {
 	os.confirm({
+		admin: true,
 		type: 'warning',
 		title: i18n.ts.retryAllQueuesConfirmTitle,
 		text: i18n.ts.retryAllQueuesConfirmText,

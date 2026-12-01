@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <article :class="[$style.order, { [$style.embedded]: embedded, [$style.receipt]: receipt }]" :aria-labelledby="headingId">
 	<header :class="$style.heading">
 		<h2 :id="headingId">{{ order.name }}</h2>
-		<time v-if="order.createdAt" :datetime="order.createdAt">{{ new Date(order.createdAt).toLocaleString() }}</time>
+		<MkTime v-if="order.createdAt" :time="order.createdAt" mode="absolute" :datetime="order.createdAt"/>
 	</header>
 	<dl :class="$style.facts">
 		<div><dt>{{ i18n.ts._marketplace.quantity }}</dt><dd>{{ order.quantity.toLocaleString() }}</dd></div>
@@ -37,6 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, useId } from 'vue';
 import type { entities } from 'misskey-js';
 import MkA from '@/components/global/MkA.vue';
+import MkTime from '@/components/global/MkTime.vue';
 import MkCopyButton from '@/components/MkCopyButton.vue';
 import MkCodeInline from '@/components/MkCodeInline.vue';
 import { i18n } from '@/i18n.js';

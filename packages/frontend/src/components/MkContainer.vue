@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="rootEl" class="_panel _card" :class="[$style.root, { [$style.naked]: naked, [$style.thin]: thin, [$style.scrollable]: scrollable, [$style.stickyHeader]: stickyHeader, [$style.flatBody]: !showHeader || !foldable }]">
+<div ref="rootEl" class="_panel _card" :class="[$style.root, { [$style.naked]: naked, [$style.thin]: thin, [$style.scrollable]: scrollable, [$style.flatBody]: !showHeader || !foldable }]">
 	<header v-if="showHeader" ref="headerEl" :class="[$style.header, { [$style.collapsed]: foldable && !showBody }]">
 		<h2 :class="$style.title">
 			<span :class="$style.titleIcon"><slot name="icon"></slot></span>
@@ -48,13 +48,11 @@ const props = withDefaults(defineProps<{
 	naked?: boolean;
 	foldable?: boolean;
 	scrollable?: boolean;
-	stickyHeader?: boolean;
 	expanded?: boolean;
 	maxHeight?: number | null;
 }>(), {
 	expanded: true,
 	showHeader: true,
-	stickyHeader: true,
 	maxHeight: null,
 });
 
@@ -154,7 +152,8 @@ onUnmounted(() => {
 	}
 
 	&.thin {
-		> .header {
+		> .header,
+		> .content > .bodyInner > :global(._panelPadding) {
 			padding-block: card-header.$compactPadding;
 		}
 	}
@@ -175,12 +174,6 @@ onUnmounted(() => {
 	&.collapsed {
 		border-bottom-color: transparent;
 	}
-}
-
-.stickyHeader > .header {
-	position: sticky;
-	top: var(--MI-stickyTop, 0px);
-	left: 0;
 }
 
 .title {
@@ -266,6 +259,8 @@ onUnmounted(() => {
 				background: var(--MI-containerBodyBg, var(--MI_THEME-panel));
 				padding: 6px 10px;
 				font-size: 0.8em;
+				font-weight: 400;
+				color: var(--MI_THEME-fgTransparentWeak);
 				border-radius: 999px;
 				box-shadow: 0 2px 6px rgb(0 0 0 / 20%);
 			}

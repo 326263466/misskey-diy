@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkButton type="routerLink" to="/my/products/new" small :class="$style.publish" :aria-label="i18n.ts._marketplace.publishProduct"><i class="ti ti-plus" aria-hidden="true"></i> <span :class="$style.publishLabel">{{ i18n.ts._marketplace.publishProduct }}</span></MkButton>
 	</template>
 	<div class="_pageBody _gaps_m" :class="$style.root" :aria-busy="loading">
-		<p v-if="loading && !products.length" role="status">{{ i18n.ts.loading }}</p>
+		<MkLoading v-if="loading && !products.length" page data-content-loading/>
 		<div v-if="loadError" role="alert" class="_gaps_s"><p>{{ i18n.ts._marketplace.myProductsLoadFailed }}</p><MkButton small @click="load">{{ i18n.ts.retry }}</MkButton></div>
 		<MkResult v-else-if="!loading && !products.length" type="empty" :text="i18n.ts._marketplace.myProductsEmpty"/>
 		<ul v-if="products.length" :class="$style.products">

@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader contentCard :displayBackButton="true">
 	<div class="_pageBody _gaps_m" :class="$style.root" :aria-busy="loading || saving">
-		<p v-if="loading" role="status">{{ i18n.ts.loading }}</p>
+		<MkLoading v-if="loading" page data-content-loading/>
 		<div v-else-if="loadError" role="alert" class="_gaps_s"><p>{{ loadError }}</p><MkButton @click="load">{{ i18n.ts.retry }}</MkButton></div>
 		<template v-else>
 			<div v-if="pendingRequest && !saving" role="status" class="_gaps_s"><MkInfo>{{ i18n.ts._marketplace.publishPending }}</MkInfo><MkButton primary :disabled="saving || storageError" @click="retryPublish">{{ i18n.ts._marketplace.retryPublish }}</MkButton></div>
@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkInput v-model="draft.price" type="number" :min="1" :max="1000000" :step="1" :disabled="locked"><template #label>{{ i18n.ts._marketplace.productPrice }} ({{ i18n.ts._marketplace.pointUnit }})</template></MkInput>
 				<MkInfo v-if="feeRateBps != null">{{ i18n.tsx._payments.sellerFeeHint({ rate: (feeRateBps / 100).toLocaleString() }) }}</MkInfo>
 				<div v-else-if="feeLoadError" role="alert" class="_gaps_s"><p>{{ i18n.ts._payments.publicLoadFailed }}</p><MkButton :disabled="feeLoading" @click="loadFees">{{ i18n.ts.retry }}</MkButton></div>
-				<p v-else role="status">{{ i18n.ts.loading }}</p>
+				<MkLoading v-else inline/>
 				<div :class="$style.columns">
 					<MkSelect v-model="limitMode" :items="limitOptions" :disabled="locked"><template #label>{{ i18n.ts._marketplace.purchaseLimit }}</template><template #caption>{{ i18n.ts._marketplace.limitHint }}</template></MkSelect>
 					<MkInput v-if="limited" v-model="draft.perUserLimit" type="number" :min="1" :max="1000000" :step="1" :disabled="locked"><template #label>{{ i18n.ts._marketplace.perUserLimit }}</template></MkInput>
@@ -56,7 +56,7 @@ import MkTextarea from '@/components/MkTextarea.vue';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { navigationIcons } from '@/navigation-icons.js';
-import { definePage } from '@/page.js';
+import { definePage, usePageResourceError } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { useRouter } from '@/router.js';
@@ -77,6 +77,8 @@ const storageKey = `product-publish:${account.id}` as const;
 const loading = ref(false);
 const saving = ref(false);
 const loadError = ref('');
+const productRouteError = ref<unknown>(null);
+usePageResourceError(productRouteError, 'NO_SUCH_MARKETPLACE_PRODUCT');
 const saveError = ref('');
 const storageError = ref(false);
 const conflict = ref(false);
@@ -238,6 +240,7 @@ async function load() {
 	if (!active || !pageActive.value || !props.productId || loading.value || saving.value) return;
 	loading.value = true;
 	loadError.value = '';
+	productRouteError.value = null;
 	try {
 		const product = await misskeyApi('products/show', { productId: props.productId });
 		if (disposed || !active || !pageActive.value) return;
@@ -248,7 +251,10 @@ async function load() {
 		conflict.value = false;
 		saveError.value = '';
 	} catch (error) {
-		if (!disposed && active && pageActive.value) loadError.value = (error as { code?: string }).code === 'NO_SUCH_MARKETPLACE_PRODUCT' ? i18n.ts._marketplace.productNotEditable : i18n.ts._marketplace.myProductsLoadFailed;
+		if (!disposed && active && pageActive.value) {
+			productRouteError.value = error;
+			loadError.value = (error as { code?: string } | null)?.code === 'NO_SUCH_MARKETPLACE_PRODUCT' ? i18n.ts._marketplace.productNotEditable : i18n.ts._marketplace.myProductsLoadFailed;
+		}
 	} finally { loading.value = false; }
 }
 

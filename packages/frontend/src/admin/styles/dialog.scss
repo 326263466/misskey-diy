@@ -1,0 +1,12 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+@mixin surface {
+	background: var(--admin-surface, var(--MI_THEME-panel));
+	color: var(--admin-text, var(--MI_THEME-fg));
+	border: var(--MI-divider);
+	border-radius: var(--admin-cardRadius, 6px);
+	box-shadow: 0 12px 40px var(--admin-shadow, var(--MI_THEME-shadow));
+}

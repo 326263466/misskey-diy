@@ -7,62 +7,51 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader contentCard paginationFooter>
 	<template #header-actions>
 		<div class="_adminToolbar _adminHeaderToolbar">
-			<MkSelect v-model="announcementsStatus" :items="announcementsStatusDef" class="_adminToolbarField">
-				<template #label>{{ i18n.ts.filter }}</template>
-			</MkSelect>
 			<div ref="editorActions" class="_adminToolbarActions">
-				<MkButton small :disabled="paginator.fetching.value || paginator.error.value || editingAnnouncement != null || saving || announcementsStatus === 'archived'" @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</MkButton>
+				<MkButton small primary :disabled="paginator.fetching.value || paginator.error.value || editingAnnouncement != null || saving || announcementsStatus === 'archived'" @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</MkButton>
 			</div>
 		</div>
 	</template>
 	<div ref="pageContainer" class="_pageBody">
+		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
+			<MkSelect v-model="announcementsStatus" :items="announcementsStatusDef" class="_adminToolbarField">
+				<template #label>{{ i18n.ts.filter }}</template>
+			</MkSelect>
+		</div>
 		<div class="_gaps">
 			<MkInfo>{{ i18n.ts._announcement.shouldNotBeUsedToPresentPermanentInfo }}</MkInfo>
 			<MkInfo v-if="announcementsStatus === 'active' && (paginator.total.value ?? 0) > 5" warn>{{ i18n.ts._announcement.tooManyActiveAnnouncementDescription }}</MkInfo>
 
 			<div class="_adminPanel">
 				<MkPagination v-slot="{ items }" :paginator="paginator" pageEmpty inPageFooter>
-					<div class="_adminTableContainer">
-						<table class="_adminTable">
-							<thead>
-								<tr>
-									<th scope="col">{{ i18n.ts.title }}</th>
-									<th scope="col">{{ i18n.ts.text }}</th>
-									<th scope="col">{{ i18n.ts.state }}</th>
-									<th scope="col">{{ i18n.ts.display }}</th>
-									<th scope="col" class="_adminTableNumber">{{ i18n.ts._adminTable.reads }}</th>
-									<th scope="col" class="_adminTableDate">{{ i18n.ts._adminTable.archiveAt }}</th>
-									<th scope="col" class="_adminTableActions">{{ i18n.ts.operations }}</th>
-								</tr>
-							</thead>
-							<tbody>
-								<tr v-for="announcement in items" :key="announcement.id">
-									<td class="_adminTableMain">
-										<div class="_adminTableIdentity">
-											<i v-if="announcement.icon === 'info'" class="ti ti-info-circle" aria-hidden="true"></i>
-											<i v-else-if="announcement.icon === 'warning'" class="ti ti-alert-triangle" style="color: var(--MI_THEME-warn);" aria-hidden="true"></i>
-											<i v-else-if="announcement.icon === 'error'" class="ti ti-circle-x" style="color: var(--MI_THEME-error);" aria-hidden="true"></i>
-											<i v-else-if="announcement.icon === 'success'" class="ti ti-check" style="color: var(--MI_THEME-success);" aria-hidden="true"></i>
-											<strong class="_adminTableText" :title="announcement.title">{{ announcement.title }}</strong>
-										</div>
-									</td>
-									<td><span class="_adminTableText" :title="announcement.text">{{ announcement.text }}</span></td>
-									<td><span class="_adminTableStatus" :style="!announcement.isActive ? { '--admin-statusColor': 'var(--MI_THEME-fgTransparentWeak)' } : undefined">{{ announcement.isActive ? i18n.ts._announcement.published : i18n.ts.archived }}</span></td>
-									<td>{{ announcement.display === 'normal' ? i18n.ts._announcement.normalDisplay : announcement.display === 'banner' ? i18n.ts.banner : i18n.ts.dialog }}</td>
-									<td class="_adminTableNumber">{{ announcement.reads.toLocaleString() }}</td>
-									<td class="_adminTableDate">
-										<MkTime v-if="announcement.autoArchiveAt" :key="announcement.autoArchiveAt" :time="announcement.autoArchiveAt" mode="absolute"/>
-										<span v-else class="_adminTableSecondary">{{ i18n.ts.notSet }}</span>
-									</td>
-									<td class="_adminTableActions">
-										<button type="button" class="_button _textButton" @click="openEditor(announcement, $event)">
-											 {{ i18n.ts.edit }}
-										</button>
-									</td>
-								</tr>
-							</tbody>
-						</table>
-					</div>
+					<MkAdminTable :columns="tableColumns">
+						<tr v-for="announcement in items" :key="announcement.id">
+							<td class="_adminTableMain">
+								<div class="_adminTableIdentity">
+									<i v-if="announcement.icon === 'info'" class="ti ti-info-circle" aria-hidden="true"></i>
+									<i v-else-if="announcement.icon === 'warning'" class="ti ti-alert-triangle" style="color: var(--MI_THEME-warn);" aria-hidden="true"></i>
+									<i v-else-if="announcement.icon === 'error'" class="ti ti-circle-x" style="color: var(--MI_THEME-error);" aria-hidden="true"></i>
+									<i v-else-if="announcement.icon === 'success'" class="ti ti-check" style="color: var(--MI_THEME-success);" aria-hidden="true"></i>
+									<strong class="_adminTableText">{{ announcement.title }}</strong>
+								</div>
+							</td>
+							<td><span class="_adminTableText">{{ announcement.text }}</span></td>
+							<td><span class="_adminTableStatus" :style="!announcement.isActive ? { '--admin-statusColor': 'var(--MI_THEME-fgTransparentWeak)' } : undefined">{{ announcement.isActive ? i18n.ts._announcement.published : i18n.ts.archived }}</span></td>
+							<td>{{ announcement.display === 'normal' ? i18n.ts._announcement.normalDisplay : announcement.display === 'banner' ? i18n.ts.banner : i18n.ts.dialog }}</td>
+							<td class="_adminTableNumber">{{ announcement.reads.toLocaleString() }}</td>
+							<td class="_adminTableDate">
+								<MkTime v-if="announcement.autoArchiveAt" :key="announcement.autoArchiveAt" :time="announcement.autoArchiveAt" mode="absolute"/>
+								<span v-else class="_adminTableSecondary">{{ i18n.ts.notSet }}</span>
+							</td>
+							<td class="_adminTableActions">
+								<div class="_adminTableTools">
+									<button type="button" class="_button _textButton" :disabled="saving" @click="openEditor(announcement, $event)">{{ i18n.ts.edit }}</button>
+									<button type="button" class="_button _textButton" :disabled="saving" @click="setActive(announcement)">{{ announcement.isActive ? i18n.ts.archive : i18n.ts.unarchive }}</button>
+									<button type="button" class="_button _textButton" style="color: var(--MI_THEME-error);" :disabled="saving" @click="del(announcement)">{{ i18n.ts.delete }}</button>
+								</div>
+							</td>
+						</tr>
+					</MkAdminTable>
 				</MkPagination>
 			</div>
 		</div>
@@ -75,18 +64,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:width="680"
 		:height="720"
 		autoHeight
+		closeButtonRight
 		:closeOnBackdrop="false"
 		:withCloseButton="!saving"
 		headerIcon="ti ti-speakerphone"
 		role="dialog"
 		tabindex="-1"
 		aria-modal="true"
-		:aria-label="i18n.ts.edit"
+		:aria-label="(editingAnnouncement.id == null ? i18n.ts.create : i18n.ts.edit) + ' · ' + i18n.ts.announcements"
 		@close="closeEditor"
 		@esc="closeEditor"
 		@closed="onEditorClosed"
 	>
-		<template #header>{{ i18n.ts.edit }} · {{ i18n.ts.announcements }}</template>
+		<template #header>{{ (editingAnnouncement.id == null ? i18n.ts.create : i18n.ts.edit) + ' · ' + i18n.ts.announcements }}</template>
 		<div :class="$style.editor">
 			<div class="_gaps">
 				<MkInput v-model="editingAnnouncement.title" :counterMaxLength="Misskey.CONTENT_LIMITS.announcementTitle" :disabled="saving">
@@ -133,26 +123,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkSwitch v-model="editingAnnouncement.needConfirmationToRead" :helpText="i18n.ts._announcement.needConfirmationToReadDescription" :disabled="saving">
 					{{ i18n.ts._announcement.needConfirmationToRead }}
 				</MkSwitch>
-				<div class="_buttons">
-					<MkButton primary :disabled="saving || !validContent(editingAnnouncement)" :wait="saving" @click="save(editingAnnouncement)">
-						<i class="ti ti-device-floppy" aria-hidden="true"></i> {{ i18n.ts.save }}
-					</MkButton>
-					<MkButton v-if="editingAnnouncement.id != null" :disabled="saving" @click="setActive(editingAnnouncement, !editingAnnouncement.isActive)">
-						<i :class="editingAnnouncement.isActive ? 'ti ti-check' : 'ti ti-restore'" aria-hidden="true"></i>
-						{{ editingAnnouncement.isActive ? `${i18n.ts._announcement.end} (${i18n.ts.archive})` : i18n.ts.unarchive }}
-					</MkButton>
-					<MkButton v-if="editingAnnouncement.id != null" danger :disabled="saving" @click="del(editingAnnouncement)"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
-				</div>
 			</div>
 		</div>
+		<template #footer>
+			<MkAdminDialogFooter :busy="saving" :disabled="!validContent(editingAnnouncement)" :submitLabel="editingAnnouncement.id == null ? i18n.ts.create : i18n.ts.save" @cancel="closeEditor" @save="save(editingAnnouncement)"/>
+		</template>
 	</MkModalWindow>
 </Teleport>
 </template>
 
 <script lang="ts" setup>
+import MkAdminTable from '@/components/MkAdminTable.vue';
 import { ref, computed, markRaw, watch, onBeforeUnmount, onActivated, onDeactivated, inject, nextTick, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
+import MkAdminDialogFooter from '@/components/MkAdminDialogFooter.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -170,6 +155,16 @@ import { formatDateTimeString } from '@/utility/format-time-string.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
 import { DI } from '@/di.js';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
+
+const tableColumns = [
+	{ label: i18n.ts.title },
+	{ label: i18n.ts.text },
+	{ label: i18n.ts.state },
+	{ label: i18n.ts.display },
+	{ label: i18n.ts._adminTable.reads, labelClassName: '_adminTableNumber' },
+	{ label: i18n.ts._adminTable.archiveAt, labelClassName: '_adminTableDate' },
+	{ label: i18n.ts.operations, labelClassName: '_adminTableActions' },
+];
 
 const {
 	model: announcementsStatus,
@@ -309,11 +304,11 @@ function add() {
 	};
 }
 
-function isCurrentEditor(announcement: EditableAnnouncement, revision: number) {
+function isCurrentEditor(announcement: EditableAnnouncement | null, revision: number) {
 	return !disposed && pageActive.value && componentActive.value && editorRevision === revision && editingAnnouncement.value === announcement;
 }
 
-async function runAction(announcement: EditableAnnouncement, action: () => Promise<void>) {
+async function runAction(announcement: EditableAnnouncement | null, action: () => Promise<void>) {
 	const revision = editorRevision;
 	if (saving.value || !isCurrentEditor(announcement, revision)) return;
 	saving.value = true;
@@ -338,42 +333,38 @@ async function runAction(announcement: EditableAnnouncement, action: () => Promi
 	}
 }
 
-function del(announcement: EditableAnnouncement) {
-	const id = announcement.id;
-	if (id == null) return;
+function del(announcement: Announcement) {
 	const revision = editorRevision;
-	return runAction(announcement, async () => {
+	return runAction(null, async () => {
 		const { canceled } = await os.confirm({
+			admin: true,
 			type: 'warning',
 			text: i18n.tsx.deleteAreYouSure({ x: announcement.title }),
+			okText: i18n.ts.delete,
 		});
-		if (canceled || !isCurrentEditor(announcement, revision)) return;
-		await misskeyApi('admin/announcements/delete', { id });
-		if (!disposed && pageActive.value && componentActive.value) void paginator.reload();
-		if (!isCurrentEditor(announcement, revision)) return;
-		os.toast(i18n.ts.removed, 'success');
-		editorWindow.value?.close();
+		if (canceled || !isCurrentEditor(null, revision)) return;
+		await misskeyApi('admin/announcements/delete', { id: announcement.id });
+		if (!disposed) void paginator.reload();
+		if (isCurrentEditor(null, revision)) os.toast(i18n.ts.removed, 'success');
 	});
 }
 
-function setActive(announcement: EditableAnnouncement, isActive: boolean) {
-	const id = announcement.id;
-	if (id == null) return;
+function setActive(announcement: Announcement) {
 	const revision = editorRevision;
-	return runAction(announcement, async () => {
-		const { autoArchiveAt, originalAutoArchiveAt, ...data } = announcement;
-		const autoArchiveAtMs = toAutoArchiveAt(autoArchiveAt, originalAutoArchiveAt);
-		const nextAutoArchiveAt = isActive && autoArchiveAtMs != null && autoArchiveAtMs <= Date.now() ? null : autoArchiveAtMs;
+	const isActive = !announcement.isActive;
+	const label = isActive ? i18n.ts.unarchive : i18n.ts.archive;
+	return runAction(null, async () => {
+		const { canceled } = await os.confirm({ admin: true, type: 'question', title: label, text: announcement.title, okText: label });
+		if (canceled || !isCurrentEditor(null, revision)) return;
+		const expired = announcement.autoArchiveAt != null && Date.parse(announcement.autoArchiveAt) <= Date.now();
 		await misskeyApi('admin/announcements/update', {
-			...data,
-			id,
+			id: announcement.id,
+			imageUrl: announcement.imageUrl,
 			isActive,
-			autoArchiveAt: nextAutoArchiveAt,
+			autoArchiveAt: isActive && expired ? null : undefined,
 		});
-		if (!disposed && pageActive.value && componentActive.value) void paginator.reload();
-		if (!isCurrentEditor(announcement, revision)) return;
-		os.toast(i18n.ts.saved, 'success');
-		editorWindow.value?.close();
+		if (!disposed) void paginator.reload();
+		if (isCurrentEditor(null, revision)) os.toast(i18n.ts.saved, 'success');
 	});
 }
 

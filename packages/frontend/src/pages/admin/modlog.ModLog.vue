@@ -7,8 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <tbody>
 	<tr>
 		<td class="_adminTableMain">
-			<div class="_adminTableIdentity">
-				<span :class="$style.typeIcon">
+			<button type="button" class="_button _adminTableIdentity _textButton" aria-haspopup="dialog" @click="showDetails">
+				<span :class="$style.typeIcon" aria-hidden="true">
 					<i v-if="log.type === 'updateServerSettings'" class="ti ti-settings"></i>
 					<i v-else-if="log.type === 'updateUserNote'" class="ti ti-pencil"></i>
 					<i v-else-if="log.type === 'suspend'" class="ti ti-user-x"></i>
@@ -92,7 +92,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						].includes(log.type)
 					}"
 				>{{ i18n.ts._moderationLogTypes[log.type] }}</b>
-			</div>
+			</button>
 		</td>
 		<td>
 			<div class="_adminTableText" @mouseenter="setTargetTitle">
@@ -144,11 +144,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkA>
 		</td>
 		<td><MkTime :time="log.createdAt" mode="absolute"/></td>
-		<td class="_adminTableActions">
-			<button type="button" class="_button _textButton" @click="showDetails($event)">
-				 {{ i18n.ts.details }}
-			</button>
-		</td>
 	</tr>
 </tbody>
 <Teleport to="#misskey-popups" defer>

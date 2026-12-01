@@ -11,7 +11,7 @@ export type TooltipPointerPosition = { x: number; y: number };
 export function useTooltip(
 	elRef: Ref<HTMLElement | { $el: HTMLElement } | null | undefined>,
 	onShow: (showing: Ref<boolean>, pointerPosition: Ref<TooltipPointerPosition | null>) => void,
-	delay = 600,
+	delay?: number,
 ): void {
 	let isHovering = false;
 	const pointerPosition = shallowRef<TooltipPointerPosition | null>(null);
@@ -68,7 +68,7 @@ export function useTooltip(
 		onMousemove(event);
 		if (isHovering) return;
 		isHovering = true;
-		timeoutId = window.setTimeout(open, delay);
+		timeoutId = window.setTimeout(open, delay ?? 300);
 	};
 
 	const onMouseleave = () => {
@@ -84,7 +84,7 @@ export function useTooltip(
 		pointerPosition.value = null;
 		if (isHovering) return;
 		isHovering = true;
-		timeoutId = window.setTimeout(open, delay);
+		timeoutId = window.setTimeout(open, delay ?? 600);
 	};
 
 	const onTouchend = () => {

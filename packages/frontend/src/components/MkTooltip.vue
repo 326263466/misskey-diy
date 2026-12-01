@@ -6,14 +6,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <Teleport :to="fullscreenTarget ?? 'body'">
 <Transition
-	:enterActiveClass="prefer.s.animation ? $style.tooltipEnterActive : ''"
-	:enterFromClass="prefer.s.animation ? $style.tooltipEnterFrom : ''"
-	:leaveActiveClass="prefer.s.animation ? $style.tooltipLeaveActive : ''"
-	:leaveToClass="prefer.s.animation ? $style.tooltipLeaveTo : ''"
-	appear :css="prefer.s.animation"
+	name="_popupMotion" appear :css="prefer.s.animation"
 	@afterLeave="emit('closed')"
 >
-	<div v-show="showing" ref="el" v-bind="$attrs" role="tooltip" :class="$style.root" :style="{ zIndex, position: fullscreenTarget != null ? 'fixed' : undefined, maxWidth: maxWidth + 'px', visibility: positioned ? undefined : 'hidden', '--MI-tooltip-transition': positioned ? undefined : 'none' }">
+	<div v-show="showing" ref="el" v-bind="$attrs" role="tooltip" :data-admin-presentation="adminPresentation || undefined" :class="[$style.root, { _adminTheme: adminPresentation }]" :style="{ zIndex, position: fullscreenTarget != null ? 'fixed' : undefined, maxWidth: maxWidth + 'px', visibility: positioned ? undefined : 'hidden' }">
 		<div :class="$style.surface">
 			<slot>
 				<template v-if="text">
@@ -29,6 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { useAdminPresentation } from '@/admin/context.js';
 import { nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import * as os from '@/os.js';
 import { calcPopupPosition } from '@/utility/popup-position.js';
@@ -57,6 +54,7 @@ const props = withDefaults(defineProps<{
 	innerMargin: 12,
 });
 
+const adminPresentation = useAdminPresentation();
 const emit = defineEmits<{
 	(ev: 'closed'): void;
 }>();
@@ -153,23 +151,6 @@ $arrowHalfSize: $arrowSize * .5;
 // 向面板内重叠 1px，避免旋转边缘在分数像素上形成接缝。
 $arrowOffset: $arrowHalfSize - 1px;
 $arrowRadius: 2px;
-
-.tooltipEnterActive,
-.tooltipLeaveActive {
-	transition: var(--MI-tooltip-transition, opacity 150ms ease);
-}
-
-.tooltipEnterFrom,
-.tooltipLeaveTo {
-	opacity: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.tooltipEnterActive,
-	.tooltipLeaveActive {
-		transition: none;
-	}
-}
 
 .root {
 	position: absolute;

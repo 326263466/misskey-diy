@@ -51,4 +51,10 @@ export default [
 			}],
 		},
 	},
+	{
+		files: ['rolldown.config.ts'],
+		languageOptions: {
+			parserOptions: { project: false },
+		},
+	},
 ];

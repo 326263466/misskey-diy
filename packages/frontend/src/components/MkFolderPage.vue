@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:duration="300" appear @afterLeave="onClosed"
 >
 	<div v-show="showing" :class="[$style.root]" :style="{ zIndex }">
-		<div :class="[$style.bg]" :style="{ zIndex }"></div>
+		<div class="_modalBg" :class="$style.bg" :style="{ zIndex }"></div>
 		<div :class="[$style.content]" :style="{ zIndex }">
 			<div :class="$style.header">
 				<button :class="$style.back" class="_button _iconButton" @click="closePage"><i class="ti ti-chevron-left"></i></button>
@@ -92,15 +92,6 @@ function onClosed() {
 	width: 100%;
 	height: 100%;
 	overflow: clip;
-}
-
-.bg {
-	position: fixed;
-	top: 0;
-	left: 0;
-	width: 100%;
-	height: 100%;
-	background: var(--MI_THEME-modalBg);
 }
 
 .content {

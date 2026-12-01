@@ -6,7 +6,7 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 /* eslint-disable import/no-default-export */
 import type { StoryObj } from '@storybook/vue3';
-import { channel, note, userLite } from '../../.storybook/fakes.js';
+import { channel } from '../../.storybook/fakes.js';
 import MkChannelPreview from './MkChannelPreview.vue';
 export const Default = {
 	render(args) {
@@ -50,39 +50,14 @@ const community = {
 	color: '#3b82f6',
 };
 
-const discussions = [{
-	...note('discussion-one'),
-	text: '把加载状态和空状态分开之后，用户终于知道页面有没有出问题了。',
-	user: userLite('first-member', 'zhouyi', null, '周亦'),
-}, {
-	...note('discussion-two'),
-	text: '分享一个能复用的 Vue 组件写法，欢迎带着具体场景来讨论。',
-	user: userLite('second-member', 'xiaoman', null, '小满'),
-}];
-
 export const Directory = {
 	...Default,
-	args: { channel: community, directory: true, recentNotes: discussions },
+	args: { channel: community, directory: true },
 } satisfies StoryObj<typeof MkChannelPreview>;
 
 export const WithoutCover = {
 	...Directory,
 	args: { ...Directory.args, channel: { ...community, bannerUrl: null } },
-} satisfies StoryObj<typeof MkChannelPreview>;
-
-export const Empty = {
-	...Directory,
-	args: { ...Directory.args, recentNotes: [] },
-} satisfies StoryObj<typeof MkChannelPreview>;
-
-export const Loading = {
-	...Empty,
-	args: { ...Empty.args, discussionsState: 'loading' },
-} satisfies StoryObj<typeof MkChannelPreview>;
-
-export const LoadFailure = {
-	...Empty,
-	args: { ...Empty.args, discussionsState: 'error' },
 } satisfies StoryObj<typeof MkChannelPreview>;
 
 export const Sensitive = {
@@ -93,4 +68,14 @@ export const Sensitive = {
 export const EditorPreview = {
 	...Directory,
 	args: { ...Directory.args, preview: true },
+} satisfies StoryObj<typeof MkChannelPreview>;
+
+export const Exclusive = {
+	...Directory,
+	args: { ...Directory.args, channel: { ...community, listingType: 'exclusive', canRead: false, canPost: false } },
+} satisfies StoryObj<typeof MkChannelPreview>;
+
+export const Paid = {
+	...Directory,
+	args: { ...Directory.args, channel: { ...community, listingType: 'paid', admissionPrice: 100, canRead: false, canPost: false } },
 } satisfies StoryObj<typeof MkChannelPreview>;

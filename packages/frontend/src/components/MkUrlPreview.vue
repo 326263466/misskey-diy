@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span v-else>{{ i18n.ts.invalidUrl }}</span>
 	</div>
 	<div :class="$style.action">
-		<MkButton :small="true" inline :class="$style.actionButton" :title="i18n.ts.disablePlayer" @click="playerEnabled = false">
+		<MkButton :small="true" inline :class="$style.actionButton" @click="playerEnabled = false">
 			<i class="ti ti-x" aria-hidden="true"></i><span :class="$style.actionLabel">{{ i18n.ts.disablePlayer }}</span>
 		</MkButton>
 	</div>
@@ -37,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		></iframe>
 	</div>
 	<div :class="$style.action">
-		<MkButton :small="true" inline :class="$style.actionButton" :title="i18n.ts.close" @click="tweetExpanded = false">
+		<MkButton :small="true" inline :class="$style.actionButton" @click="tweetExpanded = false">
 			<i class="ti ti-x" aria-hidden="true"></i><span :class="$style.actionLabel">{{ i18n.ts.close }}</span>
 		</MkButton>
 	</div>
@@ -53,30 +53,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<img v-if="icon" :class="$style.siteIcon" :src="icon" alt=""/>
 					<i v-else class="ti ti-world"></i>
 				</span>
-				<p :class="$style.siteName" :title="siteAddress">{{ siteAddress }}</p>
+				<p :class="$style.siteName">{{ siteAddress }}</p>
 				<i class="ti ti-arrow-up-right" :class="$style.externalIcon" aria-hidden="true"></i>
 			</footer>
 			<div :class="$style.copy">
 				<header :class="$style.header">
 					<h1 v-if="fetching" :class="$style.title"><MkEllipsis/></h1>
-					<h1 v-else :class="$style.title" :title="title">{{ title }}</h1>
+					<h1 v-else :class="$style.title">{{ title }}</h1>
 				</header>
 				<p v-if="fetching" :class="$style.text"><MkEllipsis/></p>
-				<p v-else :class="$style.text" :title="description">{{ description }}</p>
+				<p v-else :class="$style.text">{{ description }}</p>
 			</div>
 		</article>
 	</component>
 	<template v-if="showActions">
 		<div v-if="tweetId" :class="$style.action">
-			<MkButton :small="true" inline :class="$style.actionButton" :title="i18n.ts.expandTweet" @click="tweetExpanded = true">
+			<MkButton :small="true" inline :class="$style.actionButton" @click="tweetExpanded = true">
 				<i class="ti ti-brand-x" aria-hidden="true"></i><span :class="$style.actionLabel">{{ i18n.ts.expandTweet }}</span>
 			</MkButton>
 		</div>
 		<div v-if="!playerEnabled && player.url" :class="$style.action">
-			<MkButton :small="true" inline :class="$style.actionButton" :title="i18n.ts.enablePlayer" @click="playerEnabled = true">
+			<MkButton :small="true" inline :class="$style.actionButton" @click="playerEnabled = true">
 				<i class="ti ti-player-play" aria-hidden="true"></i><span :class="$style.actionLabel">{{ i18n.ts._mediaControls.play }}</span>
 			</MkButton>
-			<MkButton :small="true" inline :class="$style.actionButton" :title="i18n.ts.openInWindow" @click="openPlayer()">
+			<MkButton :small="true" inline :class="$style.actionButton" @click="openPlayer()">
 				<i class="ti ti-picture-in-picture" aria-hidden="true"></i><span :class="$style.actionLabel">{{ i18n.ts.playInWindow }}</span>
 			</MkButton>
 		</div>
@@ -212,36 +212,41 @@ onUnmounted(() => {
 }
 
 .link {
+	--previewTint: 7%;
+	--previewInk: color-mix(in srgb, var(--MI_THEME-accent) 55%, var(--MI_THEME-fg));
 	position: relative;
 	display: flex;
 	margin-block: var(--MI-urlPreviewMarginBlock, 4px);
 	padding: 0;
 	font-size: 14px;
 	line-height: 1.4;
-	border: var(--MI-dividerWidth) solid color-mix(in srgb, var(--MI_THEME-accent) 20%, var(--MI_THEME-divider)); // divider-exempt: accent-mixed card border
-	border-radius: calc(var(--MI-radius) * .82);
-	background:
-		linear-gradient(135deg, color-mix(in srgb, var(--MI_THEME-accent) 6%, var(--MI_THEME-panelHighlight)), var(--MI_THEME-panelHighlight) 58%),
-		var(--MI_THEME-panelHighlight);
+	border-radius: var(--MI-radius);
+	background: linear-gradient(110deg,
+		color-mix(in srgb, var(--MI_THEME-accent) 3%, var(--MI_THEME-panelHighlight)),
+		color-mix(in srgb, var(--MI_THEME-accent) var(--previewTint), var(--MI_THEME-panel)));
 	overflow: clip;
 	text-align: left;
 	isolation: isolate;
 
-	&::before {
-		content: '';
-		position: absolute;
-		inset: 13px auto 13px 0;
-		width: 3px;
-		border-radius: 0 999px 999px 0;
-		background: color-mix(in srgb, var(--MI_THEME-accent) 74%, var(--MI_THEME-divider)); // divider-exempt: accent bar
+	&:is(:hover, :focus-visible) {
+		--previewTint: 10%;
+		text-decoration: none;
+
+		.title {
+			color: var(--previewInk);
+			text-decoration: underline;
+			text-underline-offset: .15em;
+		}
 	}
 
-	&.compact {
-		> .thumbnail {
-			width: 104px;
-			min-height: 72px;
-		}
+	&:focus-visible {
+		outline: 2px solid var(--previewInk);
+		outline-offset: -3px;
+	}
 
+	&:active { --previewTint: 12%; }
+
+	&.compact {
 		> .body {
 			> .copy > .text {
 				-webkit-line-clamp: 1;
@@ -252,13 +257,11 @@ onUnmounted(() => {
 
 .thumbnail {
 	order: 1;
-	flex: none;
+	flex: 0 0 40%;
 	align-self: stretch;
 	position: relative;
-	width: 136px;
-	max-width: 30%;
+	min-width: 0;
 	min-height: 84px;
-	border-left: var(--MI-dividerWidth) solid color-mix(in srgb, var(--MI_THEME-accent) 14%, var(--MI_THEME-divider)); // divider-exempt: accent-mixed media divider
 	// 与帖子图片同样的斜纹底，透明或不铺满的图片也能看出图片区域。
 	background-color: var(--MI_THEME-bg);
 	background-size: 16px 16px;
@@ -291,15 +294,37 @@ html[data-color-scheme=light] .thumbnail {
 }
 
 .body {
+	position: relative;
+	isolation: isolate;
 	display: flex;
 	flex-direction: column;
-	gap: 5px;
+	gap: 6px;
 	flex: 1;
 	min-width: 0;
 	justify-content: center;
-	padding: 11px 14px 11px 18px;
+	padding: 12px 16px;
 	box-sizing: border-box;
 	overflow-wrap: anywhere;
+
+	&::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		pointer-events: none;
+		background-color: color-mix(in srgb, var(--MI_THEME-accent) 15%, transparent);
+		mask: url('../../assets/link-preview-pattern.svg') center / 100% 100% no-repeat;
+	}
+
+	&::after {
+		content: '';
+		position: absolute;
+		inset-block: 10px;
+		inset-inline-start: 3px;
+		border-inline-start: 3px solid color-mix(in srgb, var(--MI_THEME-accent) 72%, transparent);
+		border-radius: 2px;
+		pointer-events: none;
+	}
 }
 
 .copy {
@@ -342,7 +367,7 @@ html[data-color-scheme=light] .thumbnail {
 	gap: 7px;
 	min-width: 0;
 	margin: 0;
-	color: var(--MI_THEME-fgTransparentWeak);
+	color: var(--MI_THEME-fgTransparent);
 }
 
 .siteBadge {
@@ -352,14 +377,8 @@ html[data-color-scheme=light] .thumbnail {
 	width: 20px;
 	height: 20px;
 	box-sizing: border-box;
-	border: 1px solid color-mix(in srgb, var(--MI_THEME-accent) 22%, transparent);
-	border-radius: 7px;
-	color: var(--MI_THEME-accent);
-	background: linear-gradient(
-		145deg,
-		color-mix(in srgb, var(--MI_THEME-accent) 17%, var(--MI_THEME-panel)),
-		color-mix(in srgb, var(--MI_THEME-accent) 7%, var(--MI_THEME-panel))
-	);
+	border-radius: calc(var(--MI-radius) / 2);
+	color: var(--previewInk);
 
 	> i {
 		font-size: 14px;
@@ -387,7 +406,7 @@ html[data-color-scheme=light] .thumbnail {
 
 .externalIcon {
 	flex: none;
-	color: var(--MI_THEME-fgTransparentWeak);
+	color: var(--previewInk);
 	font-size: 14px;
 }
 
@@ -402,6 +421,7 @@ html[data-color-scheme=light] .thumbnail {
 	min-width: 0;
 	max-width: 100%;
 	white-space: nowrap;
+	border-radius: calc(var(--MI-radius) * .67);
 
 	i {
 		flex: none;
@@ -424,7 +444,7 @@ html[data-color-scheme=light] .thumbnail {
 	}
 
 	.body {
-		padding: 8px 10px 8px 12px;
+		padding: 10px 12px;
 	}
 
 	.text {

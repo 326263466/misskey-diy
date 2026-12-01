@@ -4,9 +4,8 @@
  */
 
 import { toUnicode } from 'punycode.js';
-import { computed, defineAsyncComponent, ref, unref, watch } from 'vue';
+import { defineAsyncComponent, ref, unref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
-import type { Ref } from 'vue';
 import { host, url } from '@@/js/config.js';
 import type { Router } from '@/router.js';
 import type { MenuItem, MenuSwitch } from '@/types/menu.js';
@@ -16,20 +15,20 @@ import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
-import { $i, iAmAdmin, iAmModerator } from '@/i.js';
+import { $i } from '@/i.js';
 import { antennasCache, userListsCache } from '@/cache.js';
 import { mainRouter } from '@/router.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { openShareDialog } from '@/utility/share-dialog.js';
-import { globalEvents } from '@/events.js';
 import { getUserBlockingState, updateUserBlocking } from '@/utility/user-blocking.js';
 import { getAbuseReportMenu } from '@/utility/abuse-report.js';
 import { editUserMemo } from '@/utility/user-memo.js';
 import { captureUserRemarkAccount, isUserRemarkAccountCurrent } from '@/composables/use-user-remark.js';
 
 type UserMenuOptions = {
+	context?: 'profile' | 'popup';
 	profileRemark?: {
 		name: string | null;
 		busy: boolean;
@@ -48,13 +47,11 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 	const privateAccount = captureUserRemarkAccount();
 	let closed = false;
 	let switchRevision = 0;
-	let moderationNoteDraft: string | null = null;
 	type SwitchState = { item: MenuSwitch; sync: (value: boolean, revision: number) => void; confirmed: () => boolean };
 	const listSwitches = new Map<string, SwitchState>();
-	const roleSwitches = new Map<string, SwitchState & { editable: Ref<boolean> }>();
 
 	// 同一菜单重新展开子菜单时复用状态，避免在途请求被另一个开关绕过。
-	function createSwitch(text: string, initial: boolean, update: (value: boolean) => Promise<boolean>, editable = ref(true)): SwitchState {
+	function createSwitch(text: string, initial: boolean, update: (value: boolean) => Promise<boolean>): SwitchState {
 		const checked = ref(initial);
 		const pending = ref(false);
 		let confirmed = initial;
@@ -68,7 +65,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		};
 		cleanups.push(watch(checked, async value => {
 			if (restoring) return;
-			if (closed || !editable.value || pending.value) {
+			if (closed || pending.value) {
 				restore(pending.value ? requested : confirmed);
 				return;
 			}
@@ -87,7 +84,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 			}
 		}, { flush: 'sync' }));
 		return {
-			item: { type: 'switch', text, ref: checked, disabled: computed(() => pending.value || !editable.value) },
+			item: { type: 'switch', text, ref: checked, disabled: pending },
 			confirmed: () => confirmed,
 			sync: (value, revision) => {
 				if (pending.value || lastWrite > revision) return;
@@ -225,53 +222,9 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 	}
 
 	const menuItems: MenuItem[] = [];
+	const moreItems: MenuItem[] = [];
 
-	if (iAmModerator) {
-		menuItems.push({
-			icon: 'ti ti-user-exclamation',
-			text: i18n.ts.moderation,
-			action: () => {
-				router.push('/admin/user/:userId', {
-					params: {
-						userId: user.id,
-					},
-				});
-			},
-		}, {
-			icon: 'ti ti-note',
-			text: user.moderationNote ? i18n.ts.moderationNote : i18n.ts.addModerationNote,
-			action: async () => {
-				const { canceled, result } = await os.form(i18n.ts.moderationNote, {
-					text: {
-						type: 'string',
-						multiline: true,
-						label: i18n.ts.moderationNote,
-						description: i18n.ts.moderationNoteDescription,
-						default: moderationNoteDraft ?? user.moderationNote ?? '',
-					},
-				});
-				if (canceled) {
-					moderationNoteDraft = null;
-					return;
-				}
-				const text = result.text ?? '';
-				if (text === (user.moderationNote ?? '')) {
-					moderationNoteDraft = null;
-					return;
-				}
-				moderationNoteDraft = text;
-				try {
-					await os.apiWithDialog('admin/update-user-note', { userId: user.id, text }, token);
-					user.moderationNote = text;
-					moderationNoteDraft = null;
-				} catch {
-					// apiWithDialog 已提示错误，保留草稿供下次编辑。
-				}
-			},
-		}, { type: 'divider' });
-	}
-
-	menuItems.push({
+	moreItems.push({
 		icon: 'ti ti-at',
 		text: i18n.ts.copyUsername,
 		action: () => {
@@ -279,7 +232,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		},
 	});
 
-	menuItems.push({
+	moreItems.push({
 		icon: 'ti ti-link',
 		text: i18n.ts.copyProfileUrl,
 		action: () => {
@@ -287,16 +240,18 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 			copyToClipboard(`${url}/${canonical}`);
 		},
 	});
-	menuItems.push({
-		icon: 'ti ti-share',
-		text: i18n.ts.share,
-		action: () => {
-			const canonical = user.host === null ? `@${user.username}` : `@${user.username}@${toUnicode(user.host)}`;
-			openShareDialog({ title: user.name ?? user.username, url: `${url}/${canonical}` });
-		},
-	});
+	if (options.context === 'profile') {
+		menuItems.push({
+			icon: navigationIcons.share,
+			text: i18n.ts.share,
+			action: () => {
+				const canonical = user.host === null ? `@${user.username}` : `@${user.username}@${toUnicode(user.host)}`;
+				openShareDialog({ title: user.name ?? user.username, url: `${url}/${canonical}` });
+			},
+		});
+	}
 
-	menuItems.push({
+	moreItems.push({
 		icon: 'ti ti-rss',
 		text: i18n.ts.copyRSS,
 		action: () => {
@@ -324,7 +279,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 			},
 		});
 	} else {
-		menuItems.push({
+		moreItems.push({
 			icon: 'ti ti-code',
 			text: i18n.ts.embed,
 			type: 'parent',
@@ -350,7 +305,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 	if ($i) {
 		menuItems.push({ type: 'divider' });
 		const remark = options.profileRemark;
-		if (remark && isUserRemarkAccountCurrent(privateAccount)) {
+		if (options.context === 'profile' && remark && isUserRemarkAccountCurrent(privateAccount)) {
 			const text = remark.failed ? i18n.ts._userIdentity.retryRemarkName
 				: remark.name ? i18n.ts._userIdentity.editRemarkName : i18n.ts._userIdentity.addRemarkName;
 			menuItems.push(remark.busy ? { type: 'label', text } : {
@@ -362,11 +317,14 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 				},
 			});
 		}
+		if (options.context === 'profile') {
+			moreItems.push({ type: 'divider' }, {
+				icon: 'ti ti-pencil',
+				text: i18n.ts.editMemo,
+				action: editMemo,
+			});
+		}
 		menuItems.push({
-			icon: 'ti ti-pencil',
-			text: i18n.ts.editMemo,
-			action: editMemo,
-		}, {
 			type: 'parent',
 			icon: 'ti ti-users-group',
 			text: i18n.ts.addToList,
@@ -436,73 +394,6 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 	}
 
 	if ($i && meId !== user.id) {
-		if (iAmModerator) {
-			menuItems.push({
-				type: 'parent',
-				icon: 'ti ti-badges',
-				text: i18n.ts.roles,
-				children: async () => {
-					// 每次展开都读取最新的角色和对方当前的分配，结果因查看者和对象而异。
-					const revision = switchRevision;
-					const [roles, target] = await Promise.all([
-						misskeyApi('admin/roles/list', { limit: 100 }, token),
-						misskeyApi('admin/show-user', { userId: user.id }, token),
-					]);
-					if (closed) return [];
-					const assignedRoleIds = new Set(target.roles.map(role => role.id));
-
-					return roles.filter(r => r.target === 'manual').map(r => {
-						const editable = ref(Boolean(iAmAdmin || r.canEditMembersByModerator));
-						const existing = roleSwitches.get(r.id);
-						if (existing) {
-							existing.editable.value = editable.value;
-							existing.item.text = r.name;
-							existing.item.caption = editable.value ? undefined : i18n.ts._role.adminOnlyMembers;
-							existing.sync(assignedRoleIds.has(r.id), revision);
-							return existing.item;
-						}
-						const state = createSwitch(r.name, assignedRoleIds.has(r.id), async value => {
-							if (!value) {
-								await os.apiWithDialog('admin/roles/unassign', { roleId: r.id, userId: user.id }, token);
-								globalEvents.emit('userRolesUpdated', user.id);
-								return true;
-							}
-							const { canceled, result: period } = await os.select({
-								title: i18n.ts.period + ': ' + r.name,
-								items: [{
-									value: 'indefinitely', label: i18n.ts.indefinitely,
-								}, {
-									value: 'oneHour', label: i18n.ts.oneHour,
-								}, {
-									value: 'oneDay', label: i18n.ts.oneDay,
-								}, {
-									value: 'oneWeek', label: i18n.ts.oneWeek,
-								}, {
-									value: 'oneMonth', label: i18n.ts.oneMonth,
-								}],
-								default: 'indefinitely',
-							});
-							if (canceled || closed || !editable.value) return false;
-
-							const expiresAt = period === 'indefinitely' ? null
-								: period === 'oneHour' ? Date.now() + (1000 * 60 * 60)
-								: period === 'oneDay' ? Date.now() + (1000 * 60 * 60 * 24)
-								: period === 'oneWeek' ? Date.now() + (1000 * 60 * 60 * 24 * 7)
-								: period === 'oneMonth' ? Date.now() + (1000 * 60 * 60 * 24 * 30)
-								: null;
-
-							await os.apiWithDialog('admin/roles/assign', { roleId: r.id, userId: user.id, expiresAt }, token);
-							globalEvents.emit('userRolesUpdated', user.id);
-							return true;
-						}, editable);
-						state.item.caption = editable.value ? undefined : i18n.ts._role.adminOnlyMembers;
-						roleSwitches.set(r.id, { ...state, editable });
-						return state.item;
-					});
-				},
-			});
-		}
-
 		// フォローしたとしても user.isFollowing はリアルタイム更新されないので不便なため
 		//if (user.isFollowing) {
 		const withReplies = createSwitch(i18n.ts.showRepliesToOthersInTimeline, user.withReplies ?? false, async value => {
@@ -528,10 +419,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		menuItems.push({ type: 'divider' }, {
 			icon: 'ti ti-pencil-heart',
 			text: i18n.ts.createUserSpecifiedNote,
-			action: () => {
-				const canonical = user.host === null ? `@${user.username}` : `@${user.username}@${user.host}`;
-				os.post({ specified: user, initialText: `${canonical} ` });
-			},
+			action: () => os.post({ specified: user }),
 		});
 
 		if ($i.policies.chatAvailability === 'available' && user.canChat && user.host == null) {
@@ -606,6 +494,13 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 			},
 		})));
 	}
+
+	menuItems.push({ type: 'divider' }, {
+		type: 'parent',
+		icon: 'ti ti-dots',
+		text: i18n.ts.more,
+		children: moreItems,
+	});
 
 	return {
 		menu: menuItems,

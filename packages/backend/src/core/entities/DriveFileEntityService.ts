@@ -29,6 +29,11 @@ type PackOptions = {
 	withUser?: boolean,
 };
 
+type PackHints = {
+	packedUser?: Packed<'UserLite'>;
+	packedFolder?: Packed<'DriveFolder'>;
+};
+
 @Injectable()
 export class DriveFileEntityService {
 	constructor(
@@ -192,53 +197,25 @@ export class DriveFileEntityService {
 		src: MiDriveFile['id'] | MiDriveFile,
 		options?: PackOptions,
 	): Promise<Packed<'DriveFile'>> {
-		const opts = Object.assign({
-			detail: false,
-			self: false,
-		}, options);
-
+		const opts = { ...options };
 		const file = typeof src === 'object' ? src : await this.driveFilesRepository.findOneByOrFail({ id: src });
-
-		return await awaitAll<Packed<'DriveFile'>>({
-			id: file.id,
-			createdAt: this.idService.parse(file.id).date.toISOString(),
-			name: file.name,
-			type: file.type,
-			md5: file.md5,
-			size: file.size,
-			isSensitive: file.isSensitive,
-			blurhash: file.blurhash,
-			properties: opts.self ? file.properties : this.getPublicProperties(file),
-			url: opts.self ? file.url : this.getPublicUrl(file),
-			thumbnailUrl: this.getThumbnailUrl(file),
-			comment: file.comment,
-			folderId: file.folderId,
-			folder: opts.detail && file.folderId ? this.driveFolderEntityService.pack(file.folderId, {
-				detail: true,
-			}) : null,
-			userId: opts.withUser ? file.userId : null,
-			user: (opts.withUser && file.userId) ? this.userEntityService.pack(file.userId) : null,
-		});
+		return this.packFile(file, opts, opts.withUser ? file.userId : null);
 	}
 
 	@bindThis
 	public async packNullable(
 		src: MiDriveFile['id'] | MiDriveFile,
 		options?: PackOptions,
-		hint?: {
-			packedUser?: Packed<'UserLite'>
-			packedFolder?: Packed<'DriveFolder'>
-		},
+		hint?: PackHints,
 	): Promise<Packed<'DriveFile'> | null> {
-		const opts = Object.assign({
-			detail: false,
-			self: false,
-		}, options);
-
+		const opts = { ...options };
 		const file = typeof src === 'object' ? src : await this.driveFilesRepository.findOneBy({ id: src });
 		if (file == null) return null;
+		return this.packFile(file, opts, file.userId, hint);
+	}
 
-		return await awaitAll<Packed<'DriveFile'>>({
+	private packFile(file: MiDriveFile, opts: PackOptions, userId: MiDriveFile['userId'], hint?: PackHints): Promise<Packed<'DriveFile'>> {
+		return awaitAll<Packed<'DriveFile'>>({
 			id: file.id,
 			createdAt: this.idService.parse(file.id).date.toISOString(),
 			name: file.name,
@@ -255,7 +232,7 @@ export class DriveFileEntityService {
 			folder: opts.detail && file.folderId ? (hint?.packedFolder ?? this.driveFolderEntityService.pack(file.folderId, {
 				detail: true,
 			})) : null,
-			userId: file.userId,
+			userId,
 			user: (opts.withUser && file.userId) ? hint?.packedUser ?? this.userEntityService.pack(file.userId) : null,
 		});
 	}

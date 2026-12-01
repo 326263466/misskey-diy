@@ -64,6 +64,7 @@ export function locateMkSwitch(page: Page, testId: string): Locator {
 }
 
 export async function visitHome(page: Page, baseUrl: string): Promise<void> {
+	await page.addInitScript(() => localStorage.setItem('lang', 'en-US'));
 	await page.goto(`${baseUrl}/`);
 	await page.locator('button').first().waitFor({ state: 'visible', timeout: 30_000 });
 }
@@ -76,21 +77,19 @@ export async function waitApiResponse(page: Page, path: string, timeout = 30_000
 
 export async function signIn(page: Page, baseUrl: string, username: string, password: string): Promise<void> {
 	await visitHome(page, baseUrl);
-	await page.getByTestId('signin').click();
-	await page.getByTestId('signin-page-input').waitFor({ state: 'visible', timeout: 10_000 });
-	await locateMkInput(page, 'signin-username').fill(username);
-	await page.keyboard.press('Enter');
-	await page.getByTestId('signin-page-password').waitFor({ state: 'visible', timeout: 10_000 });
-	await locateMkInput(page, 'signin-password').fill(password);
+	await page.getByRole('button', { name: /^sign in$/i }).first().click();
+	const usernameInput = locateMkInput(page, 'signin-username');
+	await usernameInput.fill(username);
+	await usernameInput.press('Enter');
+	const passwordInput = locateMkInput(page, 'signin-password');
+	await passwordInput.fill(password);
 	const signinResponse = waitApiResponse(page, '/api/signin-flow');
-	await page.keyboard.press('Enter');
+	await passwordInput.press('Enter');
 	await signinResponse;
 }
 
 export async function acceptSignupRules(page: Page): Promise<void> {
-	await page.getByTestId('signup-rules-continue').waitFor({ state: 'visible' });
-	await locateMkSwitch(page, 'signup-rules-notes-agree').click();
-	await page.getByTestId('signup-rules-continue').click();
+	await page.getByTestId('signup-consent').check();
 }
 
 export async function signupThroughUi(
@@ -101,13 +100,13 @@ export async function signupThroughUi(
 		invitationCode?: string;
 	},
 ): Promise<void> {
-	await page.getByTestId('signup').click();
-	await acceptSignupRules(page);
+	await page.getByRole('button', { name: /^sign up$/i }).first().click();
 
 	await locateMkInput(page, 'signup-username').fill(options.username);
 	await locateMkInput(page, 'signup-password').fill(options.password);
 	await locateMkInput(page, 'signup-password-retype').fill(options.password);
 	await locateMkInput(page, 'signup-invitation-code').fill(options.invitationCode ?? DEFAULT_INVITATION_CODE);
+	await acceptSignupRules(page);
 
 	const signupResponse = waitApiResponse(page, '/api/signup');
 	await page.getByTestId('signup-submit').click();
@@ -127,10 +126,9 @@ export async function closeUserSetupDialogIfVisible(page: Page): Promise<void> {
 }
 
 export async function postNote(page: Page, noteText: string, timeout = 15_000): Promise<void> {
-	await page.getByTestId('open-publish-menu').waitFor({ state: 'visible' });
-	await page.getByTestId('open-publish-menu').click();
-	await page.getByRole('menu').getByRole('menuitem', { name: 'Post', exact: true }).click();
-	await page.getByTestId('post-form-text').fill(noteText);
-	await page.getByTestId('post-form-submit').click();
+	await page.goto('/timeline?tab=latest');
+	const composer = page.getByTestId('timeline-composer');
+	await composer.getByTestId('post-form-text').fill(noteText);
+	await composer.getByTestId('post-form-submit').click();
 	await page.getByText(noteText).waitFor({ timeout });
 }

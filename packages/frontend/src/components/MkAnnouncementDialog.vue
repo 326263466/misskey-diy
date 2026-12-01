@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:wait="reading"
 				:aria-busy="reading"
 				@click="ok"
-			>{{ hasReachedBottom ? i18n.ts.close : i18n.ts.scrollToClose }}</MkButton>
+			>{{ hasReachedBottom ? i18n.ts._announcement.markRead : i18n.ts.scrollToClose }}</MkButton>
 		</div>
 	</div>
 </MkModal>
@@ -68,6 +68,8 @@ async function ok() {
 				type: 'question',
 				title: i18n.ts._announcement.readConfirmTitle,
 				text: i18n.tsx._announcement.readConfirmText({ title: props.announcement.title }),
+				okText: i18n.ts._announcement.markRead,
+				cancelText: i18n.ts.cancel,
 			});
 			if (confirm.canceled) return;
 		}
@@ -80,7 +82,6 @@ async function ok() {
 		}
 		closingAfterRead = true;
 		modal.value?.close();
-		os.toast(i18n.ts.messageRead, 'success');
 	} catch (error) {
 		if (!isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
 	} finally {

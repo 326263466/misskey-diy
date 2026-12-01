@@ -6,19 +6,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModalWindow
 	ref="dialogEl"
+	admin
 	:closeOnBackdrop="false"
 	:width="400"
 	:height="490"
 	autoHeight
-	:withOkButton="false"
-	:okButtonDisabled="false"
+	closeButtonRight
+	:withCloseButton="!saving"
+	role="dialog"
+	aria-modal="true"
+	:aria-label="mode === 'create' ? i18n.ts._abuseReport._notificationRecipient.createRecipient : i18n.ts._abuseReport._notificationRecipient.modifyRecipient"
 	@close="onCancelClicked"
 	@closed="emit('closed')"
 >
 	<template #header>
 		{{ mode === 'create' ? i18n.ts._abuseReport._notificationRecipient.createRecipient : i18n.ts._abuseReport._notificationRecipient.modifyRecipient }}
 	</template>
-	<div v-if="loading === 0" style="display: flex; flex-direction: column;">
+	<div v-if="loading === 0" :inert="saving" style="display: flex; flex-direction: column;">
 		<div class="_spacer _spacerCard" style="flex-grow: 1;">
 			<div :class="$style.root" class="_gaps_m">
 				<MkInput v-model="title">
@@ -38,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkSelect v-model="systemWebhookId" :items="systemWebhookIdDef" style="flex: 1">
 							<template #label>{{ i18n.ts._abuseReport._notificationRecipient.notifiedWebhook }}</template>
 						</MkSelect>
-						<MkButton rounded :class="$style.systemWebhookEditButton" @click="onEditSystemWebhookClicked">
+						<MkButton rounded :aria-label="systemWebhookId === null ? i18n.ts._webhookSettings.createWebhook : i18n.ts._webhookSettings.modifyWebhook" :class="$style.systemWebhookEditButton" @click="onEditSystemWebhookClicked">
 							<span v-if="systemWebhookId === null" class="ti ti-plus" style="line-height: normal"></span>
 							<span v-else class="ti ti-settings" style="line-height: normal"></span>
 						</MkButton>
@@ -53,14 +57,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 
-		<div :class="$style.footer" class="_buttonsCenter">
-			<MkButton primary rounded :disabled="disableSubmitButton" @click="onSubmitClicked"><i class="ti ti-check"></i> {{ i18n.ts.ok }}</MkButton>
-			<MkButton rounded @click="onCancelClicked"><i class="ti ti-x"></i> {{ i18n.ts.cancel }}</MkButton>
-		</div>
 	</div>
 	<div v-else>
 		<MkLoading/>
 	</div>
+	<template #footer>
+		<MkAdminDialogFooter :busy="saving" :disabled="loading > 0 || disableSubmitButton" :submitLabel="mode === 'create' ? i18n.ts.create : i18n.ts.save" @cancel="onCancelClicked" @save="onSubmitClicked"/>
+	</template>
 </MkModalWindow>
 </template>
 
@@ -69,6 +72,7 @@ import { computed, onMounted, ref, useTemplateRef, toRefs } from 'vue';
 import { entities } from 'misskey-js';
 import type { MkSystemWebhookResult } from '@/components/MkSystemWebhookEditor.impl.js';
 import MkButton from '@/components/MkButton.vue';
+import MkAdminDialogFooter from '@/components/MkAdminDialogFooter.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import { i18n } from '@/i18n.js';
 import MkInput from '@/components/MkInput.vue';
@@ -96,6 +100,7 @@ const { mode, id } = toRefs(props);
 const dialogEl = useTemplateRef('dialogEl');
 
 const loading = ref<number>(0);
+const saving = ref(false);
 
 const title = ref<string>('');
 const {
@@ -158,7 +163,9 @@ const disableSubmitButton = computed(() => {
 });
 
 async function onSubmitClicked() {
-	await loadingScope(async () => {
+	if (saving.value || loading.value || disableSubmitButton.value) return;
+	saving.value = true;
+	try {
 		const _userId = (method.value === 'email') ? userId.value : null;
 		const _systemWebhookId = (method.value === 'webhook') ? systemWebhookId.value : null;
 		const params = {
@@ -189,14 +196,15 @@ async function onSubmitClicked() {
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		} catch (ex: any) {
 			const msg = ex.message ?? i18n.ts.internalServerErrorDescription;
-			await os.alert({ type: 'error', title: i18n.ts.error, text: msg });
-			dialogEl.value?.close();
-			emit('canceled');
+			await os.alert({ admin: true, type: 'error', title: i18n.ts.error, text: msg });
 		}
-	});
+	} finally {
+		saving.value = false;
+	}
 }
 
 function onCancelClicked() {
+	if (saving.value) return;
 	dialogEl.value?.close();
 	emit('canceled');
 }
@@ -281,7 +289,7 @@ onMounted(async () => {
 				// eslint-disable-next-line
 			} catch (ex: any) {
 				const msg = ex.message ?? i18n.ts.internalServerErrorDescription;
-				await os.alert({ type: 'error', title: i18n.ts.error, text: msg });
+				await os.alert({ admin: true, type: 'error', title: i18n.ts.error, text: msg });
 				dialogEl.value?.close();
 				emit('canceled');
 			}
@@ -300,18 +308,6 @@ onMounted(async () => {
 	flex-direction: column;
 	justify-content: flex-start;
 	align-items: stretch;
-}
-
-.footer {
-	position: sticky;
-	z-index: 10000;
-	bottom: 0;
-	left: 0;
-	padding: var(--MI-cardPadding, 18px);
-	border-top: var(--MI-divider);
-	background: var(--MI_THEME-panel);
-	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
-	backdrop-filter: var(--MI-blur, blur(15px));
 }
 
 .systemWebhook {

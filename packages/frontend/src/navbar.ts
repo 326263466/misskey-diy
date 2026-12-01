@@ -16,8 +16,8 @@ import { i18n } from '@/i18n.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { navigationIcons } from '@/navigation-icons.js';
 
-// 顶部只放内容板块；公告属于站方消息，登录后归入通知中心。
-export const primaryNavItems: readonly string[] = ['channels', 'play', 'shop'];
+// 顶部只放内容板块。
+export const primaryNavItems: readonly string[] = ['play', 'shop'];
 
 // 已在个人中心、通知中心、头像菜单、关于菜单或设置页提供，“更多”中不再重复。
 // 刷新属于浏览器操作，不作为功能入口。
@@ -65,12 +65,6 @@ export const navbarItemDef = reactive<{
 		show: computed(() => $i != null),
 		indicated: computed(() => $i != null && $i.hasPendingReceivedFollowRequest),
 		to: '/my/notifications/follow-requests',
-	},
-	announcements: {
-		title: i18n.ts.announcements,
-		icon: navigationIcons.announcements,
-		indicated: computed(() => $i != null && $i.hasUnreadAnnouncement),
-		to: $i != null ? '/my/notifications/announcements' : '/announcements',
 	},
 	search: {
 		title: i18n.ts.search,
@@ -144,7 +138,6 @@ export const navbarItemDef = reactive<{
 	checkin: {
 		title: i18n.ts._checkin.dailyCheckin,
 		icon: 'ti ti-calendar-check',
-		show: computed(() => $i != null),
 		to: '/checkin',
 	},
 	communityRanking: {
@@ -162,7 +155,6 @@ export const navbarItemDef = reactive<{
 	shop: {
 		title: i18n.ts._marketplace.title,
 		icon: 'ti ti-shopping-cart',
-		show: computed(() => $i != null),
 		to: '/shop',
 	},
 	achievements: {

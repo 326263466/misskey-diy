@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader contentCard :actions="headerActions">
 	<div class="_pageBody">
 		<div v-if="list" class="_gaps">
 			<MkFolder :class="$style.section" :withSpacer="false">
@@ -47,6 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</MkFolder>
 		</div>
+		<MkError v-else-if="error" page @retry="fetchList"/>
 	</div>
 </PageWithHeader>
 </template>
@@ -58,7 +59,7 @@ import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
-import { definePage } from '@/page.js';
+import { definePage, usePageResourceError } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { userPage } from '@@/js/user.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
@@ -81,6 +82,8 @@ const props = defineProps<{
 }>();
 
 const list = ref<Misskey.entities.UserList | null>(null);
+const error = ref<unknown>(null);
+usePageResourceError(error, 'NO_SUCH_LIST');
 const isPublic = ref(false);
 const name = ref('');
 const settingsPending = ref(false);
@@ -103,6 +106,7 @@ function fetchList() {
 	const request = ++listRequest;
 	const listId = props.listId;
 	list.value = null;
+	error.value = null;
 	misskeyApi('users/lists/show', {
 		listId,
 	}).then(_list => {
@@ -110,8 +114,8 @@ function fetchList() {
 		list.value = _list;
 		name.value = list.value.name;
 		isPublic.value = list.value.isPublic;
-	}, error => {
-		if (request === listRequest && !isAccountSessionErrorHandled(error)) os.toast(i18n.ts.somethingHappened, 'error');
+	}, cause => {
+		if (request === listRequest) error.value = cause;
 	});
 }
 
@@ -126,7 +130,6 @@ function addUser() {
 			if (list.value?.id === listId && !list.value.userIds?.includes(user.id)) {
 				list.value.userIds?.push(user.id);
 			}
-			os.toast(i18n.ts.added, 'success');
 			membershipsPaginator.reload();
 			userListsCache.delete();
 		}, () => {}); // 失败提示由 apiWithDialog 处理
@@ -153,7 +156,6 @@ async function removeUser(item: Misskey.entities.UsersListsGetMembershipsRespons
 					const index = list.value.userIds?.indexOf(item.userId) ?? -1;
 					if (index !== -1) list.value.userIds?.splice(index, 1);
 				}
-				os.toast(i18n.ts.removed, 'success');
 				void membershipsPaginator.reload();
 				userListsCache.delete();
 			}, () => {}).finally(() => { membershipUpdates.value.delete(key); });
@@ -231,7 +233,6 @@ async function deleteList() {
 		await os.apiWithDialog('users/lists/delete', { listId: target.id });
 		userListsCache.delete();
 		if (list.value?.id !== target.id || !pageActive.value || !componentActive.value) return;
-		os.toast(i18n.ts.deleteSucceeded, 'success');
 		router.push('/my/lists');
 	} catch {
 		// apiWithDialog 已提示错误。
@@ -250,7 +251,6 @@ async function updateSettings() {
 		if (list.value?.id !== options.listId) return;
 		list.value.name = options.name;
 		list.value.isPublic = options.isPublic;
-		if (pageActive.value && componentActive.value) os.toast(i18n.ts.saved, 'success');
 	} catch {
 		// apiWithDialog 已提示错误，保留设置草稿。
 	} finally {
@@ -272,10 +272,9 @@ const headerActions = computed(() => list.value ? [{
 	},
 }] : []);
 
-const headerTabs = computed(() => []);
-
 definePage(() => ({
 	title: list.value ? list.value.name : i18n.ts.lists,
+	documentTitle: list.value?.name ?? null,
 	icon: 'ti ti-users-group',
 }));
 </script>

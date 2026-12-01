@@ -4,13 +4,17 @@
  */
 
 import { formatPageTitle } from 'i18n/const';
+import type { getPageTitleAudience } from 'i18n/const';
 import { defaultDescription } from '@/server/web/views/_.js';
 import { Splash } from '@/server/web/views/_splash.js';
+import { resolveAppleTouchIcon, resolveBrandIcon } from '@/server/web/branding.js';
 import type { CommonProps } from '@/server/web/views/_.js';
 import type { PropsWithChildren, Children } from '@kitajs/html';
 
 export function Layout(props: PropsWithChildren<CommonProps<{
 	title?: string;
+	notFound?: boolean;
+	memberTitle?: { title: string; pageTitle?: string; audience?: ReturnType<typeof getPageTitleAudience> };
 	noindex?: boolean;
 	desc?: string;
 	img?: string;
@@ -33,7 +37,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 	return (
 		<>
 			{'<!DOCTYPE html>'}
-			<html lang="zh-CN">
+			<html lang={props.lang} data-page-language={props.lang}>
 				<head>
 					<meta charset="UTF-8" />
 					<meta name="application-name" content={props.instanceName} />
@@ -44,8 +48,8 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 					<meta property="instance_url" content={props.instanceUrl} />
 					<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 					<meta name="format-detection" content="telephone=no,date=no,address=no,email=no,url=no" />
-					<link rel="icon" href={props.icon || '/favicon.ico'} />
-					<link rel="apple-touch-icon" href={props.appleTouchIcon || '/apple-touch-icon.png'} />
+					<link rel="icon" href={resolveBrandIcon(props.icon)} />
+					<link rel="apple-touch-icon" href={resolveAppleTouchIcon(props.appleTouchIcon, props.icon)} />
 					<link rel="manifest" href="/manifest.json" />
 					<link rel="search" type="application/opensearchdescription+xml" title={props.instanceName} href={`${props.config.url}/opensearch.xml`} />
 					{props.serverErrorImageUrl != null ? <link rel="prefetch" as="image" href={props.serverErrorImageUrl} /> : null}
@@ -58,7 +62,25 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 						<link rel="stylesheet" href={`/vite/${href}`} />
 					))}
 
-					<title safe>{formatPageTitle(props.title, props.instanceName)}</title>
+					<title safe data-page-title={props.notFound ? '404' : props.title ?? ''} data-member-title={props.memberTitle?.title} data-member-page-title={props.memberTitle?.pageTitle} data-audience={props.memberTitle?.audience}>{props.notFound ? '404' : formatPageTitle(props.title, props.instanceName)}</title>
+					{props.memberTitle ? <script>{`
+						try {
+							const account = JSON.parse(localStorage.getItem('account'));
+							if (account) {
+								const title = document.querySelector('title');
+								const audience = title.dataset.audience;
+								const show = audience === 'moderator' ? account.isAdmin || account.isModerator
+									: audience === 'admin' ? account.isAdmin
+									: audience === 'emojis' ? account.isAdmin || account.policies?.canManageCustomEmojis
+									: audience === 'decorations' ? account.isAdmin || account.policies?.canManageAvatarDecorations
+									: audience === 'chat' ? account.policies?.chatAvailability !== 'unavailable' : true;
+								const adminPage = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
+								const allowed = show && (!adminPage || account.isAdmin || account.isModerator);
+								title.textContent = allowed ? title.dataset.memberTitle : '404';
+								title.dataset.pageTitle = allowed ? title.dataset.memberPageTitle || '' : '404';
+							}
+						} catch {}
+					`}</script> : null}
 
 					{props.noindex ? <meta name="robots" content="noindex" /> : null}
 
@@ -95,7 +117,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 							Please turn on your JavaScript
 						</p>
 					</noscript>
-					<Splash icon={props.icon} />
+					<template id="splash-template"><Splash icon={props.icon} /></template>
 					{props.children}
 				</body>
 			</html>

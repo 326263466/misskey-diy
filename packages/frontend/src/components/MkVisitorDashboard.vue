@@ -4,236 +4,165 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="instance" :class="$style.root">
-	<div :class="[$style.main, $style.panel]">
-		<div :class="$style.mainFg">
-			<div :class="$style.mainHeader">
-				<img :src="instance.iconUrl || '/favicon.ico'" alt="" :class="$style.mainIcon"/>
-				<h1 :class="$style.mainTitle">
-					<MkA to="/">{{ instanceName }}</MkA>
-				</h1>
-			</div>
-			<div :class="$style.mainAbout">
-				<div v-html="instance.description || i18n.ts.headlineMisskey"></div>
-			</div>
-			<div v-if="instance.disableRegistration" :class="$style.mainWarn" class="_gaps_s">
-				<MkInfo v-if="instance.disableRegistration" warn>{{ i18n.ts.invitationRequiredToRegister }}</MkInfo>
-			</div>
-			<div :class="$style.mainActions">
-				<MkButton :class="$style.mainAction" full rounded gradate large data-testid="signup" @click="signup()">{{ i18n.ts.joinThisServer }}</MkButton>
-				<MkButton :class="[$style.mainAction, $style.mainActionSub]" full rounded large data-testid="signin" @click="signin()">{{ i18n.ts.login }}</MkButton>
-			</div>
+<section :class="[$style.root, { [$style.fullPage]: fullPage }]" data-testid="welcome-entry">
+	<div :class="$style.brand">
+		<img v-if="instanceWordmarkUrl" :class="$style.wordmark" :src="instanceWordmarkUrl" :alt="instance.name ?? instanceName" loading="eager" fetchpriority="high" data-image-fade="off"/>
+		<template v-else>
+			<img :class="$style.icon" :src="instanceIconUrl" width="48" height="48" alt="" loading="eager" fetchpriority="high" data-image-fade="off"/>
+			<span :class="$style.name">{{ instance.name ?? instanceName }}</span>
+		</template>
+	</div>
+	<div :class="$style.contents">
+		<div :class="$style.entrance" aria-hidden="true"><i class="ti ti-door-enter"></i></div>
+		<h1 :class="$style.title">{{ instance.loginRequired ? i18n.ts._authPage.siteLoginRequired : i18n.ts._authPage.tagline }}</h1>
+		<p :class="$style.description">{{ i18n.ts._authPage.welcomeDescription }}</p>
+		<div :class="$style.actions">
+			<button type="button" class="_button" :class="$style.signin" data-testid="welcome-signin" @click="openAuthentication('signin')">{{ i18n.ts._authPage.signinAction }}</button>
+			<button type="button" class="_button" :class="$style.signup" data-testid="welcome-signup" @click="openAuthentication('signup')">{{ i18n.ts._authPage.signupTab }}</button>
 		</div>
 	</div>
-	<div v-if="!instance.loginRequired && stats && instance.clientOptions.showActivitiesForVisitor !== false" :class="$style.stats">
-		<div :class="[$style.statsItem, $style.panel]">
-			<div :class="$style.statsItemLabel">{{ i18n.ts.users }}</div>
-			<div :class="$style.statsItemCount"><MkNumber :value="stats.originalUsersCount"/></div>
-		</div>
-		<div :class="[$style.statsItem, $style.panel]">
-			<div :class="$style.statsItemLabel">{{ i18n.ts.notes }}</div>
-			<div :class="$style.statsItemCount"><MkNumber :value="stats.originalNotesCount"/></div>
-		</div>
-	</div>
-	<div v-if="!instance.loginRequired && instance.policies.ltlAvailable && instance.clientOptions.showTimelineForVisitor !== false" :class="[$style.tl, $style.panel]">
-		<div :class="$style.tlHeader">{{ i18n.ts.letsLookAtTimeline }}</div>
-		<div :class="$style.tlBody">
-			<MkStreamingNotesTimeline src="local"/>
-		</div>
-	</div>
-	<div v-if="!instance.loginRequired && instance.clientOptions.showActivitiesForVisitor !== false" :class="$style.panel">
-		<XActiveUsersChart/>
-	</div>
-</div>
+	<slot name="footer"></slot>
+</section>
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, ref } from 'vue';
-import * as Misskey from 'misskey-js';
 import { instanceName } from '@@/js/config.js';
-
-import MkButton from '@/components/MkButton.vue';
-import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
-import MkInfo from '@/components/MkInfo.vue';
-import * as os from '@/os.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
-import MkNumber from '@/components/MkNumber.vue';
+import { instanceIconUrl, instanceWordmarkUrl } from '@/utility/instance-branding.js';
+import { openAuthentication } from '@/utility/authentication-dialog.js';
 
-const XActiveUsersChart = defineAsyncComponent(() => import('@/components/MkVisitorDashboard.ActiveUsersChart.vue'));
-
-const stats = ref<Misskey.entities.StatsResponse | null>(null);
-
-if (!instance.loginRequired && instance.clientOptions.showActivitiesForVisitor !== false) {
-	misskeyApi('stats', {}).then((res) => {
-		stats.value = res;
-	});
-}
-
-async function signin() {
-	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkSigninDialog.vue').then((x) => x.default), {
-		autoSet: true,
-	}, {
-		closed: () => dispose(),
-	});
-}
-
-async function signup() {
-	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkSignupDialog.vue').then((x) => x.default), {
-		autoSet: true,
-	}, {
-		closed: () => dispose(),
-	});
-}
-
+defineProps<{
+	fullPage?: boolean;
+}>();
 </script>
 
 <style lang="scss" module>
-@use '@/styles/card-header.scss';
+@use '@/styles/layout.scss' as layout;
 
 .root {
-	position: relative;
+	box-sizing: border-box;
+	width: min(420px, 100%);
+	margin-inline: auto;
+	color: var(--MI_THEME-fg);
+	text-align: center;
+}
+
+.fullPage {
 	display: flex;
+	flex: 1;
 	flex-direction: column;
-	gap: 16px;
-	padding: 32px 0 0 0;
-}
+	width: min(480px, 100%);
 
-.panel {
-	position: relative;
-	background: var(--MI_THEME-panel);
-	border-radius: var(--MI-radius);
-}
-
-.main {
-	overflow: clip;
-	padding: 36px 32px 32px;
-	background: color-mix(in srgb, var(--MI_THEME-panel) 86%, transparent);
-	-webkit-backdrop-filter: var(--MI-blur, blur(20px));
-	backdrop-filter: var(--MI-blur, blur(20px));
-	border: solid 1px color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent);
-	border-radius: calc(var(--MI-radius) * 2);
-	box-shadow: 0 24px 64px -16px var(--MI_THEME-shadow);
-
-	&::before {
-		content: '';
-		position: absolute;
-		top: -120px;
-		left: -60px;
-		width: 320px;
-		height: 240px;
-		background: radial-gradient(closest-side, color-mix(in srgb, var(--MI_THEME-accent) 28%, transparent), transparent);
-		pointer-events: none;
-	}
-
-	@media (max-width: 450px) {
-		padding: 28px 22px 22px;
+	.contents {
+		margin-block: auto;
+		padding-block: 56px;
 	}
 }
 
-.mainHeader {
+.brand {
 	display: flex;
 	align-items: center;
-	gap: 16px;
+	justify-content: center;
+	gap: 12px;
+	min-height: 48px;
 }
 
-.mainIcon {
+.icon {
 	flex-shrink: 0;
-	width: 56px;
-	height: 56px;
+	width: 48px;
+	height: 48px;
 	object-fit: contain;
-	padding: 6px;
-	box-sizing: border-box;
-	background: var(--MI_THEME-bg);
-	border-radius: 16px;
-	box-shadow: 0 0 0 1px color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent);
+	border-radius: max(12px, var(--MI-cardRadius));
 }
 
-.mainFg {
-	position: relative;
-	z-index: 1;
+.wordmark {
+	max-width: 100%;
+	max-height: 48px;
+	object-fit: contain;
 }
 
-.mainTitle {
+.name {
 	min-width: 0;
-	margin: 0;
-	font-size: 1.7em;
-	line-height: 1.25;
-	letter-spacing: 0.02em;
+	font-size: layout.to-rem(22px);
+	font-weight: 600;
+	line-height: 1.4;
 	overflow-wrap: anywhere;
 }
 
-.mainAbout {
-	margin-top: 20px;
-	color: var(--MI_THEME-fgTransparentWeak);
-	line-height: 1.7;
+.contents {
+	padding-top: 40px;
 }
 
-.mainWarn {
-	margin-top: 24px;
-}
-
-.mainActions {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	margin-top: 32px;
-}
-
-.mainActions .mainAction {
-	padding-block: 12px;
-	font-weight: bold;
-	letter-spacing: 0.05em;
-}
-
-.mainActions .mainActionSub {
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--MI_THEME-fg) 16%, transparent);
-
-	&:not(:hover) {
-		background: transparent;
-	}
-}
-
-.stats {
+.entrance {
 	display: grid;
-	grid-template-columns: 1fr 1fr;
-	grid-gap: 16px;
+	place-items: center;
+	width: 64px;
+	height: 64px;
+	margin-inline: auto;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--MI_THEME-accent) 8%, transparent);
+	color: color-mix(in srgb, var(--MI_THEME-accent) 80%, var(--MI_THEME-bg));
+	font-size: layout.to-rem(30px);
 }
 
-.statsItem {
-	overflow: clip;
-	padding: var(--MI-cardPadding);
+.title {
+	margin: 24px 0 0;
+	font-size: clamp(1.45rem, 4vw, 1.75rem);
+	font-weight: 600;
+	line-height: 1.5;
+	text-wrap: balance;
+	overflow-wrap: anywhere;
 }
 
-.statsItemLabel {
+.description {
+	margin: 12px 0 0;
 	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: 0.9em;
+	font-size: 1rem;
+	line-height: 1.8;
+	text-wrap: balance;
 }
 
-.statsItemCount {
-	font-weight: bold;
-	font-size: 1.2em;
+.actions {
+	display: grid;
+	width: min(360px, 100%);
+	margin: 28px auto 0;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+}
+
+.signin, .signup {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	min-height: 48px;
+	padding: 12px 20px;
+	border: var(--MI-dividerWidth) solid transparent;
+	border-radius: max(10px, var(--MI-radius));
+	font-size: 1rem;
+	font-weight: 500;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+	transition: background-color 150ms ease;
+	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 3px; }
+	@media (prefers-reduced-motion: reduce) { transition: none; }
+}
+
+.signin {
+	background: var(--MI_THEME-accent);
+	color: var(--MI_THEME-fgOnAccent);
+	&:hover { background: var(--MI_THEME-accentHover, var(--MI_THEME-accent)); }
+	&:active { background: var(--MI_THEME-accentActive, var(--MI_THEME-accent)); }
+}
+
+.signup {
+	border-color: color-mix(in srgb, var(--MI_THEME-accent) 45%, transparent);
+	background: transparent;
 	color: var(--MI_THEME-accent);
-}
-
-.tl {
-	overflow: clip;
-}
-
-.tlHeader {
-	@include card-header.title;
-	padding-inline: 16px;
-	border-bottom: var(--MI-divider);
-}
-
-.tlBody {
-	height: 350px;
-	overflow: auto;
-	scrollbar-width: none;
-
-	&::-webkit-scrollbar {
-		display: none;
-	}
+	&:hover { background: var(--MI_THEME-accentedBg); }
+	&:active { background: color-mix(in srgb, var(--MI_THEME-accent) 15%, transparent); }
 }
 </style>

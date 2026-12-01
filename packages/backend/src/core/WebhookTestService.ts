@@ -58,6 +58,7 @@ function generateDummyUser(override?: Partial<MiUser>): MiUser {
 		requireSigninToViewContents: false,
 		makeNotesFollowersOnlyBefore: null,
 		makeNotesHiddenBefore: null,
+		enableTipping: true,
 		chatScope: 'mutual',
 		emojis: [],
 		score: 0,

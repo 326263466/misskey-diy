@@ -538,14 +538,10 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 		overflow-x: hidden;
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		scrollbar-width: none;
+		scrollbar-width: var(--MI-pageScrollbarWidth, none);
 		visibility: visible;
 		opacity: 1;
 		transition: opacity 0.16s ease 0.06s, visibility 0s;
-
-		&::-webkit-scrollbar {
-			display: none;
-		}
 
 		&.trackHidden {
 			visibility: hidden;
