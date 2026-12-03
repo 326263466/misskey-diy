@@ -118,8 +118,8 @@ function recoverInvalidSession(account: { id: string; token: string }, showDialo
 	})();
 }
 
-export function signOutRevokedSession() {
-	if ($i) return recoverInvalidSession({ id: $i.id, token: $i.token });
+export async function signOutRevokedSession(): Promise<void> {
+	if ($i) await recoverInvalidSession({ id: $i.id, token: $i.token });
 }
 
 function getAccountSessionErrorDialog(error: unknown): (() => Promise<unknown>) | undefined {
