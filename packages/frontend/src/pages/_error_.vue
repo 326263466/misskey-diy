@@ -4,15 +4,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkLoading v-if="!loaded" page fillHeight data-content-loading/>
 <Transition :name="prefer.s.animation ? '_transition_zoom' : ''" appear>
-	<div v-show="loaded" :class="$style.root">
+	<div :class="$style.root">
 		<img v-if="instance.serverErrorImageUrl" :src="instance.serverErrorImageUrl" draggable="false" :class="$style.img"/>
 		<div class="_gaps">
 			<div><b><i class="ti ti-alert-triangle"></i> {{ i18n.ts.pageLoadError }}</b></div>
 			<div v-if="meta && (version === meta.version)" style="color: var(--MI_THEME-fgTransparentWeak);">{{ i18n.ts.pageLoadErrorDescription }}</div>
 			<div v-else-if="serverIsDead">{{ i18n.ts.serverIsDead }}</div>
-			<template v-else>
+			<template v-else-if="meta">
 				<div>{{ i18n.ts.newVersionOfClientAvailable }}</div>
 				<div>{{ i18n.ts.youShouldUpgradeClient }}</div>
 				<MkButton style="margin: 8px auto;" @click="reload">{{ i18n.ts.reload }}</MkButton>
@@ -43,19 +42,16 @@ const props = withDefaults(defineProps<{
 }>(), {
 });
 
-const loaded = ref(false);
 const serverIsDead = ref(false);
 const meta = ref<Misskey.entities.MetaResponse | null>(null);
 
 misskeyApi('meta', {
 	detail: false,
 }).then(res => {
-	loaded.value = true;
 	serverIsDead.value = false;
 	meta.value = res;
 	miLocalStorage.setItem('v', res.version);
 }, () => {
-	loaded.value = true;
 	serverIsDead.value = true;
 });
 

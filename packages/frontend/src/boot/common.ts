@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { nextTick, watch, version as vueVersion } from 'vue';
+import { watch, version as vueVersion } from 'vue';
 import { createHead } from '@unhead/vue/client';
 import { compareVersions } from 'compare-versions';
 import { version, lang, isSafeMode } from '@@/js/config.js';
@@ -327,10 +327,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	window.onerror = null;
 	window.onunhandledrejection = null;
 
-	// 路由组件就绪后显示页面；区域数据加载由各自的加载状态反馈。
-	if (window.document.getElementById('splash')) {
-		void waitForSplashReady(rootEl).then(removeSplash);
-	}
+	removeSplash();
 
 	//#region Self-XSS 対策メッセージ
 	if (!_DEV_) {
@@ -360,31 +357,6 @@ export async function common(createVue: () => Promise<App<Element>>) {
 		lastVersion,
 		app,
 	};
-}
-
-async function waitForSplashReady(root: HTMLElement) {
-	await nextTick();
-	const routePending = () => [...root.querySelectorAll('._routeViewport [data-splash-gate]')].some(el =>
-		el.getClientRects().length > 0 && !el.closest('[data-route-active="false"], [inert]'));
-	if (!routePending()) return;
-
-	await new Promise<void>(resolve => {
-		function finish() {
-			observer.disconnect();
-			window.removeEventListener('resize', check);
-			window.clearTimeout(timeout);
-			resolve();
-		}
-
-		function check() {
-			if (!routePending()) finish();
-		}
-
-		const observer = new MutationObserver(check);
-		const timeout = window.setTimeout(finish, 10000);
-		observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'inert', 'data-route-active', 'data-splash-gate'] });
-		window.addEventListener('resize', check);
-	});
 }
 
 function removeSplash() {

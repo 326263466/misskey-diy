@@ -7,9 +7,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="$style.root">
 	<Suspense v-for="widget in _widgets" :key="widget.id">
 		<component :is="`widget-${widget.name}`" :ref="(el: any) => widgetRefs[widget.id] = el" :class="[$style.widget, '_card']" :widget="widget" @updateProps="updateWidget(widget.id, $event)" @contextmenu.stop="onContextmenu(widget, $event)"/>
-		<template #fallback>
-			<div :class="$style.loading" class="_panel _card" aria-busy="true"><MkLoading :colored="false"/></div>
-		</template>
 	</Suspense>
 </div>
 </template>
@@ -142,5 +139,4 @@ function onContextmenu(widget: Widget, ev: PointerEvent) {
 	contain: content;
 }
 
-.loading { min-height: 120px; display: grid; place-items: center; color: var(--MI_THEME-fgTransparentWeak); }
 </style>

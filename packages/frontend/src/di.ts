@@ -6,13 +6,11 @@
 import type { InjectionKey, Ref, ComputedRef } from 'vue';
 import type { PageMetadata } from '@/page.js';
 import type { Router } from '@/router.js';
-import type { NavigationState } from '@/lib/nirax.js';
 
 export const DI = {
 	routerCurrentDepth: Symbol() as InjectionKey<number>,
 	router: Symbol() as InjectionKey<Router>,
 	reportPageStatus: Symbol() as InjectionKey<(router: Router, status: number) => boolean>,
-	stackTransition: Symbol() as InjectionKey<Readonly<Ref<NavigationState | null>>>,
 	pageActive: Symbol() as InjectionKey<Readonly<Ref<boolean>>>,
 	pageHistoryRestoring: Symbol() as InjectionKey<Readonly<Ref<boolean>>>,
 	routeScrollHasSnapshot: Symbol() as InjectionKey<Readonly<Ref<boolean>>>,

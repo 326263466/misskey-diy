@@ -4,13 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
+<MkLoadingPage v-if="routePending"/>
 <KeepAlive :max="prefer.s.numberOfPageCache">
-	<Suspense :timeout="0">
+	<Suspense @pending="routePending = true" @resolve="routePending = false">
 		<RoutePage :key="key" :router="router" :resolved="currentPage" :component="currentPageComponent" :viewKey="key" :depth="currentDepth"/>
-
-		<template #fallback>
-			<MkLoading page fillHeight data-content-loading/>
-		</template>
 	</Suspense>
 </KeepAlive>
 </template>
@@ -32,6 +29,7 @@ const props = defineProps<{
 }>();
 
 const router = props.router ?? inject(DI.router);
+const routePending = ref(false);
 
 if (router == null) {
 	throw new Error('no router provided');

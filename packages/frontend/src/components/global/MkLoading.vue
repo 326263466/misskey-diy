@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="[$style.root, { [$style.inModal]: inModal, [$style.inline]: inline, [$style.colored]: colored, [$style.mini]: mini, [$style.em]: em, [$style.page]: page, [$style.fillHeight]: page && fillHeight }]" data-loading-visible role="status" :aria-label="i18n.ts.loading" aria-busy="true">
 	<MkLoadingSpinner v-if="variant === 'spinner'" :static="static || !prefer.s.animation"/>
 	<LoadingPlaceholder v-else :static="static || !prefer.s.animation"/>
-	<span v-if="showLabel ?? (!page && !inline && !em)" :class="$style.label" aria-hidden="true">{{ i18n.ts.loading }}</span>
+	<span v-if="showLabel" :class="$style.label" aria-hidden="true">{{ i18n.ts.loading }}</span>
 	<slot></slot>
 </div>
 </template>

@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<Suspense v-if="user" :timeout="0">
 		<TabPage :key="contentKey" :component="currentComponent" :identity="contentKey" :isSelected="isContentSelected" :pageProps="contentProps"/>
 		<template #fallback>
-			<MkLoading page fillHeight data-content-loading/>
+			<div data-content-loading aria-busy="true"></div>
 		</template>
 	</Suspense>
 </KeepAlive>

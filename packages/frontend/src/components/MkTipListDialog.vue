@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="360" :height="480" :loading="paginator.total.value == null && !paginator.error.value" headerIcon="ti ti-heart-handshake" @close="close" @esc="close" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :width="360" :height="480" headerIcon="ti ti-heart-handshake" @close="close" @esc="close" @closed="emit('closed')">
 	<template #header>{{ paginator.total.value == null ? i18n.ts._tip.history : i18n.tsx._tip.historyWithCount({ n: paginator.total.value.toLocaleString() }) }}</template>
 	<div :class="$style.content">
 		<MkPagination :paginator="paginator" :paged="false" compactLoadMore>

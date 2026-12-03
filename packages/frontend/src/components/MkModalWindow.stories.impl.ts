@@ -8,6 +8,7 @@
 import type { StoryObj } from '@storybook/vue3';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import MkModalWindow from './MkModalWindow.vue';
+import MkLoading from './global/MkLoading.vue';
 import MkResult from './global/MkResult.vue';
 
 export const Default = {
@@ -25,7 +26,7 @@ export const StableEmptyList = {
 export const Loading = {
 	...StableEmptyList,
 	render: args => ({
-		components: { MkModalWindow, MkResult },
+		components: { MkModalWindow, MkResult, MkLoading },
 		setup() {
 			const loading = ref(true);
 			let timer: number;
@@ -33,7 +34,7 @@ export const Loading = {
 			onBeforeUnmount(() => window.clearTimeout(timer));
 			return { args, loading };
 		},
-		template: '<MkModalWindow v-bind="args" :loading="loading"><template #header>People</template><MkResult type="empty" static/></MkModalWindow>',
+		template: '<MkModalWindow v-bind="args" :loading="loading"><template #header>People</template><MkLoading v-if="loading"/><MkResult v-else type="empty" static/></MkModalWindow>',
 	}),
 	args: { ...StableEmptyList.args, autoHeight: false, loading: true },
 } satisfies StoryObj<typeof MkModalWindow>;

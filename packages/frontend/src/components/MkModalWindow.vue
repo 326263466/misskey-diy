@@ -17,8 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkButton v-if="withOkButton" :class="$style.okButton" primary gradate small :disabled="okButtonDisabled" @click="emit('ok')">{{ okText ?? i18n.ts.apply }}</MkButton>
 			</div>
 		</div>
-		<div v-if="loading" :class="$style.loading"><MkLoading/></div>
-		<div :class="[$style.body, { [$style.loadingContent]: loading }]" :inert="loading" :aria-hidden="loading || undefined">
+		<div :class="$style.body">
 			<slot></slot>
 		</div>
 		<div v-if="$slots.footer" :class="$style.footer">
@@ -177,18 +176,6 @@ defineExpose({
 		}
 	}
 }
-
-.loading {
-	position: absolute;
-	inset: 0;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding-top: var(--MI_THEME-headerHeight);
-	pointer-events: none;
-}
-
-.loadingContent { visibility: hidden; }
 
 .header {
 	position: relative;

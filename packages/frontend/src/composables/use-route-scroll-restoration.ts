@@ -199,8 +199,7 @@ export function useRouteScrollRestoration(rootRef: Ref<HTMLElement | null | unde
 					reset(currentRoot);
 					complete = true;
 				}
-				// 列表加载不阻塞启动遮罩，但恢复滚动仍须等待内容和布局就绪。
-				const loading = Array.from(currentRoot.querySelectorAll<HTMLElement>('[data-splash-gate], [data-content-loading]')).some(visible);
+				const loading = Array.from(currentRoot.querySelectorAll<HTMLElement>('[data-content-loading]')).some(visible);
 				if (loading) {
 					// 下载时间不计入定位期限，内容变化时由 observer 唤醒。
 					if (timer != null) window.clearTimeout(timer);
@@ -219,7 +218,7 @@ export function useRouteScrollRestoration(rootRef: Ref<HTMLElement | null | unde
 				if (frame == null) frame = window.requestAnimationFrame(attempt);
 			};
 			observer = new MutationObserver(schedule);
-			observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'inert', 'data-route-active', 'data-splash-gate', 'data-content-loading'] });
+			observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'inert', 'data-route-active', 'data-content-loading'] });
 			resizeObserver = new ResizeObserver(schedule);
 			resizeObserver.observe(root);
 			const cancelOnInput = () => cancel();

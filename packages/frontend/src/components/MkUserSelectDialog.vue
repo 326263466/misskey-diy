@@ -6,7 +6,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModalWindow
 	ref="dialogEl"
-	:loading="loadingRecent"
 	:withOkButton="false"
 	@close="cancel()"
 	@closed="emit('closed')"
@@ -106,7 +105,6 @@ const active = ref(true);
 const searchState = useUserSearch(username, computed(() => computedLocalOnly.value ? '.' : host.value || undefined), computed(() => active.value && !composing.value && props.candidates == null && (username.value.trim() !== '' || host.value.trim() !== '')));
 const users = searchState.items;
 const recentUsers = ref<Misskey.entities.UserLite[]>([]);
-const loadingRecent = ref(props.candidates == null && !searchOnly);
 const excludedIds = computed(() => new Set(props.excludeUserIds));
 const candidateIds = computed(() => props.candidates == null ? null : new Set(props.candidates.map(user => user.id)));
 const selected = ref<Misskey.entities.UserLite | null>(null);
@@ -176,7 +174,7 @@ onMounted(() => {
 	if (props.candidates != null) return;
 	getRecentUsers(recentController.signal).then(foundUsers => {
 		if (!disposed && !canceled && !completed) recentUsers.value = foundUsers;
-	}).catch(() => { /* 最近联系人失败不影响搜索和已选用户。 */ }).finally(() => { if (!disposed && !canceled && !completed) loadingRecent.value = false; });
+	}).catch(() => { /* 最近联系人失败不影响搜索和已选用户。 */ });
 });
 </script>
 

@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="tabIndex(tab) > 0" :class="$style.tabBorder"></div>
 			<div :class="$style.tabContent" class="_pageContainer _routeViewport" :data-page-path="tab.fullPath" @click.stop="">
 				<PageActivity :active="isCurrent(tab)">
-					<Suspense :timeout="0">
+					<Suspense>
 						<RoutePage :router="router" :resolved="tab.resolved" :component="tab.component" :viewKey="tab.viewKey" :depth="currentDepth"/>
 
 						<template #fallback>
@@ -50,7 +50,7 @@ import { prefer } from '@/preferences.js';
 import MkLoadingPage from '@/pages/_loading_.vue';
 import { DI } from '@/di.js';
 import { getRouteViewKey } from '@/lib/nirax.js';
-import type { NavigationState, PathResolvedResult } from '@/lib/nirax.js';
+import type { PathResolvedResult } from '@/lib/nirax.js';
 import { RoutePage } from '@/composables/use-route-page.js';
 import { useRouteScrollRestoration } from '@/composables/use-route-scroll-restoration.js';
 import { i18n } from '@/i18n.js';
@@ -95,9 +95,6 @@ function createTab(resolved: PathResolvedResult, entryId: string, id = nextTabId
 }
 
 const cachedTabs = shallowRef([createTab(router.current, router.navigationRef.value.entryId)]);
-const stackTransition = shallowRef<NavigationState | null>(null);
-provide(DI.stackTransition, stackTransition);
-let previousViewKey = cachedTabs.value[0].viewKey;
 type CachedTab = typeof cachedTabs.value[number];
 
 const tabs = computed(() => {
@@ -134,8 +131,6 @@ function back() {
 router.useListener('change', ({ resolved, navigation }) => {
 	if (resolved == null || 'redirect' in resolved.route) return;
 	const viewKey = getRouteViewKey(resolved, navigation.entryId);
-	if (previousViewKey !== viewKey) stackTransition.value = navigation;
-	previousViewKey = viewKey;
 	const currentTab = cachedTabs.value.find(tab => tab.viewKey === viewKey);
 	const reachable = new Set(router.historyRef.value.map(entry => getRouteViewKey(entry.resolved, entry.entryId)));
 	// 显示栈与缓存分开，后退隐藏的页面仍可前进；新 push 的分支和容量上限才清理缓存。

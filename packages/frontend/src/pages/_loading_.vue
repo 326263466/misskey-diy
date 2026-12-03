@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkLoading page fillHeight data-splash-gate/>
+<div data-content-loading aria-busy="true"></div>
 </template>
 
 <script lang="ts" setup>

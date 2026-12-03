@@ -38,13 +38,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import { userPage } from '@@/js/user.js';
 import { versatileLang } from '@@/js/intl-const.js';
 import { i18n } from '@/i18n.js';
 import { useCheckinStatus } from '@/composables/use-checkin-status.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { getHomeSidebarCache, refreshHomeSidebar } from '@/utility/home-sidebar.js';
+import { refreshHomeSidebar, useHomeSidebar } from '@/utility/home-sidebar.js';
 import MkCheckinSuccessDialog from '@/components/MkCheckinSuccessDialog.vue';
 import * as os from '@/os.js';
 
@@ -56,21 +56,16 @@ const tabs = [
 	{ type: 'total', label: i18n.ts._checkin.totalDays },
 ] as const;
 const selectedTab = ref<(typeof tabs)[number]>(tabs[0]);
-const rankings = computed(() => getHomeSidebarCache().value.value?.rankings);
+const sidebar = useHomeSidebar();
+const rankings = computed(() => sidebar.value?.rankings);
 const items = computed(() => rankings.value?.[selectedTab.value.type]);
 const numberFormat = new Intl.NumberFormat(versatileLang, { maximumFractionDigits: 2 });
 const rewardLoading = ref(false);
 let successDialog: { dispose: () => void } | undefined;
 let rewardRequest: AbortController | undefined;
 
-function refresh() {
-	if (window.document.visibilityState !== 'hidden') void refreshHomeSidebar();
-}
-
-watch([checkedInToday, () => status.value?.today], refresh);
-onMounted(() => {
-	refresh();
-	window.addEventListener('focus', refresh);
+watch([checkedInToday, () => status.value?.today], (_current, [, previousDay]) => {
+	if (previousDay != null) void refreshHomeSidebar(true);
 });
 
 async function showReward() {
@@ -97,7 +92,6 @@ async function showReward() {
 }
 
 onBeforeUnmount(() => {
-	window.removeEventListener('focus', refresh);
 	rewardRequest?.abort();
 	successDialog?.dispose();
 });

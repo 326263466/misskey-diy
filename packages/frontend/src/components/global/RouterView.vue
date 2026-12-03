@@ -5,13 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div ref="rootEl" class="_pageContainer _routeViewport" :class="$style.root">
+	<MkLoadingPage v-if="routePending"/>
 	<KeepAlive :max="prefer.s.numberOfPageCache">
-		<Suspense :timeout="0">
+		<Suspense @pending="routePending = true" @resolve="routePending = false">
 			<RoutePage :key="key" :router="router" :resolved="currentPage" :component="currentPageComponent" :viewKey="key" :depth="currentDepth"/>
-
-			<template #fallback>
-				<MkLoadingPage/>
-			</template>
 		</Suspense>
 	</KeepAlive>
 </div>
@@ -43,6 +40,7 @@ if (_router == null) {
 const router = _router;
 provide(DI.router, router);
 const rootEl = useTemplateRef('rootEl');
+const routePending = ref(false);
 useRouteScrollRestoration(computed(() => props.scrollContainer ?? rootEl.value), router);
 
 const viewId = randomId();

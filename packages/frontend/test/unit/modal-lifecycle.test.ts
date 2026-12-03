@@ -59,6 +59,8 @@ describe('modal window lifecycle', () => {
 		const surface = view.getByRole('dialog', { name: 'People' });
 		const row = view.getByText('List row');
 		expect(surface.getAttribute('aria-busy')).toBe('true');
+		expect(row.closest('[inert], [aria-hidden="true"]')).toBeNull();
+		expect(surface.querySelector('[data-loading-visible]')).toBeNull();
 		await waitFor(() => expect(events).toEqual(['opening', 'opened']));
 		pending.value = false;
 		await nextTick();

@@ -4,11 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="400" :height="480" :loading="paginator.total.value == null && !paginator.error.value" closeButtonRight @close="close" @esc="close" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :width="400" :height="480" closeButtonRight @close="close" @esc="close" @closed="emit('closed')">
 	<template #header>{{ count == null ? i18n.ts._likes.title : i18n.tsx._likes.titleWithCount({ n: count }) }}</template>
 	<div :class="$style.content">
 		<MkPagination :paginator="paginator" :pullToRefresh="false" :paged="false" compactLoadMore>
-			<template #loading></template>
 			<template #empty><MkResult type="empty" :text="i18n.ts.noUsers" :class="$style.empty" static/></template>
 			<template #default="{ items }">
 				<div :class="$style.users">

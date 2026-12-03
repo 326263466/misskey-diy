@@ -62,10 +62,6 @@ export async function mainBoot() {
 				break;
 			default:
 				rootComponent = await import('@/ui/universal.vue').then(x => x.default);
-				{
-					const sidebarReady = import('@/utility/home-sidebar.js').then(({ prepareHomeSidebar }) => prepareHomeSidebar());
-					if (mainRouter.currentRoute.value.name === 'index' || mainRouter.currentRoute.value.path === '/timeline') await sidebarReady;
-				}
 				break;
 		}
 

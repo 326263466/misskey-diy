@@ -3,22 +3,23 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { onBeforeUnmount, onMounted } from 'vue';
 import type { entities } from 'misskey-js';
 import { $i } from '@/i.js';
 import { Cache } from '@/utility/cache.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { publishCheckinStatus } from '@/composables/use-checkin-status.js';
 
 type HomeSidebar = {
-	announcements: entities.Announcement[];
+	announcements: entities.Announcement[] | null;
 	rankings: Record<'today' | 'consecutive' | 'total', entities.CheckinRankingResponse['items'] | null>;
 };
 
 const caches = new Map<string, Cache<HomeSidebar>>();
 const refreshes = new Map<string, Promise<HomeSidebar>>();
+const freshUntil = new Map<string, number>();
 const rankingLimit = 5;
 
-export function getHomeSidebarCache(): Cache<HomeSidebar> {
+function getHomeSidebarCache(): Cache<HomeSidebar> {
 	const account = $i?.id ?? '';
 	let cache = caches.get(account);
 	if (!cache) {
@@ -33,10 +34,11 @@ export function getHomeSidebarCache(): Cache<HomeSidebar> {
 			]);
 			const previous = cache?.value.value;
 			const announcements = [active, archived].flatMap(result => result.status === 'fulfilled' ? result.value.items : []);
+			const complete = [active, archived, today, consecutive, total].every(result => result.status === 'fulfilled');
+			freshUntil.set(account, complete ? Date.now() + 5 * 60 * 1000 : 0);
 			return {
-				announcements: previous && (active.status === 'rejected' || archived.status === 'rejected') ? previous.announcements
-					: [...new Map(announcements.map(item => [item.id, item])).values()]
-						.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)).slice(0, 3),
+				announcements: active.status === 'rejected' || archived.status === 'rejected' ? previous?.announcements ?? null
+					: [...new Map(announcements.map(item => [item.id, item])).values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)).slice(0, 3),
 				rankings: {
 					today: today.status === 'fulfilled' ? today.value.items.slice(0, rankingLimit) : previous?.rankings.today ?? null,
 					consecutive: consecutive.status === 'fulfilled' ? consecutive.value.items.slice(0, rankingLimit) : previous?.rankings.consecutive ?? null,
@@ -49,25 +51,32 @@ export function getHomeSidebarCache(): Cache<HomeSidebar> {
 	return cache;
 }
 
-export function refreshHomeSidebar(): Promise<HomeSidebar> {
+export function refreshHomeSidebar(force = false): Promise<HomeSidebar> {
 	const account = $i?.id ?? '';
 	const pending = refreshes.get(account);
 	if (pending) return pending;
 	const cache = getHomeSidebarCache();
-	// delete invalidates freshness but deliberately retains the currently rendered snapshot.
-	cache.delete();
+	if (force || Date.now() >= (freshUntil.get(account) ?? 0)) cache.delete();
 	const request = cache.fetch().finally(() => { refreshes.delete(account); });
 	refreshes.set(account, request);
 	return request;
 }
 
-// Resolve both cards before the home shell is shown: no empty card or skeleton is painted first.
-export async function prepareHomeSidebar(): Promise<void> {
-	const accountId = $i?.id;
-	await Promise.allSettled([
-		getHomeSidebarCache().fetch(),
-		accountId ? misskeyApi('i/checkin-status', {}, undefined, AbortSignal.timeout(5000)).then(status => {
-			if ($i?.id === accountId) publishCheckinStatus(accountId, status, { broadcast: false });
-		}) : Promise.resolve(),
-	]);
+export function useHomeSidebar() {
+	const cache = getHomeSidebarCache();
+	const refresh = () => {
+		if (window.document.visibilityState !== 'hidden') void refreshHomeSidebar();
+	};
+	onMounted(() => {
+		refresh();
+		window.addEventListener('focus', refresh);
+		window.addEventListener('online', refresh);
+		window.document.addEventListener('visibilitychange', refresh);
+	});
+	onBeforeUnmount(() => {
+		window.removeEventListener('focus', refresh);
+		window.removeEventListener('online', refresh);
+		window.document.removeEventListener('visibilitychange', refresh);
+	});
+	return cache.value;
 }

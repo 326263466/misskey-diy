@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<KeepAlive :max="prefer.s.numberOfPageCache">
 			<Suspense v-if="query.trim() && currentSearchAvailable" :timeout="0">
 				<TabPage :key="searchKey" :component="searchComponent" :identity="searchKey" :isSelected="isTabSelected" :pageProps="searchProps"/>
-				<template #fallback><MkLoading page data-content-loading/></template>
+				<template #fallback><div data-content-loading aria-busy="true"></div></template>
 			</Suspense>
 		</KeepAlive>
 		<MkInfo v-if="!currentSearchAvailable" warn>{{ unavailableMessage }}</MkInfo>

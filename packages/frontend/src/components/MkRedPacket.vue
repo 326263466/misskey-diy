@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import MkRedPacketCover from '@/components/MkRedPacketCover.vue';
 import MkRedPacketClaimDialog from '@/components/MkRedPacketClaimDialog.vue';
@@ -72,8 +72,7 @@ function scheduleExpiry() {
 	if (Number.isFinite(delay)) timer = window.setTimeout(() => { void load(); }, Math.min(Math.max(delay + 50, 1000), 2147483647));
 }
 
-watch(() => packet.value, scheduleExpiry);
-onMounted(() => { scheduleExpiry(); void load(); });
+watch(() => packet.value, scheduleExpiry, { immediate: true });
 onUnmounted(() => { window.clearTimeout(timer); active = false; });
 </script>
 

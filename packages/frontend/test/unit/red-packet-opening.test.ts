@@ -26,13 +26,14 @@ afterEach(() => {
 	vi.resetAllMocks();
 });
 
-test('clicks open one cover immediately even with a pending server refresh', async () => {
+test('rendering a packet uses its supplied summary and clicks open only one cover', async () => {
 	mocks.api.mockReturnValue(new Promise(() => {}));
 	mocks.popup.mockReturnValue({ dispose: vi.fn() });
 	const view = render(MkRedPacket, { props });
 	const card = view.getByRole('button');
 	await fireEvent.click(card);
 	await fireEvent.click(card);
+	expect(mocks.api).not.toHaveBeenCalled();
 	expect(mocks.popup).toHaveBeenCalledExactlyOnceWith(MkRedPacketClaimDialog, expect.objectContaining({ redPacket: packet, returnFocusTo: card }), expect.anything());
 });
 
