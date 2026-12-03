@@ -3,6 +3,14 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 import { FILE_TYPE_BROWSERSAFE } from '@@/js/const.js';
+import type { ComponentProps } from 'vue-component-type-helpers';
+import MkLightbox from '@/components/MkLightbox.vue';
+import * as os from '@/os.js';
+
+export function openLightbox(props: ComponentProps<typeof MkLightbox>) {
+	if (os.popups.value.some(entry => entry.component === MkLightbox)) return;
+	const { dispose } = os.popup(MkLightbox, props, { closed: () => dispose() });
+}
 
 export function isPreviewable(mime: string): boolean {
 	if (mime === 'image/svg+xml') return true; // svgのwebpublic/thumbnailはpngなのでtrue

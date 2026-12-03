@@ -280,7 +280,7 @@ async function deleteFolder(folder = props.folder) {
 	const { canceled } = await os.confirm({
 		type: 'warning',
 		title: i18n.tsx._drive.deleteFolderConfirm({ name: folder.name }),
-		text: i18n.ts._dialog.deleteFolderDescription,
+		text: prefer.s.uploadFolder === folder.id ? i18n.ts.uploadFolderDeletionConfirm : i18n.ts._dialog.deleteFolderDescription,
 		okText: i18n.ts.delete,
 		cancelText: i18n.ts.cancel,
 	});

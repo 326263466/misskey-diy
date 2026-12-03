@@ -1648,6 +1648,10 @@ export interface Locale extends ILocale {
      */
     "hasChildFilesOrFolders": string;
     /**
+     * 这是默认上传文件夹。删除后，新文件会上传到网盘根目录。
+     */
+    "uploadFolderDeletionConfirm": string;
+    /**
      * 复制 URL
      */
     "copyUrl": string;
@@ -4292,6 +4296,10 @@ export interface Locale extends ILocale {
      * 不允许上传此文件类型。
      */
     "cannotUploadBecauseUnallowedFileType": string;
+    /**
+     * 找不到上传文件夹，请检查默认上传位置。
+     */
+    "cannotUploadBecauseNoSuchFolder": string;
     /**
      * Beta
      */
@@ -7794,6 +7802,10 @@ export interface Locale extends ILocale {
          * 是否允许由浏览器决定。
          */
         "settingsPersistence_description2": string;
+        /**
+         * 自动展开链接预览中的播放器
+         */
+        "expandUrlPreviewAutomatically": string;
         "_chat": {
             /**
              * 显示发送者名称
@@ -16685,6 +16697,14 @@ export interface Locale extends ILocale {
              */
             "zoomLines": string;
             /**
+             * 暗角
+             */
+            "vignette": string;
+            /**
+             * 辉光
+             */
+            "bloom": string;
+            /**
              * 条纹
              */
             "stripe": string;
@@ -16838,6 +16858,10 @@ export interface Locale extends ILocale {
              * 中心直径
              */
             "zoomLinesMaskSize": string;
+            /**
+             * 叠加高光
+             */
+            "additiveBlend": string;
             /**
              * 圆形
              */

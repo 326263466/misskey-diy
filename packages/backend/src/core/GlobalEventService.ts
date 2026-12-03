@@ -164,6 +164,8 @@ type NoteStreamEventTypes = {
 		visibility: MiNote['visibility'];
 		visibleUserIds: MiNote['visibleUserIds'];
 		channelId: MiNote['channelId'];
+		mentions: MiNote['mentions'];
+		replyUserId: MiNote['replyUserId'];
 		body: NoteEventTypes[key];
 	};
 };
@@ -171,6 +173,9 @@ type NoteStreamEventTypes = {
 export interface UserListEventTypes {
 	userAdded: Packed<'UserLite'>;
 	userRemoved: Packed<'UserLite'>;
+	// internal なイベントはクライアントには転送しない
+	internalMembershipUpdated: { userId: MiUser['id']; };
+	internalListDeleted: undefined;
 }
 
 export interface ClipEventTypes {
@@ -444,6 +449,8 @@ export class GlobalEventService {
 			visibility: note.visibility,
 			visibleUserIds: note.visibleUserIds,
 			channelId: note.channelId,
+			mentions: note.mentions,
+			replyUserId: note.replyUserId,
 			body: value,
 		});
 	}

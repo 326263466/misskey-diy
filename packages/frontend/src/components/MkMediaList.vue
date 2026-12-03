@@ -64,9 +64,8 @@ import XBanner from '@/components/MkMediaBanner.vue';
 import XAudio from '@/components/MkMediaAudio.vue';
 import XImage from '@/components/MkMediaImage.vue';
 import XVideo from '@/components/MkMediaVideo.vue';
-import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
-import { isPreviewable, getType } from '@/utility/lightbox.js';
+import { isPreviewable, getType, openLightbox } from '@/utility/lightbox.js';
 import { genId } from '@/utility/id.js';
 
 const props = defineProps<{
@@ -132,7 +131,7 @@ function onMediaClick(file: Misskey.entities.DriveFile) {
 	openGallery(file.id);
 }
 
-async function openGallery(id?: string) {
+function openGallery(id?: string) {
 	if (id == null) {
 		const firstImage = medias.value.previewable[0];
 		if (firstImage == null) return;
@@ -162,13 +161,11 @@ async function openGallery(id?: string) {
 		.filter(content => mediaComponents.get(content.id)?.isRevealed() === true)
 		.map(content => content.id);
 
-	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLightbox.vue').then(x => x.default), {
-		defaultIndex: contents.findIndex(conten => conten.id === id),
-		contents: contents,
+	openLightbox({
+		defaultIndex: contents.findIndex(content => content.id === id),
+		contents,
 		initiallyRevealedContentIds,
 		user: props.user,
-	}, {
-		closed: () => dispose(),
 	});
 }
 

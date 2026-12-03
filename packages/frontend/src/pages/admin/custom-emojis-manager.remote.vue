@@ -32,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.emojis" role="list" :aria-label="i18n.ts.remote" :aria-busy="loading">
 					<article v-for="emoji in customEmojis" :key="emoji.id" :class="[$style.emoji, { [$style.selected]: selectedEmojis.has(emoji.id) }]" class="_panel" role="listitem">
 						<input type="checkbox" :class="$style.checkbox" :checked="selectedEmojis.has(emoji.id)" :disabled="loading || importing" :aria-label="emoji.name" @change="toggleSelection(emoji)">
-						<button type="button" class="_button" :class="$style.preview" :disabled="loading || importing" :aria-label="`${i18n.ts.details}: ${emoji.name}`" @click="showDetails(emoji)"><img :src="emoji.publicUrl" :alt="emoji.name" :title="emoji.publicUrl"/></button>
+						<button type="button" class="_button" :class="$style.preview" :disabled="loading || importing" :aria-label="`${i18n.ts.details}: ${emoji.name}`" @click="showDetails(emoji)"><img :src="getProxiedImageUrl(emoji.publicUrl, 'emoji')" :alt="emoji.name" :title="emoji.publicUrl"/></button>
 						<div :class="$style.body">
 							<button type="button" class="_button _monospace" :class="$style.name" :title="[emoji.name, emoji.uri].filter(Boolean).join('\n')" :disabled="loading || importing" @click="showDetails(emoji)">{{ emoji.name }}</button>
 							<div :class="$style.source">{{ emoji.host ?? i18n.ts.unknown }}</div>
@@ -91,6 +91,7 @@ import MkPagination from '@/components/MkPagination.vue';
 import { DEFAULT_PAGE_SIZE } from '@/components/MkPaginationBar.vue';
 import MkSortOrderEditor from '@/components/MkSortOrderEditor.vue';
 import MkGrid from '@/components/grid/MkGrid.vue';
+import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 import XRegisterLogs from '@/pages/admin/custom-emojis-manager.logs.vue';
 import { DI } from '@/di.js';
 import { i18n } from '@/i18n.js';
@@ -194,7 +195,7 @@ function openSelectionWindow() {
 	selectionItems.value = customEmojis.value.map(emoji => ({
 		id: emoji.id,
 		checked: selectedEmojis.value.has(emoji.id),
-		url: emoji.publicUrl,
+		url: getProxiedImageUrl(emoji.publicUrl, 'emoji'),
 		name: emoji.name,
 		host: emoji.host,
 		license: emoji.license,
@@ -296,7 +297,7 @@ async function loadPage() {
 function showDetails(emoji: Misskey.entities.EmojiDetailedAdmin) {
 	if (loading.value || importing.value) return;
 	const { dispose } = os.popup(MkRemoteEmojiEditDialog, {
-		emoji: { id: emoji.id, name: emoji.name, host: emoji.host!, license: emoji.license, url: emoji.publicUrl },
+		emoji: { id: emoji.id, name: emoji.name, host: emoji.host!, license: emoji.license, url: getProxiedImageUrl(emoji.publicUrl, 'emoji') },
 	}, {
 		done: () => {
 			selectedEmojis.value.delete(emoji.id);

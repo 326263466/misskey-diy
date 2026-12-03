@@ -38,17 +38,15 @@
 本项目使用 [eslint](https://eslint.org/) 检查和格式化代码。
 CI 也会自动检查，不符合规则时会报错。
 
-### Jest
-本项目使用 [Jest](https://jestjs.io/) 作为测试框架。
+### Vitest
+本项目使用 [Vitest](https://vitest.dev/) 运行测试。
 测试放在[`/test` 目录](/test)中。
 
 CI 会对每次提交和 PR 自动运行测试。
 本地测试请运行 `npm run test`。
 
-### tsd
-本项目使用 [tsd](https://github.com/SamVerschueren/tsd) 测试类型。
-Jest 测试无法检查“类型是否符合预期”。使用 tsd 可以确保类型符合预期。
-tsd 的类型测试放在[`/test-d` 目录](/test-d)中。
+### 类型测试
+[`/test-d` 目录](/test-d)中的测试使用 Vitest 的 `expectTypeOf` 和 `assertType`。TypeScript 静态检查这些文件，不执行其中的代码。
 
 CI 会对每次提交和 PR 自动运行类型测试。
 本地测试请运行 `npm run test`。

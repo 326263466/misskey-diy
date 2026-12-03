@@ -18,7 +18,7 @@ import { isWebpSupported } from '@/utility/isWebpSupported.js';
 import { uploadFile, UploadAbortedError } from '@/utility/drive.js';
 import type { Content } from '@/components/MkLightbox.item.vue';
 import * as os from '@/os.js';
-import { isPreviewable, getType } from '@/utility/lightbox.js';
+import { isPreviewable, getType, openLightbox } from '@/utility/lightbox.js';
 import { ensureSignin } from '@/i.js';
 
 export type UploaderFeatures = {
@@ -131,6 +131,10 @@ export function useUploader(options: {
 
 	const items = ref<UploaderItem[]>([]);
 
+	function isSensitiveForced(): boolean {
+		return $i.alwaysMarkNsfw === true || $i.policies.alwaysMarkNsfw === true;
+	}
+
 	function initializeFile(file: File) {
 		const id = genId();
 		const filename = file.name ?? 'untitled';
@@ -153,6 +157,7 @@ export function useUploader(options: {
 			watermarkPreset,
 			watermarkLayers: watermarkPreset?.layers ?? null,
 			imageFrameParams: null,
+			isSensitive: isSensitiveForced(),
 			file: markRaw(file),
 			objectUrl,
 		});
@@ -216,9 +221,13 @@ export function useUploader(options: {
 				type: 'switch',
 				text: i18n.ts.sensitive,
 				icon: 'ti ti-eye-exclamation',
+				disabled: isSensitiveForced(),
 				ref: computed({
-					get: () => item.isSensitive ?? false,
-					set: (value) => item.isSensitive = value,
+					get: () => isSensitiveForced() || (item.isSensitive ?? false),
+					set: (value) => {
+						if (isSensitiveForced()) return;
+						item.isSensitive = value;
+					},
 				}),
 			}, {
 				text: i18n.ts.describeFile,
@@ -241,23 +250,21 @@ export function useUploader(options: {
 				menu.push({
 					text: i18n.ts.preview,
 					icon: 'ti ti-photo-search',
-					action: async () => {
+					action: () => {
 						const contents = items.value
 							.filter(item => isPreviewable(item.file.type))
 							.map<Content>(item => ({
 								id: item.id,
 								type: getType(item.file.type),
 								url: item.objectUrl,
-								thumbnail: item.thumbnail,
+								thumbnailUrl: item.thumbnail,
 								filename: getUploadName(item),
 								caption: item.caption ?? null,
 							}));
 
-						const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLightbox.vue').then(x => x.default), {
+						openLightbox({
 							defaultIndex: contents.findIndex(x => x.id === item.id),
 							contents,
-						}, {
-							closed: () => dispose(),
 						});
 					},
 				});
@@ -565,7 +572,7 @@ export function useUploader(options: {
 		const { filePromise, abort } = uploadFile(item.preprocessedFile ?? item.file, {
 			name: getUploadName(item),
 			folderId: options.folderId === undefined ? prefer.s.uploadFolder : options.folderId,
-			isSensitive: item.isSensitive ?? false,
+			isSensitive: isSensitiveForced() || (item.isSensitive ?? false),
 			caption: item.caption ?? null,
 			onProgress: (progress) => {
 				if (item.progress == null) {
@@ -719,6 +726,9 @@ export function useUploader(options: {
 			});
 		}
 
+		item.compressedSize = null;
+		item.suffix = '';
+
 		const compressionSettings = getCompressionSettings(item.compressionLevel);
 		const needsCompress = item.compressionLevel !== 0 && compressionSettings && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type) && !(await isAnimated(preprocessedFile));
 
@@ -742,9 +752,6 @@ export function useUploader(options: {
 			} catch (err) {
 				console.error('Failed to resize image', err);
 			}
-		} else {
-			item.compressedSize = null;
-			item.suffix = '';
 		}
 
 		imageBitmap.close();

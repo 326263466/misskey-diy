@@ -112,7 +112,7 @@ export function collectModifications(sourceCode: string, fileName: string, fileL
 
 	// In case of substitution failure, we will preserve the import statement
 	// otherwise we will remove it.
-	let preserveI18nImport = false;
+	let preserveI18nImport = i18nImport.specifiers.length > 1;
 
 	const codeModifications: TextModification[] = [];
 
@@ -143,7 +143,7 @@ export function collectModifications(sourceCode: string, fileName: string, fileL
 				}
 			} else if (node.type === 'MemberExpression') {
 				const i18nPath = parseI18nPropertyAccess(node);
-				if (i18nPath != null && i18nPath.length >= 2 && i18nPath[0] === 'ts') {
+				if (i18nPath != null && i18nPath.length >= 2 && (i18nPath[0] === 'ts' || i18nPath[0] === 'locale')) {
 					if (parent != null && parent.type === 'CallExpression' && property === 'callee') return; // we don't want to process `i18n.ts.property.stringBuiltinMethod()`
 					if (i18nPath.at(-1)?.startsWith('_')) fileLogger.debug(`found i18n grouped property access ${i18nPath.join('.')}`);
 					else fileLogger.debug(`${lineCol(sourceCode, node)}: found i18n property access ${i18nPath.join('.')}`);
@@ -209,7 +209,6 @@ export function collectModifications(sourceCode: string, fileName: string, fileL
 		},
 	});
 
-	// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 	if (!preserveI18nImport) {
 		fileLogger.debug('removing i18n import statement');
 		codeModifications.push({
@@ -433,20 +432,9 @@ function findImportSpecifier(programNode: ESTree.Program, i18nFileName: string, 
 		return { type: 'no-import' };
 	}
 
-	if (importNode.specifiers.length !== 1) {
-		return { type: 'unexpected-specifiers', importNode };
-	}
-	const i18nImportSpecifier = importNode.specifiers[0];
-	if (i18nImportSpecifier.type !== 'ImportSpecifier') {
-		return { type: 'unexpected-specifiers', importNode };
-	}
-
-	if (i18nImportSpecifier.imported.type !== 'Identifier') {
-		return { type: 'unexpected-specifiers', importNode };
-	}
-
-	const importingIdentifier = i18nImportSpecifier.imported.name;
-	if (importingIdentifier !== i18nSymbol) {
+	const i18nImportSpecifier = importNode.specifiers.find(specifier => specifier.type === 'ImportSpecifier' &&
+		specifier.imported.type === 'Identifier' && specifier.imported.name === i18nSymbol);
+	if (i18nImportSpecifier == null) {
 		return { type: 'unexpected-specifiers', importNode };
 	}
 	const localI18nIdentifier = i18nImportSpecifier.local.name;

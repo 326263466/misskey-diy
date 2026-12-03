@@ -63,7 +63,7 @@ import { prefer } from '@/preferences.js';
 import { DI } from '@/di.js';
 import { globalEvents } from '@/events.js';
 import type { Content } from '@/components/MkLightbox.item.vue';
-import { isPreviewable, getType } from '@/utility/lightbox.js';
+import { isPreviewable, getType, openLightbox } from '@/utility/lightbox.js';
 
 const props = defineProps<{
 	modelValue: Misskey.entities.DriveFile[];
@@ -208,9 +208,9 @@ function showFileMenu(file: Misskey.entities.DriveFile, ev: PointerEvent | Keybo
 		menuItems.push({
 			text: i18n.ts.preview,
 			icon: 'ti ti-photo-search',
-			action: async () => {
+			action: () => {
 				if (props.disabled) return;
-				const constents = props.modelValue.filter(item => isPreviewable(item.type)).map<Content>(item => ({
+				const contents = props.modelValue.filter(item => isPreviewable(item.type)).map<Content>(item => ({
 					id: item.id,
 					type: getType(item.type),
 					url: item.url,
@@ -221,12 +221,10 @@ function showFileMenu(file: Misskey.entities.DriveFile, ev: PointerEvent | Keybo
 					file: item,
 					//sourceElement: TODO
 				}));
-				const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLightbox.vue').then(x => x.default), {
-					defaultIndex: constents.findIndex(content => content.id === file.id),
-					contents: constents,
+				openLightbox({
+					defaultIndex: contents.findIndex(content => content.id === file.id),
+					contents,
 					initiallyRevealedContentIds: [file.id],
-				}, {
-					closed: () => dispose(),
 				});
 			},
 		});

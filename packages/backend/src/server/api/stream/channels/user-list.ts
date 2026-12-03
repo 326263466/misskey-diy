@@ -6,6 +6,7 @@
 import { Inject, Injectable, Scope } from '@nestjs/common';
 import type { MiUserListMembership, UserListMembershipsRepository, UserListsRepository } from '@/models/_.js';
 import type { Packed } from '@/misc/json-schema.js';
+import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { NoteStreamingHidingService } from '../NoteStreamingHidingService.js';
 import { DI } from '@/di-symbols.js';
@@ -23,7 +24,9 @@ export class UserListChannel extends Channel {
 	public static requireCredential = false as const;
 	private listId: string;
 	private membershipsMap: Record<string, Pick<MiUserListMembership, 'withReplies'> | undefined> = {};
-	private listUsersClock: NodeJS.Timeout;
+	private listUsersFetchCount = 0;
+	private inactive = false;
+	private retryTimer?: ReturnType<typeof setTimeout>;
 	private withFiles: boolean;
 	private withRenotes: boolean;
 
@@ -45,7 +48,7 @@ export class UserListChannel extends Channel {
 
 	@bindThis
 	public async init(params: JsonObject): Promise<boolean> {
-		if (typeof params.listId !== 'string') return false;
+		if (typeof params.listId !== 'string' || this.user == null) return false;
 		this.listId = params.listId;
 		this.withFiles = !!(params.withFiles ?? false);
 		this.withRenotes = !!(params.withRenotes ?? true);
@@ -54,30 +57,69 @@ export class UserListChannel extends Channel {
 		const listExist = await this.userListsRepository.exists({
 			where: {
 				id: this.listId,
-				userId: this.user!.id,
+				userId: this.user.id,
 			},
 		});
-		if (!listExist) return false;
+		if (!listExist || this.inactive) return false;
 
 		// Subscribe stream
-		this.subscriber.on(`userListStream:${this.listId}`, this.send);
+		this.subscriber.on(`userListStream:${this.listId}`, this.onListEvent);
 
 		this.subscriber.on('notesStream', this.onNote);
 
-		this.updateListUsers();
-		this.listUsersClock = setInterval(this.updateListUsers, 5000);
+		// 初回。以降はイベントを受けたときだけ読み直す
+		await this.updateListUsers();
 
-		return true;
+		return !this.inactive;
 	}
 
 	@bindThis
-	private async updateListUsers() {
-		const memberships = await this.userListMembershipsRepository.find({
-			where: {
-				userListId: this.listId,
-			},
-			select: { userId: true, withReplies: true },
-		});
+	private onListEvent(data: GlobalEvents['userList']['payload']) {
+		if (data.type === 'internalListDeleted') {
+			// リストが削除されたら、以降のノートを配信しない
+			this.dispose();
+			return;
+		}
+
+		// 所属の読み直しは、メンバーシップの変更時に必ず発行される internalMembershipUpdated だけをきっかけにする
+		if (data.type === 'internalMembershipUpdated') {
+			delete this.membershipsMap[data.body.userId];
+			void this.updateListUsers();
+			return;
+		}
+
+		// クライアントに転送するのはメンバーの追加・削除のみ
+		if (data.type === 'userAdded' || data.type === 'userRemoved') {
+			this.send(data);
+		}
+	}
+
+	@bindThis
+	private async updateListUsers(retryDelay = 1000) {
+		if (this.inactive) return;
+		clearTimeout(this.retryTimer);
+		const fetchCount = ++this.listUsersFetchCount;
+
+		let memberships: Pick<MiUserListMembership, 'userId' | 'withReplies'>[];
+		try {
+			const runner = this.userListMembershipsRepository.manager.connection.createQueryRunner('master');
+			try {
+				memberships = await this.userListMembershipsRepository.createQueryBuilder('membership', runner)
+					.select(['membership.userId', 'membership.withReplies'])
+					.where({ userListId: this.listId })
+					.getMany();
+			} finally {
+				await runner.release();
+			}
+		} catch {
+			if (fetchCount === this.listUsersFetchCount) {
+				this.retryTimer = setTimeout(() => void this.updateListUsers(Math.min(retryDelay * 2, 30000)), retryDelay);
+			}
+			return;
+		}
+
+		// 読み込み中に次の読み込みが始まっていれば古い結果は使わない
+		if (fetchCount !== this.listUsersFetchCount) return;
 
 		const membershipsMap: Record<string, Pick<MiUserListMembership, 'withReplies'> | undefined> = {};
 		for (const membership of memberships) {
@@ -90,24 +132,16 @@ export class UserListChannel extends Channel {
 
 	@bindThis
 	private async onNote(note: Packed<'Note'>) {
-		if (isOrdinaryReply(note) && !this.membershipsMap[note.userId]?.withReplies) return;
+		const ordinaryReply = isOrdinaryReply(note);
+		if (!this.includesAuthor(note.userId, ordinaryReply)) return;
 
 		// チャンネル投稿は無視する
 		if (note.channelId) return;
 
 		if (this.withFiles && (note.fileIds == null || note.fileIds.length === 0)) return;
 
-		if (!Object.hasOwn(this.membershipsMap, note.userId)) return;
-
 		if (!this.isNoteVisibleForMe(note)) return;
-
-		if (note.reply) {
-			const reply = note.reply;
-			if (this.membershipsMap[note.userId]?.withReplies) {
-				// 自分のフォローしていないユーザーの visibility: followers な投稿への返信は弾く
-				if (reply.visibility === 'followers' && !Object.hasOwn(this.following, reply.userId)) return;
-			}
-		}
+		if (note.reply && !this.isNoteVisibleForMe(note.reply)) return;
 
 		if (isRenotePacked(note) && !isQuotePacked(note) && !this.withRenotes) return;
 
@@ -118,15 +152,24 @@ export class UserListChannel extends Channel {
 		// eslint-disable-next-line no-param-reassign -- これ以降元の Note オブジェクトは見てはいけないので、いっそ再代入した方が安全
 		note = filtered;
 
-		this.send('note', await this.noteEntityService.withMyRenoteReaction(note, this.user?.id ?? null));
+		const packed = await this.noteEntityService.withMyRenoteReaction(note, this.user?.id ?? null);
+
+		if (!this.includesAuthor(note.userId, ordinaryReply)) return;
+
+		this.send('note', packed);
+	}
+
+	private includesAuthor(userId: string, ordinaryReply: boolean) {
+		return Object.hasOwn(this.membershipsMap, userId) && (!ordinaryReply || this.membershipsMap[userId]?.withReplies);
 	}
 
 	@bindThis
 	public dispose() {
-		// Unsubscribe events
-		this.subscriber.off(`userListStream:${this.listId}`, this.send);
+		this.inactive = true;
+		this.listUsersFetchCount++;
+		this.membershipsMap = {};
+		clearTimeout(this.retryTimer);
+		this.subscriber.off(`userListStream:${this.listId}`, this.onListEvent);
 		this.subscriber.off('notesStream', this.onNote);
-
-		clearInterval(this.listUsersClock);
 	}
 }

@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.itemActionWrapper">
 				<MkButton :iconOnly="true" rounded @click="emit('showMenu', displayItem.item, $event)"><i class="ti ti-dots"></i></MkButton>
 			</div>
-			<div class="_imageContainer" :class="$style.itemThumbnail" @click="onThumbnailClick(displayItem.item, $event)">
+			<div class="_imageContainer" :class="$style.itemThumbnail" @click="onThumbnailClick(displayItem.item)">
 				<img v-if="displayItem.item.thumbnail" class="_imageBackground" :src="displayItem.item.thumbnail" alt="" style="object-fit: contain;"/>
 			</div>
 			<div :class="$style.itemBody">
@@ -57,9 +57,8 @@ import type { UploaderItem } from '@/composables/use-uploader.js';
 import { getUploadName } from '@/composables/use-uploader.js';
 import { i18n } from '@/i18n.js';
 import MkButton from '@/components/MkButton.vue';
-import { isPreviewable, getType } from '@/utility/lightbox.js';
+import { isPreviewable, getType, openLightbox } from '@/utility/lightbox.js';
 import bytes from '@/filters/bytes.js';
-import * as os from '@/os.js';
 import type { Content } from '@/components/MkLightbox.item.vue';
 
 const props = defineProps<{
@@ -103,7 +102,7 @@ function onContextmenu(item: UploaderItem, ev: PointerEvent) {
 	emit('showMenuViaContextmenu', item, ev);
 }
 
-async function onThumbnailClick(item: UploaderItem, ev: PointerEvent) {
+function onThumbnailClick(item: UploaderItem) {
 	if (isPreviewable(item.file.type)) {
 		const contents = props.items
 			.filter(item => isPreviewable(item.file.type))
@@ -115,11 +114,9 @@ async function onThumbnailClick(item: UploaderItem, ev: PointerEvent) {
 				filename: getUploadName(item),
 			}));
 
-		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLightbox.vue').then(x => x.default), {
+		openLightbox({
 			defaultIndex: contents.findIndex(content => content.id === item.id),
-			contents: contents,
-		}, {
-			closed: () => dispose(),
+			contents,
 		});
 	}
 }

@@ -86,10 +86,10 @@ let invalidSessionRecovery: Promise<void> | undefined;
 let accountSwitching: Promise<void> | undefined;
 const accountSigninDialogs = new Set<string>();
 
-function recoverInvalidSession(account: { id: string; token: string }, showDialog: () => Promise<unknown>): Promise<void> {
+function recoverInvalidSession(account: { id: string; token: string }, showDialog?: () => Promise<unknown>): Promise<void> {
 	return invalidSessionRecovery ??= (async () => {
 		try {
-			await showDialog();
+			await showDialog?.();
 		} finally {
 			// Another tab may have signed in while this dialog was open.
 			const savedAccount = miLocalStorage.getItemAsJson('account');
@@ -116,6 +116,10 @@ function recoverInvalidSession(account: { id: string; token: string }, showDialo
 			}
 		}
 	})();
+}
+
+export function signOutRevokedSession() {
+	if ($i) return recoverInvalidSession({ id: $i.id, token: $i.token });
 }
 
 function getAccountSessionErrorDialog(error: unknown): (() => Promise<unknown>) | undefined {

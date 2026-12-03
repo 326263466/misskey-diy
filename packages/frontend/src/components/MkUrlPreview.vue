@@ -37,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		></iframe>
 	</div>
 	<div :class="$style.action">
-		<MkButton :small="true" inline :class="$style.actionButton" @click="tweetExpanded = false">
+		<MkButton :small="true" inline :class="$style.actionButton" @click="setTweetExpanded(false)">
 			<i class="ti ti-x" aria-hidden="true"></i><span :class="$style.actionLabel">{{ i18n.ts.close }}</span>
 		</MkButton>
 	</div>
@@ -68,7 +68,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</component>
 	<template v-if="showActions">
 		<div v-if="tweetId" :class="$style.action">
-			<MkButton :small="true" inline :class="$style.actionButton" @click="tweetExpanded = true">
+			<MkButton :small="true" inline :class="$style.actionButton" @click="setTweetExpanded(true)">
 				<i class="ti ti-brand-x" aria-hidden="true"></i><span :class="$style.actionLabel">{{ i18n.ts.expandTweet }}</span>
 			</MkButton>
 		</div>
@@ -85,7 +85,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, onDeactivated, onUnmounted, ref } from 'vue';
+import { computed, defineAsyncComponent, onActivated, onDeactivated, onUnmounted, ref } from 'vue';
 import { url as local } from '@@/js/config.js';
 import { versatileLang } from '@@/js/intl-const.js';
 import type { SummalyResult } from '@misskey-dev/summaly';
@@ -127,11 +127,15 @@ const sensitive = computed(() => summalyResult.value?.sensitive ?? false);
 const player = computed(() => summalyResult.value?.player ?? { url: null, width: null, height: null });
 const playerEnabled = ref(false);
 const tweetId = ref<string | null>(null);
-const tweetExpanded = ref(props.detail);
+const tweetExpanded = ref(false);
+let tweetExpandedByUser = false;
+let deactivated = false;
 const embedId = `embed${Math.random().toString().replace(/\D/, '')}`;
 const tweetHeight = ref(150);
 
+onActivated(() => { deactivated = false; });
 onDeactivated(() => {
+	deactivated = true;
 	playerEnabled.value = false;
 });
 
@@ -143,23 +147,25 @@ if (requestUrl.hostname === 'twitter.com' || requestUrl.hostname === 'mobile.twi
 }
 
 let disposed = false;
-const cachedPreview = urlPreviewCache.get(previewRequestUrl, versatileLang);
-if (cachedPreview) {
-	summalyResult.value = cachedPreview;
-	fetching.value = false;
-}
-const previewRequest = cachedPreview ? null : urlPreviewCache.request(previewRequestUrl, versatileLang);
 
-previewRequest?.promise
-	.then((info: SummalyResult | null) => {
-		if (disposed) return;
-		fetching.value = false;
-		summalyResult.value = info;
-	})
-	.catch(() => {
-		if (disposed) return;
-		fetching.value = false;
-	});
+function setTweetExpanded(expanded: boolean) {
+	tweetExpandedByUser = true;
+	tweetExpanded.value = expanded;
+}
+
+function receivePreview(info: SummalyResult | null) {
+	if (disposed) return;
+	fetching.value = false;
+	summalyResult.value = info;
+	if (info?.sensitive) return;
+	if (props.detail && !tweetExpandedByUser) tweetExpanded.value = true;
+	if (info && !deactivated) playerEnabled.value = props.showActions && prefer.s.expandUrlPreviewAutomatically;
+}
+
+const cachedPreview = urlPreviewCache.get(previewRequestUrl, versatileLang);
+if (cachedPreview) receivePreview(cachedPreview);
+const previewRequest = cachedPreview ? null : urlPreviewCache.request(previewRequestUrl, versatileLang);
+previewRequest?.promise.then(receivePreview, () => receivePreview(null));
 
 function adjustTweetHeight(message: MessageEvent) {
 	if (message.origin !== 'https://platform.twitter.com') return;

@@ -8,10 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_pageBody">
 		<div>
 			<MkPagination v-slot="{items}" :paginator="paginator" :controlTarget="toolbarTarget" withControl controlCard pageEmpty>
-				<MkA v-for="list in items" :key="list.id" :class="[$style.list, { _panel: !plain, [$style.plain]: plain }]" :to="`/list/${ list.id }`">
-					<div><Mfm :text="list.name" :plain="true" :nowrap="true"/></div>
-					<MkAvatars v-if="list.userIds != null" :userIds="list.userIds"/>
-				</MkA>
+				<MkUserListPreview v-for="list in items" :key="list.id" :list="list" :plain="plain" :class="[$style.list, { [$style.plain]: plain }]" :to="`/list/${list.id}`"/>
 			</MkPagination>
 		</div>
 	</div>
@@ -23,7 +20,7 @@ import { markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkPagination from '@/components/MkPagination.vue';
 import MkStickyContainer from '@/components/global/MkStickyContainer.vue';
-import MkAvatars from '@/components/MkAvatars.vue';
+import MkUserListPreview from '@/components/MkUserListPreview.vue';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
 
 const props = withDefaults(defineProps<{

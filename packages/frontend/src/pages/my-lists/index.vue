@@ -19,10 +19,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-else class="_gaps">
 				<MkError v-if="error" @retry="_fetch_"/>
 				<div :class="$style.lists">
-					<MkA v-for="list in items" :key="list.id" :class="$style.list" :to="`/timeline/list/${list.id}`">
-						<div style="margin-bottom: 4px;"><Mfm :text="list.name" :plain="true" :nowrap="true"/> <span :class="$style.nUsers">({{ i18n.tsx.nUsers({ n: `${list.userIds!.length}/${$i.policies['userEachUserListsLimit']}` }) }})</span></div>
-						<MkAvatars :userIds="list.userIds!" :limit="10"/>
-					</MkA>
+					<MkUserListPreview v-for="list in items" :key="list.id" :list="list" plain :class="$style.list" :to="`/timeline/list/${list.id}`" :limit="10">
+						<template #suffix><span :class="$style.nUsers">({{ i18n.tsx.nUsers({ n: `${list.userIds!.length}/${$i.policies['userEachUserListsLimit']}` }) }})</span></template>
+					</MkUserListPreview>
 				</div>
 			</div>
 		</div>
@@ -34,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { onActivated, computed, ref } from 'vue';
 import { CONTENT_LIMITS } from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
-import MkAvatars from '@/components/MkAvatars.vue';
+import MkUserListPreview from '@/components/MkUserListPreview.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';

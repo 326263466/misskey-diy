@@ -240,9 +240,6 @@ export async function popupAsyncWithDialog<T extends Component>(
 	signal?.throwIfAborted();
 	const admin = presentation.admin ?? isAdminPresentationAnchor('anchorElement' in props ? unref(props.anchorElement) : undefined);
 	let component: T;
-	const stopWaiting = waiting({ admin });
-	const onAbort = () => stopWaiting();
-	signal?.addEventListener('abort', onAbort, { once: true });
 
 	try {
 		component = await componentFetching;
@@ -255,9 +252,6 @@ export async function popupAsyncWithDialog<T extends Component>(
 			text: 'CODE: ASYNC_COMP_LOAD_FAIL',
 		});
 		throw err;
-	} finally {
-		signal?.removeEventListener('abort', onAbort);
-		stopWaiting();
 	}
 
 	return popup(component, props, events, { admin });

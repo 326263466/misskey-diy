@@ -17,6 +17,7 @@ export default defineConfig((args) => {
 		/^slacc-.*/,
 		// Locale YAML is resolved relative to the i18n package at runtime.
 		/^i18n(?:\/|$)/,
+		'reflect-metadata',
 		'class-transformer',
 		'class-validator',
 		/^@sentry\/.*/,

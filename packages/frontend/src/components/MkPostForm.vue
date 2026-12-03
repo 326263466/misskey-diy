@@ -1426,6 +1426,7 @@ async function submitPost(ev?: PointerEvent) {
 		await postAsScheduled();
 		os.toast(i18n.ts._drafts.scheduleSet, 'success');
 		clear();
+		emit('posted');
 		return;
 	}
 

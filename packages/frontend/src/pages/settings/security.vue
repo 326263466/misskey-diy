@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<SearchMarker :keywords="['regenerate', 'refresh', 'reset', 'token']">
 			<FormSection>
 				<FormSlot>
-					<MkButton danger @click="regenerateToken"><i class="ti ti-refresh"></i> <SearchLabel>{{ i18n.ts.regenerateLoginToken }}</SearchLabel></MkButton>
+					<MkButton danger :disabled="regenerating" :wait="regenerating" @click="regenerateToken"><i class="ti ti-refresh"></i> <SearchLabel>{{ i18n.ts.regenerateLoginToken }}</SearchLabel></MkButton>
 					<template #caption>{{ i18n.ts.regenerateLoginTokenDescription }}</template>
 				</FormSlot>
 			</FormSection>
@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { markRaw } from 'vue';
+import { markRaw, ref } from 'vue';
 import X2fa from './2fa.vue';
 import XSignin from './security.signin.vue';
 import FormSection from '@/components/form/section.vue';
@@ -59,6 +59,9 @@ import MkButton from '@/components/MkButton.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
+import { cloudBackup } from '@/preferences/utility.js';
+import { signOutRevokedSession } from '@/accounts.js';
+import { store } from '@/store.js';
 import { definePage } from '@/page.js';
 import MkFeatureBanner from '@/components/MkFeatureBanner.vue';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
@@ -104,16 +107,30 @@ async function change() {
 	}, () => {});
 }
 
-async function regenerateToken() {
-	const auth = await os.authenticateDialog();
-	if (auth.canceled) return;
+const regenerating = ref(false);
 
-	// 失败提示由 apiWithDialog 处理
-	os.apiWithDialog('i/regenerate-token', {
-		password: auth.result.password,
-	}).then(() => {
-		os.toast(i18n.ts.updated, 'success');
-	}, () => {});
+async function regenerateToken() {
+	if (regenerating.value) return;
+	regenerating.value = true;
+	try {
+		const auth = await os.authenticateDialog();
+		if (auth.canceled) return;
+
+		if (store.s.enablePreferencesAutoCloudBackup) {
+			await cloudBackup().catch(() => {});
+		}
+
+		try {
+			await os.apiWithDialog('i/regenerate-token', {
+				password: auth.result.password,
+			});
+		} catch {
+			return;
+		}
+		await signOutRevokedSession();
+	} finally {
+		regenerating.value = false;
+	}
 }
 
 definePage(() => ({

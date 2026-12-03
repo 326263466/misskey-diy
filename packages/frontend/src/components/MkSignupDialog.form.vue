@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-else-if="usernameState === 'max-range'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.tooLong }}</span>
 		</template>
 	</MkInput>
-	<MkInput v-if="instance.emailRequiredForSignup" ref="emailInput" v-model="email" :debounce="true" type="email" :spellcheck="false" required data-testid="signup-email" @update:modelValue="onChangeEmail">
+	<MkInput v-if="instance.emailRequiredForSignup" ref="emailInput" v-model="email" :debounce="true" type="email" :spellcheck="false" required data-testid="signup-email" @change="onInputEmail" @update:modelValue="onChangeEmail">
 		<template #label>
 			<span :class="$style.labelWithHelp">
 				<span>{{ i18n.ts.emailAddress }}</span>
@@ -179,17 +179,28 @@ function onChangeUsername(): void {
 	}
 
 	usernameState.value = 'wait';
-	usernameAbortController.value = new AbortController();
+	const controller = new AbortController();
+	usernameAbortController.value = controller;
 
 	misskeyApi('username/available', {
 		username: username.value,
-	}, undefined, usernameAbortController.value.signal).then(result => {
+	}, undefined, controller.signal).then(result => {
+		if (controller.signal.aborted) return;
 		usernameState.value = result.available ? 'ok' : 'unavailable';
 	}).catch((err) => {
-		if (err.name !== 'AbortError') {
+		if (!controller.signal.aborted && err.name !== 'AbortError') {
 			usernameState.value = 'error';
 		}
 	});
+}
+
+function onInputEmail(event: Event): void {
+	if ((event.target as HTMLInputElement).value === email.value) {
+		if (emailState.value == null) onChangeEmail();
+		return;
+	}
+	emailAbortController.value?.abort();
+	emailState.value = null;
 }
 
 function onChangeEmail(): void {
@@ -200,11 +211,13 @@ function onChangeEmail(): void {
 	}
 
 	emailState.value = 'wait';
-	emailAbortController.value = new AbortController();
+	const controller = new AbortController();
+	emailAbortController.value = controller;
 
 	misskeyApi('email-address/available', {
 		emailAddress: email.value,
-	}, undefined, emailAbortController.value.signal).then(result => {
+	}, undefined, controller.signal).then(result => {
+		if (controller.signal.aborted) return;
 		emailState.value = result.available ? 'ok' :
 			result.reason === 'used' ? 'unavailable:used' :
 			result.reason === 'format' ? 'unavailable:format' :
@@ -214,7 +227,7 @@ function onChangeEmail(): void {
 			result.reason === 'smtp' ? 'unavailable:smtp' :
 			'unavailable';
 	}).catch((err) => {
-		if (err.name !== 'AbortError') {
+		if (!controller.signal.aborted && err.name !== 'AbortError') {
 			emailState.value = 'error';
 		}
 	});

@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div
 	ref="rootEl"
 	data-image-fade="managed"
-	:class="$style.root"
+	:class="[$style.root, { [$style.reduceAnimation]: !animationEnabled }]"
 >
 	<div
 		ref="mainEl"
@@ -64,21 +64,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<template v-else>
 					<img
-						v-if="(content.type === 'image' ? !originalImageRevealed : !originalContentLoaded || !thumbnailContentLoaded) && (content.thumbnailUrl != null)"
+						v-if="!originalContentLoaded && previewUrl"
 						ref="thumbnailImage"
-						:class="[$style.content, { [$style.pendingImage]: !thumbnailContentLoaded }]"
-						:src="content.thumbnailUrl"
+						:class="$style.content"
+						:src="previewUrl"
+						alt=""
 						draggable="false"
 					>
 
 					<template v-if="activated">
 						<img
 							v-if="content.type === 'image'"
+							:key="imageAttempt"
 							ref="originalImage"
 							:class="[$style.content, { [$style.pixelatedZoom]: pixelatedZoom, [$style.pendingImage]: !originalContentLoaded }]"
 							:src="content.url"
 							:alt="content.file?.comment ?? undefined"
 							draggable="false"
+							@load="originalContentLoaded = true"
+							@error="imageFailed = true"
 						>
 						<video
 							v-else-if="content.type === 'video'"
@@ -120,7 +124,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 						/>
 					</template>
 
-					<div v-if="activated && (!originalContentLoaded || (isMediaControlledByMisskey && isMediaPlaying && (!isMediaReady || !isMediaActuallyPlaying)))" :class="$style.loading">
+					<div v-if="activated && content.type === 'image' && imageFailed" :class="$style.imageError">
+						<span role="status">{{ i18n.ts._imageEffector.failedToLoadImage }}</span>
+						<button type="button" class="_textButton" @pointerdown.stop @touchstart.stop @click.stop="retryImage">{{ i18n.ts.retry }}</button>
+					</div>
+					<div v-else-if="activated && content.type !== 'image' && (!originalContentLoaded || (isMediaControlledByMisskey && isMediaPlaying && (!isMediaReady || !isMediaActuallyPlaying)))" :class="$style.loading">
 						<MkLoading/>
 					</div>
 				</template>
@@ -130,11 +138,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div :class="[$style.header, { [$style.infoShowing]: infoShowing && !isZooming }]">
 		<div :class="$style.title" class="_acrylic">
-			<button class="_button _iconButton" :class="$style.titleButton" @click="openMenu"><i class="ti ti-dots"></i></button>
+			<button class="_button _iconButton" :class="$style.titleButton" :aria-label="i18n.ts.more" @click="openMenu"><i class="ti ti-dots"></i></button>
 			<div :class="$style.titleText">
 				<MkCondensedLine :minScale="0.5">{{ content.filename }}</MkCondensedLine>
 			</div>
-			<button class="_button _iconButton" :class="$style.titleButton" @click="closeThis"><i class="ti ti-x"></i></button>
+			<button class="_button _iconButton" :class="$style.titleButton" :aria-label="i18n.ts.close" @click="closeThis"><i class="ti ti-x"></i></button>
 		</div>
 	</div>
 
@@ -199,11 +207,10 @@ export function calculateSourceTransform({
 
 <script lang="ts" setup>
 import { computed, nextTick, ref, useTemplateRef, markRaw, watch, provide, onBeforeUnmount, defineAsyncComponent } from 'vue';
-import type { Ref } from 'vue';
 import MkBlurhash from '@/components/MkBlurhash.vue';
 import XControl from './MkLightbox.item.controls.vue';
-import type XAudioVisualizer__TypeReferenceOnly from './MkLightbox.item.audio-visualizer.vue';
 import XFileInfo from './MkLightbox.item.fileinfo.vue';
+import type XAudioVisualizer__TypeReferenceOnly from './MkLightbox.item.audio-visualizer.vue';
 import type { MenuItem } from '@/types/menu.js';
 import { DI } from '@/di.js';
 import * as os from '@/os.js';
@@ -264,8 +271,8 @@ const mediaEl = computed<HTMLVideoElement | HTMLAudioElement | null>(() => {
 provide(DI.mkLightboxItemMediaEl, mediaEl);
 
 const originalContentLoaded = ref(false);
-const thumbnailContentLoaded = ref(false);
-const originalImageRevealed = ref(false);
+const imageFailed = ref(false);
+const imageAttempt = ref(0);
 const enableTransition = ref(false);
 const infoShowing = ref(false);
 const hide = ref(true);
@@ -276,54 +283,24 @@ const volume = ref(0.25);
 const isMediaReady = computed(() => mediaControl.value?.isReady ?? false);
 const isMediaPlaying = computed(() => mediaControl.value?.isPlaying ?? false);
 const isMediaActuallyPlaying = computed(() => mediaControl.value?.isActuallyPlaying ?? false);
-let canOpenAnimation = false;
+const animationEnabled = prefer.s.animation && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const previewUrl = computed(() => {
+	const source = props.content.sourceElement;
+	if (props.content.type === 'image' && source instanceof HTMLImageElement && source.complete && source.naturalWidth > 0) {
+		return source.currentSrc || source.src;
+	}
+	return props.content.thumbnailUrl;
+});
 
-function watchImage(image: Readonly<Ref<HTMLImageElement | null>>, source: () => string | null | undefined, loaded: Ref<boolean>, revealed?: Ref<boolean>) {
-	watch([image, source], ([element, currentSource], [_oldElement, oldSource], onCleanup) => {
-		// A thumbnail is intentionally unmounted after the original image is ready.
-		// Keep its state across that ref transition; resetting here would remount it forever.
-		if (currentSource !== oldSource) {
-			loaded.value = false;
-			if (revealed) revealed.value = false;
-		}
-		if (!element) return;
+watch([originalImage, () => props.content.url], ([image]) => {
+	if (image?.complete && image.naturalWidth > 0) originalContentLoaded.value = true;
+}, { flush: 'post' });
 
-		let active = true;
-		let decoding = false;
-		let animation: Animation | undefined;
-
-		async function reveal() {
-			if (!element || decoding || loaded.value) return;
-			decoding = true;
-			try {
-				await element.decode();
-			} catch {
-				// 部分浏览器会在下载完成前拒绝 decode，load 后还可以重试。
-			} finally {
-				decoding = false;
-			}
-			if (!active || !element.complete || element.naturalWidth === 0) return;
-			loaded.value = true;
-			if (prefer.s.animation && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-				animation = element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: 'ease' });
-				await animation.finished.catch(() => {});
-			}
-			// 原图完成淡入后再移除缩略图，避免过渡中露出空白。
-			if (active && revealed) revealed.value = true;
-		}
-
-		element.addEventListener('load', reveal);
-		void reveal();
-		onCleanup(() => {
-			active = false;
-			element.removeEventListener('load', reveal);
-			animation?.cancel();
-		});
-	}, { flush: 'post' });
+function retryImage() {
+	imageFailed.value = false;
+	originalContentLoaded.value = false;
+	imageAttempt.value++;
 }
-
-watchImage(originalImage, () => props.content.url, originalContentLoaded, originalImageRevealed);
-watchImage(thumbnailImage, () => props.content.thumbnailUrl, thumbnailContentLoaded);
 
 const contentHideFileIcon = computed(() => {
 	switch (props.content.type) {
@@ -353,7 +330,7 @@ const contentHideFileText = computed(() => {
 const videoAspectRatio = ref<number | null>(
 	props.content.width != null && props.content.height != null && props.content.width > 0 && props.content.height > 0
 		? props.content.width / props.content.height
-		: null
+		: null,
 );
 
 function onVideoLoadedMetadata() {
@@ -453,17 +430,16 @@ function getScaleAndTranslationForSourceElement() {
 	});
 }
 
-if (props.content.sourceElement != null && props.activated) {
+if (animationEnabled && props.content.sourceElement != null && props.activated) {
 	const sourceTransform = getScaleAndTranslationForSourceElement();
 	if (sourceTransform != null) {
 		transform.value.scale = sourceTransform.scale;
 		transform.value.x = sourceTransform.x;
 		transform.value.y = sourceTransform.y;
-		canOpenAnimation = true;
 	}
 }
 
-const hideForFallback = ref(!canOpenAnimation);
+const hideForFallback = ref(false);
 
 const isZooming = ref(false);
 
@@ -520,12 +496,14 @@ function zoomInTo(x: number, y: number, factor = 1.1, withAnimation = false, cla
 		};
 }
 
-function resetToNeutral() {
+function resetToNeutral(withAnimation = true) {
 	if (rootEl.value == null) return;
 
 	isZooming.value = false;
 
-	enableTransition.value = true;
+	// 既に初期位置のときはtransitionendが発火せずtransitionが有効なまま残ってしまうため、有効にしない
+	const isNeutral = transform.value.x === 0 && transform.value.y === 0 && transform.value.scale === 1;
+	enableTransition.value = withAnimation && !isNeutral;
 	rootEl.value.offsetHeight; // reflow
 	transform.value.scale = 1;
 	transform.value.x = 0;
@@ -537,7 +515,7 @@ function closeThis() {
 
 	infoShowing.value = false;
 
-	if (rootEl.value == null) return;
+	if (rootEl.value == null || !animationEnabled) return;
 
 	const sourceTransform = getScaleAndTranslationForSourceElement();
 	if (sourceTransform != null) {
@@ -598,6 +576,8 @@ const AXIS_SWIPE_HYSTERISIS = 10;
 const MIN_VELOCITY_TO_SWIPE = 0.5;
 /**縦スワイプで閉じるのに必要な移動量の、ビューポート高の1/3に対する比 */
 const MIN_RATIO_TO_CLOSE = 0.4;
+/** 等倍からのピンチで閉じる表示倍率 */
+const PINCH_CLOSE_SCALE = 0.6;
 /** 横スワイプで前後のコンテンツに移動するのに必要な移動量 (px) */
 const HORIZONTAL_SWIPE_DISTANCE_THRESHOLD = 150;
 /** 速度を平均する時間窓 (ms) */
@@ -606,6 +586,7 @@ const VELOCITY_WINDOW = 100;
 let isDragging = false;
 let isClick = false;
 let clickAction: 'hidden' | 'media' | null = null;
+let isBackgroundTap = false;
 let lastX = 0;
 let lastY = 0;
 let currentPointerId: number | null = null;
@@ -618,6 +599,8 @@ let swipeOrigin = { x: 0, y: 0 };
 
 const pointerEventCache = new Map<number, PointerEvent>();
 let pointerVec = { x: 0, y: 0 };
+let pinchStartScale: number | null = null;
+let prevTwoTouchPointsDistance = 0;
 
 // 単発のpointermoveの増分から速度を求めると、表示のリフレッシュレートを超える頻度で
 // pointermoveを発火する環境では値が暴れるため、直近VELOCITY_WINDOW msの平均を取る
@@ -660,14 +643,51 @@ function resolveClickAction(target: EventTarget | null): 'hidden' | 'media' | nu
 	return null;
 }
 
+function isOutsideImage(x: number, y: number): boolean {
+	if (props.content.type !== 'image' || hide.value) return false;
+	const image = originalImage.value?.naturalWidth && originalImage.value.naturalHeight
+		? originalImage.value
+		: thumbnailImage.value ?? originalImage.value;
+	if (image == null) return false;
+
+	const width = image.naturalWidth || props.content.width;
+	const height = image.naturalHeight || props.content.height;
+	if (width == null || height == null || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return false;
+
+	// img自体は余白を含む。変形後の矩形からobject-fit: containで描画される範囲を求める。
+	const rect = image.getBoundingClientRect();
+	if (!isValidRect(rect)) return false;
+	const scale = Math.min(rect.width / width, rect.height / height);
+	const left = rect.left + (rect.width - width * scale) / 2;
+	const top = rect.top + (rect.height - height * scale) / 2;
+	return x < left || x > left + width * scale || y < top || y > top + height * scale;
+}
+
+function isOutsideContent(x: number, y: number): boolean {
+	if (props.content.type !== 'video') return isOutsideImage(x, y);
+	if (hide.value || videoEl.value == null || videoAspectRatio.value == null) return false;
+
+	// 動画要素は縦横比に合わせてサイズを指定しているため、要素の矩形が描画範囲になる。
+	const rect = videoEl.value.getBoundingClientRect();
+	if (!isValidRect(rect)) return false;
+	return x < rect.left || x > rect.right || y < rect.top || y > rect.bottom;
+}
+
 function onPointerdown(ev: PointerEvent) {
 	if (mainEl.value == null) return;
 	pointerEventCache.set(ev.pointerId, ev);
 	mainEl.value.setPointerCapture(ev.pointerId);
 
+	if (pointerEventCache.size === 2) {
+		const [a, b] = pointerEventCache.values();
+		prevTwoTouchPointsDistance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+		pinchStartScale = transform.value.scale;
+	}
+
 	isDragging = true;
-	isClick = true;
+	isClick = pointerEventCache.size === 1;
 	clickAction = resolveClickAction(ev.target);
+	isBackgroundTap = isClick && isOutsideContent(ev.clientX, ev.clientY);
 	lastX = ev.clientX;
 	lastY = ev.clientY;
 	pointerVec = { x: 0, y: 0 };
@@ -690,12 +710,10 @@ function onPointerdown(ev: PointerEvent) {
 	}
 }
 
-let prevTwoTouchPointsDistance = 0;
-
 function onPointermove(ev: PointerEvent) {
 	const currentTime = ev.timeStamp;
 
-	if (pointerEventCache.size === 0) {
+	if (!pointerEventCache.has(ev.pointerId)) {
 		return;
 	}
 
@@ -707,8 +725,7 @@ function onPointermove(ev: PointerEvent) {
 		isVerticalSwiping = false;
 		isHorizontalSwiping = false;
 		isClick = false;
-		const a = Array.from(pointerEventCache.values())[0];
-		const b = Array.from(pointerEventCache.values())[1];
+		const [a, b] = pointerEventCache.values();
 		const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 		if (prevTwoTouchPointsDistance > 0) {
 			const delta = distance - prevTwoTouchPointsDistance;
@@ -775,10 +792,12 @@ function onPointermove(ev: PointerEvent) {
 }
 
 function onPointerup(ev: PointerEvent) {
-	if (mainEl.value == null) return;
-	pointerEventCache.delete(ev.pointerId);
+	if (mainEl.value == null || !pointerEventCache.delete(ev.pointerId)) return;
+	isBackgroundTap = isBackgroundTap && isOutsideContent(ev.clientX, ev.clientY);
 	mainEl.value.releasePointerCapture(ev.pointerId);
 	prevTwoTouchPointsDistance = 0;
+	if (pointerEventCache.size > 1) return;
+
 	isDragging = false;
 	if (currentPointerId === ev.pointerId) {
 		currentPointerId = null;
@@ -818,6 +837,15 @@ function onPointerup(ev: PointerEvent) {
 	isVerticalSwiping = false;
 	isHorizontalSwiping = false;
 
+	const shouldCloseByPinch = pinchStartScale === 1 && transform.value.scale <= PINCH_CLOSE_SCALE;
+	pinchStartScale = null;
+	if (shouldCloseByPinch) {
+		// 閉じるアニメーション中は残った指の操作も終了済みとして扱う
+		pointerEventCache.clear();
+		closeThis();
+		return;
+	}
+
 	onZoomGestureEnd();
 }
 
@@ -826,10 +854,10 @@ const doubleTapDetector = makeDoubleTapDetector((ev) => {
 
 	if (isZooming.value) {
 		isZooming.value = false;
-		resetToNeutral();
+		resetToNeutral(animationEnabled);
 	} else {
 		isZooming.value = true;
-		zoomInTo(ev.touches[0].clientX, ev.touches[0].clientY, 2, true);
+		zoomInTo(ev.touches[0].clientX, ev.touches[0].clientY, 2, animationEnabled);
 	}
 });
 
@@ -837,13 +865,16 @@ const doubleTapDetector = makeDoubleTapDetector((ev) => {
 function cancelPointerGesture() {
 	const wasVerticalSwiping = isVerticalSwiping;
 	const wasHorizontalSwiping = isHorizontalSwiping;
+	const wasPinching = pinchStartScale != null;
 
 	pointerEventCache.clear();
+	pinchStartScale = null;
 	prevTwoTouchPointsDistance = 0;
 	currentPointerId = null;
 	isDragging = false;
 	isClick = false;
 	clickAction = null;
+	isBackgroundTap = false;
 	pointerVec = { x: 0, y: 0 };
 	velocitySamples = [];
 	horizontalSwipeDelta = 0;
@@ -853,10 +884,15 @@ function cancelPointerGesture() {
 	doubleTapDetector.reset();
 
 	if (wasVerticalSwiping) resetToNeutral();
+	if (wasPinching) onZoomGestureEnd();
 	if (wasHorizontalSwiping) emit('cancelHorizontalSwipe');
 }
 
 function onTouchstart(ev: TouchEvent) {
+	if ((props.content.type === 'image' || props.content.type === 'video') && (ev.touches.length !== 1 || isOutsideContent(ev.touches[0].clientX, ev.touches[0].clientY))) {
+		doubleTapDetector.reset();
+		return;
+	}
 	doubleTapDetector.onTouchstart(ev);
 }
 
@@ -910,7 +946,7 @@ function animateFromSourceToNeutral() {
 	const sourceElement = props.content.sourceElement;
 	if (sourceElement == null || !props.activated) return;
 
-	enableTransition.value = true;
+	enableTransition.value = animationEnabled;
 	rootEl.value.offsetHeight; // reflow
 	transform.value.x = 0;
 	transform.value.y = 0;
@@ -921,52 +957,45 @@ function animateFromSourceToNeutral() {
 	});
 }
 
-watch([thumbnailContentLoaded, originalContentLoaded], () => {
-	animateFromSourceToNeutral();
-}, { once: true });
-
-watch([rootEl, hide], ([newRootEl, isHidden]) => {
-	if (newRootEl == null || !isHidden) return;
-	animateFromSourceToNeutral();
-}, { immediate: true });
-
 watch(() => props.content, (newContent) => {
 	hide.value = shouldHideInGallery(newContent);
 }, { deep: true, immediate: true });
 
-watch([() => props.content.url, () => props.content.thumbnailUrl], () => {
+watch([() => props.content.url, hide], () => {
 	originalContentLoaded.value = false;
-	thumbnailContentLoaded.value = false;
+	imageFailed.value = false;
 });
 
 watch(rootEl, (newRootEl) => {
 	if (newRootEl == null) return;
 
 	infoShowing.value = true;
-	newRootEl.offsetHeight; // reflow
-	hideForFallback.value = false;
+	animateFromSourceToNeutral();
 }, { immediate: true });
 
 function onClick(ev: MouseEvent) {
-	if (!isClick) return;
-
+	const wasClick = isClick;
+	const wasBackgroundTap = isBackgroundTap;
 	const action = clickAction ?? resolveClickAction(ev.target);
+	isClick = false;
 	clickAction = null;
+	isBackgroundTap = false;
+	if (!wasClick) return;
 
 	if (action === 'hidden') {
 		void onHiddenClick();
 		return;
 	}
 
-	if (action === 'media') {
+	if (action === 'media' && !wasBackgroundTap) {
 		onMediaClick();
 		return;
 	}
 
-	if (!isTouchUsing) {
+	if (!isTouchUsing || wasBackgroundTap) {
 		if (isZooming.value) {
 			isZooming.value = false;
-			resetToNeutral();
+			resetToNeutral(animationEnabled);
 		} else {
 			closeThis();
 		}
@@ -1063,13 +1092,13 @@ function openMenu(ev: PointerEvent) {
 }
 
 function onActive() {
-	playWhenAvailable();
+	if (props.content.type !== 'image' && !hide.value) playWhenAvailable();
 }
 
 function onDeactive() {
 	if (isZooming.value) {
 		isZooming.value = false;
-		resetToNeutral();
+		resetToNeutral(animationEnabled);
 	}
 	if (mediaEl.value != null && props.activated) {
 		mediaEl.value.pause();
@@ -1120,6 +1149,21 @@ defineExpose({
 
 .pendingImage {
 	opacity: 0;
+}
+
+.imageError {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 0;
+	margin-inline: auto;
+	width: fit-content;
+	display: flex;
+	align-items: center;
+	gap: var(--MI-marginHalf);
+	padding: 8px 12px;
+	border-radius: var(--MI-radius);
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-fg);
 }
 
 .pixelatedZoom {
@@ -1321,6 +1365,11 @@ defineExpose({
 .header.infoShowing {
 	top: 0px;
 	opacity: 1;
+}
+
+.reduceAnimation .header,
+.reduceAnimation .footer {
+	transition: none;
 }
 
 .title {

@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <!-- 微应用运行区：进入时运行，缓存停用时中止，再次进入时重新开始。 -->
 <div :key="runKey" :class="$style.root">
-	<MkAsUi v-if="root" :component="root" :components="components"/>
+	<MkAsUi v-if="root" :component="root"/>
 	<MkLoading v-else/>
 </div>
 </template>
@@ -17,9 +17,8 @@ import * as Misskey from 'misskey-js';
 import { utils } from '@syuilo/aiscript';
 import { compareVersions } from 'compare-versions';
 import { url } from '@@/js/config.js';
-import type { Ref } from 'vue';
 import type { Interpreter } from '@syuilo/aiscript';
-import type { AsUiComponent, AsUiRoot } from '@/aiscript/ui.js';
+import type { AsUiRoot } from '@/aiscript/ui.js';
 import MkAsUi from '@/components/MkAsUi.vue';
 import { registerAsUiLib } from '@/aiscript/ui.js';
 import { aiScriptReadline, createAiScriptEnv } from '@/aiscript/api.js';
@@ -33,7 +32,6 @@ const props = defineProps<{
 
 const aiscript = shallowRef<Interpreter | null>(null);
 const root = ref<AsUiRoot>();
-const components = ref<Ref<AsUiComponent>[]>([]);
 // 重新开始时重建运行区，清掉上一次运行留下的输入状态。
 const runKey = ref(0);
 const pageActive = inject(DI.pageActive, ref(true));
@@ -79,7 +77,6 @@ async function run() {
 	if (!isCurrentRun()) return;
 	const { Interpreter, Parser, values } = runtime;
 
-	components.value = [];
 	const environment = createAiScriptEnv({ storageKey: 'flash:' + flash.id });
 	// abort 不阻止直接调用原生函数，旧运行的宿主 API 也必须检查活动状态和代次。
 	for (const value of Object.values(environment)) {
@@ -90,8 +87,8 @@ async function run() {
 
 	const interpreter = new Interpreter({
 		...environment,
-		...registerAsUiLib(components.value, (_root) => {
-			if (isCurrentRun()) root.value = _root.value;
+		...registerAsUiLib(currentRoot => {
+			if (isCurrentRun()) root.value = currentRoot;
 		}),
 		THIS_ID: values.STR(flash.id),
 		THIS_URL: values.STR(`${url}/play/${flash.id}`),

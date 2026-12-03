@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <section :class="$style.root" @click.stop @contextmenu.stop>
-	<button type="button" class="_button" :class="$style.card" :data-cover="packet.coverId" :aria-haspopup="canViewDetails ? 'dialog' : undefined" :disabled="loading || !canViewDetails" @click="open">
+	<button type="button" class="_button" :class="$style.card" :data-cover="packet.coverId" :aria-haspopup="canViewDetails ? 'dialog' : undefined" :disabled="!canViewDetails" @click="open">
 		<MkRedPacketCover :imageUrl="packet.coverUrl" :message="packet.password || packet.message">
 			<span :class="$style.coverStatus">
 				<span :class="$style.statusText"><template v-if="!packet.password && packet.kind === 'direct' && packet.audience === 'room'">{{ i18n.ts._redPacket.exclusivePacket }} </template>{{ packet.claimedCoins != null ? i18n.ts._redPacket.claimedShort : stateLabel }}</span>
@@ -20,6 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import MkRedPacketCover from '@/components/MkRedPacketCover.vue';
+import MkRedPacketClaimDialog from '@/components/MkRedPacketClaimDialog.vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
@@ -29,7 +30,7 @@ import { useGlobalEvent } from '@/events.js';
 const props = defineProps<{ redPacketId: string; authorId: string; redPacket: entities.RedPacketsCreateResponse; author?: entities.UserLite | null }>();
 const emit = defineEmits<{ (event: 'claimed'): void }>();
 const packet = ref(props.redPacket);
-const loading = ref(false);
+let dialogOpen = false;
 useGlobalEvent('redPacketClaimed', id => { if (id === props.redPacketId) void load(); });
 
 let timer: number | undefined;
@@ -41,19 +42,18 @@ const canViewDetails = computed(() => packet.value.kind !== 'direct' || packet.v
 	$i.id === (packet.value.senderId ?? props.authorId) || packet.value.recipient?.id === $i.id
 )));
 
-async function open() {
-	if (loading.value || !canViewDetails.value) return;
+function open(event: MouseEvent) {
+	if (dialogOpen || !canViewDetails.value) return;
 	if (!$i) { void os.alert({ type: 'info', text: i18n.ts._redPacket.signinRequired }); return; }
-	loading.value = true;
-	try {
-		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkRedPacketClaimDialog.vue').then(module => module.default), {
-			redPacketId: props.redPacketId, authorId: props.authorId, redPacket: packet.value, author: props.author,
-		}, {
-			updated: result => { if (active) packet.value = result; },
-			claimed: () => { if (active) emit('claimed'); },
-			closed: () => { loading.value = false; dispose(); },
-		});
-	} catch { loading.value = false; }
+	const { dispose } = os.popup(MkRedPacketClaimDialog, {
+		redPacketId: props.redPacketId, authorId: props.authorId, redPacket: packet.value, author: props.author,
+		returnFocusTo: event.currentTarget as HTMLElement,
+	}, {
+		updated: result => { if (active) packet.value = result; },
+		claimed: () => { if (active) emit('claimed'); },
+		closed: () => { dialogOpen = false; dispose(); },
+	});
+	dialogOpen = true;
 }
 
 async function load() {

@@ -48,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkButton small :disabled="disabled || !active" @click="loadMore">{{ i18n.ts.retry }}</MkButton>
 					</template>
 					<template v-else>
-						<div v-if="canAutoLoadMore && !fetching && !disabled" v-appear.scroll="loadMore" :class="$style.sentinel" aria-hidden="true"></div>
+						<div v-if="canAutoLoadMore && !fetching && !disabled" v-appear.scroll="() => { if (!pagePaginator?.loadMoreError.value) loadMore(); }" :class="$style.sentinel" aria-hidden="true"></div>
 						<MkButton small :disabled="fetching || disabled || !active" @click="loadMore">{{ i18n.ts.loadMore }}</MkButton>
 					</template>
 				</div>
@@ -63,7 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkLoading v-if="upButtonLoading && showLoading" inline showLabel/>
 					<MkButton v-else-if="upError" small @click="upButtonClick">{{ i18n.ts.retry }}</MkButton>
 					<template v-else>
-						<div v-if="canAutoLoadMore && !fetching && !disabled" v-appear.scroll.up="upButtonClick" :class="$style.sentinel" aria-hidden="true"></div>
+						<div v-if="canAutoLoadMore && !fetching && !disabled" v-appear.scroll.up="() => { if (!upError) upButtonClick(); }" :class="$style.sentinel" aria-hidden="true"></div>
 						<MkButton small :disabled="fetching || disabled || !active" @click="upButtonClick">{{ i18n.ts.loadMore }}</MkButton>
 					</template>
 				</div>
@@ -72,7 +72,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkLoading v-if="downButtonLoading && showLoading" inline showLabel/>
 					<MkButton v-else-if="downError" small @click="downButtonClick">{{ i18n.ts.retry }}</MkButton>
 					<template v-else>
-						<div v-if="canAutoLoadMore && !fetching && !disabled" v-appear.scroll="downButtonClick" :class="$style.sentinel" aria-hidden="true"></div>
+						<div v-if="canAutoLoadMore && !fetching && !disabled" v-appear.scroll="() => { if (!downError) downButtonClick(); }" :class="$style.sentinel" aria-hidden="true"></div>
 						<MkButton small :disabled="fetching || disabled || !active" @click="downButtonClick">{{ i18n.ts.loadMore }}</MkButton>
 					</template>
 				</div>
