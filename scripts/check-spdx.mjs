@@ -45,6 +45,7 @@ const TARGET_DIRECTORIES = [
 	'packages/frontend/public',
 	'packages/frontend/src',
 	'packages/frontend/test',
+	'packages/frontend-shared/components',
 	'packages/frontend-embed/@types',
 	'packages/frontend-embed/src',
 	'packages/icons-subsetter/src',

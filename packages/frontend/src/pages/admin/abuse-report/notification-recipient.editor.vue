@@ -8,10 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	ref="dialogEl"
 	admin
 	:closeOnBackdrop="false"
-	:width="400"
-	:height="490"
-	autoHeight
-	closeButtonRight
+	:width="520"
 	:withCloseButton="!saving"
 	role="dialog"
 	aria-modal="true"

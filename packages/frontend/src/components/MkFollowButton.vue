@@ -196,7 +196,13 @@ onBeforeUnmount(() => {
 	border-radius: 999px;
 	font-size: 13px;
 	white-space: nowrap;
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-accentedBg);
 	transition: background-color .15s ease, color .15s ease;
+
+	&:not(:disabled):hover {
+		background: color-mix(in srgb, var(--MI_THEME-accent) 16%, var(--MI_THEME-panel));
+	}
 
 	&:focus-visible {
 		outline: 2px solid var(--MI_THEME-focus);
@@ -215,19 +221,12 @@ onBeforeUnmount(() => {
 		font-size: 14px;
 	}
 
-	&:where(:not(:global(._imageOverlayButton))) {
-		color: var(--MI_THEME-accent);
-		background: var(--MI_THEME-accentedBg);
+	&:is([data-state="following"], [data-state="pending"]) {
+		color: var(--MI_THEME-fg);
+		background: var(--MI_THEME-buttonBg);
 
 		&:not(:disabled):hover {
-			background: color-mix(in srgb, var(--MI_THEME-accent) 16%, var(--MI_THEME-panel));
-		}
-
-		&:is([data-state="following"], [data-state="pending"]) {
-			color: var(--MI_THEME-fg);
-			background: var(--MI_THEME-buttonBg);
-
-			&:not(:disabled):hover { background: var(--MI_THEME-buttonHoverBg); }
+			background: var(--MI_THEME-buttonHoverBg);
 		}
 	}
 }

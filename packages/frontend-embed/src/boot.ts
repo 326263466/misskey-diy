@@ -14,6 +14,7 @@ if (import.meta.env.DEV) {
 
 import '@/style.scss';
 import { createApp } from 'vue';
+import MkLoading from '@@/components/MkLoading.vue';
 import defaultLightTheme from '@@/themes/l-light.json5';
 import defaultDarkTheme from '@@/themes/d-dark.json5';
 import { MediaProxy } from '@@/js/media-proxy.js';
@@ -30,6 +31,12 @@ import { serverContext } from '@/server-context.js';
 import { i18n } from '@/i18n.js';
 
 import type { Theme } from '@@/js/theme.js';
+
+declare module 'vue' {
+	export interface GlobalComponents {
+		MkLoading: typeof MkLoading;
+	}
+}
 
 console.log('Embed');
 
@@ -98,6 +105,8 @@ function setIframeIdHandler(event: MessageEvent) {
 window.addEventListener('message', setIframeIdHandler);
 
 const app = createApp(EmbedUi);
+
+app.component('MkLoading', MkLoading);
 
 app.provide(DI.mediaProxy, new MediaProxy(serverMetadata, url));
 

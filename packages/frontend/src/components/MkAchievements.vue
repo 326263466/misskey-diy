@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkButton small :class="$style.sort" :aria-label="`${i18n.ts.sort}: ${sortLabel}`" aria-haspopup="menu" @click="selectSort">{{ sortLabel }} <i class="ti ti-chevron-down" aria-hidden="true"></i></MkButton>
 			</div>
 		</Teleport>
-		<MkResult v-if="items.length === 0" type="empty" :page="card" :loading="achievements === null"/>
+		<MkResult v-if="items.length === 0" type="empty" :loading="achievements === null"/>
 		<div v-else :class="$style.root">
 			<div
 				v-for="item in items"
@@ -114,16 +114,13 @@ const sortOptions: { key: SortKey; title: string }[] = [
 const sortLabel = computed(() => sortOptions.find(option => option.key === sortKey.value)!.title);
 
 function selectSort(ev: PointerEvent) {
-	const closeRequested = ref(false);
 	os.popupMenu(sortOptions.map(option => ({
-		type: 'radioOption' as const,
 		text: option.title,
 		active: option.key === sortKey.value,
 		action: () => {
 			sortKey.value = option.key;
-			closeRequested.value = true;
 		},
-	})), ev.currentTarget ?? ev.target, { closeRequested });
+	})), ev.currentTarget ?? ev.target, { anchorAlign: 'end' });
 }
 
 const unlockedAtMap = computed(() => {

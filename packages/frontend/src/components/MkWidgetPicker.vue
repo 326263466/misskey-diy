@@ -4,16 +4,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="modal" :width="520" :height="640" closeButtonRight :returnFocusTo="returnFocusTo" @close="close" @opened="focus" @closed="emit('closed')">
+<MkModalWindow ref="modal" :width="520" :returnFocusTo="returnFocusTo" @close="close" @opened="focus" @closed="emit('closed')">
 	<template #header>{{ selectedWidgets ? i18n.ts.editWidgets : i18n.ts._widgetPicker.title }}</template>
-	<div ref="dialogEl" :class="$style.content" tabindex="-1" @keydown="onKeydown">
+	<div ref="dialogEl" tabindex="-1" @keydown="onKeydown">
 		<div :class="$style.searchArea">
 			<label :class="$style.searchBox">
 				<i class="ti ti-search" aria-hidden="true"></i>
 				<input v-model="query" :class="$style.input" type="search" enterkeyhint="search" :placeholder="i18n.ts._widgetPicker.search" :aria-label="i18n.ts._widgetPicker.search" autocomplete="off" autocapitalize="off" spellcheck="false" @keydown="onSearchKeydown">
 			</label>
 		</div>
-		<div ref="resultsEl" :class="$style.results">
+		<div :class="$style.results">
 			<template v-if="selectedWidgets && !query.trim()">
 				<h3 :class="$style.sectionTitle">{{ i18n.ts._widgetPicker.current }}</h3>
 				<MkDraggable :modelValue="selectedWidgets" direction="vertical" @update:modelValue="reorder">
@@ -51,6 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, ref, useTemplateRef, watch } from 'vue';
+import { scrollToTop } from '@@/js/scroll.js';
 import type { WidgetName } from '@/widgets/index.js';
 import type { Widget } from '@/components/MkWidgets.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
@@ -111,7 +112,6 @@ const icons = {
 
 const modal = useTemplateRef('modal');
 const dialogEl = useTemplateRef('dialogEl');
-const resultsEl = useTemplateRef('resultsEl');
 const query = ref('');
 const closed = ref(false);
 const results = computed(() => {
@@ -169,25 +169,27 @@ function choose(name: WidgetName): void {
 	emit('choose', name);
 }
 
-watch(query, () => { if (resultsEl.value) resultsEl.value.scrollTop = 0; });
+watch(query, () => { if (dialogEl.value) scrollToTop(dialogEl.value); });
 </script>
 
 <style lang="scss" module>
 @use '../styles/search.scss' as search;
 
-.content {
-	display: flex;
-	flex-direction: column;
-	height: 100%;
+.searchArea {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	padding: 8px 20px 16px;
+	background: var(--MI_THEME-panel);
 }
 
-.searchArea { padding: 8px 20px 16px; flex-shrink: 0; }
 .searchBox {
 	@include search.container;
 	> i { @include search.icon; }
 }
 .input { @include search.input; }
-.results { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; border-top: var(--MI-divider); }
+.option, .action { scroll-margin-block-start: calc(var(--MI-searchHeight, 40px) + 24px); }
+.results { border-top: var(--MI-divider); }
 .option { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 12px; border-radius: var(--MI-radius); text-align: start; }
 .icon { width: 28px; flex-shrink: 0; text-align: center; font-size: 1.5em; color: var(--MI_THEME-fgTransparentWeak); }
 .optionText { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -204,8 +206,8 @@ watch(query, () => { if (resultsEl.value) resultsEl.value.scrollTop = 0; });
 .action:disabled { opacity: .3; }
 .action:enabled:hover, .reset:hover, .done:hover { background: var(--MI_THEME-buttonBg); }
 .action:focus-visible, .reset:focus-visible, .done:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
-.footer { display: flex; align-items: center; gap: 12px; }
-.reset, .done { padding: 10px 12px; border-radius: var(--MI-radius); background: var(--MI_THEME-buttonBg); white-space: nowrap; }
+.footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.reset, .done { max-width: 100%; padding: 10px 12px; border-radius: var(--MI-radius); background: var(--MI_THEME-buttonBg); white-space: normal; overflow-wrap: anywhere; }
 .reset { color: var(--MI_THEME-fg); text-align: start; }
 .done { margin-left: auto; color: var(--MI_THEME-accent); }
 </style>

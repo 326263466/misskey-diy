@@ -40,8 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<button type="button" class="_button" :class="$style.memberMenu" :aria-label="i18n.ts.more" aria-haspopup="menu" @click.stop="emit('menu', $event, member)"><i class="ti ti-dots" aria-hidden="true"></i></button>
 			</div>
-			<MkLoading v-if="membersLoading"/>
-			<template v-else-if="membersMore && !membersFailed">
+			<template v-if="!membersLoading && membersMore && !membersFailed">
 				<div v-appear.scroll="() => emit('more')" :class="$style.sentinel" aria-hidden="true"></div>
 				<button type="button" class="_textButton" :class="$style.more" @click="emit('more')">{{ i18n.ts.loadMore }}</button>
 			</template>

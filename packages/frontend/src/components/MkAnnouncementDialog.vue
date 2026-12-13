@@ -113,7 +113,6 @@ onUnmounted(() => resizeObserver.disconnect());
 
 .root {
 	@include dialog.surface;
-	margin: auto;
 	position: relative;
 	padding: var(--MI-cardPadding) var(--MI-cardPadding) 0;
 	min-width: min(320px, 100%);

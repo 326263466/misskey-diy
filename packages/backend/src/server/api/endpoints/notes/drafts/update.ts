@@ -9,6 +9,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { NoteDraftService } from '@/core/NoteDraftService.js';
 import { DB_MAX_NOTE_TEXT_LENGTH } from '@/const.js';
 import { contentTooLongError } from '@/misc/content-limits.js';
+import { commentPolicyParams, invalidCommentSettingsError } from '@/misc/comment-policy.js';
 import { NoteDraftEntityService } from '@/core/entities/NoteDraftEntityService.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { ApiError } from '../../../error.js';
@@ -35,6 +36,7 @@ export const meta = {
 	},
 
 	errors: {
+		invalidCommentSettings: { ...invalidCommentSettingsError, id: 'bbcf5816-48c2-400c-8391-5d7c9d77d57e' },
 		contentTooLong: { ...contentTooLongError, id: '657179dd-e23c-47d3-91b0-b76761e01f9a' },
 		noSuchRenoteTarget: {
 			message: 'No such renote target.',
@@ -200,6 +202,7 @@ export const paramDef = {
 		reactionAcceptance: { type: 'string', nullable: true, enum: [null, 'likeOnly', 'likeOnlyForRemote', 'nonSensitiveOnly', 'nonSensitiveOnlyForLocalLikeOnlyForRemote'] },
 		replyId: { type: 'string', format: 'misskey:id', nullable: true },
 		publishReply: { type: 'boolean' },
+		...commentPolicyParams,
 		renoteId: { type: 'string', format: 'misskey:id', nullable: true },
 		channelId: { type: 'string', format: 'misskey:id', nullable: true },
 
@@ -252,7 +255,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				fileIds: ps.fileIds,
 				pollChoices: ps.poll?.choices,
 				pollMultiple: ps.poll?.multiple,
-				pollExpiresAt: ps.poll?.expiresAt ? new Date(ps.poll.expiresAt) : null,
+				hasPoll: ps.poll === undefined ? undefined : ps.poll != null,
+				pollExpiresAt: ps.poll === undefined ? undefined : ps.poll?.expiresAt ? new Date(ps.poll.expiresAt) : null,
 				pollExpiredAfter: ps.poll?.expiredAfter,
 				text: ps.text,
 				replyId: ps.replyId,
@@ -260,13 +264,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				hashtag: ps.hashtag,
 				localOnly: ps.localOnly,
 				reactionAcceptance: ps.reactionAcceptance,
+				commentPolicy: ps.commentPolicy,
+				commentMinFollowDays: ps.commentMinFollowDays,
 				visibility: ps.visibility,
 				visibleUserIds: ps.visibleUserIds,
 				channelId: ps.channelId,
-				scheduledAt: ps.scheduledAt ? new Date(ps.scheduledAt) : null,
+				scheduledAt: ps.scheduledAt === undefined ? undefined : ps.scheduledAt ? new Date(ps.scheduledAt) : null,
 				isActuallyScheduled: ps.isActuallyScheduled,
 			}, ps.publishReply).catch((err) => {
 				if (err instanceof IdentifiableError) {
+					if (err.id === invalidCommentSettingsError.id) throw new ApiError(meta.errors.invalidCommentSettings);
 					if (err.id === contentTooLongError.id) throw new ApiError(meta.errors.contentTooLong);
 					switch (err.id) {
 						case '49cd6b9d-848e-41ee-b0b9-adaca711a6b1':

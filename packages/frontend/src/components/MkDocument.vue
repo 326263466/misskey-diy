@@ -13,7 +13,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-if="updatedAt">{{ i18n.ts.updatedAt }} <time :datetime="updatedAt">{{ formattedUpdatedAt }}</time></span>
 			</div>
 		</header>
+		<nav v-if="headings?.length" :aria-label="i18n.ts._article.tableOfContents" :class="$style.contents">
+			<details>
+				<summary>{{ i18n.ts._article.tableOfContents }}</summary>
+				<ul>
+					<li v-for="heading in headings" :key="heading.id"><a :href="`#${heading.id}`">{{ heading.text }}</a></li>
+					<slot name="extraContents"></slot>
+				</ul>
+			</details>
+		</nav>
 		<slot></slot>
+		<nav v-if="$slots.footer" :aria-label="i18n.ts.document" :class="$style.footer"><slot name="footer"></slot></nav>
 	</article>
 </div>
 </template>
@@ -21,12 +31,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed } from 'vue';
 import { dateOnlyFormat } from '@@/js/intl-const.js';
+import type { MarkdownHeading } from '@/components/MkMarkdown.vue';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
 	title?: string;
 	version?: string;
 	updatedAt?: string;
+	headings?: MarkdownHeading[];
 }>();
 
 const formattedUpdatedAt = computed(() => {
@@ -82,5 +94,32 @@ const formattedUpdatedAt = computed(() => {
 	margin-top: 12px;
 	font-size: 0.85em;
 	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.contents {
+	margin-block-end: var(--MI-cardGap);
+	padding-block-end: var(--MI-cardPadding);
+	border-bottom: var(--MI-divider);
+
+	summary { width: fit-content; cursor: pointer; font-weight: 600; }
+	ul {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+		gap: var(--MI-marginHalf) var(--MI-margin);
+		margin: var(--MI-margin) 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	a { color: var(--MI_THEME-link); }
+}
+
+.footer {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--MI-marginHalf) var(--MI-margin);
+	margin-top: var(--MI-cardGap);
+	padding-top: var(--MI-cardPadding);
+	border-top: var(--MI-divider);
 }
 </style>

@@ -8,11 +8,11 @@ import type { Router } from '@/router.js';
 import type { EntryDecision } from '@/lib/nirax.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
-import { getPageResourceStatus } from '@/page.js';
+import { getAccountSessionErrorReason } from '@/utility/account-session-error.js';
 import * as os from '@/os.js';
 import { getAccountWithSigninDialog } from '@/accounts.js';
 import { getUrlWithLoginId } from '@/utility/login-id.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import { getApiErrorStatus, misskeyApi } from '@/utility/misskey-api.js';
 import { confirmPayment } from '@/utility/payment-confirmation.js';
 import { miLocalStorage } from '@/local-storage.js';
 
@@ -72,11 +72,20 @@ async function requestCircleAdmission(circle: entities.Channel, current: () => b
 	}
 }
 
+function isChannelReadError(error: unknown): boolean {
+	if (error === 404) return true;
+	if (error == null || typeof error !== 'object' || getAccountSessionErrorReason(error)) return false;
+	const code = 'code' in error && typeof error.code === 'string' ? error.code : '';
+	if (['LOGIN_REQUIRED', 'CREDENTIAL_REQUIRED', 'CONTENT_RESTRICTED_BY_USER', 'CONTENT_RESTRICTED_BY_SERVER'].includes(code)) return false;
+	const status = getApiErrorStatus(error);
+	return code === 'NO_SUCH_CHANNEL' || (status != null && status >= 400 && status < 600);
+}
+
 export async function checkCircleAdmission(id: string, current: () => boolean, destination: string, beforePurchase: () => boolean | Promise<boolean> = () => true, token?: string): Promise<EntryDecision> {
 	try {
 		const circle = await misskeyApi('channels/show', { channelId: id, detail: false }, token).catch((error: unknown) => {
 			// The destination owns primary read errors; a selected payment account does not.
-			if (token == null && getPageResourceStatus(error, 'NO_SUCH_CHANNEL') != null) return null;
+			if (token == null && isChannelReadError(error)) return null;
 			throw error;
 		});
 		return circle == null ? current() : await requestCircleAdmission(circle, current, destination, beforePurchase, token);

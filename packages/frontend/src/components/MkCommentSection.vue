@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="showHeading || showThreads" :class="$style.toolbar">
 		<h2 v-if="showHeading" :class="$style.heading">
 			{{ i18n.ts._article.comment }} <span v-if="count != null">{{ count }}</span>
-			<span v-if="showThreads && paginator.items.value.length > 0 && (paginator.fetching.value || paginator.error.value)" :class="$style.headingStatus">
+			<span v-if="showThreads && items.length > 0 && (paginator.fetching.value || paginator.error.value)" :class="$style.headingStatus">
 				<MkLoading v-if="paginator.fetching.value" em/>
 				<button v-else type="button" class="_textButton" :class="$style.retryButton" :disabled="!active || disabled" @click="retry">{{ i18n.ts.retry }}</button>
 			</span>
@@ -19,17 +19,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</div>
 	<Teleport :to="overlayHost ?? 'body'" :disabled="!docked" defer>
-		<div ref="composerEl" :class="{ [$style.composerDock]: docked }" :style="docked ? dockStyle : undefined"><slot name="composer"></slot></div>
+		<div ref="composerEl" :class="{ [$style.composerDock]: docked }" :style="docked ? dockStyle : undefined">
+			<div v-if="restriction" :class="$style.restricted">
+				<p role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{ restriction }}</p>
+				<button v-if="showLogin" type="button" class="_textButton" @click="pleaseLogin()">{{ i18n.ts.login }}</button>
+				<slot name="restrictedActions"></slot>
+			</div>
+			<div v-if="composerMounted" v-show="!restriction" :inert="!!restriction" :class="$style.composerContent"><slot name="composer"></slot></div>
+		</div>
 	</Teleport>
 	<div v-if="$slots.actionError" role="alert" :class="$style.error"><slot name="actionError"></slot></div>
-	<MkPaginationBar v-show="showThreads" :items="paginator.items.value" :total="paginator.total.value ?? 0" :page="paginator.page.value" :pageSize="paginator.pageSize.value" :disabled="!active || disabled || paginator.fetching.value" simple :inPageFooter="false" @update:page="changePage">
+	<MkPaginationBar v-show="showThreads" :items="items" :total="paginator.total.value ?? 0" :page="paginator.page.value" :pageSize="paginator.pageSize.value" :disabled="!active || disabled || paginator.fetching.value" simple :inPageFooter="false" @update:page="changePage">
 		<div :class="$style.list" :aria-busy="paginator.fetching.value">
-			<div v-if="paginator.items.value.length > 0" :class="$style.threads"><slot :items="paginator.items.value"></slot></div>
+			<div v-if="items.length > 0" :class="[$style.threads, { [$style.fetching]: paginator.fetching.value }]"><slot :items="items"></slot></div>
 			<MkCommentEmpty v-else-if="paginator.fetching.value || paginator.error.value || !paginator.hasMore.value">
 				<template v-if="paginator.fetching.value" #status><MkLoading em/><span>{{ i18n.ts.loading }}</span></template>
 				<template v-else-if="paginator.error.value" #status><button type="button" class="_textButton" :class="$style.retryButton" :disabled="!active || disabled" @click="retry">{{ i18n.ts.retry }}</button></template>
 			</MkCommentEmpty>
-			<MkButton v-if="!showHeading && paginator.items.value.length > 0 && paginator.error.value && !paginator.fetching.value" small :class="$style.retry" :disabled="!active || disabled" @click="retry">{{ i18n.ts.retry }}</MkButton>
+			<MkButton v-if="!showHeading && items.length > 0 && paginator.error.value && !paginator.fetching.value" small :class="$style.retry" :disabled="!active || disabled" @click="retry">{{ i18n.ts.retry }}</MkButton>
 		</div>
 	</MkPaginationBar>
 </section>
@@ -41,16 +48,20 @@ export type CommentSort = 'hot' | 'newest';
 </script>
 
 <script lang="ts" setup generic="T">
-import { computed, inject, ref, useTemplateRef, watch } from 'vue';
+import { computed, inject, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { getScrollContainer, getStickyTop } from '@@/js/scroll.js';
 import MkCommentEmpty from '@/components/MkCommentEmpty.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkPaginationBar from '@/components/MkPaginationBar.vue';
 import type { CommentPaginator } from '@/utility/flat-note-replies.js';
 import { i18n } from '@/i18n.js';
 import { DI } from '@/di.js';
+import { prefer } from '@/preferences.js';
+import { pleaseLogin } from '@/utility/please-login.js';
 
 const props = withDefaults(defineProps<{
 	paginator: CommentPaginator<T>;
+	displayItems?: T[];
 	count?: number;
 	showHeading?: boolean;
 	panel?: boolean;
@@ -60,6 +71,8 @@ const props = withDefaults(defineProps<{
 	composerDocked?: boolean;
 	sort?: CommentSort;
 	sortDisabled?: boolean;
+	restriction?: string | null;
+	showLogin?: boolean;
 }>(), {
 	showHeading: true,
 	panel: true,
@@ -69,19 +82,29 @@ const props = withDefaults(defineProps<{
 });
 
 const emit = defineEmits<{
-	(event: 'pageChange'): void;
+	(event: 'pageChange', page: number): void;
 	(event: 'update:sort', sort: CommentSort): void;
 }>();
+const items = computed(() => props.displayItems ?? props.paginator.items.value);
+// Keep an existing draft mounted if the author changes access while the reader is typing.
+const composerMounted = ref(!props.restriction);
+watch(() => props.restriction, value => { if (!value) composerMounted.value = true; });
 
 function changeSort(sort: CommentSort): void {
 	if (!props.active || props.disabled || props.sortDisabled || sort === props.sort) return;
 	emit('update:sort', sort);
 }
 
-function changePage(page: number): void {
+async function changePage(page: number): Promise<void> {
 	if (!props.active || props.disabled || props.paginator.fetching.value) return;
-	emit('pageChange');
-	void props.paginator.setPage(page);
+	const paginator = props.paginator;
+	emit('pageChange', page);
+	await paginator.setPage(page);
+	await nextTick();
+	if (props.active && paginator === props.paginator && paginator.page.value === page && !paginator.error.value && !paginator.fetching.value) {
+		rootEl.value?.focus({ preventScroll: true });
+		scrollToStart();
+	}
 }
 
 function retry(event: MouseEvent): void {
@@ -92,6 +115,19 @@ function retry(event: MouseEvent): void {
 }
 
 const rootEl = useTemplateRef('rootEl');
+const cancelRouteScroll = inject(DI.routeScrollCancel, null);
+
+function scrollToStart(): void {
+	const root = rootEl.value;
+	if (!root?.isConnected) return;
+	cancelRouteScroll?.();
+	const container = getScrollContainer(root);
+	const top = root.getBoundingClientRect().top - (container?.getBoundingClientRect().top ?? 0)
+		+ (container?.scrollTop ?? window.scrollY) - getStickyTop(root, container) - 16;
+	const smooth = prefer.s.animation && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	(container ?? window).scrollTo({ top, behavior: smooth ? 'smooth' : 'instant' });
+}
+
 const overlayHost = inject(DI.pageOverlayHost, ref(null));
 const composerEl = useTemplateRef('composerEl');
 const composerHeight = ref(0);
@@ -137,10 +173,11 @@ watch([composerEl, docked], ([element, enabled], _previous, onCleanup) => {
 	});
 }, { flush: 'post' });
 
-defineExpose({ rootEl });
+defineExpose({ rootEl, scrollToStart });
 
 defineSlots<{
 	composer?: () => unknown;
+	restrictedActions?: () => unknown;
 	actionError?: () => unknown;
 	default?: (props: { items: T[] }) => unknown;
 }>();
@@ -160,28 +197,60 @@ defineSlots<{
 	background: var(--MI_THEME-panel);
 	color: var(--MI_THEME-fg);
 	border-top: var(--MI-divider);
-	> form {
+	> .composerContent > form {
 		max-height: max(0px, calc(var(--MI-commentDockMaxHeight) - 16px - var(--MI-dividerWidth) - env(safe-area-inset-bottom, 0px)));
 	}
 }
 .toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+.restricted {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	box-sizing: border-box;
+	min-height: 52px;
+	padding: 12px 20px;
+	border-radius: 8px;
+	background: var(--MI_THEME-panelHighlight);
+	color: var(--MI_THEME-fg);
+	line-height: 1.5;
+	> p { display: flex; align-items: center; gap: 10px; flex: 1 1 12em; margin: 0; }
+	> p > i { flex: none; font-size: 1.125em; }
+}
 .heading { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 1.2em; }
 .sort {
-	display: flex;
-	gap: 12px;
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
 	margin-inline-start: auto;
-	font-size: 13px;
+	padding: 2px;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--MI_THEME-fg) 4%, transparent);
+	font-size: .9rem;
 	color: var(--MI_THEME-fgTransparentWeak);
-	> button { padding: 4px 0; }
-	> .selected { color: var(--MI_THEME-fg); font-weight: 600; }
-	> button:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 3px; }
+	> button {
+		padding: 4px 10px;
+		border-radius: 6px;
+		transition: background-color .15s ease, color .15s ease;
+	}
+	> button:hover:not(:disabled):not(.selected) {
+		color: var(--MI_THEME-fg);
+	}
+	> .selected {
+		background: var(--MI_THEME-panel);
+		color: var(--MI_THEME-fg);
+		font-weight: 600;
+		box-shadow: 0 1px 2px color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent);
+	}
+	> button:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
 }
 .heading > span { color: var(--MI_THEME-fgTransparentWeak); font-size: .85em; font-weight: normal; }
 .headingStatus { display: inline-flex; align-items: center; }
 .retryButton { font: inherit; }
 .list { position: relative; display: flex; flex-direction: column; gap: var(--MI-margin); }
 // 线程之间不留间隙，由每条评论的内边距和分割线隔开。
-.threads { display: flex; flex-direction: column; }
+.threads { display: flex; flex-direction: column; transition: opacity .15s ease; }
+.fetching { opacity: .65; }
 .retry {
 	align-self: flex-start;
 	min-height: 32px;

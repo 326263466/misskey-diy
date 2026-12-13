@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="360" :height="440" autoHeight :closeOnBackdrop="false" :closeButtonRight="true" headerIcon="ti ti-heart-handshake" @close="dismiss" @closed="onClosed">
+<MkModalWindow ref="dialogEl" :width="360" :closeOnBackdrop="false" headerIcon="ti ti-heart-handshake" @close="dismiss" @closed="onClosed">
 	<template #header>{{ i18n.ts._tip.title }}</template>
 	<form class="_gaps_s" :class="$style.body" novalidate @submit.prevent="send">
 		<div :class="$style.presets" role="group" :aria-label="i18n.ts._tip.quickAmounts">

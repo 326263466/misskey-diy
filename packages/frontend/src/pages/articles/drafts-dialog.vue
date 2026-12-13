@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="dialogEl" v-slot="{ type }" :preferType="deviceKind === 'smartphone' ? 'drawer' : 'dialog'" :closeOnBackdrop="!busy" @click="requestClose" @esc="requestClose" @closed="emit('closed')">
+<MkModal ref="dialogEl" v-slot="{ type }" :closeOnBackdrop="!busy" @click="requestClose" @esc="requestClose" @closed="emit('closed')">
 	<section data-popup-boundary class="_dialogSurface" :class="[$style.dialog, { [$style.drawer]: type === 'drawer' }]" role="dialog" aria-modal="true" :aria-labelledby="`${id}-title`" :aria-busy="busy">
 		<header :class="$style.header">
 			<h2 :id="`${id}-title`" :class="$style.dialogTitle"><i class="ti ti-notes" aria-hidden="true"></i> {{ i18n.ts._article.drafts }}</h2>
@@ -32,14 +32,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</li>
 				</ul>
 			</section>
-			<section v-show="tab === 'cloud'" :id="`${id}-cloud-panel`" :class="$style.cloudPanel" role="tabpanel" :aria-labelledby="`${id}-cloud-tab`" :aria-busy="cloudLoading" tabindex="0">
+			<section v-show="tab === 'cloud'" :id="`${id}-cloud-panel`" role="tabpanel" :aria-labelledby="`${id}-cloud-tab`" :aria-busy="cloudLoading" tabindex="0">
 				<div v-if="cloudFailed && cloudDrafts === null" :class="$style.failure" role="alert">
 					<p>{{ i18n.ts._article.cloudDraftsFailed }}</p>
 					<MkButton small :disabled="busy || cloudLoading" @click="emit('reloadCloud')">{{ i18n.ts.retry }}</MkButton>
 				</div>
-				<MkResult v-else-if="cloudDrafts === null" type="empty" loading style="padding: 0;"/>
-				<MkResult v-else-if="cloudDrafts.length === 0" type="empty" :text="i18n.ts._article.noDrafts" style="padding: 0;"/>
-				<ul v-else :class="$style.list">
+				<MkResult v-else-if="cloudDrafts?.length === 0" type="empty" :text="i18n.ts._article.noDrafts" style="padding: 0;"/>
+				<ul v-else-if="cloudDrafts" :class="$style.list">
 					<li v-for="draft in cloudDrafts" :key="draft.id" :class="$style.draft">
 						<h3 :class="$style.title">{{ draft.title.trim() || i18n.ts._article.untitledDraft }}</h3>
 						<div :class="$style.meta">
@@ -52,7 +51,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</li>
 				</ul>
-				<div v-if="cloudLoading && (cloudDrafts !== null || cloudFailed)" :class="$style.refreshing" role="status" :aria-label="i18n.ts.loading"><MkLoading/></div>
 			</section>
 		</div>
 		<footer :class="$style.footer">
@@ -70,7 +68,6 @@ import MkModal from '@/components/MkModal.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkCloseButton from '@/components/MkCloseButton.vue';
 import { i18n } from '@/i18n.js';
-import { deviceKind } from '@/utility/device-kind.js';
 import { prefer } from '@/preferences.js';
 
 const props = defineProps<{
@@ -126,7 +123,6 @@ defineExpose({ close });
 	@include dialog.surface;
 	display: flex;
 	flex-direction: column;
-	margin: auto;
 	width: 600px;
 	max-width: 100%;
 	max-height: min(640px, 100%);
@@ -186,18 +182,6 @@ defineExpose({ close });
 
 .activeTab {
 	--MI-tabUnderlineOpacity: 1;
-}
-
-.cloudPanel {
-	position: relative;
-}
-
-.refreshing {
-	position: absolute;
-	inset: 0;
-	display: grid;
-	place-items: center;
-	background: color-mix(in srgb, var(--MI_THEME-panel) 70%, transparent);
 }
 
 .failure {

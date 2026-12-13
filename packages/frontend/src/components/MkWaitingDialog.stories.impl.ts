@@ -20,7 +20,6 @@ export const Default = {
 	args: {
 		success: false,
 		showing: true,
-		loadingVariant: 'bars',
 	},
 	parameters: {
 		layout: 'fullscreen',
@@ -40,7 +39,6 @@ export const PasskeyRegistration = {
 	args: {
 		...Default.args,
 		text: i18n.ts._2fa.tapSecurityKey,
-		loadingVariant: 'spinner',
 	},
 } satisfies StoryObj<typeof MkWaitingDialog>;
 

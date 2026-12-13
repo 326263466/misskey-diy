@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 					<template #label>{{ token.name }}</template>
 					<template #caption>{{ token.description }}</template>
-					<template v-if="token.lastUsedAt != null" #suffix><MkTime :time="token.lastUsedAt"/></template>
+					<template v-if="token.lastUsedAt != null" #suffix><MkTime :time="token.lastUsedAt" mode="relative"/></template>
 					<template #footer>
 						<MkButton danger :wait="revoking.has(token.id)" @click="revoke(token)"><i class="ti ti-trash" aria-hidden="true"></i> {{ i18n.ts.delete }}</MkButton>
 					</template>

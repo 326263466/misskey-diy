@@ -1,22 +1,22 @@
 ---
-_lang_: "ياپونچە"
+_lang_: "ئۇيغۇرچە"
 headlineMisskey: "خاتىرە ئارقىلىق ئۇلانغان تور"
 monthAndDay: "{day}-{month}"
 search: "ئىزدەش"
 ok: "ماقۇل"
 noThankYou: "ئۇنى توختىتىڭ"
-profile: "profile"
+profile: "شەخسىي ئارخىپ"
 login: "كىرىش"
 loggingIn: "كىرىش"
-pin: "pinned"
+pin: "مۇقىملاش"
 delete: "ئۆچۈرۈش"
-pinned: "pinned"
+pinned: "مۇقىملانغان"
 remove: "ئۆچۈرۈش"
 searchByGoogle: "ئىزدەش"
 _2fa:
   renewTOTPCancel: "ئۇنى توختىتىڭ"
 _widgets:
-  profile: "profile"
+  profile: "شەخسىي ئارخىپ"
 _notification:
   _types:
     login: "كىرىش"

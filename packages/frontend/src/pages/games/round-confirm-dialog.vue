@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<p :id="descriptionId" :class="$style.description">{{ description }}</p>
 		<div :class="$style.actions">
 			<button ref="continueButton" type="button" class="_button" :class="$style.continue" @click="finish(false)">{{ cancelText }}</button>
-			<button type="button" class="_button" :class="$style.end" @click="finish(true)">{{ confirmText }}</button>
+			<button type="button" class="_button" @click="finish(true)">{{ confirmText }}</button>
 		</div>
 	</section>
 </MkModal>
@@ -72,7 +72,6 @@ onBeforeUnmount(() => settle(false));
 
 .root {
 	@include dialog.surface($warm: true);
-	margin: auto;
 	width: min(400px, calc(100vw - 32px));
 	max-height: calc(100dvh - 48px);
 	box-sizing: border-box;
@@ -117,8 +116,6 @@ onBeforeUnmount(() => settle(false));
 		&.continue { @include dialog.primaryButton; }
 	}
 }
-
-.end { color: var(--MI-dialogInk); }
 
 @media (max-width: 360px) {
 	.root { padding: 20px; }

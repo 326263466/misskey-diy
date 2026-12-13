@@ -10,7 +10,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.searchBox">
 				<i class="ti ti-search" aria-hidden="true"></i>
 				<input :id="inputId" ref="input" v-model="query" :class="$style.input" :disabled="disabled" :placeholder="i18n.ts._topics.search" :aria-label="i18n.ts._topics.search" role="combobox" aria-autocomplete="list" :aria-expanded="true" :aria-controls="listId" :aria-activedescendant="activeIndex >= 0 && options[activeIndex] ? `${listId}-${activeIndex}` : undefined" :aria-describedby="invalid ? hintId : undefined" :aria-invalid="invalid" autocomplete="off" autocapitalize="off" spellcheck="false" @keydown="onKeydown" @compositionstart="composing = true" @compositionend="composing = false">
-				<MkLoading v-if="loading" inline em :class="$style.loading"/>
 			</div>
 			<button v-if="selectedTopic" type="button" class="_button" :class="$style.cancel" :disabled="disabled || composing" :aria-label="i18n.tsx._topics.remove({ tag: selectedTopic })" @click.stop="cancelSelection">{{ i18n.ts.cancel }}</button>
 		</header>
@@ -40,7 +39,6 @@ import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch 
 import type { TopicTrend } from '@/utility/topic-picker.js';
 import MkModal from '@/components/MkModal.vue';
 import MkPickerPanel from '@/components/MkPickerPanel.vue';
-import MkLoading from '@/components/global/MkLoading.vue';
 import number from '@/filters/number.js';
 import { i18n } from '@/i18n.js';
 import { TOPIC_RESULT_LIMIT, TOPIC_SEARCH_DELAY, parseTopic, readTopicTrends, searchTopics, topicKey, uniqueTopics } from '@/utility/topic-picker.js';
@@ -244,7 +242,6 @@ onBeforeUnmount(() => { closed = true; generation++; window.clearTimeout(timeout
 .bar { flex: 1; min-width: 0; background: currentColor; border-radius: 1px 1px 0 0; opacity: .65; }
 .check { display: grid; place-items: center; flex-shrink: 0; width: 16px; height: 16px; font-size: 14px; }
 .create { color: var(--MI_THEME-fg); }
-.loading { flex: none; font-size: .75em; }
 
 @media (pointer: coarse) {
 	.root:has(.cancel) { width: 268px; }

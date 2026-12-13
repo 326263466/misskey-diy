@@ -10,6 +10,7 @@ import { DataZoomInsideComponent, GridComponent, LegendComponent, TooltipCompone
 import { CanvasRenderer } from 'echarts/renderers';
 import { computed, ref } from 'vue';
 import tinycolor from 'tinycolor2';
+import { useAdminPresentation } from '@/admin/context.js';
 import { themeManager } from '@/theme.js';
 
 echarts.use([BarChart, CustomChart, HeatmapChart, LineChart, PieChart, DataZoomInsideComponent, GridComponent, LegendComponent, TooltipComponent, VisualMapComponent, CanvasRenderer]);
@@ -22,6 +23,7 @@ const themeVersion = ref(0);
 themeManager.on('themeChanging', () => { themeVersion.value++; });
 
 const alpha = (color: string, value: number) => tinycolor(color).setAlpha(tinycolor(color).getAlpha() * value).toRgbString();
+const seriesColor = (accent: string, index: number) => tinycolor(accent).spin(index * 137.5).toHexString();
 
 // 直接读取页面上已应用的主题变量，图表颜色始终与页面一致。
 const themeVar = (name: string) => getComputedStyle(window.document.documentElement).getPropertyValue(`--MI_THEME-${name}`).trim();
@@ -33,6 +35,7 @@ export const chartColors = computed(() => {
 	const fg = themeVar('fg');
 	return {
 		accent,
+		secondary: seriesColor(accent, 5),
 		fg,
 		weak: alpha(fg, 0.5),
 		muted: alpha(fg, 0.25),
@@ -45,10 +48,61 @@ export const chartColors = computed(() => {
 		popup: themeVar('popup'),
 		shadow: themeVar('shadow'),
 		/** 分类配色：以主题色为起点按黄金角旋转色相。 */
-		series: (index: number) => tinycolor(accent).spin(index * 137.5).toHexString(),
+		series: (index: number) => seriesColor(accent, index),
 		fade: alpha,
 	};
 });
+
+let colorSample: CanvasRenderingContext2D | null | undefined;
+
+function toChartColor(value: string, fallback: string): string {
+	if (!value) return fallback;
+	if (/^(?:#[\da-f]+|[a-z]+|rgba?\([\d.,%\s]+\))$/i.test(value)) {
+		const simple = tinycolor(value);
+		if (simple.isValid()) return simple.toRgbString();
+	}
+	// ECharts 和 tinycolor 不能直接解析 color-mix 或相对 OKLCH，由浏览器转换为 sRGB。
+	if (!window.CSS?.supports('color', value)) return fallback;
+	if (colorSample === undefined) {
+		const canvas = window.document.createElement('canvas');
+		canvas.width = canvas.height = 1;
+		colorSample = canvas.getContext('2d', { willReadFrequently: true });
+		if (colorSample) colorSample.globalCompositeOperation = 'copy';
+	}
+	if (!colorSample) return fallback;
+	colorSample.fillStyle = value;
+	colorSample.fillRect(0, 0, 1, 1);
+	const [red, green, blue, opacity] = colorSample.getImageData(0, 0, 1, 1).data;
+	return tinycolor({ r: red, g: green, b: blue, a: opacity / 255 }).toRgbString();
+}
+
+const adminChartColors = computed(() => {
+	const fallback = chartColors.value;
+	const style = getComputedStyle(window.document.documentElement);
+	const read = (name: string, defaultColor: string) => toChartColor(style.getPropertyValue(`--admin-${name}`).trim(), defaultColor);
+	const accent = read('chartPrimary', fallback.accent);
+	const secondary = read('chartSecondary', seriesColor(accent, 5));
+	const fg = read('text', fallback.fg);
+	const panel = read('surface', fallback.panel);
+	return {
+		accent, secondary, fg, panel,
+		weak: read('muted', fallback.weak),
+		muted: alpha(fg, 0.25),
+		divider: read('border', fallback.divider),
+		success: read('success', fallback.success),
+		warn: read('warning', fallback.warn),
+		error: read('danger', fallback.error),
+		popup: read('surfaceRaised', panel),
+		shadow: read('shadow', fallback.shadow),
+		series: (index: number) => index === 1 ? secondary : seriesColor(accent, index),
+		fade: alpha,
+	};
+});
+
+export function useChartColors() {
+	const admin = useAdminPresentation();
+	return computed(() => admin.value ? adminChartColors.value : chartColors.value);
+}
 
 /** 所有图表共用的坐标轴、图例和提示框样式。 */
 export function buildChartTheme(colors: typeof chartColors.value, fontFamily: string): object {

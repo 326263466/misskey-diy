@@ -96,12 +96,15 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 }
 
 .mobile {
-	gap: 0;
+	margin-top: calc(-1 * var(--MI-mobileLocalHeaderGap, 0px));
+	gap: var(--MI-mobileLocalHeaderGap, 0px);
+
+	.content { --MI-mobileLocalHeaderGap: 0px; }
 }
 
 .mobileHeader {
 	position: sticky;
-	top: 0;
+	top: calc(-1 * var(--MI-mobileLocalHeaderGap, 0px));
 	z-index: 2;
 	flex-shrink: 0;
 	background: var(--MI_THEME-panel);

@@ -4,7 +4,7 @@
  */
 
 import { locales } from 'i18n';
-import { formatPageTitle } from 'i18n/const';
+import { DocumentTitle } from '@/server/web/views/_title.js';
 import { CommonPropsMinimum } from '@/server/web/views/_.js';
 import type { MiMeta } from '@/models/Meta.js';
 
@@ -22,7 +22,7 @@ export function InfoCardPage(props: CommonPropsMinimum<{
 					<meta charset="UTF-8" />
 					<meta name="application-name" content={props.meta.name ?? props.config.host} />
 					<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-					<title safe>{formatPageTitle(locales['zh-CN'].instanceInfo, props.meta.name ?? props.config.host)}</title>
+					<DocumentTitle pageTitle={locales['zh-CN'].instanceInfo} siteName={props.meta.name ?? props.config.host} />
 					<link rel="stylesheet" href="/static-assets/misc/info-card.css" />
 				</head>
 				<body>

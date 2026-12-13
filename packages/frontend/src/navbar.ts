@@ -26,6 +26,25 @@ export const launchPadExcludedItems: readonly string[] = [
 	'followRequests', 'qr', 'tools', 'cacheClear', 'reload',
 ];
 
+export const uiOptions = {
+	default: {
+		text: i18n.ts.default,
+		active: ui === 'default' || ui === null,
+		action: () => {
+			miLocalStorage.setItem('ui', 'default');
+			unisonReload();
+		},
+	},
+	deck: {
+		text: i18n.ts.deck,
+		active: ui === 'deck',
+		action: () => {
+			miLocalStorage.setItem('ui', 'deck');
+			unisonReload();
+		},
+	},
+};
+
 export const navbarItemDef = reactive<{
 	[key: string]: {
 		title: string;
@@ -172,21 +191,7 @@ export const navbarItemDef = reactive<{
 		title: i18n.ts.switchUi,
 		icon: 'ti ti-devices',
 		action: (ev) => {
-			os.popupMenu([{
-				text: i18n.ts.default,
-				active: ui === 'default' || ui === null,
-				action: () => {
-					miLocalStorage.setItem('ui', 'default');
-					unisonReload();
-				},
-			}, {
-				text: i18n.ts.deck,
-				active: ui === 'deck',
-				action: () => {
-					miLocalStorage.setItem('ui', 'deck');
-					unisonReload();
-				},
-			}], ev.currentTarget ?? ev.target);
+			os.popupMenu(Object.values(uiOptions), ev.currentTarget ?? ev.target);
 		},
 	},
 	about: {

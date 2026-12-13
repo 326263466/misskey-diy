@@ -36,6 +36,12 @@ function getTopPopup(forHistory = false): Popup | undefined {
 	return top;
 }
 
+/** 下层菜单在右键菜单等上层弹窗打开期间暂停焦点和悬停处理。 */
+export function isTopmostPopup(element: HTMLElement | null): boolean {
+	const top = getTopPopup()?.element();
+	return top == null || (element != null && top.contains(element));
+}
+
 setPopupHistoryDismissal(() => {
 	const popup = getTopPopup(true);
 	return popup ? () => { (popup.onBack ?? popup.onEscape)(); } : undefined;

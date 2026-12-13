@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkSearchBar v-model="searchQuery" :class="[$style.searchForm, { [$style.mobileSearch]: mobileLayout }]" iconOnly @search="search"/>
 	</template>
 	<div class="_pageBody">
-		<MkResult v-if="!query.trim()" type="empty" :text="i18n.ts._search.placeholder" page/>
+		<MkResult v-if="!query.trim()" type="empty" :text="i18n.ts._search.placeholder"/>
 		<KeepAlive :max="prefer.s.numberOfPageCache">
 			<Suspense v-if="query.trim() && currentSearchAvailable" :timeout="0">
 				<TabPage :key="searchKey" :component="searchComponent" :identity="searchKey" :isSelected="isTabSelected" :pageProps="searchProps"/>

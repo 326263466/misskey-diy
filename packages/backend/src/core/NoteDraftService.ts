@@ -7,6 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { In } from 'typeorm';
 import { CONTENT_LIMITS } from 'misskey-js';
 import { assertContentLength } from '@/misc/content-limits.js';
+import { invalidCommentSettingsError, resolveCommentSettings, type CommentSettings } from '@/misc/comment-policy.js';
 import { DI } from '@/di-symbols.js';
 import type { MiNoteDraft, NoteDraftsRepository, MiNote, MiDriveFile, MiChannel, UsersRepository, DriveFilesRepository, NotesRepository, BlockingsRepository, ChannelsRepository } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
@@ -19,9 +20,22 @@ import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { QueueService } from '@/core/QueueService.js';
 import { RegistryApiService } from '@/core/RegistryApiService.js';
 
-export type NoteDraftOptions = Omit<MiNoteDraft, 'id' | 'userId' | 'user' | 'reply' | 'renote' | 'channel'>;
+export type NoteDraftOptions = Omit<MiNoteDraft, 'id' | 'userId' | 'user' | 'reply' | 'renote' | 'channel' | keyof CommentSettings> & Partial<CommentSettings>;
 
 const publicationScope = ['note-drafts', 'publication'];
+
+function getDraftCommentSettings(data: Partial<NoteDraftOptions>, draft?: MiNoteDraft): CommentSettings {
+	const settings = resolveCommentSettings(data, draft);
+	const replyId = data.replyId === undefined ? draft?.replyId : data.replyId;
+	const renoteId = data.renoteId === undefined ? draft?.renoteId : data.renoteId;
+	const text = data.text === undefined ? draft?.text : data.text;
+	const hasPoll = data.hasPoll ?? draft?.hasPoll;
+	const hasFiles = (data.fileIds ?? draft?.fileIds ?? []).length > 0;
+	if (settings == null || (settings.commentPolicy !== 'everyone' && (replyId != null || (renoteId != null && !text?.trim() && !hasPoll && !hasFiles)))) {
+		throw new IdentifiableError(invalidCommentSettingsError.id, invalidCommentSettingsError.message);
+	}
+	return settings;
+}
 
 @Injectable()
 export class NoteDraftService {
@@ -64,6 +78,7 @@ export class NoteDraftService {
 
 	@bindThis
 	public async create(me: MiLocalUser, data: NoteDraftOptions, publishReply = false): Promise<MiNoteDraft> {
+		const settings = getDraftCommentSettings(data);
 		assertContentLength(data.text, data.replyId == null ? CONTENT_LIMITS.noteText : CONTENT_LIMITS.commentText);
 		//#region check draft limit
 		const policies = await this.roleService.getUserPolicies(me.id);
@@ -90,6 +105,7 @@ export class NoteDraftService {
 
 		const draft = await this.noteDraftsRepository.insertOne({
 			...data,
+			...settings,
 			id: this.idService.gen(),
 			userId: me.id,
 		});
@@ -115,6 +131,8 @@ export class NoteDraftService {
 			throw new IdentifiableError('49cd6b9d-848e-41ee-b0b9-adaca711a6b1', 'No such note draft');
 		}
 
+		const settings = getDraftCommentSettings(data, draft);
+		if (data.commentPolicy !== undefined || data.commentMinFollowDays !== undefined) Object.assign(data, settings);
 		const replyId = data.replyId === undefined ? draft.replyId : data.replyId;
 		const replyChanged = replyId !== draft.replyId;
 		assertContentLength(data.text === undefined && replyChanged ? draft.text : data.text,

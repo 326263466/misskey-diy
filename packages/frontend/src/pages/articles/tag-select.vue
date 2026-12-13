@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<span :id="hintId" :class="$style.hint">{{ i18n.ts._article.tagsLimit }} · {{ model.length }}/{{ maxTags }}</span>
 </div>
 <Teleport to="body">
-	<MkModalWindow v-if="opened" ref="modal" :width="360" :height="400" autoHeight closeButtonRight :returnFocusTo="trigger" :hasInteractionWithOtherFocusTrappedEls="true" zPriority="middle" role="dialog" :aria-label="i18n.ts._article.selectTags" @close="close" @closed="opened = false">
+	<MkModalWindow v-if="opened" ref="modal" :width="360" :returnFocusTo="trigger" :hasInteractionWithOtherFocusTrappedEls="true" zPriority="middle" role="dialog" :aria-label="i18n.ts._article.selectTags" @close="close" @closed="opened = false">
 		<template #header>{{ i18n.ts._article.tags }}</template>
 		<template #headerActions><span :class="$style.count" :title="i18n.ts._article.tagsLimit">{{ model.length }}/{{ maxTags }}</span></template>
 		<section :class="$style.popup">
@@ -20,8 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.searchBox">
 					<i class="ti ti-search" aria-hidden="true"></i>
 					<input ref="input" :value="inputValue" :class="$style.input" :disabled="disabled" :placeholder="i18n.ts._article.tagsHint" :aria-label="i18n.ts._article.tagsHint" role="combobox" aria-autocomplete="list" aria-expanded="true" :aria-controls="optionsId" :aria-activedescendant="activeIndex >= 0 && options[activeIndex] ? `${optionsId}-${activeIndex}` : undefined" :aria-invalid="queryLength > CONTENT_LIMITS.articleTag" :aria-describedby="hasStatus ? popupHintId : undefined" autocomplete="off" autocapitalize="off" spellcheck="false" @input="onInput" @compositionstart="composing = true" @compositionend="onCompositionEnd" @keydown="onKeydown">
-					<MkLoading v-if="searching" inline em :class="$style.loading"/>
-					<button v-else-if="inputValue" type="button" class="_button" :class="$style.clear" :disabled="disabled" :aria-label="i18n.ts.clear" @click="clearQuery"><i class="ti ti-x" aria-hidden="true"></i></button>
+					<button v-if="inputValue" type="button" class="_button" :class="$style.clear" :disabled="disabled" :aria-label="i18n.ts.clear" @click="clearQuery"><i class="ti ti-x" aria-hidden="true"></i></button>
 				</div>
 			</div>
 			<div :id="optionsId" :class="$style.options" role="listbox" aria-multiselectable="true" :aria-label="i18n.ts._article.tags" :aria-busy="searching">
@@ -51,7 +50,6 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, useTemplat
 import { CONTENT_LIMITS } from 'misskey-js';
 import type { TopicTrend } from '@/utility/topic-picker.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
-import MkLoading from '@/components/global/MkLoading.vue';
 import number from '@/filters/number.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -253,15 +251,14 @@ onBeforeUnmount(() => { closed = true; session++; cancelSearch(); });
 .trigger > i { flex-shrink: 0; color: var(--MI_THEME-fgTransparentWeak); }
 .trigger:disabled { opacity: .5; }
 .hint { color: var(--MI_THEME-fgTransparentWeak); font-size: 11px; line-height: 1.4; }
-.popup { display: flex; flex-direction: column; box-sizing: border-box; width: 100%; max-height: min(354px, calc(70dvh - 46px)); overflow: hidden; color: var(--MI_THEME-fg); }
+.popup { --MI-searchHeight: 32px; --searchPaddingBlock: 6px; display: flex; flex-direction: column; color: var(--MI_THEME-fg); }
 .count { color: var(--MI_THEME-fgTransparentWeak); font-size: 11px; font-variant-numeric: tabular-nums; }
 .clear { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: calc(var(--MI-radius) / 2); color: var(--MI_THEME-fgTransparentWeak); font-size: 14px; }
-.searchArea { flex-shrink: 0; padding: 6px 10px; border-bottom: var(--MI-divider); }
-.searchBox { --MI-searchHeight: 32px; @include search.container; gap: 6px; padding-inline: 8px 2px; font-size: 13px; > i { @include search.icon; font-size: 14px; } }
+.searchArea { position: sticky; top: 0; z-index: 1; padding: var(--searchPaddingBlock) 10px; border-bottom: var(--MI-divider); background: var(--MI_THEME-panel); }
+.searchBox { @include search.container; gap: 6px; padding-inline: 8px 2px; font-size: 13px; > i { @include search.icon; font-size: 14px; } }
 .input { @include search.input; }
-.loading { flex: none; margin-inline: 6px; font-size: .75em; }
-.options { display: flex; flex-direction: column; flex: 0 1 auto; gap: 1px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.option { display: flex; align-items: center; flex-shrink: 0; gap: 8px; box-sizing: border-box; width: 100%; min-height: 44px; padding: 6px 8px; border-radius: calc(var(--MI-radius) / 2); text-align: start; font-size: 13px; line-height: 1.4; }
+.options { display: flex; flex-direction: column; gap: 1px; }
+.option { display: flex; align-items: center; flex-shrink: 0; gap: 8px; box-sizing: border-box; width: 100%; min-height: 44px; padding: 6px 8px; scroll-margin-block-start: calc(var(--MI-searchHeight) + 2 * var(--searchPaddingBlock) + var(--MI-dividerWidth)); border-radius: calc(var(--MI-radius) / 2); text-align: start; font-size: 13px; line-height: 1.4; }
 .optionText { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
 .optionName, .details { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .details { color: var(--MI_THEME-fgTransparentWeak); font-size: 11px; line-height: 1.4; }

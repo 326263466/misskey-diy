@@ -59,6 +59,8 @@ const exampleNote = reactive<Misskey.entities.Note>({
 	},
 	text: 'just setting up my msky',
 	visibility: 'public',
+	commentPolicy: 'everyone',
+	commentMinFollowDays: 0,
 	localOnly: false,
 	reactionAcceptance: null,
 	renoteCount: 0,

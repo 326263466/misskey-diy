@@ -40,8 +40,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i class="ti ti-player-play"></i>
 			</div>
 		</div>
-		<button v-if="menuItems.length" ref="menuButton" type="button" :class="[$style.menu, $style.menuBottom]" class="_button _imageOverlayButton" :aria-label="i18n.ts.more" aria-haspopup="menu" :aria-expanded="isPopupMenuOpen(menuButton)" @click.stop="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
-		<button type="button" :class="[$style.menu, $style.menuTop]" class="_button _imageOverlayButton" :aria-label="i18n.ts.hide" @click.stop="hide = true"><i class="ti ti-eye-off" aria-hidden="true"></i></button>
+		<button v-if="menuItems.length" ref="menuButton" type="button" :class="[$style.menu, $style.menuBottom]" class="_button" :aria-label="i18n.ts.more" aria-haspopup="menu" :aria-expanded="isPopupMenuOpen(menuButton)" @click.stop="showMenu"><i class="ti ti-dots" style="vertical-align: middle;" aria-hidden="true"></i></button>
+		<button type="button" :class="[$style.menu, $style.menuTop]" class="_button" :aria-label="i18n.ts.hide" @click.stop="hide = true"><i class="ti ti-eye-off" style="vertical-align: middle;" aria-hidden="true"></i></button>
 	</div>
 </div>
 </template>
@@ -193,6 +193,10 @@ defineExpose<MediaComponentExposes>({
 .menu {
 	display: block;
 	position: absolute;
+	background-color: rgba(0, 0, 0, 0.3);
+	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
+	backdrop-filter: var(--MI-blur, blur(15px));
+	color: #fff;
 	font-size: 0.8em;
 	width: 28px;
 	height: 28px;

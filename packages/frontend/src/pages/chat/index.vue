@@ -293,9 +293,9 @@ provideMetadataReceiver(getter => { metadata.value = getter(); });
 	overscroll-behavior: none;
 	overflow-anchor: none;
 	scrollbar-gutter: stable;
-	padding-bottom: var(--MI-minBottomSpacing);
+	padding-block: var(--MI-mobileChatEdgeGap, 0px) var(--MI-mobileChatListEndGap, var(--MI-minBottomSpacing));
 	box-sizing: border-box;
-	scroll-padding-bottom: var(--MI-minBottomSpacing);
+	scroll-padding-bottom: var(--MI-mobileChatListEndGap, var(--MI-minBottomSpacing));
 	background: var(--MI_THEME-panel);
 
 	&:focus-visible {

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_pageLayout _pageLayoutThreeColumnWidth">
+<div class="_pageLayout">
 	<div class="_pageContent">
 		<NestedRouterView :initialRoute="initialRoute"/>
 	</div>

@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<h3 :class="$style.sectionTitle">{{ i18n.ts.basicInfo }}</h3>
 		<div :class="$style.identity">
 			<img v-if="avatarUrl_" :src="avatarUrl_" :alt="i18n.ts.avatar" :class="$style.avatar"/>
-			<MkAvatar v-else :user="room.owner" :link="false" :preview="false" :class="$style.avatar"/>
+			<MkAvatar v-else :user="room.owner" :link="false" :preview="false" :class="$style.avatar" showDecorations/>
 			<div :class="$style.identityFields">
 				<MkInput v-model="name_" :counterMaxLength="Misskey.CONTENT_LIMITS.chatRoomName" :disabled="!isOwner || saving">
 					<template #label>{{ i18n.ts.name }}</template>

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkStickyContainer :class="[$style.root, { [$style.contentCard]: contentCard, [$style.autoHeight]: autoHeight, _panel: contentCard }]">
+<MkStickyContainer :data-page-header-frame="autoHeight || undefined" :class="[$style.root, { [$style.contentCard]: contentCard, [$style.autoHeight]: autoHeight, _panel: contentCard }]">
 	<template #header>
 		<nav :class="$style.nav">
 			<button v-if="folder != null || canGoBack" type="button" class="_button" :class="$style.navMenu" :aria-label="i18n.ts.goBack" :disabled="isBusy" @click="goBack"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>

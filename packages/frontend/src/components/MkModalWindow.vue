@@ -4,18 +4,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="modal" v-slot="{ type }" :admin="adminSurface" :preferType="asDrawer ? 'drawer' : 'dialog'" :zPriority="zPriority" :returnFocusTo="returnFocusTo" :closeOnBackdrop="closeOnBackdrop" @click="onBgClick" @opening="emit('opening')" @opened="emit('opened')" @closed="emit('closed')" @esc="onEsc">
-	<div data-popup-boundary role="dialog" aria-modal="true" :aria-labelledby="titleId" :aria-describedby="ariaDescribedby" :aria-busy="loading || undefined" :class="[adminSurface ? '_adminDialogSurface' : '_dialogSurface', $style.root, { [$style.plainCanvas]: plainCanvas }, type === 'drawer' ? $style.asDrawer : null, autoHeight ? $style.autoHeight : null]" :style="type === 'drawer' ? undefined : rootStyle">
-		<div :class="[$style.header, { [$style.closeButtonRight]: closeButtonRight || adminSurface }]">
-			<MkCloseButton v-if="withCloseButton" :class="$style.headerButton" :disabled="closeButtonDisabled" data-testid="modal-window-close" @click="requestClose"/>
+<MkModal ref="modal" :admin="adminSurface" preferType="dialog" :instant="instant" :zPriority="zPriority" :returnFocusTo="returnFocusTo" :closeOnBackdrop="closeOnBackdrop" :useHistory="useHistory" @click="onBgClick" @opening="emit('opening')" @opened="emit('opened')" @closed="emit('closed')" @esc="onEsc">
+	<div data-popup-boundary role="dialog" aria-modal="true" :aria-labelledby="titleId" :aria-describedby="ariaDescribedby" :aria-busy="loading || undefined" :class="[adminSurface ? '_adminDialogSurface' : '_dialogSurface', $style.root, { [$style.plainCanvas]: plainCanvas }]" :style="{ width: `${resolvedWidth}px` }">
+		<div :class="$style.header">
 			<span :id="titleId" :class="$style.title" data-testid="modal-window-title">
 				<i v-if="headerIcon" :class="[$style.titleIcon, headerIcon]" aria-hidden="true"></i>
 				<span :class="$style.titleLabel"><slot name="header"></slot></span>
 			</span>
-			<div v-if="withOkButton || $slots.headerActions" :class="[$style.headerActions, { [$style.customHeaderActions]: $slots.headerActions != null }]">
+			<div v-if="withOkButton || $slots.headerActions" :class="$style.headerActions">
 				<slot name="headerActions"></slot>
 				<MkButton v-if="withOkButton" :class="$style.okButton" primary gradate small :disabled="okButtonDisabled" @click="emit('ok')">{{ okText ?? i18n.ts.apply }}</MkButton>
 			</div>
+			<MkCloseButton v-if="withCloseButton" :class="$style.headerButton" :disabled="closeButtonDisabled" data-testid="modal-window-close" @click="requestClose"/>
 		</div>
 		<div :class="$style.body">
 			<slot></slot>
@@ -34,16 +34,15 @@ import MkModal from '@/components/MkModal.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkCloseButton from '@/components/MkCloseButton.vue';
 import { i18n } from '@/i18n';
-import { deviceKind } from '@/utility/device-kind.js';
 import { DI } from '@/di.js';
 
 const props = withDefaults(defineProps<{
 	admin?: boolean;
 	headerIcon?: string;
+	instant?: boolean;
 	withOkButton?: boolean;
 	okText?: string;
 	withCloseButton?: boolean;
-	closeButtonRight?: boolean;
 	closeButtonDisabled?: boolean;
 	zPriority?: 'veryLow' | 'low' | 'middle' | 'high';
 	returnFocusTo?: HTMLElement | null;
@@ -51,27 +50,22 @@ const props = withDefaults(defineProps<{
 	loading?: boolean;
 	okButtonDisabled?: boolean;
 	width?: number;
-	height?: number;
-
-	/** 高さを内容に合わせ、`height` を上限としてのみ使う */
-	autoHeight?: boolean;
 
 	/** 是否允许点击空白关闭，不影响 Esc 和关闭按钮。 */
 	closeOnBackdrop?: boolean;
+	useHistory?: boolean;
 }>(), {
 	admin: undefined,
 	withOkButton: false,
 	withCloseButton: true,
-	closeButtonRight: false,
 	closeButtonDisabled: false,
 	zPriority: 'low',
 	returnFocusTo: null,
 	loading: false,
 	okButtonDisabled: false,
-	width: 400,
-	height: 500,
-	autoHeight: false,
+	width: undefined,
 	closeOnBackdrop: true,
+	useHistory: true,
 });
 
 const emit = defineEmits<{
@@ -93,12 +87,7 @@ const instance = getCurrentInstance()!;
 const plainCanvas = inject('pagePlainCanvas', false);
 
 const adminSurface = useAdminPresentation(() => props.admin);
-const asDrawer = computed(() => !adminSurface.value && deviceKind === 'smartphone');
-
-const rootStyle = computed(() => ({
-	width: `${props.width}px`,
-	...(props.autoHeight ? { maxHeight: `min(${props.height}px, 100%)` } : { height: `min(${props.height}px, 100%)` }),
-}));
+const resolvedWidth = computed(() => props.width ?? (adminSurface.value ? 520 : 400));
 
 function close() {
 	if (closing.value) return;
@@ -137,12 +126,13 @@ defineExpose({
 	position: relative;
 	box-sizing: border-box;
 	max-width: 100%;
+	max-height: min(640px, 100%);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr) auto;
 	flex-shrink: 0;
-	margin: auto;
-	overflow: hidden;
-	display: flex;
-	flex-direction: column;
-	contain: content;
+	overflow-wrap: break-word;
+	overflow: clip;
 
 	--MI_THEME-headerHeight: 46px;
 	--MI_THEME-headerHeightNarrow: 40px;
@@ -151,37 +141,12 @@ defineExpose({
 		--MI-formLabelFontSize: 1em;
 		--MI-formCaptionFontSize: 0.9em;
 	}
-
-	&.asDrawer {
-		width: 100%;
-		height: calc(100dvh - 30px);
-		border-bottom-left-radius: 0;
-		border-bottom-right-radius: 0;
-
-		&.autoHeight {
-			height: auto;
-			max-height: calc(100dvh - 30px);
-		}
-
-		.body {
-			padding-bottom: env(safe-area-inset-bottom, 0px);
-		}
-
-		&:has(> .footer) {
-			> .body { padding-bottom: 0; }
-		}
-
-		.footer {
-			padding-bottom: max(var(--MI-cardPadding, 18px), env(safe-area-inset-bottom, 0px));
-		}
-	}
 }
 
 .header {
 	position: relative;
 	display: flex;
 	align-items: center;
-	flex-shrink: 0;
 	min-height: var(--MI_THEME-headerHeight);
 	border-bottom: var(--MI-divider);
 	background: transparent;
@@ -235,46 +200,21 @@ defineExpose({
 	padding-inline: 1.25em !important;
 }
 
-.customHeaderActions {
-	@media (max-width: 500px) {
-		padding: 0 8px;
-	}
-
-	@media (max-width: 360px) {
-		padding: 0 4px;
-	}
-}
-
-.headerButton + .title {
-	padding-left: 0;
-}
-
-.closeButtonRight {
-	.headerButton {
-		order: 1;
-	}
-
-	.title {
-		padding-left: var(--MI-cardPadding);
-	}
-}
-
 .body {
-	flex: 1;
+	min-height: 0;
 	overflow: auto;
+	overscroll-behavior: contain;
 	background: transparent;
-	container-type: size;
-}
-
-// 内容に合わせて縮むモード。flex-basis: 0 と size containment はどちらも
-// 高さを内容から切り離してしまうため、この2つだけ打ち消す
-.autoHeight .body {
-	flex: 0 1 auto;
 	container-type: inline-size;
 }
 
+// 横屏或大幅放大时，标题和按钮可能占满窗口，此时让整个弹窗一起滚动。
+@media (max-height: 24em) {
+	.root { display: block; overflow: auto; overscroll-behavior: contain; }
+	.body { overflow: visible; }
+}
+
 .footer {
-	flex-shrink: 0;
 	padding: var(--MI-cardPadding, 18px);
 	overflow: clip;
 	background: color-mix(in srgb, var(--MI_THEME-panel) 45%, transparent);
@@ -282,23 +222,28 @@ defineExpose({
 }
 .root:global(._adminDialogSurface) {
 	@include adminDialog.surface;
-	max-width: 100%;
+	--MI_THEME-headerHeight: 44px;
+	--MI_THEME-headerHeightNarrow: 40px;
+	--MI-cardPadding: 16px;
 	min-width: 0;
+	max-height: min(82vh, 720px);
 	box-sizing: border-box;
 
 	.header {
-		padding: 8px 12px 8px 20px;
-		border-bottom: var(--MI-divider);
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
+		@include adminDialog.header;
 	}
-	.title { padding: 0; font-size: 1.125rem; font-weight: 600; }
-	.headerButton { height: 32px; width: 32px; }
-	.body { min-height: 0; }
+	.title {
+		@include adminDialog.title;
+	}
+	.titleIcon { display: none; }
+	.headerButton {
+		@include adminDialog.closeButton;
+	}
+	.body {
+		@include adminDialog.body;
+	}
 	.footer {
-		padding: 12px 20px;
-		border-top: var(--MI-divider);
-		background: var(--MI_THEME-panel);
+		@include adminDialog.footer;
 	}
 }
 </style>

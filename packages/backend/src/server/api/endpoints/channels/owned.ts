@@ -36,6 +36,7 @@ export const paramDef = {
 		...paginationParams,
 		...paginationControlParams,
 		isArchived: { type: 'boolean', default: false },
+		includeArchived: { type: 'boolean', default: false },
 	},
 	required: [],
 } as const;
@@ -51,8 +52,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const query = applyPaginationControls(this.channelsRepository.createQueryBuilder('channel'), ps, this.idService)
-				.andWhere({ isArchived: ps.isArchived })
 				.andWhere({ userId: me.id });
+			if (!ps.includeArchived) query.andWhere({ isArchived: ps.isArchived });
 
 			const result = await paginateQuery(query, ps);
 			if (result.items.length === 0) return { ...result, items: [] };

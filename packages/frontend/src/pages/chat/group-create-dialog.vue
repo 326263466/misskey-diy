@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="440" :height="560" autoHeight :closeOnBackdrop="false" @close="close" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :width="440" :closeOnBackdrop="false" @close="close" @closed="emit('closed')">
 	<template #header>{{ i18n.ts._chat.createRoom }}</template>
 	<form class="_spacer _spacerCard _gaps" @submit.prevent="create">
 		<div :class="$style.avatarField">

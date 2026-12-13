@@ -6,28 +6,30 @@
 import { defineAsyncComponent, defineComponent, h } from 'vue';
 import type { AsyncComponentLoader } from 'vue';
 import type { RouteDef } from '@/lib/nirax.js';
-import { $i, iAmAdmin, iAmModerator } from '@/i.js';
+import { $i, iAmModerator } from '@/i.js';
+import { canOpenAdminChild } from '@/admin/page-access.js';
 import { instance } from '@/instance.js';
 import MkError from '@/pages/_error_.vue';
-import StatusPage from '@/pages/not-found.vue';
-import PageTimeline from '@/pages/timeline.vue';
-import ArticleLayout from '@/pages/articles/index.vue';
-import TimelineLayout from '@/pages/timeline/index.vue';
-
-export { StatusPage };
 
 const page = (loader: AsyncComponentLoader) => defineAsyncComponent({
-	loader: loader,
+	loader,
 	errorComponent: MkError,
 });
 
+export const NotFoundPage = page(() => import('@/pages/not-found.vue'));
+
+function adminPage<const Path extends string>(path: Path, loader: AsyncComponentLoader) {
+	const allowed = canOpenAdminChild(path, $i);
+	return { path, component: allowed ? page(loader) : NotFoundPage };
+}
+
 function chatPage(...args: Parameters<typeof page>) {
-	return $i?.policies.chatAvailability !== 'unavailable' ? page(...args) : StatusPage;
+	return $i?.policies.chatAvailability !== 'unavailable' ? page(...args) : NotFoundPage;
 }
 
 const chatRoomPage = chatPage(() => import('@/pages/chat/room.vue'));
-const canManageCustomEmojis = !!($i && ($i.isAdmin || $i.policies.canManageCustomEmojis));
-const canManageAvatarDecorations = !!($i && ($i.isAdmin || $i.policies.canManageAvatarDecorations));
+const canManageCustomEmojis = canOpenAdminChild('/emojis', $i);
+const canManageAvatarDecorations = canOpenAdminChild('/avatar-decorations', $i);
 
 const FlashIndex = page(() => import('@/pages/flash/flash-index.vue'));
 
@@ -42,6 +44,8 @@ export const guestEntrance = { path: '/', name: 'guest-entry', component: page((
 function commercePage(kind: 'cart' | 'coupons') {
 	return defineComponent((_, { attrs }) => () => h(CommercePlaceholder, { ...attrs, kind }), { inheritAttrs: false });
 }
+
+const ArticleList = page(() => import('@/pages/articles/list.vue'));
 
 export const ROUTE_DEF = [{
 	// 个人中心：外层保留左侧菜单，只切换右侧页面。
@@ -152,36 +156,37 @@ export const ROUTE_DEF = [{
 }, {
 	name: 'index',
 	path: '/',
-	component: !$i && instance.requireSetup ? guestEntrance.component : ArticleLayout,
+	component: !$i && instance.requireSetup ? guestEntrance.component : page(() => import('@/pages/articles/index.vue')),
 	children: [{
 		path: '/',
-		component: page(() => import('@/pages/articles/list.vue')),
+		component: ArticleList,
 		query: { tab: 'tab' },
 		reuseOnPropsChange: ['tab'],
 	}, {
 		path: '/articles/category/:categoryId',
-		component: page(() => import('@/pages/articles/list.vue')),
+		component: ArticleList,
 		query: { tab: 'tab' },
 		reuseOnPropsChange: ['tab'],
 	}, {
 		path: '/articles/tag/:tag',
-		component: page(() => import('@/pages/articles/list.vue')),
+		component: ArticleList,
 		query: { tab: 'tab' },
 		reuseOnPropsChange: ['tab'],
 	}],
 }, {
 	path: '/articles/new',
 	component: page(() => import('@/pages/articles/editor.vue')),
-	query: { draftKey: 'draft', cloudDraftId: 'cloudDraft' },
+	query: { draft: 'draftKey', cloudDraft: 'cloudDraftId' },
 	loginRequired: true,
 }, {
 	path: '/articles/edit/:articleId',
 	component: page(() => import('@/pages/articles/editor.vue')),
-	query: { draftKey: 'draft', cloudDraftId: 'cloudDraft' },
+	query: { draft: 'draftKey', cloudDraft: 'cloudDraftId' },
 	loginRequired: true,
 }, {
 	name: 'article',
 	path: '/articles/:articleId',
+	pageQuery: ['commentPage', 'commentSort'],
 	component: page(() => import('@/pages/articles/article.vue')),
 }, {
 	path: '/compose',
@@ -189,10 +194,10 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/timeline',
-	component: TimelineLayout,
+	component: page(() => import('@/pages/timeline/index.vue')),
 	children: [{
 		path: '/',
-		component: PageTimeline,
+		component: page(() => import('@/pages/timeline.vue')),
 		query: { tab: 'initialTab' },
 		reuseOnPropsChange: ['initialTab'],
 	}],
@@ -201,7 +206,7 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/page.vue')),
 }, {
 	path: '/@:acct/raw',
-	component: StatusPage,
+	component: NotFoundPage,
 	notFound: true,
 }, {
 	name: 'user',
@@ -215,6 +220,7 @@ export const ROUTE_DEF = [{
 }, {
 	name: 'note',
 	path: '/notes/:noteId',
+	pageQuery: ['commentPage', 'commentSort'],
 	component: page(() => import('@/pages/note.vue')),
 }, {
 	name: 'list',
@@ -227,7 +233,6 @@ export const ROUTE_DEF = [{
 	name: 'chat',
 	path: '/chat',
 	component: chatPage(() => import('@/pages/chat/index.vue')),
-	notFound: $i?.policies.chatAvailability === 'unavailable',
 	loginRequired: true,
 	children: [{
 		path: '/',
@@ -640,14 +645,12 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/channel.vue')),
 }, {
 	path: '/custom-emojis-manager',
-	component: canManageCustomEmojis ? page(() => import('@/pages/custom-emojis-manager.vue')) : StatusPage,
-	notFound: !canManageCustomEmojis,
+	component: canManageCustomEmojis ? page(() => import('@/pages/custom-emojis-manager.vue')) : NotFoundPage,
 	loginRequired: true,
 }, {
 	path: '/avatar-decorations',
 	name: 'avatarDecorations',
-	component: canManageAvatarDecorations ? page(() => import('@/pages/avatar-decorations.vue')) : StatusPage,
-	notFound: !canManageAvatarDecorations,
+	component: canManageAvatarDecorations ? page(() => import('@/pages/avatar-decorations.vue')) : NotFoundPage,
 	loginRequired: true,
 }, {
 	path: '/install-extentions',
@@ -659,8 +662,8 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/admin',
-	component: iAmModerator ? page(() => import('@/pages/admin/index.vue')) : StatusPage,
-	notFound: !iAmModerator,
+	component: iAmModerator ? page(() => import('@/pages/admin/index.vue')) : NotFoundPage,
+	loginRequired: true,
 	children: [{
 		path: '/overview',
 		name: 'overview',
@@ -683,30 +686,20 @@ export const ROUTE_DEF = [{
 		name: 'files',
 		component: page(() => import('@/pages/admin-file.vue')),
 	}, {
-		path: '/wallet',
+		...adminPage('/wallet', () => import('@/pages/admin/wallet.vue')),
 		name: 'wallet',
-		component: iAmAdmin ? page(() => import('@/pages/admin/wallet.vue')) : StatusPage,
-		notFound: !iAmAdmin,
 	}, {
-		path: '/benefits',
+		...adminPage('/benefits', () => import('@/pages/admin/redemption-codes.vue')),
 		name: 'benefits',
-		component: iAmAdmin ? page(() => import('@/pages/admin/redemption-codes.vue')) : StatusPage,
-		notFound: !iAmAdmin,
 	}, {
-		path: '/emojis',
+		...adminPage('/emojis', () => import('@/pages/custom-emojis-manager.vue')),
 		name: 'emojis',
-		component: canManageCustomEmojis ? page(() => import('@/pages/custom-emojis-manager.vue')) : StatusPage,
-		notFound: !canManageCustomEmojis,
 	}, {
-		path: '/emojis2',
+		...adminPage('/emojis2', () => import('@/pages/admin/custom-emojis-manager2.vue')),
 		name: 'emojis2',
-		component: canManageCustomEmojis ? page(() => import('@/pages/admin/custom-emojis-manager2.vue')) : StatusPage,
-		notFound: !canManageCustomEmojis,
 	}, {
-		path: '/avatar-decorations',
+		...adminPage('/avatar-decorations', () => import('@/pages/avatar-decorations.vue')),
 		name: 'avatarDecorations',
-		component: canManageAvatarDecorations ? page(() => import('@/pages/avatar-decorations.vue')) : StatusPage,
-		notFound: !canManageAvatarDecorations,
 	}, {
 		path: '/federation-job-queue',
 		name: 'federationJobQueue',
@@ -726,6 +719,9 @@ export const ROUTE_DEF = [{
 		name: 'federation',
 		component: page(() => import('@/pages/admin/federation.vue')),
 	}, {
+		...adminPage('/federation-settings', () => import('@/pages/admin/federation-settings.vue')),
+		name: 'federation-settings',
+	}, {
 		path: '/announcements',
 		name: 'announcements',
 		component: page(() => import('@/pages/admin/announcements.vue')),
@@ -734,15 +730,11 @@ export const ROUTE_DEF = [{
 		name: 'ads',
 		component: page(() => import('@/pages/admin/ads.vue')),
 	}, {
-		path: '/roles/:id/edit',
+		...adminPage('/roles/:id/edit', () => import('@/pages/admin/roles.edit.vue')),
 		name: 'roles',
-		component: iAmAdmin ? page(() => import('@/pages/admin/roles.edit.vue')) : StatusPage,
-		notFound: !iAmAdmin,
 	}, {
-		path: '/roles/new',
+		...adminPage('/roles/new', () => import('@/pages/admin/roles.edit.vue')),
 		name: 'roles',
-		component: iAmAdmin ? page(() => import('@/pages/admin/roles.edit.vue')) : StatusPage,
-		notFound: !iAmAdmin,
 	}, {
 		path: '/roles/:id',
 		name: 'roles',
@@ -752,9 +744,8 @@ export const ROUTE_DEF = [{
 		name: 'roles',
 		component: page(() => import('@/pages/admin/roles.vue')),
 	}, {
-		path: '/database',
+		...adminPage('/database', () => import('@/pages/admin/database.vue')),
 		name: 'database',
-		component: page(() => import('@/pages/admin/database.vue')),
 	}, {
 		path: '/abuses',
 		name: 'abuses',
@@ -764,53 +755,45 @@ export const ROUTE_DEF = [{
 		name: 'modlog',
 		component: page(() => import('@/pages/admin/modlog.vue')),
 	}, {
-		path: '/settings',
+		...adminPage('/settings', () => import('@/pages/admin/settings.vue')),
 		name: 'settings',
-		component: page(() => import('@/pages/admin/settings.vue')),
 	}, {
-		path: '/article-categories',
+		...adminPage('/article-categories', () => import('@/pages/admin/article-categories.vue')),
 		name: 'article-categories',
-		component: page(() => import('@/pages/admin/article-categories.vue')),
 	}, {
-		path: '/article-tags',
+		...adminPage('/article-tags', () => import('@/pages/admin/article-tags.vue')),
 		name: 'article-tags',
-		component: page(() => import('@/pages/admin/article-tags.vue')),
 	}, {
-		path: '/payments',
+		...adminPage('/payments', () => import('@/pages/admin/payments.vue')),
 		name: 'payments',
-		component: page(() => import('@/pages/admin/payments.vue')),
 	}, {
-		path: '/branding',
+		...adminPage('/branding', () => import('@/pages/admin/branding.vue')),
 		name: 'branding',
-		component: page(() => import('@/pages/admin/branding.vue')),
 	}, {
-		path: '/moderation',
+		...adminPage('/registration', () => import('@/pages/admin/registration.vue')),
+		name: 'registration',
+	}, {
+		...adminPage('/moderation', () => import('@/pages/admin/moderation.vue')),
 		name: 'moderation',
-		component: page(() => import('@/pages/admin/moderation.vue')),
 	}, {
-		path: '/email-settings',
+		...adminPage('/email-settings', () => import('@/pages/admin/email-settings.vue')),
 		name: 'email-settings',
-		component: page(() => import('@/pages/admin/email-settings.vue')),
 	}, {
-		path: '/object-storage',
+		...adminPage('/object-storage', () => import('@/pages/admin/object-storage.vue')),
 		name: 'object-storage',
-		component: page(() => import('@/pages/admin/object-storage.vue')),
 	}, {
-		path: '/security',
+		...adminPage('/security', () => import('@/pages/admin/security.vue')),
 		name: 'security',
-		component: page(() => import('@/pages/admin/security.vue')),
 	}, {
 		path: '/relays',
 		name: 'relays',
 		component: page(() => import('@/pages/admin/relays.vue')),
 	}, {
-		path: '/external-services',
+		...adminPage('/external-services', () => import('@/pages/admin/external-services.vue')),
 		name: 'external-services',
-		component: page(() => import('@/pages/admin/external-services.vue')),
 	}, {
-		path: '/performance',
+		...adminPage('/performance', () => import('@/pages/admin/performance.vue')),
 		name: 'performance',
-		component: page(() => import('@/pages/admin/performance.vue')),
 	}, {
 		path: '/invites',
 		name: 'invites',
@@ -829,7 +812,7 @@ export const ROUTE_DEF = [{
 	}, {
 		path: '/:(*)',
 		name: 'adminNotFound',
-		component: StatusPage,
+		component: NotFoundPage,
 		notFound: true,
 	}],
 }, {
@@ -889,6 +872,6 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/:(*)',
-	component: StatusPage,
+	component: NotFoundPage,
 	notFound: true,
 }] as const satisfies RouteDef[];

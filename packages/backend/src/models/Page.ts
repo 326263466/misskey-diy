@@ -3,12 +3,15 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Entity, Index, JoinColumn, Column, PrimaryColumn, ManyToOne } from 'typeorm';
+import { Entity, Index, JoinColumn, Column, PrimaryColumn, ManyToOne, Check } from 'typeorm';
+import { commentSettingsCheck } from '@/types.js';
+import type { CommentPolicy } from '@/types.js';
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
 import { MiDriveFile } from './DriveFile.js';
 
 @Entity('page')
+@Check('CHK_page_comment_settings', commentSettingsCheck)
 @Index(['userId', 'name'], { unique: true })
 export class MiPage {
 	@PrimaryColumn(id())
@@ -41,6 +44,12 @@ export class MiPage {
 		length: 64, nullable: true,
 	})
 	public articleCategoryId: string | null;
+
+	@Column('varchar', { length: 16, default: 'everyone' })
+	public commentPolicy: CommentPolicy;
+
+	@Column('smallint', { default: 0 })
+	public commentMinFollowDays: number;
 
 	@Column('boolean')
 	public alignCenter: boolean;

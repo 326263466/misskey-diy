@@ -214,7 +214,8 @@ function onThumbnailClick(item: UploaderItem) {
 }
 
 .itemIcon {
-	width: 35px;
+	font-size: 35px;
+	width: 1em;
 }
 
 @container (max-width: 500px) {

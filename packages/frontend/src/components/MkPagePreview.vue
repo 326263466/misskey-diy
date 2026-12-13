@@ -59,27 +59,18 @@ const avatarUrl = computed(() => getUserAvatar(props.page.user).avatarUrl);
 	height: 100%;
 	min-width: 0;
 	overflow: clip;
-	border: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent);
+	border-radius: var(--MI-cardRadius);
 	background: var(--MI_THEME-panel);
 	container-type: inline-size;
 	color: var(--MI_THEME-fg);
-	transition:
-		border-color .18s ease,
-		background-color .18s ease,
-		box-shadow .18s ease;
+	transition: box-shadow .18s ease;
 
 	&:hover {
 		text-decoration: none;
-		border-color: color-mix(in srgb, var(--MI_THEME-accent) 28%, transparent);
-		background: var(--MI_THEME-panelHighlight);
-		box-shadow: 0 5px 18px color-mix(in srgb, var(--MI_THEME-shadow) 35%, transparent);
+		box-shadow: 0 0 12px var(--MI_THEME-shadow);
 
 		.title {
 			color: var(--MI_THEME-accent);
-		}
-
-		.media i {
-			transform: scale(1.06);
 		}
 	}
 
@@ -119,10 +110,9 @@ const avatarUrl = computed(() => getUserAvatar(props.page.user).avatarUrl);
 
 .media {
 	position: relative;
-	aspect-ratio: 16 / 7;
+	aspect-ratio: 16 / 9;
 	overflow: clip;
-	background: color-mix(in srgb, var(--MI_THEME-accent) 10%, var(--MI_THEME-panelHighlight));
-	border-bottom: var(--MI-divider);
+	background: var(--MI_THEME-panelHighlight);
 }
 
 .eyeCatchingImageRoot {
@@ -139,15 +129,9 @@ const avatarUrl = computed(() => getUserAvatar(props.page.user).avatarUrl);
 	place-items: center;
 	width: 100%;
 	height: 100%;
-	background:
-		linear-gradient(135deg, color-mix(in srgb, var(--MI_THEME-accent) 17%, transparent), transparent 62%),
-		repeating-linear-gradient(135deg, transparent 0 12px, color-mix(in srgb, var(--MI_THEME-fg) 3%, transparent) 12px 13px);
-	color: var(--MI_THEME-accent);
-	font-size: 34px;
-
-	> i {
-		transition: transform .18s ease;
-	}
+	background: var(--MI_THEME-panelHighlight);
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: 28px;
 }
 
 .body {
@@ -165,8 +149,9 @@ const avatarUrl = computed(() => getUserAvatar(props.page.user).avatarUrl);
 	overflow: hidden;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
-	font-size: 1.12em;
-	font-weight: 700;
+	color: var(--MI_THEME-fgHighlighted);
+	font-size: 1.07rem;
+	font-weight: 600;
 	line-height: 1.45;
 	overflow-wrap: anywhere;
 	transition: color .15s ease;
@@ -178,8 +163,8 @@ const avatarUrl = computed(() => getUserAvatar(props.page.user).avatarUrl);
 	overflow: hidden;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
-	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: .9em;
+	color: var(--MI_THEME-fgTransparent);
+	font-size: .95rem;
 	line-height: 1.55;
 	overflow-wrap: anywhere;
 }
@@ -190,9 +175,9 @@ const avatarUrl = computed(() => getUserAvatar(props.page.user).avatarUrl);
 	gap: 7px;
 	min-width: 0;
 	margin-top: auto;
-	padding-top: 3px;
+	padding-top: 6px;
 	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: .8em;
+	font-size: .88rem;
 }
 
 .avatar {
@@ -224,15 +209,13 @@ const avatarUrl = computed(() => getUserAvatar(props.page.user).avatarUrl);
 
 @container (min-width: 560px) {
 	.frame {
-		grid-template-columns: minmax(160px, 34%) minmax(0, 1fr);
+		grid-template-columns: minmax(160px, 32%) minmax(0, 1fr);
 	}
 
 	.media {
 		height: 100%;
-		min-height: 158px;
+		min-height: 136px;
 		aspect-ratio: auto;
-		border-right: var(--MI-divider);
-		border-bottom: 0;
 	}
 }
 
@@ -252,8 +235,7 @@ const avatarUrl = computed(() => getUserAvatar(props.page.user).avatarUrl);
 
 @media (prefers-reduced-motion: reduce) {
 	.root,
-	.title,
-	.mediaFallback > i {
+	.title {
 		transition: none;
 	}
 }

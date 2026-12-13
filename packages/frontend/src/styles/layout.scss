@@ -31,11 +31,16 @@ $bodySideMargin: 16px; // 与 --MI-marginFull 相同
 }
 
 @mixin pageColumnScroll($top: 0px) {
+	$viewportTop: calc(#{$top} - var(--MI-pageStickyOffset, var(--MI-pageScrollReach, 0px)));
+	$endGap: var(--MI-pageColumnEndGap, var(--MI-pageBottomInset, var(--MI-pageGap)));
 	position: sticky;
-	top: stickyColumnTop($top);
-	max-height: calc(100cqh - #{stickyColumnTop($top)} - var(--MI-stickyBottom, 0px));
-	margin-bottom: calc(-1 * var(--MI-pageBottomInset, var(--MI-pageGap)));
-	padding-bottom: var(--MI-pageBottomInset, var(--MI-pageGap));
+	top: $viewportTop;
+	// cqh 不含路由的底部内边距；独立列仍可一直滚到视口底边。
+	max-height: min(100%, calc(100cqh + var(--MI-pageScrollEndReach, 0px) - #{$viewportTop} - max(var(--MI-stickyBottom, 0px), var(--MI-siteFooterOverlap, 0px))));
+	margin-top: calc(-1 * var(--MI-pageScrollInset, 0px));
+	padding-top: var(--MI-pageScrollInset, 0px);
+	margin-bottom: calc(-1 * #{$endGap});
+	padding-bottom: $endGap;
 	box-sizing: border-box;
 	overflow-y: auto;
 	overscroll-behavior: contain;
@@ -57,4 +62,14 @@ $bodySideMargin: 16px; // 与 --MI-marginFull 相同
 	> [data-route-active] > :global(._pageLayout) {
 		padding-top: 0;
 	}
+}
+
+// 没有站点页脚时，由路由滚动区一次性提供页尾间距。
+@mixin pageRouteEdges {
+	--MI-pageTopInset: 0px;
+	--MI-pageBottomInset: 0px;
+	--MI-pageScrollEndReach: var(--MI-pageEdgeGap);
+	--MI-pageColumnEndGap: var(--MI-pageEdgeGap);
+	padding-bottom: var(--MI-pageScrollEndReach);
+	scroll-padding-bottom: var(--MI-pageScrollEndReach);
 }

@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader :embedded="mobileLayout" :actions="headerActions">
 	<div class="_pageBody">
-		<MkError v-if="error" page @retry="fetchAntenna"/>
+		<MkError v-if="error" @retry="fetchAntenna"/>
 		<MkStreamingNotesTimeline v-else
 			ref="tlEl" :key="antennaId"
 			pageEmpty
@@ -26,7 +26,7 @@ import type { MenuItem } from '@/types/menu.js';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
 import { antennasCache } from '@/cache.js';
@@ -43,7 +43,6 @@ const props = defineProps<{
 
 const antenna = ref<Misskey.entities.Antenna | null>(null);
 const error = ref<unknown>(null);
-usePageResourceError(error, 'NO_SUCH_ANTENNA');
 const tlEl = useTemplateRef('tlEl');
 const pageActive = inject(DI.pageActive, ref(true));
 const activated = ref(true);

@@ -6,6 +6,7 @@
 import { FORCE_RE_RENDER, FORCE_REMOUNT } from '@storybook/core-events';
 import { addons } from '@storybook/preview-api';
 import { type Preview, setup } from '@storybook/vue3';
+import { createHead } from '@unhead/vue/client';
 import isChromatic from 'chromatic/isChromatic';
 import { setupWorker } from 'msw/browser';
 import { mswLoader } from 'msw-storybook-addon/csf3';
@@ -82,6 +83,7 @@ queueMicrotask(() => {
 				return;
 			}
 			app[appInitialized] = true;
+			app.use(createHead());
 			loadTheme(themeManager);
 			components(app);
 			directives(app);

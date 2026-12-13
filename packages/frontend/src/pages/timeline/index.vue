@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div ref="el" class="_pageBody" :class="[$style.root, { [$style.withSidebar]: !narrow }]">
-	<aside v-if="!narrow" :class="$style.aside">
+	<aside v-if="!narrow" data-page-column :class="$style.aside">
 		<MkA class="_pageNavigation _button" :class="[$style.item, $style.rankingCard]" to="/community-ranking">
 			<i class="ti ti-trophy" :class="$style.rankingIcon" aria-hidden="true"></i>
 			<span>{{ i18n.ts.communityRanking }}</span>
@@ -26,9 +26,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</span>
 				</MkA>
 			</nav>
-			<MkLoading v-else-if="fetching"/>
-			<MkError v-else-if="loadFailed" @retry="fetchChannels"/>
-			<MkResult v-else type="empty"/>
+			<MkError v-else-if="!fetching && loadFailed" @retry="fetchChannels"/>
+			<MkResult v-else-if="!fetching" type="empty"/>
 		</MkContainer>
 	</aside>
 	<div :class="$style.content">

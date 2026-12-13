@@ -33,6 +33,7 @@ import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { DB_MAX_NOTE_TEXT_LENGTH } from '@/const.js';
 import { CONTENT_LIMITS } from 'misskey-js';
 import { contentTooLongError, isContentTooLong } from '@/misc/content-limits.js';
+import { commentPolicyParams, invalidCommentSettingsError, resolveCommentSettings, type CommentSettings } from '@/misc/comment-policy.js';
 import { DI } from '@/di-symbols.js';
 import type { DriveFilesRepository, NotesRepository, PollsRepository, UsersRepository } from '@/models/_.js';
 import { MiNote } from '@/models/Note.js';
@@ -50,6 +51,7 @@ export const meta = {
 		max: 300,
 	},
 	errors: {
+		invalidCommentSettings: { ...invalidCommentSettingsError, id: '7ff2b501-8f97-420d-abc1-cba94387803a' },
 		channelMembershipRequired: { ...channelMembershipRequired, id: '914f0dd8-613b-4ba2-9144-a17e087ce6c0' },
 		contentTooLong: { ...contentTooLongError, id: '9cb367b8-8b88-496d-b47e-bf097ec0eaff' },
 		noSuchNote: {
@@ -132,6 +134,7 @@ export const paramDef = {
 			pattern: '[^\\s]+',
 		},
 		fileIds: fileIdsSchema,
+		...commentPolicyParams,
 		channelId: { type: 'string', format: 'misskey:id', nullable: true },
 		reactionAcceptance: reactionAcceptanceSchema,
 		expected: {
@@ -139,6 +142,7 @@ export const paramDef = {
 			properties: {
 				text: { type: 'string', nullable: true, maxLength: DB_MAX_NOTE_TEXT_LENGTH },
 				fileIds: fileIdsSchema,
+				...commentPolicyParams,
 				channelId: { type: 'string', format: 'misskey:id', nullable: true },
 				reactionAcceptance: reactionAcceptanceSchema,
 			},
@@ -180,7 +184,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (ps.text === undefined && ps.fileIds === undefined && ps.reactionAcceptance === undefined && ps.channelId === undefined) {
+			const hasContentEdit = ps.text !== undefined || ps.fileIds !== undefined || ps.reactionAcceptance !== undefined || ps.channelId !== undefined;
+			const hasSettings = ps.commentPolicy !== undefined || ps.commentMinFollowDays !== undefined;
+			if (!hasContentEdit && !hasSettings) {
 				throw new ApiError(meta.errors.emptyUpdate);
 			}
 			const note = await this.getterService.getNote(ps.noteId).catch(err => {
@@ -191,6 +197,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (note.userId !== me.id || note.userHost !== null || (isRenote(note) && !isQuote(note))) {
 				throw new ApiError(meta.errors.accessDenied);
 			}
+			const settings = hasSettings ? resolveCommentSettings(ps, note) : null;
+			if (hasSettings && (settings == null || note.replyId != null)) throw new ApiError(meta.errors.invalidCommentSettings);
 			if (isContentTooLong(ps.text, note.replyId == null ? CONTENT_LIMITS.noteText : CONTENT_LIMITS.commentText, note.text)) {
 				throw new ApiError(meta.errors.contentTooLong);
 			}
@@ -199,6 +207,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				ps.expected.text !== note.text ||
 				JSON.stringify(ps.expected.fileIds) !== JSON.stringify(note.fileIds) ||
 				(ps.expected.reactionAcceptance !== undefined && ps.expected.reactionAcceptance !== note.reactionAcceptance) ||
+				(ps.expected.commentPolicy !== undefined && ps.expected.commentPolicy !== note.commentPolicy) ||
+				(ps.expected.commentMinFollowDays !== undefined && ps.expected.commentMinFollowDays !== note.commentMinFollowDays) ||
 				(ps.expected.channelId !== undefined && ps.expected.channelId !== note.channelId)
 			)) throw new ApiError(meta.errors.editConflict);
 
@@ -213,26 +223,25 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const text = ps.text === undefined ? note.text : ps.text?.trim() || null;
 			const fileIds = ps.fileIds ?? note.fileIds;
-			if (text == null && fileIds.length === 0 && !note.hasPoll && !note.hasRedPacket) {
-				throw new ApiError(meta.errors.emptyNote);
-			}
-			if (this.noteCreateService.checkProhibitedWordsContain({ text })) {
-				throw new ApiError(meta.errors.containsProhibitedWords);
-			}
-			const sensitiveWordsTarget = text ?? '';
-			if (note.visibility === 'public' && channelId == null && this.serverSettings.sensitiveWords.length > 0 && this.utilityService.isKeyWordIncluded([sensitiveWordsTarget, ...extractUrlsForKeyWordCheck(sensitiveWordsTarget)].join('\n'), this.serverSettings.sensitiveWords)) {
-				throw new ApiError(meta.errors.containsSensitiveWords);
-			}
+			const values: Partial<Pick<MiNote, 'text' | 'tags' | 'emojis' | 'fileIds' | 'attachedFileTypes' | 'reactionAcceptance' | 'channelId' | 'localOnly' | keyof CommentSettings>> = { ...settings };
+			if (hasContentEdit) {
+				if (text == null && fileIds.length === 0 && !note.hasPoll && !note.hasRedPacket) {
+					throw new ApiError(meta.errors.emptyNote);
+				}
+				if (this.noteCreateService.checkProhibitedWordsContain({ text })) {
+					throw new ApiError(meta.errors.containsProhibitedWords);
+				}
+				const sensitiveWordsTarget = text ?? '';
+				if (note.visibility === 'public' && channelId == null && this.serverSettings.sensitiveWords.length > 0 && this.utilityService.isKeyWordIncluded([sensitiveWordsTarget, ...extractUrlsForKeyWordCheck(sensitiveWordsTarget)].join('\n'), this.serverSettings.sensitiveWords)) {
+					throw new ApiError(meta.errors.containsSensitiveWords);
+				}
 
-			const poll = note.hasPoll ? await this.pollsRepository.findOneByOrFail({ noteId: note.id }) : null;
-			const tokens = mfm.parse(text ?? '').concat(poll?.choices.flatMap(choice => mfm.parse(choice)) ?? []);
-			const tags = extractHashtags(tokens).filter(tag => Array.from(tag).length <= 128).slice(0, 32).map(normalizeTag);
-			const emojis = extractCustomEmojisFromMfm(tokens);
-			const values: Partial<Pick<MiNote, 'text' | 'tags' | 'emojis' | 'fileIds' | 'attachedFileTypes' | 'reactionAcceptance' | 'channelId' | 'localOnly'>> = {
-				text,
-				tags,
-				emojis,
-			};
+				const poll = note.hasPoll ? await this.pollsRepository.findOneByOrFail({ noteId: note.id }) : null;
+				const tokens = mfm.parse(text ?? '').concat(poll?.choices.flatMap(choice => mfm.parse(choice)) ?? []);
+				values.text = text;
+				values.tags = extractHashtags(tokens).filter(tag => Array.from(tag).length <= 128).slice(0, 32).map(normalizeTag);
+				values.emojis = extractCustomEmojisFromMfm(tokens);
+			}
 			if (ps.reactionAcceptance !== undefined) values.reactionAcceptance = ps.reactionAcceptance;
 			if (channelChanged) {
 				values.channelId = channelId;
@@ -250,23 +259,27 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			// 校验编辑前快照，防止覆盖并发修改或删除。
 			const editedAt = new Date().toISOString();
-			const save = async (repository: Repository<MiNote>) => repository.createQueryBuilder().update().set(values)
-				.where('"id" = :id AND "userId" = :userId AND "userHost" IS NULL', {
-					id: note.id,
-					userId: me.id,
-				})
-				.andWhere('"text" IS NOT DISTINCT FROM :previousText AND "threadId" IS NOT DISTINCT FROM :previousThreadId AND "fileIds" = :previousFileIds AND "reactionAcceptance" IS NOT DISTINCT FROM :previousReactionAcceptance AND "channelId" IS NOT DISTINCT FROM :previousChannelId AND "visibility" = :previousVisibility AND "localOnly" = :previousLocalOnly', {
-					previousText: note.text,
-					previousThreadId: note.threadId,
-					previousFileIds: note.fileIds,
-					previousReactionAcceptance: note.reactionAcceptance,
-					previousChannelId: note.channelId,
-					previousVisibility: note.visibility,
-					previousLocalOnly: note.localOnly,
-				})
-				.returning('*')
-				.execute();
-			const result = (channelChanged || channelId != null) ? await this.notesRepository.manager.transaction(async transaction => {
+			const save = async (repository: Repository<MiNote>) => {
+				const query = repository.createQueryBuilder().update().set(values)
+					.where('"id" = :id AND "userId" = :userId AND "userHost" IS NULL', {
+						id: note.id,
+						userId: me.id,
+					})
+					.andWhere('"text" IS NOT DISTINCT FROM :previousText AND "threadId" IS NOT DISTINCT FROM :previousThreadId AND "fileIds" = :previousFileIds AND "reactionAcceptance" IS NOT DISTINCT FROM :previousReactionAcceptance AND "channelId" IS NOT DISTINCT FROM :previousChannelId AND "visibility" = :previousVisibility AND "localOnly" = :previousLocalOnly', {
+						previousText: note.text,
+						previousThreadId: note.threadId,
+						previousFileIds: note.fileIds,
+						previousReactionAcceptance: note.reactionAcceptance,
+						previousChannelId: note.channelId,
+						previousVisibility: note.visibility,
+						previousLocalOnly: note.localOnly,
+					});
+				if (settings != null) query.andWhere('"commentPolicy" = :previousPolicy AND "commentMinFollowDays" = :previousDays', {
+					previousPolicy: note.commentPolicy, previousDays: note.commentMinFollowDays,
+				});
+				return query.returning('*').execute();
+			};
+			const result = hasContentEdit && (channelChanged || channelId != null) ? await this.notesRepository.manager.transaction(async transaction => {
 				// Same note → author → channel lock order as creation/deletion.
 				await transaction.query('SELECT id FROM note WHERE id = $1 FOR UPDATE', [note.id]);
 				await transaction.query('SELECT id FROM "user" WHERE id = $1 FOR UPDATE', [note.userId]);
@@ -304,12 +317,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			this.globalEventService.publishNoteStream(updated, 'updated', {
 				text: updated.text, tags: updated.tags, emojis: packed.emojis,
 				fileIds: updated.fileIds, files: packed.files, reactionAcceptance: updated.reactionAcceptance,
+				...settings,
 				channelId: updated.channelId, channel: packed.channel ?? null, visibility: updated.visibility, localOnly: updated.localOnly,
 			});
+			if (!hasContentEdit) return packed;
 
 			// Side-effect failures must not make a successfully saved edit look unsaved.
 			if (['public', 'home'].includes(updated.visibility)) {
-				await this.hashtagService.updateHashtags(me, tags.filter(tag => !note.tags.includes(tag))).catch(err => {
+				await this.hashtagService.updateHashtags(me, updated.tags.filter(tag => !note.tags.includes(tag))).catch(err => {
 					this.apiLoggerService.logger.error('Failed to update edited note hashtags', { noteId: note.id, err });
 				});
 			}

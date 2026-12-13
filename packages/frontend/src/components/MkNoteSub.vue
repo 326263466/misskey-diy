@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkCommentThread v-if="note != null && !blocked && !deleted" :nested="depth > 1" :paginator="detail && depth === 1 && !muted ? replyPaginator : null" :active="pageActive" @collapse="emit('collapse')">
-	<MkComment :id="`comment-${note.id}`" ref="rootEl" :user="note.user" :createdAt="note.createdAt" :authorId="threadAuthor?.id" :child="depth > 1" :replyTo="replyTo" :repliesCount="captured?.repliesCount ?? 0" :likedCount="captured?.likeCount ?? 0" :isLiked="captured?.isLiked" :replyOpen="replyOpen" :likeDisabled="liking" menu @reply="toggleReply" @like="toggleLike" @menu="showMenu">
+	<MkComment :id="`comment-${note.id}`" ref="rootEl" :user="note.user" :createdAt="note.createdAt" :authorId="threadAuthor?.id" :child="depth > 1" :replyTo="replyTo" :repliesCount="captured?.repliesCount ?? 0" :likedCount="captured?.likeCount ?? 0" :isLiked="captured?.isLiked" :replyOpen="replyOpen" :replyDisabled="replyDisabled" :likeDisabled="liking" @reply="toggleReply" @like="toggleLike">
 		<template v-if="muted" #muted>
 			<button type="button" class="_button" @click="muted = false"><I18n :src="i18n.ts.userSaysSomething" tag="small"><template #name><MkUserName :user="note.user"/></template></I18n></button>
 		</template>
@@ -19,10 +19,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkReactionsViewer v-if="captured && captured.reactionCount > 0" :noteId="note.id" :reactions="captured.reactions" :reactionEmojis="captured.reactionEmojis" :myReactions="captured.myReactions"/>
 			<MkNoteTags :class="$style.tags" :tags="topics.tags" :channel="channel"/>
 		</template>
-		<template v-if="replyOpen" #reply><MkPostForm :reply="note" :channel="note.channel" commentMode inlineReply fixed autofocus @posted="closeReply" @esc="closeReply"/></template>
+		<template #actionsAfter="{ actionClass, dangerClass }">
+			<template v-if="note.userId === $i?.id">
+				<button type="button" class="_button" :class="actionClass" @click="editComment"><i class="ti ti-edit" aria-hidden="true"></i><span>{{ i18n.ts.edit }}</span></button>
+				<button type="button" class="_button" :class="[actionClass, dangerClass]" @click="deleteComment"><i class="ti ti-trash" aria-hidden="true"></i><span>{{ i18n.ts.delete }}</span></button>
+			</template>
+			<button v-else type="button" class="_button" :class="actionClass" @click="reportComment"><i :class="ABUSE_REPORT_ICON" aria-hidden="true"></i><span>{{ i18n.ts.reportAbuse }}</span></button>
+		</template>
+		<template v-if="replyOpen" #reply><div v-show="!replyDisabled" :inert="replyDisabled"><MkPostForm :reply="note" :channel="note.channel" :replyDisabled="replyDisabled" commentMode inlineReply fixed autofocus @posted="closeReply" @esc="closeReply"/></div></template>
 	</MkComment>
 	<template v-if="detail && depth === 1 && !muted" #replies="{ items }">
-		<MkNoteSub v-for="reply in items" :key="reply.id" :ref="el => setReplyView(reply.id, el)" :note="reply" :depth="2" :threadAuthor="threadAuthor" :parentComment="note" :replyTarget="replyTargetOf(reply)"/>
+		<MkNoteSub v-for="reply in items" :key="reply.id" :ref="el => setReplyView(reply.id, el)" :note="reply" :depth="2" :threadAuthor="threadAuthor" :parentComment="note" :replyTarget="replyTargetOf(reply)" :replyDisabled="replyDisabled"/>
 	</template>
 </MkCommentThread>
 </template>
@@ -54,9 +61,8 @@ import { checkWordMute } from '@/utility/check-word-mute.js';
 import { noteEvents, useNoteCapture, useNoteCaptureVisibility } from '@/composables/use-note-capture.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
 import { pleaseLogin } from '@/utility/please-login.js';
-import { getAbuseReportMenu } from '@/utility/abuse-report.js';
+import { ABUSE_REPORT_ICON, openAbuseReport } from '@/utility/abuse-report.js';
 import * as os from '@/os.js';
-import type { MenuItem } from '@/types/menu.js';
 import { editNote } from '@/utility/edit-note.js';
 import { useNoteContent } from '@/composables/use-note-content.js';
 import { DI } from '@/di.js';
@@ -73,6 +79,7 @@ const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note | null;
 	detail?: boolean;
 	thread?: NoteReplyThread;
+	replyDisabled?: boolean;
 
 	// Only top-level comments and one flat reply level are rendered.
 	depth?: number;
@@ -147,9 +154,9 @@ watch(blocked, value => {
 });
 
 async function toggleReply(): Promise<void> {
-	if (note == null || deleted.value || blocked.value) return;
+	if (note == null || deleted.value || blocked.value || props.replyDisabled) return;
 	if (replyOpen.value) return closeReply();
-	if (!await pleaseLogin() || deleted.value || blocked.value) return;
+	if (!await pleaseLogin() || deleted.value || blocked.value || props.replyDisabled) return;
 	activeCommentReplyId.value = note.id;
 }
 
@@ -174,16 +181,11 @@ async function editComment(): Promise<void> {
 	if (note != null && !deleted.value) await editNote(note);
 }
 
-async function showMenu(ev: PointerEvent): Promise<void> {
+async function reportComment(): Promise<void> {
 	const note = props.note;
-	const anchor = ev.currentTarget ?? ev.target;
 	if (note == null || deleted.value || blocked.value || !await pleaseLogin() || deleted.value || blocked.value) return;
-	const menu: MenuItem[] = note.userId === $i?.id ? [{
-		icon: 'ti ti-edit', text: i18n.ts.edit, action: editComment,
-	}, {
-		icon: 'ti ti-trash', text: i18n.ts.delete, danger: true, action: deleteComment,
-	}] : [getAbuseReportMenu({ type: 'note', note })];
-	await os.popupMenu(menu, anchor);
+	if (note.userId === $i?.id) return;
+	await openAbuseReport({ type: 'note', note });
 }
 
 let disposed = false;
@@ -247,13 +249,19 @@ function queueReload(anchorId?: string) {
 	if (anchorId) pendingAnchorId = anchorId;
 	if (reloadQueued) return;
 	reloadQueued = true;
-	void nextTick(() => {
+	void nextTick(async () => {
 		reloadQueued = false;
 		const anchor = pendingAnchorId;
 		pendingAnchorId = undefined;
 		if (disposed || !pageActive.value || deleted.value) return;
 		replyPaginator.invalidate();
-		void (anchor ? replyPaginator.locate(anchor) : replyPaginator.reload());
+		if (!anchor) {
+			void replyPaginator.reload();
+			return;
+		}
+		await replyPaginator.locate(anchor);
+		await nextTick();
+		if (!disposed && pageActive.value && !replyPaginator.error.value) getComment(anchor)?.highlight();
 	});
 }
 

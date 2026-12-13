@@ -7,9 +7,11 @@ export type Keys = (
 	'v' |
 	'lastVersion' |
 	'instance' |
-	'instanceCachedAt' |
 	'account' |
 	'neverShowLocalOnlyInfo' |
+	'neverShowDonationInfo' |
+	'neverShowVisitorPromotionBanner' |
+	'latestDonationInfoShownAt' |
 	'lastUsed' |
 	'lang' |
 	'lastSigninAlert' |

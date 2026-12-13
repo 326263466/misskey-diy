@@ -5,7 +5,6 @@
 
 import { defineAsyncComponent } from 'vue';
 import type { App } from 'vue';
-import WidgetClock from './WidgetClock.vue';
 import WidgetCalendar from './WidgetCalendar.vue';
 import WidgetTrends from './WidgetTrends.vue';
 
@@ -22,7 +21,7 @@ export default function(app: App) {
 	app.component('WidgetRss', defineAsyncComponent(() => import('./WidgetRss.vue')));
 	app.component('WidgetRssTicker', defineAsyncComponent(() => import('./WidgetRssTicker.vue')));
 	app.component('WidgetTrends', WidgetTrends);
-	app.component('WidgetClock', WidgetClock);
+	app.component('WidgetClock', defineAsyncComponent(() => import('./WidgetClock.vue')));
 	app.component('WidgetActivity', defineAsyncComponent(() => import('./WidgetActivity.vue')));
 	app.component('WidgetPhotos', defineAsyncComponent(() => import('./WidgetPhotos.vue')));
 	app.component('WidgetDigitalClock', defineAsyncComponent(() => import('./WidgetDigitalClock.vue')));

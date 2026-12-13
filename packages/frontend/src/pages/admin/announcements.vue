@@ -5,18 +5,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader contentCard paginationFooter>
-	<template #header-actions>
-		<div class="_adminToolbar _adminHeaderToolbar">
-			<div ref="editorActions" class="_adminToolbarActions">
-				<MkButton small primary :disabled="paginator.fetching.value || paginator.error.value || editingAnnouncement != null || saving || announcementsStatus === 'archived'" @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</MkButton>
-			</div>
-		</div>
-	</template>
 	<div ref="pageContainer" class="_pageBody">
-		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
+		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts._adminMenu.announcements">
 			<MkSelect v-model="announcementsStatus" :items="announcementsStatusDef" class="_adminToolbarField">
 				<template #label>{{ i18n.ts.filter }}</template>
 			</MkSelect>
+			<div ref="editorActions" class="_adminToolbarActions">
+				<MkButton small primary :disabled="paginator.fetching.value || paginator.error.value || editingAnnouncement != null || saving || announcementsStatus === 'archived'" @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</MkButton>
+			</div>
 		</div>
 		<div class="_gaps">
 			<MkInfo>{{ i18n.ts._announcement.shouldNotBeUsedToPresentPermanentInfo }}</MkInfo>
@@ -61,10 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkModalWindow
 		v-if="editingAnnouncement"
 		ref="editorWindow"
-		:width="680"
-		:height="720"
-		autoHeight
-		closeButtonRight
+		:width="720"
 		:closeOnBackdrop="false"
 		:withCloseButton="!saving"
 		headerIcon="ti ti-speakerphone"
@@ -77,8 +70,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@closed="onEditorClosed"
 	>
 		<template #header>{{ (editingAnnouncement.id == null ? i18n.ts.create : i18n.ts.edit) + ' · ' + i18n.ts.announcements }}</template>
-		<div :class="$style.editor">
-			<div class="_gaps">
+		<div class="_gaps">
 				<MkInput v-model="editingAnnouncement.title" :counterMaxLength="Misskey.CONTENT_LIMITS.announcementTitle" :disabled="saving">
 					<template #label>{{ i18n.ts.title }}</template>
 				</MkInput>
@@ -123,7 +115,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkSwitch v-model="editingAnnouncement.needConfirmationToRead" :helpText="i18n.ts._announcement.needConfirmationToReadDescription" :disabled="saving">
 					{{ i18n.ts._announcement.needConfirmationToRead }}
 				</MkSwitch>
-			</div>
 		</div>
 		<template #footer>
 			<MkAdminDialogFooter :busy="saving" :disabled="!validContent(editingAnnouncement)" :submitLabel="editingAnnouncement.id == null ? i18n.ts.create : i18n.ts.save" @cancel="closeEditor" @save="save(editingAnnouncement)"/>
@@ -219,8 +210,13 @@ function onEditorClosed() {
 	if (!target || !pageActive.value || !componentActive.value) return;
 	nextTick(() => {
 		if (!pageActive.value || !componentActive.value) return;
-		const nextTarget = target?.isConnected ? target : editorActions.value?.querySelector<HTMLButtonElement>('button') ?? pageContainer.value?.querySelector<HTMLButtonElement>('button');
-		nextTarget?.focus({ preventScroll: true });
+		if (target.isConnected && target.matches('button:enabled')) {
+			target.focus({ preventScroll: true });
+		} else {
+			const fallback = editorActions.value?.querySelector<HTMLButtonElement>('button:enabled')
+				?? pageContainer.value?.querySelector<HTMLElement>('button:enabled, [role="button"][tabindex="0"]:not([aria-disabled="true"])');
+			fallback?.focus();
+		}
 	});
 }
 
@@ -400,14 +396,10 @@ function save(announcement: EditableAnnouncement) {
 }
 
 definePage(() => ({
-	title: i18n.ts.announcements,
+	title: i18n.ts._adminMenu.announcements,
 	icon: 'ti ti-speakerphone',
 }));
 </script>
 
 <style lang="scss" module>
-.editor {
-	padding: var(--MI-cardPadding);
-}
-
 </style>

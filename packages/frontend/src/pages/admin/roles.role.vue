@@ -52,9 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<RoleMembershipDialog v-if="dialogMode === 'members'" :subject="{ kind: 'role', role }" :returnFocusTo="dialogTrigger" @updated="usersPaginator.reload()" @closed="dialogMode = null"/>
 	<MkModalWindow
 		v-if="infoDialogOpen"
-		:width="640"
-		:height="720"
-		autoHeight
+		:width="720"
 		headerIcon="ti ti-info-circle"
 		role="dialog"
 		tabindex="-1"
@@ -63,7 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@closed="onInfoDialogClosed"
 	>
 		<template #header>{{ i18n.ts.info }} · {{ role.name }}</template>
-		<div :class="$style.infoDialog"><XEditor :modelValue="role" readonly/></div>
+		<XEditor :modelValue="role" readonly/>
 	</MkModalWindow>
 </Teleport>
 </template>
@@ -250,9 +248,5 @@ definePage(() => ({
 
 .date {
 	white-space: nowrap;
-}
-
-.infoDialog {
-	padding: var(--MI-cardPadding);
 }
 </style>

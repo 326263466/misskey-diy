@@ -62,6 +62,10 @@ export const obsoleteNotificationTypes = ['pollVote', 'groupInvited'] as const;
 
 export const noteVisibilities = ['public', 'home', 'followers', 'specified'] as const;
 
+export const commentPolicies = ['everyone', 'followers', 'mutuals', 'closed'] as const;
+export type CommentPolicy = typeof commentPolicies[number];
+export const commentSettingsCheck = `"commentPolicy" IN ('everyone', 'followers', 'mutuals', 'closed') AND "commentMinFollowDays" BETWEEN 0 AND 365 AND ("commentPolicy" = 'followers' OR "commentMinFollowDays" = 0)`;
+
 export const noteReactionAcceptances = ['likeOnly', 'likeOnlyForRemote', 'nonSensitiveOnly', 'nonSensitiveOnlyForLocalLikeOnlyForRemote', null] as const;
 
 export const mutedNoteReasons = ['word', 'manual', 'spam', 'other'] as const;

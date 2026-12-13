@@ -63,9 +63,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.itemInner"><span :class="$style.itemIcon"><i class="ti ti-login-2" aria-hidden="true"></i></span></div>
 		<span :class="$style.itemText">{{ i18n.ts.login }}</span>
 	</button>
-	<a v-if="showPost && homeActive && !drawerMenuShowing && !widgetsShowing" href="/articles/new" target="_blank" rel="noopener noreferrer" class="_button" :class="$style.post" :aria-label="i18n.ts._postForm.writeArticle">
+	<MkA v-if="showPost && homeActive && !drawerMenuShowing && !widgetsShowing" to="/articles/new" class="_button" :class="$style.post" :aria-label="i18n.ts._postForm.writeArticle">
 		<i class="ti ti-plus" aria-hidden="true"></i>
-	</a>
+	</MkA>
 </nav>
 </template>
 

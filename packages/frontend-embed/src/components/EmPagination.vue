@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<EmLoading v-if="fetching"/>
+<MkLoading v-if="fetching"/>
 
 <EmError v-else-if="error" @retry="init()"/>
 
@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <div v-else ref="rootEl">
 	<div v-if="pagination.reversed && more" class="_margin">
-		<EmLoading v-if="moreFetching"/>
+		<MkLoading v-if="moreFetching"/>
 		<EmError v-else-if="moreError" @retry="fetchMore"/>
 		<template v-else>
 			<div ref="moreEl" :class="$style.sentinel" aria-hidden="true"></div>
@@ -27,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<slot :items="Array.from(items.values())" :fetching="fetching || moreFetching"></slot>
 	<div v-if="!pagination.reversed && more" class="_margin">
-		<EmLoading v-if="moreFetching"/>
+		<MkLoading v-if="moreFetching"/>
 		<EmError v-else-if="moreError" @retry="fetchMore"/>
 		<template v-else>
 			<div ref="moreEl" :class="$style.sentinel" aria-hidden="true"></div>
@@ -87,7 +87,6 @@ function concatMapWithArray(map: MisskeyEntityMap, entities: MisskeyEntity[]): M
 </script>
 <script lang="ts" setup>
 import EmError from './EmError.vue';
-import EmLoading from './EmLoading.vue';
 
 const props = withDefaults(defineProps<{
 	pagination: Paging;
@@ -126,9 +125,6 @@ const queue = ref<MisskeyEntityMap>(new Map());
 
 const offset = ref(0);
 
-/**
- * 初期化中かどうか（trueならEmLoadingで全て隠す）
- */
 const fetching = ref(true);
 
 const moreFetching = ref(false);

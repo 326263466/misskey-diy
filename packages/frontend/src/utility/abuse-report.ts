@@ -9,6 +9,7 @@ import type { ComponentProps } from 'vue-component-type-helpers';
 import type MkAbuseReportWindow from '@/components/MkAbuseReportWindow.vue';
 import type { MenuButton } from '@/types/menu.js';
 import { i18n } from '@/i18n.js';
+import { navigationIcons } from '@/navigation-icons.js';
 import * as os from '@/os.js';
 
 type ReportedMessage = { id: string; text?: string | null; user: Misskey.entities.UserLite };
@@ -85,8 +86,8 @@ export async function openAbuseReport(target: AbuseReportTarget): Promise<void> 
 	});
 }
 
-// 菜单项、页面按钮和举报管理入口共用同一个图标；盾牌上的感叹号表达举报与安全警示。
-export const ABUSE_REPORT_ICON = 'ti ti-shield-exclamation';
+// 菜单项、页面按钮和举报管理入口共用同一个图标；旗帜图标表达举报与标记。
+export const ABUSE_REPORT_ICON = navigationIcons.abuseReports;
 
 /** 菜单里的举报项。`canReport` 在点击时再确认一次，内容已失效时不打开举报窗口。 */
 export function getAbuseReportMenu(target: AbuseReportTarget, canReport?: () => boolean): MenuButton {

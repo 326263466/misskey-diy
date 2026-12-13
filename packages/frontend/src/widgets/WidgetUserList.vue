@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div v-else-if="users.length > 0" class="users">
 			<span v-for="user in users" :key="user.id" class="user">
-				<MkAvatar :user="user" class="avatar" indicator link preview/>
+				<MkAvatar :user="user" class="avatar" link preview/>
 			</span>
 		</div>
 		<MkLoading v-else-if="fetching"/>

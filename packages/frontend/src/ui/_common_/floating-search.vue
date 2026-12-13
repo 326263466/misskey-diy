@@ -68,7 +68,6 @@ function submitSearch() {
 	@include dialog.illustratedHeader;
 	flex: none;
 	box-sizing: border-box;
-	margin: auto;
 	overflow-y: auto;
 	overscroll-behavior: contain;
 	scrollbar-width: none;

@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkPagination :paginator="paginator" pageEmpty>
 			<template #default>
 				<div class="_cardStack">
-					<MkResult v-if="articles.length === 0" type="empty" page/>
+					<MkResult v-if="articles.length === 0" type="empty"/>
 					<div v-else :class="$style.list">
 						<MkArticlePreview v-for="article in articles" :key="article.id" :article="article" @updated="updateArticle" @unavailable="paginator.removeItem(article.id)"/>
 					</div>

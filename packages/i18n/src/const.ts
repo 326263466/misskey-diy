@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-export { formatUserPageTitle, getPageStatusMessage, getPageTitle, getPageTitleAudience, isPublicDocumentPath, isRetryablePageStatus, requiresSiteLogin } from './page-titles.js';
+export { formatUserPageTitle, getPageTitle, getPageTitleAudience, isAdminOnlyPage, isPublicDocumentPath, requiresSiteLogin } from './page-titles.js';
 
 export const languages = [
 	'ar-SA',
@@ -44,5 +44,7 @@ export const primaries = {
 
 export function formatPageTitle(pageTitle: string | null | undefined, siteName: string): string {
 	const title = pageTitle?.trim();
-	return title && title !== siteName ? `${title} - ${siteName}` : siteName;
+	if (!title || title === siteName) return siteName;
+	const suffix = ` - ${siteName}`;
+	return title.endsWith(suffix) ? title : title + suffix;
 }

@@ -102,29 +102,31 @@ export async function parsePluginMeta(code: string): Promise<AiScriptPluginMeta>
 	};
 }
 
-export async function authorizePlugin(plugin: Plugin) {
-	if (plugin.permissions == null || plugin.permissions.length === 0) return;
-	if (Object.hasOwn(store.s.pluginTokens, plugin.installId)) return;
+function needsAuthorization(plugin: Plugin): boolean {
+	return !!plugin.permissions?.length && !Object.hasOwn(store.s.pluginTokens, plugin.installId);
+}
 
-	const token = await new Promise<string>((res, rej) => {
-		let dispose: () => void;
-		os.popupAsyncWithDialog(import('@/components/MkTokenGenerateWindow.vue').then(x => x.default), {
-			title: i18n.ts.tokenRequested,
-			information: i18n.ts.pluginTokenRequestedDescription,
-			initialName: plugin.name,
-			initialPermissions: plugin.permissions as typeof Misskey.permissions[number][],
-		}, {
-			done: async result => {
-				const { name, permissions } = result;
-				const { token } = await misskeyApi('miauth/gen-token', {
-					session: null,
-					name: name,
-					permission: permissions,
-				});
-				res(token);
-			},
-			closed: () => dispose(),
-		}).then(d => dispose = d.dispose, err => rej(err));
+export async function authorizePlugin(plugin: Plugin) {
+	if (!needsAuthorization(plugin)) return;
+
+	const selection = Promise.withResolvers<{ name: string | null; permissions: string[] }>();
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkTokenGenerateWindow.vue').then(module => module.default), {
+		title: i18n.ts.tokenRequested,
+		information: i18n.ts.pluginTokenRequestedDescription,
+		initialName: plugin.name,
+		initialPermissions: plugin.permissions,
+	}, {
+		done: selection.resolve,
+		closed: () => {
+			dispose();
+			selection.reject(new Error('Plugin authorization canceled'));
+		},
+	});
+	const { name, permissions } = await selection.promise;
+	const { token } = await misskeyApi('miauth/gen-token', {
+		session: null,
+		name,
+		permission: permissions,
 	});
 
 	store.set('pluginTokens', {
@@ -160,9 +162,7 @@ export async function installPlugin(code: string, meta?: AiScriptPluginMeta) {
 
 	prefer.commit('plugins', prefer.s.plugins.concat(plugin));
 
-	await authorizePlugin(plugin);
-
-	await launchPlugin(installId);
+	await launchPlugin(plugin);
 }
 
 export async function uninstallPlugin(plugin: Plugin) {
@@ -235,23 +235,36 @@ function addPluginHandler<K extends keyof HandlerDef>(installId: Plugin['install
 	pluginHandlers.push({ pluginInstallId: installId, type, ctx });
 }
 
-export function launchPlugins() {
-	return Promise.all(prefer.s.plugins.map(plugin => {
-		if (plugin.active) {
-			return launchPlugin(plugin.installId);
-		} else {
-			return Promise.resolve();
-		}
+export async function launchPlugins() {
+	return Promise.all(prefer.s.plugins.map(async plugin => {
+		if (isSafeMode || !plugin.active || plugin.src == null) return;
+		const needsDialog = needsAuthorization(plugin);
+		const started = startInstalledPlugin(plugin);
+		if (!needsDialog) await started;
 	}));
 }
 
-async function launchPlugin(id: Plugin['installId']): Promise<void> {
+const pendingLaunches = new Map<Plugin['installId'], Promise<void>>();
+
+function startInstalledPlugin(plugin: Plugin): Promise<void> {
+	if (isSafeMode || plugin.src == null) return Promise.resolve();
+	return launchPlugin(plugin).catch(error => console.error('Failed to launch plugin:', plugin.name, error));
+}
+
+function launchPlugin(plugin: Plugin): Promise<void> {
+	const pending = pendingLaunches.get(plugin.installId);
+	if (pending) return pending;
+	const started = authorizePlugin(plugin)
+		.then(() => runPlugin(plugin.installId))
+		.finally(() => pendingLaunches.delete(plugin.installId));
+	pendingLaunches.set(plugin.installId, started);
+	return started;
+}
+
+async function runPlugin(id: Plugin['installId']): Promise<void> {
 	if (isSafeMode) return;
 	const plugin = prefer.s.plugins.find(x => x.installId === id);
-	if (!plugin) return;
-
-	// 後方互換性のため
-	if (plugin.src == null) return;
+	if (!plugin?.active || plugin.src == null) return;
 
 	pluginLogs.value.set(plugin.installId, []);
 
@@ -265,8 +278,6 @@ async function launchPlugin(id: Plugin['installId']): Promise<void> {
 	}
 
 	systemLog('Starting plugin...');
-
-	await authorizePlugin(plugin);
 
 	const { Interpreter, utils } = await import('@syuilo/aiscript');
 	const { aiScriptReadline } = await import('@/aiscript/api.js');
@@ -322,7 +333,7 @@ export function abortPlugin(plugin: Plugin): void {
 
 export function reloadPlugin(plugin: Plugin): void {
 	abortPlugin(plugin);
-	launchPlugin(plugin.installId);
+	void startInstalledPlugin(plugin);
 }
 
 export async function configPlugin(plugin: Plugin): Promise<boolean> {
@@ -348,7 +359,7 @@ export function changePluginActive(plugin: Plugin, active: boolean) {
 	prefer.commit('plugins', prefer.s.plugins.map(x => x.installId === plugin.installId ? { ...x, active } : x));
 
 	if (active) {
-		launchPlugin(plugin.installId);
+		void startInstalledPlugin(plugin);
 	} else {
 		abortPlugin(plugin);
 	}

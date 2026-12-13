@@ -8,7 +8,7 @@ import { expect } from '@storybook/test';
 import type { StoryObj } from '@storybook/vue3';
 import MkTime from './MkTime.vue';
 import { i18n } from '@/i18n.js';
-import { dateTimeFormat, dateTimeMinuteFormat, timeOnlyMinuteFormat } from '@@/js/intl-const.js';
+import { dateOnlyFormat, dateTimeFormat, dateTimeMinuteFormat, timeOnlyMinuteFormat } from '@@/js/intl-const.js';
 const now = new Date('2023-04-01T00:00:00.000Z');
 const future = new Date('2024-04-01T00:00:00.000Z');
 const oneHourFuture = new Date(now.getTime() + 3600000);
@@ -56,6 +56,55 @@ export const RelativeFuture = {
 		...Empty.args,
 		time: future,
 		origin: now,
+		mode: 'relative',
+	},
+} satisfies StoryObj<typeof MkTime>;
+export const AutoAlmostOneWeekAgo = {
+	...Empty,
+	async play({ canvasElement }) {
+		await expect(canvasElement.querySelector('time')?.textContent).toBe(i18n.tsx._ago.daysAgo({ n: 6 }));
+	},
+	args: {
+		...Empty.args,
+		time: new Date(oneWeekAgo.getTime() + 1),
+		origin: now,
+		mode: 'auto',
+	},
+} satisfies StoryObj<typeof MkTime>;
+export const AutoOneWeekAgo = {
+	...Empty,
+	async play({ canvasElement }) {
+		const time = canvasElement.querySelector('time');
+		await expect(time?.textContent).toBe(dateOnlyFormat.format(oneWeekAgo));
+		await expect(time).toHaveAttribute('title', dateTimeFormat.format(oneWeekAgo));
+		await expect(time).toHaveAttribute('datetime', oneWeekAgo.toISOString());
+	},
+	args: {
+		...Empty.args,
+		time: oneWeekAgo,
+		origin: now,
+	},
+} satisfies StoryObj<typeof MkTime>;
+export const AutoOneYearAgo = {
+	...AutoOneWeekAgo,
+	async play({ canvasElement }) {
+		await expect(canvasElement.querySelector('time')?.textContent).toBe(dateOnlyFormat.format(oneYearAgo));
+	},
+	args: {
+		...AutoOneWeekAgo.args,
+		time: oneYearAgo,
+		mode: 'auto',
+	},
+} satisfies StoryObj<typeof MkTime>;
+export const AutoFuture = {
+	...AutoOneWeekAgo,
+	async play({ canvasElement }) {
+		await expect(canvasElement.querySelector('time')?.textContent).toBe(dateOnlyFormat.format(future));
+	},
+	args: {
+		...AutoOneWeekAgo.args,
+		time: future,
+		mode: 'auto',
 	},
 } satisfies StoryObj<typeof MkTime>;
 export const AbsoluteFuture = {

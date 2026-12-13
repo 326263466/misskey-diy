@@ -11,7 +11,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
 import { extractCustomEmojisFromMfm, extractCustomEmojisFromProfileFields } from '@/misc/extract-custom-emojis-from-mfm.js';
 import { extractHashtags } from '@/misc/extract-hashtags.js';
-import { getUserCustomStatus, getUserOnlineStatus, USER_CUSTOM_STATUS_ICONS, USER_CUSTOM_STATUS_MAX_LENGTH, USER_ONLINE_STATUS_AUTO_REPLY_MAX_LENGTH } from '@/misc/user-online-status.js';
+import { getUserOnlineStatus, USER_CUSTOM_STATUS_ICONS, USER_CUSTOM_STATUS_MAX_LENGTH, USER_ONLINE_STATUS_AUTO_REPLY_MAX_LENGTH } from '@/misc/user-online-status.js';
 import * as Acct from '@/misc/acct.js';
 import type { UsersRepository, DriveFilesRepository, MiMeta, UserProfilesRepository, PagesRepository } from '@/models/_.js';
 import type { MiLocalUser, MiUser } from '@/models/User.js';
@@ -354,7 +354,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			);
 			const presenceRequested = ps.hideOnlineStatus !== undefined || ps.onlineStatusOverride !== undefined || ps.customStatus !== undefined || ps.onlineStatusAutoReplies !== undefined;
 			if (typeof ps.hideOnlineStatus === 'boolean') updates.hideOnlineStatus = ps.hideOnlineStatus;
-			if (ps.customStatus !== undefined) updates.customStatus = ps.customStatus === null ? null : { icon: ps.customStatus.icon, text: ps.customStatus.text.trim() };
+			// Older clients may still submit custom statuses; clear them while keeping standard presence settings.
+			if (ps.customStatus !== undefined) updates.customStatus = null;
 			if (autoRepliesPatch !== undefined) {
 				updates.onlineStatusAutoReplies = {
 					...user.onlineStatusAutoReplies,
@@ -368,12 +369,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (ps.onlineStatusOverride === 'invisible' && user.onlineStatusOverride !== 'invisible') updates.lastDisconnectedAt = updates.lastActiveDate;
 			}
 			const updatedUser = { ...user, ...updates };
-			const oldCustomStatus = getUserCustomStatus(user);
-			const newCustomStatus = getUserCustomStatus(updatedUser);
-			const publicPresenceChanged = presenceRequested && (
-				getUserOnlineStatus(user) !== getUserOnlineStatus(updatedUser) ||
-				oldCustomStatus?.icon !== newCustomStatus?.icon || oldCustomStatus?.text !== newCustomStatus?.text
-			);
+			const publicPresenceChanged = presenceRequested && getUserOnlineStatus(user) !== getUserOnlineStatus(updatedUser);
 			const presenceOnly = presenceRequested && Object.entries(ps)
 				.every(([key, value]) => !(key in paramDef.properties) || key === 'hideOnlineStatus' || key === 'onlineStatusOverride' || key === 'customStatus' || key === 'onlineStatusAutoReplies' || value === undefined);
 			const saveUpdates = async () => {

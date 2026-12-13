@@ -7,7 +7,6 @@ import { createApp, defineAsyncComponent, markRaw, watch } from 'vue';
 import { ui } from '@@/js/config.js';
 import * as Misskey from 'misskey-js';
 import { common } from './common.js';
-import UiDocument from '@/ui/document.vue';
 import type { Component } from 'vue';
 import type { Keymap } from '@/utility/hotkey.js';
 import { i18n } from '@/i18n.js';
@@ -18,11 +17,9 @@ import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
 import { store } from '@/store.js';
 import { toggleDarkMode } from '@/theme.js';
-import { reactionPicker } from '@/utility/reaction-picker.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { claimAchievement, claimedAchievements } from '@/utility/achievements.js';
 import { initializeSw } from '@/utility/initialize-sw.js';
-import { emojiPicker } from '@/utility/emoji-picker.js';
 import { mainRouter } from '@/router.js';
 import { makeHotkey } from '@/utility/hotkey.js';
 import { addCustomEmoji, removeCustomEmojis, updateCustomEmojis } from '@/custom-emojis.js';
@@ -35,6 +32,11 @@ import { initializeUserStatisticsSync } from '@/composables/use-user-statistics.
 import { globalEvents } from '@/events.js';
 import { isChatConversationViewing } from '@/utility/chat-conversations.js';
 import { consumeAuthenticationRequest, openAuthentication } from '@/utility/authentication-dialog.js';
+import {
+	getVisitorPromotionBannerDelay,
+	shouldShowPromotionBanner,
+	shouldShowVisitorPromotionBanner,
+} from '@/utility/promotion-banner.js';
 
 export async function mainBoot() {
 	const { isClientUpdated } = await common(async () => {
@@ -65,7 +67,7 @@ export async function mainBoot() {
 				break;
 		}
 
-		return createApp(UiDocument, { shell: rootComponent, router: mainRouter });
+		return createApp(rootComponent);
 	});
 
 	watch(() => mainRouter.currentRef.value._parsedRoute.fullPath, fullPath => {
@@ -73,8 +75,6 @@ export async function mainBoot() {
 	}, { immediate: true });
 
 	if (!$i && !instance.loginRequired) useStream();
-	reactionPicker.init();
-	emojiPicker.init();
 	if ($i || !instance.loginRequired) initializeUserStatisticsSync();
 
 	if (isClientUpdated && $i) {
@@ -273,18 +273,16 @@ export async function mainBoot() {
 			}, 1000 * 60 * 60);
 		}
 
-		// 邪魔
-		//const lastUsed = miLocalStorage.getItem('lastUsed');
-		//if (lastUsed) {
-		//	const lastUsedDate = parseInt(lastUsed, 10);
-		//	// 二時間以上前なら
-		//	if (Date.now() - lastUsedDate > 1000 * 60 * 60 * 2) {
-		//		toast(i18n.tsx.welcomeBackWithName({
-		//			name: $i.name || $i.username,
-		//		}));
-		//	}
-		//}
-		//miLocalStorage.setItem('lastUsed', Date.now().toString());
+		if (shouldShowPromotionBanner($i.createdAt, window.location.pathname, {
+			appDownloadUrl: instance.appDownloadUrl,
+			communityGroupChatRoomId: instance.communityGroupChatRoomId,
+		})) {
+			const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkPromotionBanner.vue')), {
+				mode: 'member',
+			}, {
+				closed: () => dispose(),
+			});
+		}
 
 		if (store.s.realtimeMode) {
 			const stream = useStream();
@@ -346,6 +344,24 @@ export async function mainBoot() {
 
 			// 個人宛てお知らせが発行されたとき
 			main.on('announcementCreated', onAnnouncementCreated);
+		}
+	} else {
+		const delay = getVisitorPromotionBannerDelay(window.location.pathname, {
+			requireSetup: instance.requireSetup,
+			loginRequired: instance.loginRequired,
+		});
+		if (delay != null) {
+			window.setTimeout(() => {
+				if ($i || !shouldShowVisitorPromotionBanner(window.location.pathname, {
+					requireSetup: instance.requireSetup,
+					loginRequired: instance.loginRequired,
+				})) return;
+				const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkPromotionBanner.vue')), {
+					mode: 'visitor',
+				}, {
+					closed: () => dispose(),
+				});
+			}, delay);
 		}
 	}
 

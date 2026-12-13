@@ -10,9 +10,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="adminTableMode" class="_adminToolbar">
 				<MkButton small primary @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</MkButton>
 			</div>
-			<MkLoading v-if="loading" :page="!adminTableMode"/>
-			<MkError v-else-if="error" :page="!adminTableMode" @retry="load"/>
-			<MkResult v-else-if="Object.keys(groupedDecorations).length === 0" type="empty" :page="!adminTableMode"/>
+			<MkError v-if="!loading && error" @retry="load"/>
+			<MkResult v-else-if="!loading && Object.keys(groupedDecorations).length === 0" type="empty"/>
 			<MkPaginationBar v-else v-slot="{ items }" v-model:page="page" :items="orderedDecorations" :disabled="loading">
 				<MkFoldableSection v-for="(decorations, category) in groupAvatarDecorations(items)" :key="category" :expanded="true">
 					<template #header>{{ category || i18n.ts.uncategorized }}</template>

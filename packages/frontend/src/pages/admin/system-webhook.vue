@@ -4,22 +4,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/admin/system-webhook" :label="i18n.ts.systemWebhook" :keywords="['webhook']" icon="ti ti-webhook" style="height: 100%;">
+<SearchMarker path="/admin/system-webhook" :label="i18n.ts._adminMenu.systemWebhook" :keywords="['webhook']" icon="ti ti-webhook" style="height: 100%;">
 	<PageWithHeader contentCard paginationFooter>
-		<template #header-actions>
-			<div class="_adminToolbar _adminHeaderToolbar">
+		<div class="_pageBody">
+			<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts._adminMenu.systemWebhook">
+				<MkInput v-model="filterText" class="_adminToolbarField" type="search" :placeholder="i18n.ts.search">
+					<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
+				</MkInput>
 				<SearchMarker class="_adminToolbarActions">
 					<MkButton small primary @click="onCreateWebhookClicked">
 						<i class="ti ti-plus" aria-hidden="true"></i> <SearchLabel>{{ i18n.ts._webhookSettings.createWebhook }}</SearchLabel>
 					</MkButton>
 				</SearchMarker>
-			</div>
-		</template>
-		<div class="_pageBody">
-			<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
-				<MkInput v-model="filterText" class="_adminToolbarField" type="search" :placeholder="i18n.ts.search">
-					<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
-				</MkInput>
 			</div>
 			<div class="_gaps_m">
 				<div class="_adminPanel">
@@ -110,7 +106,7 @@ onMounted(async () => {
 });
 
 definePage(() => ({
-	title: i18n.ts.systemWebhook,
+	title: i18n.ts._adminMenu.systemWebhook,
 	icon: 'ti ti-webhook',
 }));
 </script>

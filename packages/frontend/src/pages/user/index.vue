@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInfo v-if="contentBlocked && socialTabs.has(tab)">{{ i18n.ts.blockedContent }}</MkInfo>
 			<NestedRouterView v-else :initialRoute="initialRoute"/>
 		</div>
-		<MkError v-else-if="error" page @retry="fetchUser()"/>
+		<MkError v-else-if="error" @retry="fetchUser()"/>
 		<MkLoading v-else page fillHeight/>
 	</PageWithHeader>
 </div>
@@ -31,7 +31,7 @@ import { normalizeUserPage, userPageContext } from './context.js';
 import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
 import { acct as getAcct } from '@@/js/user.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { useRouter } from '@/router.js';
@@ -100,7 +100,6 @@ const contentBlocked = computed(() => user.value != null && $i?.id !== user.valu
 	&& ((getUserBlockingState(user.value.id) ?? user.value.isBlocking) || user.value.isBlocked));
 useUserStatistics(sourceUser, { active: computed(() => false) });
 const error = ref<any>(null);
-usePageResourceError(error, 'NO_SUCH_USER');
 // 连续调整角色或切换用户时，旧请求不能覆盖新资料。
 let userRequestVersion = 0;
 onBeforeUnmount(() => { userRequestVersion++; });

@@ -139,6 +139,8 @@ export interface NoteEventTypes {
 		fileIds?: MiNote['fileIds'];
 		files?: Packed<'Note'>['files'];
 		reactionAcceptance?: MiNote['reactionAcceptance'];
+		commentPolicy?: MiNote['commentPolicy'];
+		commentMinFollowDays?: number;
 		channelId?: MiNote['channelId'];
 		channel?: Packed<'Note'>['channel'] | null;
 		visibility?: MiNote['visibility'];

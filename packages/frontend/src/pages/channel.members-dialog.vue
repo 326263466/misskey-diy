@@ -5,11 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- 布局与帖子点赞弹窗（MkLikesDialog）保持一致。 -->
 <template>
-<MkModalWindow ref="dialog" :width="400" :height="480" headerIcon="ti ti-users" @close="close" @esc="close" @closed="emit('closed')">
+<MkModalWindow ref="dialog" :width="400" headerIcon="ti ti-users" @close="close" @esc="close" @closed="emit('closed')">
 	<template #header>{{ count == null ? i18n.ts._channel.members : i18n.tsx._channel.membersWithCount({ n: count }) }}</template>
 	<div :class="$style.content">
-		<MkPagination :paginator="paginator" :pullToRefresh="false" :paged="false" compactLoadMore>
-			<template #loading><MkLoading style="padding: 0;"/></template>
+		<MkPagination :paginator="paginator" :showLoading="false" :pullToRefresh="false" :paged="false" compactLoadMore>
 			<template #empty><MkResult type="empty" :text="i18n.ts.noUsers" :class="$style.empty" static/></template>
 			<template #default="{ items }">
 				<div :class="$style.users">

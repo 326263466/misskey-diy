@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader contentCard paginationFooter>
 	<div class="_pageBody">
-		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
+		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts._adminMenu.instances">
 			<MkInput v-model="host" type="search" class="_adminToolbarField" @compositionstart="searchComposing = true" @compositionend="searchComposing = false">
 				<template #prefix><i class="ti ti-search"></i></template>
 				<template #label>{{ i18n.ts.host }}</template>
@@ -187,7 +187,7 @@ function getStatus(instance: Misskey.entities.FederationInstance) {
 }
 
 definePage(() => ({
-	title: i18n.ts.federation,
+	title: i18n.ts._adminMenu.instances,
 	icon: 'ti ti-whirl',
 }));
 </script>

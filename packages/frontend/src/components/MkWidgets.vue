@@ -27,7 +27,6 @@ import { computed, defineAsyncComponent, onBeforeUnmount, reactive, watch } from
 import { isLink } from '@@/js/is-link.js';
 import type { Component } from 'vue';
 import { genId } from '@/utility/id.js';
-import MkLoading from '@/components/global/MkLoading.vue';
 import { widgets as widgetDefs, federationWidgets } from '@/widgets/index.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';

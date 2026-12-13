@@ -58,7 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<button ref="addColumnButtonEl" v-tooltip.left="i18n.ts._deck.addColumn" :class="$style.sideMenuButton" class="_button _iconButton" @click="addColumn"><i class="ti ti-plus"></i></button>
 					</div>
 					<div :class="$style.sideMenuBottom">
-						<button ref="settingsButtonEl" v-tooltip.left="i18n.ts.settings" :class="$style.sideMenuButton" class="_button _iconButton" @click="showSettings"><i class="ti ti-settings-2"></i></button>
+						<button ref="settingsButtonEl" v-tooltip.left="i18n.ts.switchUi" :aria-label="i18n.ts.switchUi" :class="$style.sideMenuButton" class="_button _iconButton" @click="showSettings"><i class="ti ti-settings-2"></i></button>
 					</div>
 				</div>
 			</div>
@@ -72,7 +72,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button ref="addColumnButtonEl" v-tooltip.top="i18n.ts._deck.addColumn" :class="$style.bottomMenuButton" class="_button _iconButton" @click="addColumn"><i class="ti ti-plus"></i></button>
 				</div>
 				<div :class="$style.bottomMenuRight">
-					<button ref="settingsButtonEl" v-tooltip.top="i18n.ts.settings" :class="$style.bottomMenuButton" class="_button _iconButton" @click="showSettings"><i class="ti ti-settings-2"></i></button>
+					<button ref="settingsButtonEl" v-tooltip.top="i18n.ts.switchUi" :aria-label="i18n.ts.switchUi" :class="$style.bottomMenuButton" class="_button _iconButton" @click="showSettings"><i class="ti ti-settings-2"></i></button>
 				</div>
 			</div>
 
@@ -248,7 +248,7 @@ function showTour() {
 		description: i18n.ts._deck._howToUse.addColumn_description,
 	}, {
 		element: settingsButtonEl.value,
-		title: i18n.ts._deck._howToUse.settings_title,
+		title: i18n.ts.switchUi,
 		description: i18n.ts._deck._howToUse.settings_description,
 	}, {
 		element: swicthProfileButtonEl.value,

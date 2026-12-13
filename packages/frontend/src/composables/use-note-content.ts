@@ -17,8 +17,12 @@ export function useNoteContent(source: Misskey.entities.Note): Misskey.entities.
 	watch(() => [source.channelId, source.channel, source.visibility, source.localOnly] as const, ([channelId, channel, visibility, localOnly]) => {
 		if (!deleted) Object.assign(note, Object.fromEntries(Object.entries({ channelId, channel, visibility, localOnly }).filter(([, value]) => value !== undefined)));
 	});
+	watch(() => [source.commentPolicy, source.commentMinFollowDays, source.canComment] as const, ([commentPolicy, commentMinFollowDays, canComment]) => {
+		if (!deleted) Object.assign(note, { commentPolicy, commentMinFollowDays, canComment });
+	});
 	useGlobalEvent('noteEdited', (id, content) => {
 		if (id === note.id && !deleted) {
+			if (content.commentPolicy && (content.commentPolicy !== note.commentPolicy || content.commentMinFollowDays !== note.commentMinFollowDays)) note.canComment = undefined;
 			const fields = Object.fromEntries(Object.entries(content).filter(([, value]) => value !== undefined)) as NoteEditContent;
 			Object.assign(note, fields);
 		}

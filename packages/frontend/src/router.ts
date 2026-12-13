@@ -9,7 +9,7 @@ import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
 import { Nirax } from '@/lib/nirax.js';
 import type { PathResolvedResult } from '@/lib/nirax.js';
-import { guestEntrance, ROUTE_DEF, StatusPage } from '@/router.definition.js';
+import { NotFoundPage, guestEntrance, ROUTE_DEF } from '@/router.definition.js';
 import { analytics } from '@/analytics.js';
 import { DI } from '@/di.js';
 import { navigateAfterPopupHistory, pushPageHistory, replacePageHistory, setPageHistorySettled, syncPopupHistory } from '@/utility/popup-history.js';
@@ -25,7 +25,7 @@ function circleDestination(target: PathResolvedResult | null) {
 }
 
 export function createRouter(fullPath: string, initialEntryId?: string): Router {
-	const router = new Nirax(ROUTE_DEF, fullPath, !!$i, StatusPage, initialEntryId, path =>
+	const router = new Nirax(ROUTE_DEF, fullPath, !!$i, NotFoundPage, initialEntryId, path =>
 		requiresSiteLogin(path, !!$i, instance.loginRequired) ? guestEntrance : undefined);
 	router.beforeEnter = (target, current, beforeCommit) => {
 		const id = circleDestination(target);
@@ -154,8 +154,6 @@ mainRouter.addListener('change', ctx => {
 		title: ctx.fullPath,
 	});
 });
-
-mainRouter.init();
 
 export function useRouter(): Router {
 	return inject(DI.router, null) ?? mainRouter;

@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="[adminSurface ? ['_adminDialogSurface', $style.messageBox] : ['_dialogSurface', $style.root, { [$style.actionDialog]: actions, [$style.dateDialog]: dateType, [$style.inputDialog]: input && !dateType }], { [$style.compact]: compactDialog }]" :role="adminSurface ? 'dialog' : undefined" :aria-modal="adminSurface || undefined" :aria-labelledby="adminSurface ? headingId : undefined">
 		<header v-if="adminSurface" :class="$style.messageHeader">
 			<h2 :id="headingId" class="_selectable"><Mfm :text="title || (type === 'error' ? i18n.ts.error : showCancelButton || input || select ? i18n.ts.confirm : i18n.ts.info)"/></h2>
-			<MkCloseButton v-if="showCancelButton || input || select || actions" :class="$style.messageClose" @click="cancel"/>
+			<MkCloseButton v-if="showCancelButton || checkboxLabel || input || select || actions" :class="$style.messageClose" @click="cancel"/>
 		</header>
 		<div v-else-if="icon" :class="[$style.icon, $style[type]]">
 			<i :class="icon"></i>
@@ -24,24 +24,31 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkSystemIcon v-else-if="type === 'question'" :class="$style.iconInner" style="width: 45px;" type="question"/>
 			<MkLoading v-else-if="type === 'waiting'" :class="$style.iconInner" :em="true"/>
 		</div>
+		<MkCloseButton v-if="!adminSurface && checkboxLabel" :class="$style.close" @click="cancel"/>
 		<header v-if="!adminSurface && title" :class="$style.title" class="_selectable"><Mfm :text="title"/></header>
-		<div v-if="text" :class="adminSurface ? $style.messageText : $style.text" class="_selectable">
-			<i v-if="adminSurface && messageIcon" :class="[messageIcon, $style.messageIcon, $style[type]]" aria-hidden="true"></i>
-			<Mfm :text="text"/>
+		<div :class="adminSurface ? [$style.messageBody, '_gaps_s'] : undefined">
+			<div v-if="text" :class="adminSurface ? $style.messageText : $style.text" class="_selectable">
+				<i v-if="adminSurface && messageIcon" :class="[messageIcon, $style.messageIcon, $style[type]]" aria-hidden="true"></i>
+				<Mfm :text="text"/>
+			</div>
+			<div v-if="progress" :class="$style.progressBlock">
+				<progress :value="progress.value" :max="progress.max" :aria-label="progress.label ?? undefined"></progress>
+				<span v-if="progress.label" :class="$style.progressLabel">{{ progress.label }}</span>
+			</div>
+			<MkDatePicker v-if="dateType" :modelValue="String(inputValue ?? '')" :type="dateType" embedded @update:modelValue="inputValue = $event" @validity="dateValid = $event" @close="cancel"/>
+			<MkInput v-else-if="input" v-model="inputValue" autofocus :type="input.type || 'text'" :placeholder="input.placeholder || undefined" :autocomplete="input.autocomplete" :maxLength="input.maxLength" @keydown="onInputKeydown">
+				<template v-if="input.type === 'password'" #prefix><i class="ti ti-lock"></i></template>
+				<!-- maxLength 已限制输入，不会超出；字数不足的提示预留固定位置，出现和消失都不挤动布局。只要求非空时禁用确定按钮即可，不占位。 -->
+				<template v-if="input.minLength && input.minLength > 1" #caption>
+					<span :style="{ visibility: okButtonDisabledReason === 'charactersBelow' ? 'visible' : 'hidden' }" v-text="i18n.tsx._dialog.charactersBelow({ current: Array.from(String(inputValue ?? '')).length, min: input.minLength })"></span>
+				</template>
+			</MkInput>
+			<MkSelect v-if="select" v-model="selectedValue" :items="selectDef" autofocus></MkSelect>
+			<label v-if="checkboxLabel" :class="$style.checkbox">
+				<input v-model="checked" type="checkbox">
+				{{ checkboxLabel }}
+			</label>
 		</div>
-		<div v-if="progress" :class="$style.progressBlock">
-			<progress :value="progress.value" :max="progress.max" :aria-label="progress.label ?? undefined"></progress>
-			<span v-if="progress.label" :class="$style.progressLabel">{{ progress.label }}</span>
-		</div>
-		<MkDatePicker v-if="dateType" :modelValue="String(inputValue ?? '')" :type="dateType" embedded @update:modelValue="inputValue = $event" @validity="dateValid = $event" @close="cancel"/>
-		<MkInput v-else-if="input" v-model="inputValue" autofocus :type="input.type || 'text'" :placeholder="input.placeholder || undefined" :autocomplete="input.autocomplete" :maxLength="input.maxLength" @keydown="onInputKeydown">
-			<template v-if="input.type === 'password'" #prefix><i class="ti ti-lock"></i></template>
-			<!-- maxLength 已限制输入，不会超出；字数不足的提示预留固定位置，出现和消失都不挤动布局。只要求非空时禁用确定按钮即可，不占位。 -->
-			<template v-if="input.minLength && input.minLength > 1" #caption>
-				<span :style="{ visibility: okButtonDisabledReason === 'charactersBelow' ? 'visible' : 'hidden' }" v-text="i18n.tsx._dialog.charactersBelow({ current: Array.from(String(inputValue ?? '')).length, min: input.minLength })"></span>
-			</template>
-		</MkInput>
-		<MkSelect v-if="select" v-model="selectedValue" :items="selectDef" autofocus></MkSelect>
 		<div v-if="(showOkButton || showCancelButton) && !actions" :class="adminSurface ? $style.messageButtons : $style.buttons">
 			<MkButton v-if="adminSurface && (showCancelButton || input || select)" data-testid="modal-dialog-cancel" inline @click="cancel">{{ cancelText ?? i18n.ts.cancel }}</MkButton>
 			<MkButton v-if="showOkButton" data-testid="modal-dialog-ok" inline primary :rounded="!adminSurface" :autofocus="!input && !select" :disabled="okButtonDisabledReason != null" @click="ok">{{ okText ?? defaultOkText }}</MkButton>
@@ -56,7 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
 export type Result = string | number | true | null;
-export type MkDialogReturnType<T = Result> = { canceled: true, result: undefined } | { canceled: false, result: T };
+export type MkDialogReturnType<T = Result> = { canceled: true, result: undefined } | { canceled: false, result: T, checked?: boolean };
 export type MkDialogProgress = {
 	value: number;
 	max: number;
@@ -102,6 +109,7 @@ const props = withDefaults(defineProps<{
 	progress?: MkDialogProgress;
 	input?: Input;
 	select?: Select;
+	checkboxLabel?: string;
 	icon?: string;
 	actions?: {
 		text: string;
@@ -135,7 +143,7 @@ const modal = useTemplateRef('modal');
 const adminSurface = useAdminPresentation(() => props.admin);
 const compactDialog = computed(() => {
 	if (props.compact != null) return props.compact;
-	if (adminSurface.value || props.type !== 'info' || !props.text?.trim() || props.input || props.select || props.progress || props.actions || props.showCancelButton) return false;
+	if (adminSurface.value || props.type !== 'info' || !props.text?.trim() || props.input || props.select || props.checkboxLabel || props.progress || props.actions || props.showCancelButton) return false;
 	const content = [props.title, props.text].filter(Boolean).join('\n');
 	return Array.from(content).length <= 120 && content.split('\n').length <= 3 && mfm.parse(content).every(node => node.type === 'text');
 });
@@ -150,12 +158,13 @@ const messageIcon = computed(() => props.icon ?? ({
 })[props.type]);
 
 const inputValue = ref<string | number | null>(props.input?.default ?? null);
+const checked = ref(false);
 const dateType = computed(() => props.input?.type === 'date' || props.input?.type === 'time' || props.input?.type === 'datetime-local' ? props.input.type : null);
 const dateValid = ref(true);
 const defaultOkText = computed(() => {
 	if (props.select || dateType.value) return i18n.ts._dialog.confirmSelection;
 	if (props.input) return i18n.ts._dialog.confirmInput;
-	return props.showCancelButton ? i18n.ts.ok : i18n.ts.gotIt;
+	return props.showCancelButton || props.checkboxLabel ? i18n.ts.ok : i18n.ts.gotIt;
 });
 
 const okButtonDisabledReason = computed<null | 'charactersExceeded' | 'charactersBelow' | 'invalidDate'>(() => {
@@ -184,12 +193,8 @@ const {
 	initialValue: props.select?.default ?? null,
 });
 
-// overload function を使いたいので lint エラーを無視する
-function done(canceled: true): void;
-function done(canceled: false, result: Result): void; // eslint-disable-line no-redeclare
-
-function done(canceled: boolean, result?: Result): void { // eslint-disable-line no-redeclare
-	emit('done', { canceled, result } as MkDialogReturnType);
+function done(response: MkDialogReturnType): void {
+	emit('done', response);
 	modal.value?.close();
 }
 
@@ -200,11 +205,12 @@ async function ok() {
 		props.input ? inputValue.value :
 		props.select ? selectedValue.value :
 		true;
-	done(false, result);
+	const response = { canceled: false, result } as const;
+	done(props.checkboxLabel ? { ...response, checked: checked.value } : response);
 }
 
 function cancel() {
-	done(true);
+	done({ canceled: true, result: undefined });
 }
 
 function onInputKeydown(evt: KeyboardEvent) {
@@ -224,50 +230,49 @@ function onInputKeydown(evt: KeyboardEvent) {
 	@include adminDialog.surface;
 	position: relative;
 	box-sizing: border-box;
-	width: min(420px, 100%);
+	width: min(440px, 100%);
 	min-width: 0;
-	margin: auto;
-	padding: 15px 15px 10px;
-	border-radius: 4px;
+	padding: 0;
+	overflow: clip;
 	font-size: 14px;
 	text-align: start;
 	overflow-wrap: anywhere;
 }
 
 .messageHeader {
+	@include adminDialog.header;
 	display: flex;
-	align-items: baseline;
+	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
-	padding-bottom: 10px;
 
 	> h2 {
+		@include adminDialog.title;
 		min-width: 0;
-		margin: 0;
-		font-size: 18px;
-		font-weight: normal;
-		line-height: 1.3;
 	}
 }
 
 .messageClose {
-	width: auto;
-	height: auto;
+	@include adminDialog.closeButton;
 	font-size: 16px;
+}
+
+.messageBody {
+	@include adminDialog.body;
 }
 
 .messageText {
 	display: flex;
 	align-items: center;
-	gap: 12px;
-	padding: 10px 0;
-	line-height: 24px;
+	gap: 10px;
+	padding: 0;
+	line-height: 1.6;
 }
 
 .messageIcon {
 	flex-shrink: 0;
 	color: var(--MI_THEME-infoFg);
-	font-size: 24px;
+	font-size: 20px;
 
 	&.warning { color: var(--MI_THEME-warn); }
 	&.error { color: var(--MI_THEME-error); }
@@ -275,22 +280,44 @@ function onInputKeydown(evt: KeyboardEvent) {
 }
 
 .messageButtons {
+	@include adminDialog.footer;
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: end;
-	gap: 10px;
-	padding-top: 5px;
+	gap: 8px;
 }
 
 .root {
 	@include dialog.surface;
 	position: relative;
-	margin: auto;
 	padding: var(--MI-cardPadding);
 	min-width: min(320px, 100%);
 	max-width: min(400px, 100%);
 	box-sizing: border-box;
 	text-align: center;
+}
+
+.close {
+	position: absolute;
+	inset-block-start: var(--MI-marginHalf);
+	inset-inline-end: var(--MI-marginHalf);
+}
+
+.checkbox {
+	display: flex;
+	align-items: center;
+	gap: .5em;
+	width: fit-content;
+	max-width: 100%;
+	min-height: 24px;
+	margin: var(--MI-margin) auto 0;
+	font-size: .9em;
+	cursor: pointer;
+
+	> input {
+		margin: 0;
+		accent-color: var(--MI-dialogInk, var(--MI_THEME-accent));
+	}
 }
 
 .icon {
@@ -359,7 +386,8 @@ function onInputKeydown(evt: KeyboardEvent) {
 	font-size: 1.2em;
 	line-height: 1.5;
 
-	& + .text {
+	& + .text,
+	& + div > .text {
 		margin-top: 8px;
 	}
 }

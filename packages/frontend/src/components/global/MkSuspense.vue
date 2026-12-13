@@ -4,12 +4,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkLoading v-if="pending" :page="page" :fillHeight="page" :data-content-loading="page ? '' : undefined"/>
 <!-- 加载完成后不再包一层 div，页面根组件才能直接占满路由容器并负责滚动 -->
-<template v-else-if="resolved">
+<template v-if="!pending && resolved">
 	<slot :result="result as T"></slot>
 </template>
-<div v-else>
+<div v-else-if="!pending">
 	<div :class="$style.error">
 		<slot name="error" :error="error">
 			<div><i class="ti ti-alert-triangle"></i> {{ i18n.ts.somethingHappened }}</div>
@@ -18,6 +17,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</slot>
 	</div>
 </div>
+<!-- 内容先挂载，加载节点在同一次更新末尾移除。 -->
+<MkLoading v-if="pending" :page="page" :fillHeight="page" :data-content-loading="page ? '' : undefined"/>
 </template>
 
 <script lang="ts" setup generic="T extends unknown">
@@ -37,7 +38,7 @@ const emit = defineEmits<{
 const pending = ref(true);
 const resolved = ref(false);
 const result = ref<T | null>(null);
-const error = ref<any | null>(null);
+const error = ref<unknown>(null);
 
 let requestId = 0;
 

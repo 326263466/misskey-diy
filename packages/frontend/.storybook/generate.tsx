@@ -452,6 +452,7 @@ function toStories(component: string): Promise<string> {
 		globSync('src/components/MkAntennaEditor.vue'),
 		globSync('src/components/MkAntennaEditorDialog.vue'),
 		globSync('src/components/MkPoll*.vue'),
+		globSync('src/components/MkPromotionBanner.vue'),
 		globSync('src/components/MkAsUi.vue'),
 		globSync('src/components/MkAutocomplete.vue'),
 		globSync('src/components/MkAutoReplyDialog.vue'),

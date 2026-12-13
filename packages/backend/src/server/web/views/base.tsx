@@ -3,18 +3,19 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { formatPageTitle } from 'i18n/const';
-import type { getPageTitleAudience } from 'i18n/const';
+import locales from 'i18n';
 import { defaultDescription } from '@/server/web/views/_.js';
 import { Splash } from '@/server/web/views/_splash.js';
-import { resolveAppleTouchIcon, resolveBrandIcon } from '@/server/web/branding.js';
+import { DocumentTitle } from '@/server/web/views/_title.js';
+import type { MemberTitle } from '@/server/web/views/_title.js';
+import { DEFAULT_FAVICON_PNG_URL, DEFAULT_FAVICON_URL, resolveAppleTouchIcon, resolveBrandIcon } from '@/server/web/branding.js';
 import type { CommonProps } from '@/server/web/views/_.js';
 import type { PropsWithChildren, Children } from '@kitajs/html';
 
 export function Layout(props: PropsWithChildren<CommonProps<{
 	title?: string;
 	notFound?: boolean;
-	memberTitle?: { title: string; pageTitle?: string; audience?: ReturnType<typeof getPageTitleAudience> };
+	memberTitle?: MemberTitle;
 	noindex?: boolean;
 	desc?: string;
 	img?: string;
@@ -29,6 +30,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 	ogSlot?: Children;
 }>>) {
 	const now = Date.now();
+	const pageTitle = props.notFound ? locales[props.lang].notFound : props.title;
 
 	// 変数名をsafeで始めることでエラーをスキップ
 	const safeMetaJson = props.metaJson;
@@ -40,15 +42,24 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 			<html lang={props.lang} data-page-language={props.lang}>
 				<head>
 					<meta charset="UTF-8" />
+					<DocumentTitle pageTitle={pageTitle} siteName={props.instanceName} memberTitle={props.memberTitle} bootErrorTitle={locales[props.lang]._bootErrors.title} />
 					<meta name="application-name" content={props.instanceName} />
 					<meta name="referer" content="origin" />
-					<meta name="theme-color" content={props.themeColor ?? '#86b300'} />
-					<meta name="theme-color-orig" content={props.themeColor ?? '#86b300'} />
+					<meta name="theme-color" content={props.themeColor ?? '#1e80ff'} />
+					<meta name="theme-color-orig" content={props.themeColor ?? '#1e80ff'} />
 					<meta property="og:site_name" content={props.instanceName} />
 					<meta property="instance_url" content={props.instanceUrl} />
 					<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 					<meta name="format-detection" content="telephone=no,date=no,address=no,email=no,url=no" />
-					<link rel="icon" href={resolveBrandIcon(props.icon)} />
+					{props.icon?.trim() ? (
+						<link rel="icon" href={resolveBrandIcon(props.icon)} />
+					) : (
+						<>
+							<link rel="icon" href={DEFAULT_FAVICON_URL} sizes="any" />
+							<link rel="icon" type="image/svg+xml" href={resolveBrandIcon(props.icon)} />
+							<link rel="icon" type="image/png" sizes="64x64" href={DEFAULT_FAVICON_PNG_URL} />
+						</>
+					)}
 					<link rel="apple-touch-icon" href={resolveAppleTouchIcon(props.appleTouchIcon, props.icon)} />
 					<link rel="manifest" href="/manifest.json" />
 					<link rel="search" type="application/opensearchdescription+xml" title={props.instanceName} href={`${props.config.url}/opensearch.xml`} />
@@ -61,26 +72,6 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 					{(props.frontendViteFiles?.css ?? []).map((href) => (
 						<link rel="stylesheet" href={`/vite/${href}`} />
 					))}
-
-					<title safe data-page-title={props.notFound ? '404' : props.title ?? ''} data-member-title={props.memberTitle?.title} data-member-page-title={props.memberTitle?.pageTitle} data-audience={props.memberTitle?.audience}>{props.notFound ? '404' : formatPageTitle(props.title, props.instanceName)}</title>
-					{props.memberTitle ? <script>{`
-						try {
-							const account = JSON.parse(localStorage.getItem('account'));
-							if (account) {
-								const title = document.querySelector('title');
-								const audience = title.dataset.audience;
-								const show = audience === 'moderator' ? account.isAdmin || account.isModerator
-									: audience === 'admin' ? account.isAdmin
-									: audience === 'emojis' ? account.isAdmin || account.policies?.canManageCustomEmojis
-									: audience === 'decorations' ? account.isAdmin || account.policies?.canManageAvatarDecorations
-									: audience === 'chat' ? account.policies?.chatAvailability !== 'unavailable' : true;
-								const adminPage = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
-								const allowed = show && (!adminPage || account.isAdmin || account.isModerator);
-								title.textContent = allowed ? title.dataset.memberTitle : '404';
-								title.dataset.pageTitle = allowed ? title.dataset.memberPageTitle || '' : '404';
-							}
-						} catch {}
-					`}</script> : null}
 
 					{props.noindex ? <meta name="robots" content="noindex" /> : null}
 

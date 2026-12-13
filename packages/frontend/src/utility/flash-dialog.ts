@@ -13,7 +13,6 @@ const FlashDialog = defineAsyncComponent(() => import('@/components/MkFlashDialo
 export function openFlash(flash: Misskey.entities.Flash | string, options: {
 	returnFocusTo?: HTMLElement | null;
 	onClosed?: () => void;
-	onLoadError?: (error: unknown) => void;
 	onLoaded?: (flash: Misskey.entities.Flash) => void;
 	useHistory?: boolean;
 } = {}): { dispose: () => void } {
@@ -28,7 +27,6 @@ export function openFlash(flash: Misskey.entities.Flash | string, options: {
 		returnFocusTo: options.returnFocusTo,
 		useHistory: options.useHistory,
 	}, {
-		loadError: error => { if (!disposed) options.onLoadError?.(error); },
 		loaded: value => { if (!disposed) options.onLoaded?.(value); },
 		closed: () => {
 			if (disposed) return;

@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import micromatch from 'micromatch';
-import main from './main.js';
+import type { StoryIndex } from 'storybook/internal/types';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
@@ -21,22 +21,23 @@ interface Stats {
 	}[];
 }
 
-await fs.readFile(
-	new URL('../storybook-static/preview-stats.json', import.meta.url)
-).then((buffer) => {
-	const stats: Stats = JSON.parse(buffer.toString());
-	const keys = new Set(stats.modules.map((stat) => stat.id));
-	const map = new Map(
-		Array.from(keys, (key) => [
-			key,
-			new Set(
-				stats.modules
-					.filter((stat) => stat.id === key)
-					.flatMap((stat) => stat.reasons)
-					.map((reason) => reason.moduleName)
-			),
-		])
-	);
+function modulePath(filename: string): string {
+	return path.posix.normalize(filename.replaceAll('\\', '/'));
+}
+
+await Promise.all([
+	fs.readFile(new URL('../storybook-static/preview-stats.json', import.meta.url), 'utf8'),
+	fs.readFile(new URL('../storybook-static/index.json', import.meta.url), 'utf8'),
+]).then(([statsJson, indexJson]) => {
+	const stats: Stats = JSON.parse(statsJson);
+	const index: StoryIndex = JSON.parse(indexJson);
+	const map = new Map<string, Set<string>>();
+	for (const { id, reasons } of stats.modules) {
+		const key = modulePath(id);
+		const importers = map.get(key) ?? new Set<string>();
+		for (const reason of reasons) importers.add(modulePath(reason.moduleName));
+		map.set(key, importers);
+	}
 	const modules = new Set(
 		process.argv
 			.slice(2)
@@ -46,7 +47,7 @@ await fs.readFile(
 					path.resolve(__dirname, '../../..', arg)
 				)
 			)
-			.map((path) => path.replace(/(?:(?<=\.stories)\.(?:impl|meta)|\.msw)(?=\.ts$)/g, ''))
+			.map((file) => modulePath(file).replace(/(?:(?<=\.stories)\.(?:impl|meta)|\.msw)(?=\.ts$)/g, ''))
 	);
 	if (
 		micromatch(Array.from(modules), [
@@ -59,24 +60,11 @@ await fs.readFile(
 	) {
 		return;
 	}
-	for (;;) {
-		const oldSize = modules.size;
-		for (const module of Array.from(modules)) {
-			if (map.has(module)) {
-				for (const dependency of Array.from(map.get(module)!)) {
-					modules.add(dependency);
-				}
-			}
-		}
-		if (modules.size === oldSize) {
-			break;
-		}
+	for (const module of modules) {
+		for (const importer of map.get(module) ?? []) modules.add(importer);
 	}
-	const stories = micromatch(
-		Array.from(modules),
-		main.stories.map((story) => `./${path.relative('..', story)}`)
-	);
-	if (stories.length) {
+	const stories = new Set(Object.values(index.entries).map(entry => entry.importPath).filter(file => modules.has(modulePath(file))));
+	if (stories.size) {
 		for (const story of stories) {
 			process.stdout.write(` --only-story-files ${story}`);
 		}

@@ -293,11 +293,12 @@ function show() {
 
 	// 焦点在外层容器上，状态与文本输入框一致。
 	&:hover:not(.focused, .disabled, .readonly) > .inputCore {
-		border-color: var(--MI_THEME-inputBorderHover);
+		border-color: var(--MI-inputHoverBorder, var(--MI_THEME-inputBorderHover));
 		background: transparent;
 	}
 
 	&.focused > .inputCore {
+		border-color: var(--MI-inputFocusBorder, var(--MI-inputBorder, var(--MI-dividerColor)));
 		background: transparent;
 	}
 }
@@ -305,7 +306,7 @@ function show() {
 .inputCore {
 	@include input.states;
 	// 全站下拉框统一为轻量描边样式，不使用填充底色。
-	border-color: var(--MI-dividerColor);
+	border-color: var(--MI-inputBorder, var(--MI-dividerColor));
 	background: transparent;
 	appearance: none;
 	-webkit-appearance: none;

@@ -29,11 +29,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<XChart ref="chartWaiting" type="waiting" :maxPoints="200"/>
 		</div>
 	</div>
-	<MkFolder :defaultOpen="true">
-		<template #icon><i class="ti ti-alert-triangle"></i></template>
-		<template #label>{{ i18n.ts._queue.erroredInstances }}</template>
-		<template #suffix>{{ i18n.tsx._queue.nJobs({ n: number(jobs.reduce((a, b) => a + b[1], 0)) }) }}</template>
-
+	<section :class="$style.erroredSection" class="_gaps_s">
+		<div :class="$style.erroredHeader">
+			<h3 :class="$style.erroredTitle"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{ i18n.ts._queue.erroredInstances }}</h3>
+			<span :class="$style.erroredCount">{{ i18n.tsx._queue.nJobs({ n: number(jobs.reduce((a, b) => a + b[1], 0)) }) }}</span>
+		</div>
 		<MkPaginationBar v-slot="{ items }" v-model:page="page" :items="jobs">
 			<MkAdminTable v-if="jobs.length > 0" :columns="tableColumns">
 				<tr v-for="job in items" :key="job[0]">
@@ -43,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkAdminTable>
 			<span v-else style="color: var(--MI_THEME-fgTransparentWeak);">{{ i18n.ts.noJobs }}</span>
 		</MkPaginationBar>
-	</MkFolder>
+	</section>
 </div>
 </template>
 
@@ -57,7 +57,6 @@ import number from '@/filters/number.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { useStream } from '@/stream.js';
 import { i18n } from '@/i18n.js';
-import MkFolder from '@/components/MkFolder.vue';
 import MkPaginationBar from '@/components/MkPaginationBar.vue';
 import { genId } from '@/utility/id.js';
 
@@ -166,6 +165,29 @@ onUnmounted(() => {
 
 .statusLabel {
 	font-size: .9em;
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.erroredSection {
+	padding-top: var(--MI-margin);
+	border-top: var(--MI-divider);
+}
+
+.erroredHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.erroredTitle {
+	margin: 0;
+	font-size: 0.95em;
+	font-weight: 600;
+}
+
+.erroredCount {
+	font-size: 0.85em;
 	color: var(--MI_THEME-fgTransparentWeak);
 }
 </style>

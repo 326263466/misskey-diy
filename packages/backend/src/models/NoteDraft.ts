@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Entity, Index, JoinColumn, Column, PrimaryColumn, ManyToOne } from 'typeorm';
-import { noteVisibilities, noteReactionAcceptances } from '@/types.js';
+import { Entity, Index, JoinColumn, Column, PrimaryColumn, ManyToOne, Check } from 'typeorm';
+import { commentSettingsCheck, noteVisibilities, noteReactionAcceptances } from '@/types.js';
+import type { CommentPolicy } from '@/types.js';
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
 import { MiChannel } from './Channel.js';
@@ -12,6 +13,7 @@ import { MiNote } from './Note.js';
 import type { MiDriveFile } from './DriveFile.js';
 
 @Entity('note_draft')
+@Check('CHK_note_draft_comment_settings', commentSettingsCheck)
 @Index('IDX_NOTE_DRAFT_FILE_IDS', { synchronize: false }) // GIN for fileIds in production
 @Index('IDX_NOTE_DRAFT_VISIBLE_USER_IDS', { synchronize: false }) // GIN for visibleUserIds in production
 export class MiNoteDraft {
@@ -76,6 +78,12 @@ export class MiNoteDraft {
 		length: 64, nullable: true,
 	})
 	public reactionAcceptance: typeof noteReactionAcceptances[number];
+
+	@Column('varchar', { length: 16, default: 'everyone' })
+	public commentPolicy: CommentPolicy;
+
+	@Column('smallint', { default: 0 })
+	public commentMinFollowDays: number;
 
 	/**
 	 * public ... 公開

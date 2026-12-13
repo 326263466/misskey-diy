@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="$style.root" :style="{ '--queue-statusColor': statusColor }">
-	<header :class="$style.summary">
+	<header v-if="!inModal" :class="$style.summary">
 		<div :class="$style.heading">
 			<strong :class="$style.name">{{ currentJob.name }}</strong>
 			<span class="_adminTableStatus" :class="$style.status" :style="{ '--admin-statusColor': statusColor }"><i :class="statusIcon" aria-hidden="true"></i> {{ statusLabel }}</span>
@@ -141,7 +141,8 @@ const props = withDefaults(defineProps<{
 	queueType: typeof Misskey.queueTypes[number];
 	visible?: boolean;
 	disabled?: boolean;
-}>(), { visible: true, disabled: false });
+	inModal?: boolean;
+}>(), { visible: true, disabled: false, inModal: false });
 
 const emit = defineEmits<{
 	(ev: 'updated', job: Misskey.entities.QueueJob): void;

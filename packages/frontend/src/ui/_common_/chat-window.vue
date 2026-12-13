@@ -121,7 +121,6 @@ watch([open, () => props.restoreKey], ([value]) => {
 	flex: none;
 	min-width: 0;
 	min-height: 0;
-	margin: auto;
 
 	@media (max-width: 500px) {
 		height: min(720px, calc(100dvh - 32px));

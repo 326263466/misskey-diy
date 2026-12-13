@@ -20,9 +20,19 @@ export const Online = {
 	parameters: { layout: 'centered' },
 } satisfies StoryObj<typeof MkUserOnlineIndicator>;
 
-export const Custom = {
+export const Away = {
 	...Online,
-	args: { user: { ...userDetailed(), onlineStatus: 'online', customStatus: { icon: 'music', text: '音楽を聴いています' } } },
+	args: { user: { ...userDetailed(), onlineStatus: 'away' } },
+} satisfies StoryObj<typeof MkUserOnlineIndicator>;
+
+export const Busy = {
+	...Online,
+	args: { user: { ...userDetailed(), onlineStatus: 'busy' } },
+} satisfies StoryObj<typeof MkUserOnlineIndicator>;
+
+export const DoNotDisturb = {
+	...Online,
+	args: { user: { ...userDetailed(), onlineStatus: 'doNotDisturb' } },
 } satisfies StoryObj<typeof MkUserOnlineIndicator>;
 
 export const Offline = {

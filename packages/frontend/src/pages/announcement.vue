@@ -41,7 +41,7 @@ import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
 import { i18n } from '@/i18n.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 import { $i } from '@/i.js';
 import { refreshCurrentAccount, updateCurrentAccount } from '@/accounts.js';
 import { DI } from '@/di.js';
@@ -56,7 +56,6 @@ const announcement = ref<Misskey.entities.Announcement | null>(null);
 const detailsLoaded = ref(false);
 const readingIds = ref(new Set<string>());
 const error = ref<unknown>(null);
-usePageResourceError(error, 'NO_SUCH_ANNOUNCEMENT');
 const pageActive = inject(DI.pageActive, ref(true));
 let fetchRequest = 0;
 

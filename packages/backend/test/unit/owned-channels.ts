@@ -51,6 +51,12 @@ test('archived owned channels remain discoverable with owner-scoped pagination',
 	expect(second).toMatchObject({ total: 2, page: 2, pageSize: 1 });
 });
 
+test('includeArchived returns both active and archived channels for the current owner', async () => {
+	const result = await endpoint().exec({ includeArchived: true }, { id: 'alice' } as never, null);
+	expect(result.items.map((item: { id: string }) => item.id)).toEqual(['c4', 'c2', 'c1']);
+	expect(result).toMatchObject({ total: 3, page: 1, pageSize: 20 });
+});
+
 test('rejects non-boolean archive filters', async () => {
 	await expect(endpoint().exec({ isArchived: 'true' }, { id: 'alice' } as never, null)).rejects.toMatchObject({ code: 'INVALID_PARAM' });
 });

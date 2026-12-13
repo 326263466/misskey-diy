@@ -19,6 +19,8 @@ import { isArticle } from '@/misc/article-access.js';
 import { assertArticleTagsAvailable, getArticleTags, normalizeArticleTags } from '@/misc/article-tags.js';
 import { MiMeta } from '@/models/Meta.js';
 import { assertContentLength } from '@/misc/content-limits.js';
+import { invalidCommentSettingsError, resolveCommentSettings } from '@/misc/comment-policy.js';
+import { IdentifiableError } from '@/misc/identifiable-error.js';
 import type { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
 
 export type ArticleDraftInput = Omit<ArticleDraftData, 'fileIds'>;
@@ -62,6 +64,15 @@ export class ArticleDraftService implements OnModuleInit {
 				data.name = article.name;
 			}
 			const existing = await manager.findOneBy(MiArticleDraft, { userId, draftId });
+			if (input.commentPolicy !== undefined || input.commentMinFollowDays !== undefined || existing?.data?.commentPolicy !== undefined) {
+				// 没有权限字段的旧草稿继续沿用文章设置，旧客户端保存正文也不能清空已选的权限。
+				const previous = existing?.data?.commentPolicy !== undefined
+					? { commentPolicy: existing.data.commentPolicy, commentMinFollowDays: existing.data.commentMinFollowDays ?? 0 }
+					: article ?? undefined;
+				const settings = resolveCommentSettings(input, previous);
+				if (!settings) throw new IdentifiableError(invalidCommentSettingsError.id, invalidCommentSettingsError.message);
+				Object.assign(data, settings);
+			}
 			if (existing) {
 				if (existing.data == null) throw new ArticleDraftService.ConflictError();
 				if (existing.revision !== expectedRevision) {

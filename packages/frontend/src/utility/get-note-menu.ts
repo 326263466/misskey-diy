@@ -4,10 +4,9 @@
  */
 
 import * as Misskey from 'misskey-js';
-import { url } from '@@/js/config.js';
 import { claimAchievement } from './achievements.js';
 import type { Ref, ShallowRef } from 'vue';
-import type { MenuItem } from '@/types/menu.js';
+import type { MenuButton, MenuItem } from '@/types/menu.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { navigationIcons } from '@/navigation-icons.js';
@@ -20,6 +19,7 @@ import { miLocalStorage } from '@/local-storage.js';
 import { getUserMenu } from '@/utility/get-user-menu.js';
 import { clipsCache, favoritedChannelsCache } from '@/cache.js';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
+import { isSupportShare } from '@/utility/navigator.js';
 import { getAppearNote } from '@/utility/get-appear-note.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { prefer } from '@/preferences.js';
@@ -27,9 +27,12 @@ import { getPluginHandlers } from '@/plugin.js';
 import { globalEvents } from '@/events.js';
 import { noteEvents } from '@/composables/use-note-capture.js';
 import { editNote } from '@/utility/edit-note.js';
-import { copyNoteLink, shareNote } from '@/utility/share-note.js';
+import { chooseCommentPolicy } from '@/utility/comment-policy.js';
+import { commentSettings } from '@/types/comments.js';
+import { getNoteShareData, shareNote } from '@/utility/share-note.js';
+import { shareWithSystem } from '@/utility/share.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
-import { getAbuseReportMenu } from '@/utility/abuse-report.js';
+import { openAbuseReport } from '@/utility/abuse-report.js';
 
 const isInBrowserTranslationAvailable = (
 	'LanguageDetector' in window &&
@@ -126,11 +129,11 @@ export async function getNoteClipMenu(props: {
 	return menu;
 }
 
-export function getCopyNoteLinkMenu(note: Misskey.entities.Note, text: string): MenuItem {
+export function getAbuseNoteMenu(note: Misskey.entities.Note, text: string): MenuItem {
 	return {
-		icon: 'ti ti-link',
+		icon: 'ti ti-exclamation-circle',
 		text,
-		action: () => copyNoteLink(note),
+		action: () => openAbuseReport({ type: 'note', note }),
 	};
 }
 
@@ -147,36 +150,38 @@ function getNoteEmbedCodeMenu(note: Misskey.entities.Note, text: string): MenuIt
 	};
 }
 
-export type NoteMenuOptions = {
-	includeShare?: boolean;
-	includeClip?: boolean;
-};
-
 export function getNoteMenu(props: {
 	note: Misskey.entities.Note;
 	translation: Ref<Misskey.entities.NotesTranslateResponse | null>;
 	translating: Ref<boolean>;
 	currentClip?: Misskey.entities.Clip | null;
 	currentAntenna?: Misskey.entities.Antenna | null;
-}, options: NoteMenuOptions = {}) {
+	withShareFallback?: boolean;
+}) {
 	const appearNote = getAppearNote(props.note) ?? props.note;
 	const link = appearNote.url ?? appearNote.uri;
 
 	const cleanups = [] as (() => void)[];
 
-	function del(): void {
+	async function deleteNote(): Promise<void> {
 		const currentUser = $i;
 		if (currentUser == null) return;
 
-		os.apiWithDialog('notes/delete', {
-			noteId: appearNote.id,
-		}).then(() => {
-			const renoteId = appearNote.renoteId != null && appearNote.renote?.userId !== appearNote.userId
-				? appearNote.renoteId
-				: null;
-			globalEvents.emit('noteDeleted', appearNote.id, appearNote.replyId, renoteId, appearNote.userId === currentUser.id ? 'author' : 'community');
-			if (Date.now() - new Date(appearNote.createdAt).getTime() < 1000 * 60 && appearNote.userId === currentUser.id) claimAchievement('noteDeletedWithin1min');
-		}).catch(() => {});
+		const { canceled } = await os.confirm({
+			type: 'warning',
+			text: i18n.ts.noteDeleteConfirm,
+		});
+		if (canceled) return;
+		try {
+			await os.apiWithDialog('notes/delete', { noteId: appearNote.id });
+		} catch {
+			return;
+		}
+		const renoteId = appearNote.renoteId != null && appearNote.renote?.userId !== appearNote.userId
+			? appearNote.renoteId
+			: null;
+		globalEvents.emit('noteDeleted', appearNote.id, appearNote.replyId, renoteId, appearNote.userId === currentUser.id ? 'author' : 'community');
+		if (Date.now() - new Date(appearNote.createdAt).getTime() < 1000 * 60 && appearNote.userId === currentUser.id) claimAchievement('noteDeletedWithin1min');
 	}
 
 	// 菜单关闭后看不到状态变化，需要成功提示；失败提示由 apiWithDialog 处理
@@ -195,10 +200,6 @@ export function getNoteMenu(props: {
 		os.toast(favorite ? i18n.ts.favorited : i18n.ts.unfavorited, 'success');
 		noteEvents.emit(`statsUpdated:${appearNote.id}`);
 		if (favorite) claimAchievement('noteFavorited1');
-	}
-
-	function copyContent(): void {
-		copyToClipboard(appearNote.text);
 	}
 
 	function togglePin(pin: boolean): void {
@@ -314,22 +315,13 @@ export function getNoteMenu(props: {
 	}
 
 	menuItems.push({
-		icon: 'ti ti-copy',
-		text: i18n.ts.copyContent,
-		action: copyContent,
-	}, getCopyNoteLinkMenu(appearNote, i18n.ts.copyLink));
-	if (options.includeShare !== false) menuItems.push({
-		icon: navigationIcons.share,
-		text: i18n.ts.share,
-		action: () => shareNote(appearNote),
+		icon: 'ti ti-info-circle',
+		text: i18n.ts.details,
+		action: () => os.pageWindow(`/notes/${appearNote.id}`),
 	});
 
 	if (link) {
 		menuItems.push({
-			icon: 'ti ti-link',
-			text: i18n.ts.copyRemoteLink,
-			action: () => { copyToClipboard(link); },
-		}, {
 			icon: 'ti ti-external-link',
 			text: i18n.ts.showOnRemote,
 			action: () => { window.open(link, '_blank', 'noopener'); },
@@ -339,8 +331,24 @@ export function getNoteMenu(props: {
 		if (embedMenu != null) menuItems.push(embedMenu);
 	}
 
+	if (props.withShareFallback || ($i && isSupportShare())) {
+		menuItems.push({
+			icon: navigationIcons.share,
+			text: i18n.ts.share,
+			action: async () => {
+				if (props.withShareFallback) return shareNote(appearNote);
+				if (await shareWithSystem(getNoteShareData(appearNote)) === 'failed') os.toast(i18n.ts._share.shareFailed, 'error');
+			},
+		});
+	}
+
 	if ($i) {
 		const statePromise = misskeyApi('notes/state', { noteId: appearNote.id });
+		const stateItem = (key: 'isFavorited' | 'isMutedThread', active: MenuButton, inactive: MenuButton): MenuItem => ({
+			type: 'async',
+			sizingLabels: [active.text, inactive.text],
+			result: statePromise.then(state => state[key] ? active : inactive),
+		});
 
 		if ((prefer.s['experimental.enableWebTranslatorApi'] && isInBrowserTranslationAvailable) || ($i.policies.canUseTranslator && instance.translatorAvailable)) {
 			menuItems.push({
@@ -352,11 +360,11 @@ export function getNoteMenu(props: {
 
 		menuItems.push({ type: 'divider' });
 
-		menuItems.push(statePromise.then(state => state.isFavorited ? {
+		menuItems.push(stateItem('isFavorited', {
 			icon: 'ti ti-star-off',
 			text: i18n.ts.unfavorite,
 			action: () => toggleFavorite(false),
-		} : {
+		}, {
 			icon: 'ti ti-star',
 			text: i18n.ts.favorite,
 			action: () => toggleFavorite(true),
@@ -375,18 +383,18 @@ export function getNoteMenu(props: {
 			});
 		}
 
-		if (options.includeClip !== false) menuItems.push({
+		menuItems.push({
 			type: 'parent',
-			icon: 'ti ti-bookmarks',
+			icon: 'ti ti-paperclip',
 			text: i18n.ts.clip,
 			children: () => getNoteClipMenu(props),
 		});
 
-		menuItems.push(statePromise.then(state => state.isMutedThread ? {
+		menuItems.push(stateItem('isMutedThread', {
 			icon: 'ti ti-message-off',
 			text: i18n.ts.unmuteThread,
 			action: () => toggleThreadMute(false),
-		} : {
+		}, {
 			icon: 'ti ti-message-off',
 			text: i18n.ts.muteThread,
 			action: () => toggleThreadMute(true),
@@ -422,14 +430,14 @@ export function getNoteMenu(props: {
 
 		if (appearNote.userId !== $i.id) {
 			menuItems.push({ type: 'divider' });
-			menuItems.push(getAbuseReportMenu({ type: 'note', note: appearNote }));
+			menuItems.push(getAbuseNoteMenu(appearNote, i18n.ts.reportAbuse));
 		}
 
 		if (appearNote.channel && (appearNote.channel.userId === $i.id || $i.isModerator || $i.isAdmin)) {
 			menuItems.push({ type: 'divider' });
 			menuItems.push({
 				type: 'parent',
-				icon: navigationIcons.channels,
+				icon: 'ti ti-device-tv',
 				text: i18n.ts.channel,
 				children: async () => {
 					const channelChildMenu = [] as MenuItem[];
@@ -468,6 +476,19 @@ export function getNoteMenu(props: {
 		if (appearNote.userId === $i.id || $i.isModerator || $i.isAdmin) {
 			menuItems.push({ type: 'divider' });
 			if (appearNote.userId === $i.id && appearNote.user.host == null && !Misskey.note.isPureRenote(appearNote)) {
+				if (appearNote.replyId == null) menuItems.push({
+					icon: 'ti ti-message-circle',
+					text: i18n.ts._commentPolicy.title,
+					action: async () => {
+						try {
+							const latest = await os.apiWithDialog('notes/show', { noteId: appearNote.id });
+							const choice = await chooseCommentPolicy(commentSettings(latest));
+							if (!choice || (choice.commentPolicy === latest.commentPolicy && choice.commentMinFollowDays === latest.commentMinFollowDays)) return;
+							const updated = await os.apiWithDialog('notes/update', { noteId: latest.id, ...choice });
+							globalEvents.emit('noteEdited', updated.id, { text: updated.text, ...commentSettings(updated) });
+						} catch { /* The API dialog displays the error. */ }
+					},
+				});
 				menuItems.push({
 					icon: 'ti ti-edit',
 					text: i18n.ts.edit,
@@ -486,7 +507,7 @@ export function getNoteMenu(props: {
 				icon: 'ti ti-trash',
 				text: i18n.ts.delete,
 				danger: true,
-				action: del,
+				action: deleteNote,
 			});
 		} else if (props.currentAntenna != null) {
 			menuItems.push({ type: 'divider' });

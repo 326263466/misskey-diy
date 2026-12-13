@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div ref="layoutEl" class="_pageBody" :class="[$style.layout, { [$style.withSidebar]: !narrow, [$style.withPostFooter]: canPost }]">
 	<div :class="$style.main">
 		<MkError v-if="error" @retry="fetchChannel()"/>
-		<MkLoading v-else-if="!channel" page fillHeight data-content-loading/>
+		<div v-else-if="!channel" data-content-loading aria-busy="true"></div>
 		<div v-else class="_gaps _cardStack" :class="$style.content">
 			<section class="_panel" :class="$style.hero" :style="{ '--MI-channelColor': channel.color }">
 				<div class="_imageContainer" :class="$style.cover">
@@ -93,7 +93,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkButton @click="featuredPaginator.retry()">{{ featuredPaginator.loadError.value === 'expired' ? i18n.ts.reload : i18n.ts.retry }}</MkButton>
 						</MkResult>
 						<div v-if="tab === 'pinned'" :class="$style.pinnedList">
-							<MkResult v-if="!channel.pinnedNotes?.length" type="empty" :text="i18n.ts.noNotes" page/>
+							<MkResult v-if="!channel.pinnedNotes?.length" type="empty" :text="i18n.ts.noNotes"/>
 							<MkNote v-for="note in channel.pinnedNotes ?? []" :key="note.id" :note="note"/>
 						</div>
 					</div>
@@ -104,7 +104,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 	</div>
-	<div v-show="!narrow && channel?.canRead" ref="sidebarEl" :class="$style.sidebar"></div>
+	<div v-show="!narrow && channel?.canRead" ref="sidebarEl" data-page-column :class="$style.sidebar"></div>
 </div>
 </template>
 
@@ -133,7 +133,7 @@ import type { NoteEditContent } from '@/events.js';
 import { $i, iAmModerator } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { navigationIcons } from '@/navigation-icons.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 import { favoritedChannelsCache } from '@/cache.js';
 import { openShareDialog } from '@/utility/share-dialog.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
@@ -163,7 +163,6 @@ const MEMBER_LIMIT = 5;
 const members = shallowRef<Misskey.entities.UserLite[]>([]);
 const participantsCount = computed(() => channel.value?.participantsCount ?? 0);
 const error = ref<unknown>(null);
-usePageResourceError(error, 'NO_SUCH_CHANNEL');
 const favorited = ref(false);
 const isOwner = computed(() => $i != null && channel.value != null && $i.id === channel.value.userId);
 const featuredPaginator = computed(() => markRaw(new RecommendationPaginator('notes/featured', {
@@ -671,7 +670,7 @@ definePage(() => ({
 }
 
 .layout.withPostFooter {
-	--postFooterBottom: var(--MI-mobileFooterTopOffset, env(safe-area-inset-bottom, 0px));
+	--postFooterBottom: var(--MI-pageBottomInset, var(--MI-mobileFooterTopOffset, env(safe-area-inset-bottom, 0px)));
 	padding-bottom: var(--postFooterBottom);
 
 	.content {

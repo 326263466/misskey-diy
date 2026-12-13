@@ -4,10 +4,11 @@
  */
 
 import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+import type { CommentSettings } from '@/misc/comment-policy.js';
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
 
-export type ArticleDraftData = {
+export type ArticleDraftData = Partial<CommentSettings> & {
 	title: string;
 	summary: string;
 	text: string;

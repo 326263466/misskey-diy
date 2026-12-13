@@ -238,7 +238,7 @@ onUnmounted(() => {
 	font-weight: normal;
 	font-size: 1em;
 	color: var(--MI_THEME-fg);
-	border-radius: 6px;
+	border-radius: var(--MI-adminRadius, 6px);
 	outline: none;
 	box-shadow: none;
 	box-sizing: border-box;

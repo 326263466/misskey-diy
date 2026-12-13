@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialog" :width="640" :height="640" autoHeight closeButtonRight headerIcon="ti ti-receipt" role="dialog" aria-modal="true" :aria-label="i18n.ts._marketplace.orderDetails" tabindex="-1" @closed="emit('closed')">
+<MkModalWindow ref="dialog" :width="640" headerIcon="ti ti-receipt" role="dialog" aria-modal="true" :aria-label="i18n.ts._marketplace.orderDetails" tabindex="-1" @closed="emit('closed')">
 	<template #header>{{ i18n.ts._marketplace.orderDetails }}</template>
 	<XOrder :order="order" :sales="sales" receipt embedded/>
 </MkModalWindow>

@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { packedCommentSettings } from '@/misc/comment-policy.js';
+
 export const packedNoteDraftSchema = {
 	type: 'object',
 	properties: {
@@ -162,6 +164,7 @@ export const packedNoteDraftSchema = {
 			optional: false, nullable: true,
 			enum: ['likeOnly', 'likeOnlyForRemote', 'nonSensitiveOnly', 'nonSensitiveOnlyForLocalLikeOnlyForRemote', null],
 		},
+		...packedCommentSettings,
 		scheduledAt: {
 			type: 'number',
 			optional: false, nullable: true,

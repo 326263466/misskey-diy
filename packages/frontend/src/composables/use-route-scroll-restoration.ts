@@ -19,7 +19,8 @@ type ScrollPosition = {
 };
 
 const histories = new WeakMap<Router, Map<string, ScrollPosition[]>>();
-const scrollSelector = '._pageContainer, ._pageScrollable, ._pageScrollableReversed, ._pageContent, ._pageNavigation, ._pageNavigationViewport';
+export const pageColumnSelector = '._pageNavigationViewport, [data-page-column]';
+const scrollSelector = `._pageContainer, ._pageScrollable, ._pageScrollableReversed, ._pageContent, ._pageNavigation, ${pageColumnSelector}`;
 const maxEntries = 100;
 
 function visible(el: HTMLElement): boolean {
@@ -151,8 +152,8 @@ export function useRouteScrollRestoration(rootRef: Ref<HTMLElement | null | unde
 
 	function reset(root: HTMLElement) {
 		for (const el of containers(root)) {
-			// 左侧菜单是独立导航，不随右侧的新页面回顶；反向聊天由会话组件管理。
-			if (el.matches('._pageNavigation, ._pageNavigationViewport, ._pageScrollableReversed') || el.closest('._pageNavigation, ._pageNavigationViewport')) continue;
+			// 独立列不随新页面回顶；反向聊天由会话组件管理。
+			if (el.matches('._pageScrollableReversed') || el.closest(`._pageNavigation, ${pageColumnSelector}`)) continue;
 			el.scrollTo({ top: 0, left: 0, behavior: 'instant' });
 		}
 	}

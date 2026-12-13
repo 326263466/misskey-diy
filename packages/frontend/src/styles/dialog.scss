@@ -44,12 +44,10 @@
 }
 
 @mixin button {
-	--MI-dialogButtonBg: light-dark(
-		color-mix(in srgb, var(--MI-dialogTone) 46%, var(--MI_THEME-panel)),
-		color-mix(in srgb, var(--MI-dialogTone) 20%, var(--MI_THEME-panel))
-	);
-	--MI-dialogButtonHoverBg: color-mix(in srgb, var(--MI-dialogButtonBg) 94%, var(--MI-dialogInk));
-	--MI-dialogButtonActiveBg: color-mix(in srgb, var(--MI-dialogButtonBg) 90%, var(--MI-dialogInk));
+	--MI-dialogButtonBg: var(--MI_THEME-buttonBg);
+	--MI-dialogButtonFg: var(--MI_THEME-fg);
+	--MI-dialogButtonHoverBg: var(--MI_THEME-buttonHoverBg);
+	--MI-dialogButtonActiveBg: color-mix(in srgb, var(--MI_THEME-buttonHoverBg) 88%, var(--MI_THEME-fg));
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -60,9 +58,9 @@
 	border: 0;
 	border-radius: max(10px, var(--MI-radius));
 	background: var(--MI-dialogButtonBg);
-	color: var(--MI-dialogInk);
+	color: var(--MI-dialogButtonFg);
 	box-shadow: none;
-	font-size: .9em;
+	font-size: .95rem;
 	font-weight: 600;
 	line-height: 1.4;
 	text-align: center;
@@ -80,8 +78,8 @@
 	}
 
 	&:focus-visible {
-		outline: 2px solid color-mix(in srgb, var(--MI-dialogInk) 70%, var(--MI_THEME-panel));
-		outline-offset: 0;
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 2px;
 	}
 	&:disabled, &[aria-disabled='true'] { opacity: .5; }
 	@media (prefers-reduced-motion: reduce) {
@@ -89,11 +87,11 @@
 	}
 }
 
-@mixin primaryButton($tone: var(--MI-dialogInk), $text: var(--MI_THEME-panel)) {
+@mixin primaryButton($tone: var(--MI_THEME-accent), $text: var(--MI_THEME-fgOnAccent)) {
 	--MI-dialogButtonBg: var(--MI-dialogPrimaryFixedBg, #{$tone});
-	--MI-dialogButtonHoverBg: var(--MI-dialogPrimaryFixedBg, color-mix(in srgb, #{$tone} 92%, var(--MI_THEME-panel)));
-	--MI-dialogButtonActiveBg: var(--MI-dialogPrimaryFixedBg, color-mix(in srgb, #{$tone} 94%, var(--MI_THEME-fg)));
-	color: #{$text};
+	--MI-dialogButtonFg: var(--MI-buttonPrimaryFg, #{$text});
+	--MI-dialogButtonHoverBg: color-mix(in srgb, var(--MI-dialogButtonBg) 88%, var(--MI_THEME-fgOnAccent));
+	--MI-dialogButtonActiveBg: color-mix(in srgb, var(--MI-dialogButtonBg) 86%, var(--MI_THEME-fg));
 }
 
 @mixin navigationButton {
@@ -151,14 +149,14 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	gap: 10px;
+	gap: 8px;
 	box-sizing: border-box;
 	width: 100%;
-	min-height: 42px;
-	padding: 10px 14px;
+	min-height: var(--MI-controlHeight, 40px);
+	padding: 8px 14px;
 	border: 0;
 	border-radius: 6px;
-	font-size: 1em;
+	font-size: .95em;
 	font-weight: 700;
 	line-height: 1.4;
 
@@ -176,13 +174,13 @@
 	align-items: center;
 	justify-content: center;
 	gap: .3em;
-	min-height: 28px;
+	min-height: 24px;
 	padding: 0;
 	border: 0;
 	border-radius: 0;
 	background: none;
 	color: var(--MI_THEME-fg);
-	font-size: .88em;
+	font-size: .86em;
 	font-weight: 500;
 
 	&:enabled:hover { text-decoration: underline; }
@@ -196,6 +194,6 @@
 	align-items: center;
 	justify-content: space-between;
 	align-self: stretch;
-	min-height: 30px;
+	min-height: 24px;
 	gap: 4px 12px;
 }

@@ -76,7 +76,7 @@ import: "ນຳເຂົ້າ"
 export: "ສົ່ງອອກ"
 files: "ໄຟລ໌"
 download: "ດາວໂຫລດ"
-driveFileDeleteConfirm: "ຕ້ອງການລຶບໄຟລ໌ “{name}” ແມ່ນບໍ່? Note ທີ່ແນບມາກັບໄຟລ໌ນີ້ຈະຖືກລຶບອອກ"
+driveFileDeleteConfirm: "ລຶບໄຟລ໌ “{name}” ຫຼືບໍ່?"
 unfollowConfirm: "ຕ້ອງການເລີກຕິດຕາມ {name} ແມ່ນບໍ່?"
 exportRequested: "ເຈົ້າໄດ້ຮ້ອງຂໍການສົ່ງອອກ ອາດໃຊ້ເວລາຈັກໜ່ອຍ ເມື່ອແລ້ວຈະຖືກເພີ່ມໃສ່ drive"
 importRequested: "ເຈົ້າໄດ້ຮ້ອງຂໍການນຳເຂົ້າ ການດຳເນິນການນີ້ອາດໃຊ້ເວລາຈັກໜ່ອຍ"
@@ -496,3 +496,8 @@ _search:
   searchScopeAll: "ທັງໝົດ"
 _watermarkEditor:
   image: "ຮູບພາບ"
+_dialog:
+  deleteFileDescription: "ໄຟລ໌ຈະບໍ່ສະແດງໃນເນື້ອຫາທີ່ໃຊ້ມັນ. ການລຶບບໍ່ສາມາດຍ້ອນຄືນໄດ້."
+  keepUsing: "ຢູ່ໃນລະບົບຕໍ່"
+  confirmInput: "ຢືນຢັນຂໍ້ມູນ"
+  confirmSelection: "ຢືນຢັນການເລືອກ"

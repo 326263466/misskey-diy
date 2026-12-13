@@ -253,6 +253,8 @@ export function note(id = 'somenoteid'): entities.Note {
 		userId: 'someuserid',
 		user: userLite(),
 		visibility: 'public',
+		commentPolicy: 'everyone',
+		commentMinFollowDays: 0,
 		reactionAcceptance: 'nonSensitiveOnly',
 		reactionEmojis: {},
 		reactions: {},

@@ -22,21 +22,34 @@
 	line-height: 1.6;
 }
 
+:where(._adminScope) [data-testid="folder-header"] {
+	border-top: var(--MI-divider);
+	border-bottom: var(--MI-divider);
+	font-weight: 600;
+
+	&[class*="opened"] {
+		color: var(--MI_THEME-fgHighlighted);
+	}
+}
 // 专用类名也供传送到 body 的管理弹窗使用。
 ._adminToolbar {
-	--MI-controlHeight: 36px;
+	--MI-controlHeight: 32px;
 	display: flex;
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
 	align-items: center;
-	gap: 12px;
+	gap: 8px 10px;
 	min-width: 0;
 	font-size: 1em;
+
+	@media (max-width: 860px) {
+		flex-wrap: wrap;
+	}
 }
 
 ._adminToolbarField {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 6px;
 	flex: 0 1 auto;
 	min-width: 0;
 	max-width: 100%;
@@ -46,45 +59,52 @@
 		margin: 0;
 		padding: 0;
 		white-space: nowrap;
+		font-size: 0.92em;
 		color: var(--MI_THEME-fgTransparent);
 
 		&:empty { display: none; }
 	}
 
 	> :nth-child(2) {
-		flex: 0 1 var(--admin-fieldWidth, 160px);
-		width: var(--admin-fieldWidth, 160px);
-		min-width: 0;
+		flex: 0 1 var(--admin-fieldWidth, 136px);
+		width: var(--admin-fieldWidth, 136px);
+		min-width: 88px;
 	}
 }
 
 ._adminToolbarActions {
 	display: flex;
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
 	align-items: center;
 	gap: 8px;
+	flex-shrink: 0;
+	white-space: nowrap;
 	margin-inline-start: auto;
 }
 
 ._adminListFilters {
-	margin-block-end: var(--MI-margin);
-	padding-block-end: var(--MI-marginHalf);
-	border-bottom: var(--MI-divider);
+	box-sizing: border-box;
+	width: 100%;
+	row-gap: 8px;
+	margin-block-end: 12px;
+	padding-block-end: 0;
+	border-bottom: none;
 }
 
 @container (max-width: 520px) {
 	._adminListFilters > ._adminToolbarField {
-		flex: 1 1 100%;
+		flex: 1 1 min(9rem, 100%);
 
-		> :first-child:not(:empty) { flex-basis: 6em; }
-		> :nth-child(2) { flex: 1 1 0; }
+		> :first-child:not(:empty) { flex: 0 1 auto; white-space: normal; overflow-wrap: anywhere; }
+		> :nth-child(2) { flex: 1 1 5rem; width: auto; }
 	}
 }
 
 ._adminPanel {
 	min-width: 0;
-	border-radius: var(--MI-cardRadius);
+	border-radius: 0;
 	background: var(--MI_THEME-panel);
+	box-shadow: none;
 	overflow: clip;
 
 	&:has(> ._adminPanelHeader) {
@@ -102,10 +122,10 @@
 	}
 
 	._adminToolbar {
-		column-gap: 16px;
-		row-gap: 12px;
+		column-gap: 10px;
+		row-gap: 8px;
 
-		> ._adminToolbarField { flex-shrink: 0; }
+		> ._adminToolbarField { flex-shrink: 1; }
 	}
 
 	._pagination { border-top: var(--MI-divider); }
@@ -133,11 +153,16 @@
 	._adminToolbarActions { flex-wrap: wrap; }
 }
 
+._adminDialogSurface ._spacerCard {
+	--MI-margin: 0px;
+	padding: 0;
+}
+
 // Measure each field separately so controls in a split row can keep their stacked labels.
 ._adminDialogSurface :is(._gaps, ._gaps_m, ._gaps_s, ._formSplit) > ._formField:has(> :first-child:not(:empty)) {
 	container: admin-field / inline-size;
 	display: grid;
-	grid-template-columns: clamp(70px, 20%, 112px) minmax(0, 1fr);
+	grid-template-columns: clamp(76px, 22%, 108px) minmax(0, 1fr);
 	column-gap: 12px;
 	min-inline-size: 0;
 
@@ -149,9 +174,11 @@
 	@container admin-field (min-width: 380px) {
 		> :first-child {
 			grid-column: 1;
-			padding: 8px 0 0;
-			line-height: 1.45;
-			text-align: start;
+			padding: 6px 0 0;
+			font-size: 13.5px;
+			line-height: 20px;
+			color: var(--admin-text, var(--MI_THEME-fg));
+			text-align: end;
 			overflow-wrap: anywhere;
 		}
 

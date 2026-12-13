@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="360" :height="420" autoHeight :closeOnBackdrop="false" :closeButtonRight="true" @close="dismiss" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :width="360" :closeOnBackdrop="false" @close="dismiss" @closed="emit('closed')">
 	<template #header>{{ i18n.ts._transfer.title }}</template>
 	<form :class="$style.body" @submit.prevent="send">
 		<MkButton full transparent :class="$style.recipient" :disabled="busy || closing || storageError || pending != null" aria-haspopup="dialog" @click="selectRecipient">

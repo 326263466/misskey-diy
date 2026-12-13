@@ -75,7 +75,7 @@ definePage(() => ({
 	documentTitle: routeFolder.value ? folder.value?.id === routeFolder.value ? folder.value.name : null : undefined,
 	icon: navigationIcons.drive,
 	hideHeader: true,
-}), { titleForChildren: true });
+}));
 </script>
 
 <style lang="scss" module>

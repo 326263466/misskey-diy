@@ -10,7 +10,6 @@ import type { Router } from '@/router.js';
 export const DI = {
 	routerCurrentDepth: Symbol() as InjectionKey<number>,
 	router: Symbol() as InjectionKey<Router>,
-	reportPageStatus: Symbol() as InjectionKey<(router: Router, status: number) => boolean>,
 	pageActive: Symbol() as InjectionKey<Readonly<Ref<boolean>>>,
 	pageHistoryRestoring: Symbol() as InjectionKey<Readonly<Ref<boolean>>>,
 	routeScrollHasSnapshot: Symbol() as InjectionKey<Readonly<Ref<boolean>>>,
@@ -21,6 +20,7 @@ export const DI = {
 	detailActionsLoading: Symbol() as InjectionKey<Ref<boolean>>,
 	mock: Symbol() as InjectionKey<boolean>,
 	pageMetadata: Symbol() as InjectionKey<Ref<PageMetadata | null>>,
+	adminPageHeading: Symbol() as InjectionKey<boolean>,
 	viewId: Symbol() as InjectionKey<string>,
 	currentStickyTop: Symbol() as InjectionKey<Ref<number>>,
 	currentStickyBottom: Symbol() as InjectionKey<Ref<number>>,

@@ -6,7 +6,6 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import type { StoryObj } from '@storybook/vue3';
 import MkStatusIcon from './MkStatusIcon.vue';
-import { customStatusIcons } from '@/utility/status-icons.js';
 
 export const Online = {
 	render(args) {
@@ -40,11 +39,6 @@ export const Invisible = {
 	args: { status: 'invisible' },
 } satisfies StoryObj<typeof MkStatusIcon>;
 
-export const Custom = {
-	...Online,
-	args: { status: 'custom', icon: 'coffee' },
-} satisfies StoryObj<typeof MkStatusIcon>;
-
 export const Offline = {
 	...Online,
 	args: { status: 'offline' },
@@ -62,17 +56,6 @@ export const BuiltInStatuses = {
 			components: { MkStatusIcon },
 			setup() { return { statuses: ['online', 'away', 'busy', 'doNotDisturb', 'invisible', 'offline', 'unknown'] }; },
 			template: '<div style="display: flex; gap: 16px"><MkStatusIcon v-for="status in statuses" :key="status" :status="status" style="font-size: 32px" /></div>',
-		};
-	},
-} satisfies StoryObj<typeof MkStatusIcon>;
-
-export const CustomIcons = {
-	...Custom,
-	render() {
-		return {
-			components: { MkStatusIcon },
-			setup() { return { icons: customStatusIcons }; },
-			template: '<div style="display: flex; gap: 16px"><MkStatusIcon v-for="icon in icons" :key="icon" status="custom" :icon="icon" style="font-size: 32px" /></div>',
 		};
 	},
 } satisfies StoryObj<typeof MkStatusIcon>;

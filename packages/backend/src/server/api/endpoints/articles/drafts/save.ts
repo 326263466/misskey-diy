@@ -9,6 +9,7 @@ import { articleDraftIdSchema, articleDraftSchema } from '@/misc/article-draft-s
 import { articleTagsSchema, invalidArticleTagsErrorId } from '@/misc/article-tags.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { contentTooLongError } from '@/misc/content-limits.js';
+import { commentPolicyParams, invalidCommentSettingsError } from '@/misc/comment-policy.js';
 import { articleCategoryIdSchema, pageNameSchema } from '@/models/Page.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
@@ -21,6 +22,7 @@ export const meta = {
 	limit: { duration: 60_000, max: 120 },
 	res: articleDraftSchema,
 	errors: {
+		invalidCommentSettings: { ...invalidCommentSettingsError, id: '9e5acf61-bab6-4c8d-aec8-103cd89fe002' },
 		contentTooLong: { ...contentTooLongError, id: 'dc67571f-3b78-4a1f-b5fb-926bf2c4ba7c' },
 		draftConflict: { message: 'The article draft has changed. Reload it before saving.', code: 'DRAFT_CONFLICT', id: '82f801d4-216c-406d-880a-18f7fcd1c639' },
 		tooManyDrafts: { message: 'You cannot create more article drafts.', code: 'TOO_MANY_DRAFTS', id: '1af57786-20fb-41cd-9cd0-82e0cf9a6349' },
@@ -34,6 +36,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		...commentPolicyParams,
 		draftId: articleDraftIdSchema,
 		expectedRevision: { type: 'integer', minimum: 0, maximum: 2147483646 },
 		title: { type: 'string', maxLength: 256 },
@@ -56,6 +59,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				const { draftId, expectedRevision, ...data } = ps;
 				return await this.articleDraftService.pack(await this.articleDraftService.save(me.id, draftId, expectedRevision, data));
 			} catch (error) {
+				if (error instanceof IdentifiableError && error.id === invalidCommentSettingsError.id) throw new ApiError(meta.errors.invalidCommentSettings);
 				if (error instanceof IdentifiableError && error.id === contentTooLongError.id) throw new ApiError(meta.errors.contentTooLong);
 				if (error instanceof ArticleDraftService.ConflictError) throw new ApiError(meta.errors.draftConflict);
 				if (error instanceof ArticleDraftService.LimitError) throw new ApiError(meta.errors.tooManyDrafts);

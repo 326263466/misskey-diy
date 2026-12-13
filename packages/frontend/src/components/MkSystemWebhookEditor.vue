@@ -8,10 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	ref="dialogEl"
 	admin
 	:closeOnBackdrop="false"
-	:width="450"
-	:height="590"
-	autoHeight
-	closeButtonRight
+	:width="520"
 	:withCloseButton="!saving"
 	role="dialog"
 	aria-modal="true"
@@ -25,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div :inert="saving" style="display: flex; flex-direction: column;">
 		<div class="_spacer _spacerCard" style="flex-grow: 1;">
-			<MkLoading v-if="loading !== 0 || closing"/>
+			<MkLoading v-if="loading !== 0"/>
 			<div v-else :class="$style.root" class="_gaps_m">
 				<MkInput v-model="title">
 					<template #label>{{ i18n.ts._webhookSettings.name }}</template>

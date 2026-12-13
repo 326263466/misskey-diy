@@ -8,8 +8,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	ref="dialogEl"
 	headerIcon="ti ti-code"
 	:width="1000"
-	:height="600"
-	:scroll="false"
 	:withOkButton="false"
 	@close="cancel()"
 	@closed="emit('closed')"
@@ -24,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:enterFromClass="$style.transition_x_enterFrom"
 			:leaveToClass="$style.transition_x_leaveTo"
 		>
-			<MkPreviewWithControls v-if="phase === 'input'" key="input" :previewLoading="iframeLoading">
+			<MkPreviewWithControls v-if="phase === 'input'" key="input" :class="$style.previewWorkspace" :previewLoading="iframeLoading">
 				<template #preview>
 					<div :class="$style.embedCodeGenPreviewWrapper">
 						<div class="_acrylic" :class="$style.embedCodeGenPreviewTitle">{{ i18n.ts.preview }}</div>
@@ -298,7 +296,10 @@ onUnmounted(() => {
 
 .embedCodeGenRoot {
 	container-type: inline-size;
-	height: 100%;
+}
+
+.embedCodeGenRoot > .previewWorkspace {
+	height: min(554px, calc(85dvh - 96px));
 }
 
 .embedCodeGenPreviewWrapper {
@@ -351,7 +352,6 @@ onUnmounted(() => {
 .embedCodeGenResultRoot {
 	box-sizing: border-box;
 	padding: var(--MI-cardPadding, 18px);
-	height: 100%;
 	max-width: 700px;
 	margin: 0 auto;
 	display: flex;
@@ -365,14 +365,12 @@ onUnmounted(() => {
 
 .embedCodeGenResultHeadingIcon {
 	margin: 0 auto;
-	background-color: var(--MI_THEME-accentedBg);
 	color: var(--MI_THEME-accent);
 	text-align: center;
 	height: 64px;
 	width: 64px;
 	font-size: 24px;
 	line-height: 64px;
-	border-radius: 50%;
 }
 
 .embedCodeGenResultDescription {

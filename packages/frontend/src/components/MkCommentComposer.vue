@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <form :class="[$style.root, { [$style.docked]: docked }]" @submit.prevent="submit">
 	<template v-if="!inline && !docked">
-		<MkAvatar v-if="$i" :user="$i" :class="$style.avatar"/>
+		<MkAvatar v-if="$i" :user="$i" :class="$style.avatar" imageOnly/>
 		<div v-else :class="[$style.avatar, $style.guestAvatar]" aria-hidden="true"><i class="ti ti-user-filled"></i></div>
 	</template>
 	<div :class="$style.editorBody">

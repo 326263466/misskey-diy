@@ -486,6 +486,14 @@ export const meta = {
 				type: 'string',
 				optional: false, nullable: true,
 			},
+			appDownloadUrl: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
+			communityGroupChatRoomId: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
 			repositoryUrl: {
 				type: 'string',
 				optional: false, nullable: true,
@@ -659,6 +667,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				impressumUrl: instance.impressumUrl,
 				privacyPolicyUrl: instance.privacyPolicyUrl,
 				inquiryUrl: instance.inquiryUrl,
+				appDownloadUrl: instance.appDownloadUrl,
+				communityGroupChatRoomId: instance.communityGroupChatRoomId,
 				disableRegistration: instance.disableRegistration,
 				emailRequiredForSignup: instance.emailRequiredForSignup,
 				enableHcaptcha: instance.enableHcaptcha,

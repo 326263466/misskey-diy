@@ -8,8 +8,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	ref="dialog"
 	:closeOnBackdrop="!saving"
 	:width="400"
-	:height="450"
-	autoHeight
 	@close="cancel"
 	@closed="emit('closed')"
 >

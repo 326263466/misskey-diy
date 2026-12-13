@@ -6,13 +6,15 @@
 import type { entities } from 'misskey-js';
 import type { ArticleCoverSource } from '@/utility/article-cover.js';
 import { genId } from '@/utility/id.js';
+import { commentPolicies, commentSettings } from '@/types/comments.js';
+import type { CommentSettings } from '@/types/comments.js';
 
 // A draft open in another composer must not be offered for restoration.
 export const activeComposerDrafts = new Set<string>();
 
 export type GeneratedArticleCover = ArticleCoverSource & { kind: 'generated' };
 
-export type ArticleDraft = {
+export type ArticleDraft = Partial<CommentSettings> & {
 	version: 1;
 	title: string;
 	summary: string;
@@ -89,6 +91,7 @@ function parseDraft(value: unknown): ArticleDraft | null {
 		summary: value.summary,
 		text: value.text,
 		name: value.name,
+		...(commentPolicies.some(policy => policy === value.commentPolicy) ? commentSettings({ commentPolicy: value.commentPolicy, commentMinFollowDays: value.commentMinFollowDays }) : {}),
 		articleCategoryId: typeof value.articleCategoryId === 'string' && value.articleCategoryId ? value.articleCategoryId : null,
 		articleTags: Array.isArray(value.articleTags) ? [...new Set(value.articleTags.filter((tag): tag is string => typeof tag === 'string' && tag.length > 0 && Array.from(tag).length <= 100))].slice(0, 3) : [],
 		cover: restoreCover(value.cover),

@@ -26,7 +26,6 @@ import { i18n } from '@/i18n.js';
 import { isBlockedRelationError } from '@/utility/user-blocking.js';
 import { timelinePostRequest } from '@/utility/post-composer-session.js';
 import MkWaitingDialog from '@/components/MkWaitingDialog.vue';
-import MkPageWindow from '@/components/MkPageWindow.vue';
 import MkToast from '@/components/MkToast.vue';
 import MkDialog from '@/components/MkDialog.vue';
 import MkPopupMenu from '@/components/MkPopupMenu.vue';
@@ -117,7 +116,7 @@ export function promiseDialog<T extends Promise<any>>(
 	onSuccess?: ((res: Awaited<T>) => void) | null,
 	onFailure?: ((err: Misskey.api.APIError) => void) | null,
 	text?: string,
-	presentation?: PromiseDialogOptions,
+	presentation?: PopupPresentationOptions,
 ): T {
 	const showing = ref(true);
 
@@ -142,7 +141,6 @@ export function promiseDialog<T extends Promise<any>>(
 			success: false,
 			showing: showing,
 			text: text,
-			loadingVariant: presentation?.loadingVariant ?? 'bars',
 		}, {
 			closed: () => dispose(),
 		}, { admin: presentation?.admin });
@@ -153,7 +151,6 @@ export function promiseDialog<T extends Promise<any>>(
 
 let popupIdCount = 0;
 export type PopupPresentationOptions = { admin?: boolean };
-export type PromiseDialogOptions = PopupPresentationOptions & { loadingVariant?: 'bars' | 'spinner' };
 
 export const popups = ref<{
 	admin: boolean;
@@ -267,7 +264,7 @@ export function pageWindow(path: string, options?: { plainCanvas?: boolean }, so
 			void openBrowserWindow(documentPath);
 			return;
 		}
-		const { dispose } = popup(MkPageWindow, {
+		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkPageWindow.vue')), {
 			initialPath: path,
 			plainCanvas: options?.plainCanvas,
 		}, {
@@ -342,11 +339,12 @@ export function confirm(props: {
 	text?: string;
 	okText?: string;
 	cancelText?: string;
-}): Promise<{ canceled: boolean }> {
+	checkboxLabel?: string;
+}): Promise<{ canceled: boolean; checked?: boolean }> {
 	return new Promise(resolve => {
 		const { dispose } = popup(MkDialog, {
 			...props,
-			showCancelButton: true,
+			showCancelButton: !props.checkboxLabel,
 		}, {
 			done: result => {
 				resolve(result ? result : { canceled: true });
@@ -741,7 +739,7 @@ export function popupMenu(items: (MenuItem | null)[], anchorElement?: HTMLElemen
 			options.onClosed?.();
 			return;
 		}
-		if (options?.exclusive !== false) closeOtherMenus();
+		if (options?.exclusive !== false) closeMenus();
 		const internalCloseRequested = ref(false);
 		const closeRequested = computed(() => internalCloseRequested.value || options?.closeRequested?.value === true);
 		const requestClose = () => { internalCloseRequested.value = true; };
@@ -780,23 +778,27 @@ export function popupMenu(items: (MenuItem | null)[], anchorElement?: HTMLElemen
 	}));
 }
 
-let closeContextMenu: ((restoreFocus?: boolean) => void) | null = null;
+const contextMenuClosers = new Map<Element | null, (restoreFocus?: boolean) => void>();
 const openMenuClosers = new Set<() => void>();
 
-// 新菜单出现前收起其他菜单面板。新面板挂载后已成为最上层，点击外部只会关闭它，旧面板会残留。
-function closeOtherMenus() {
-	closeContextMenu?.(false);
+export function closeMenus() {
+	for (const close of contextMenuClosers.values()) close(false);
 	for (const close of [...openMenuClosers]) close();
 }
 
 export function contextMenu(items: MenuItem[], ev: PointerEvent, presentation?: PopupPresentationOptions): Promise<void> {
-	closeOtherMenus();
-
 	if (
 		prefer.s.contextMenu === 'native' ||
 		(prefer.s.contextMenu === 'appWithShift' && !ev.shiftKey)
 	) {
 		return Promise.resolve();
+	}
+
+	const sourceMenu = ev.target instanceof Element ? ev.target.closest('[role="menu"]') : null;
+	if (sourceMenu) {
+		contextMenuClosers.get(sourceMenu)?.(false);
+	} else {
+		closeMenus();
 	}
 
 	const admin = presentation?.admin ?? isAdminPresentationAnchor(ev.target);
@@ -808,7 +810,7 @@ export function contextMenu(items: MenuItem[], ev: PointerEvent, presentation?: 
 		const close = (restoreFocus = true) => {
 			if (closed) return;
 			closed = true;
-			if (closeContextMenu === close) closeContextMenu = null;
+			contextMenuClosers.delete(sourceMenu);
 			resolve();
 			dispose?.();
 
@@ -816,7 +818,7 @@ export function contextMenu(items: MenuItem[], ev: PointerEvent, presentation?: 
 			if (restoreFocus && returnFocusTo != null) focusParent(returnFocusTo, true, false);
 			returnFocusTo = null;
 		};
-		closeContextMenu = close;
+		contextMenuClosers.set(sourceMenu, close);
 
 		nextTick(() => {
 			if (closed) return;

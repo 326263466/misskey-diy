@@ -4,9 +4,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkReactionList :canAdd="canAdd && $i != null && _reactions.length > 0" @add="emit('add', $event)">
+<MkReactionList :canAdd="canAdd && $i != null && displayedReactions.length > 0" @add="emit('add', $event)">
 	<XReaction
-		v-for="[reaction, count] in _reactions"
+		v-for="[reaction, count] in displayedReactions"
 		:key="reaction"
 		:reaction="reaction"
 		:reactionEmojis="props.reactionEmojis"
@@ -19,8 +19,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import * as Misskey from 'misskey-js';
-import { computed, inject, watch, ref } from 'vue';
+import type * as Misskey from 'misskey-js';
+import { computed, inject } from 'vue';
 import MkReactionList from '@/components/MkReactionList.vue';
 import { isSupportedEmoji } from '@@/js/emojilist.js';
 import { getEmojiNameFromReaction, isLocalCustomEmojiReaction } from '@@/js/emoji-name.js';
@@ -48,59 +48,35 @@ const emit = defineEmits<{
 
 const myReactions = computed(() => getMyReactions(props));
 
-const _reactions = ref<[string, number][]>([]);
+// 服务器按首次回应时间给出顺序，新增种类追加在末尾；计数变化不改变位置。
+const reactions = computed<[string, number][]>((previous = []) => {
+	const counts = new Map<string, number>(previous.map(([reaction]) => [reaction, 0]));
+	for (const [reaction, count] of Object.entries(props.reactions)) {
+		if (!isEmojiReaction(reaction) || count <= 0) continue;
+		const normalized = normalizeReaction(reaction);
+		counts.set(normalized, (counts.get(normalized) ?? 0) + count);
+	}
+	for (const reaction of myReactions.value) {
+		if (!counts.get(reaction)) counts.set(reaction, 1);
+	}
+	return [...counts].filter(([, count]) => count > 0);
+});
+
+const displayedReactions = computed(() => {
+	if (!$i || !prefer.r.showAvailableReactionsFirstInNote.value) return reactions.value;
+	const { available = [], unavailable = [] } = Object.groupBy(reactions.value, ([reaction]) => {
+		const canReact = isLocalCustomEmojiReaction(reaction)
+			? customEmojisMap.has(getEmojiNameFromReaction(reaction))
+			: isSupportedEmoji(reaction);
+		return canReact ? 'available' : 'unavailable';
+	});
+	return [...available, ...unavailable];
+});
 
 function onMockToggleReaction(emoji: string, count: number) {
 	if (!mock) return;
-
-	const i = _reactions.value.findIndex((item) => item[0] === emoji);
-	if (i < 0) return;
-
-	emit('mockUpdateMyReaction', emoji, (count - _reactions.value[i][1]));
+	const entry = reactions.value.find(([reaction]) => reaction === emoji);
+	if (entry) emit('mockUpdateMyReaction', emoji, count - entry[1]);
 }
-
-function canReact(reaction: string) {
-	if (!$i) return false;
-	// TODO: CheckPermissions
-	return isLocalCustomEmojiReaction(reaction)
-		? customEmojisMap.has(getEmojiNameFromReaction(reaction))
-		: isSupportedEmoji(reaction);
-}
-
-watch([() => props.reactions, myReactions], ([source]) => {
-	const newSource: Record<string, number> = {};
-	for (const [reaction, count] of Object.entries(source)) {
-		if (!isEmojiReaction(reaction) || count <= 0) continue;
-		const normalized = normalizeReaction(reaction);
-		newSource[normalized] = (newSource[normalized] ?? 0) + count;
-	}
-	let newReactions: [string, number][] = [];
-
-	for (let i = 0; i < _reactions.value.length; i++) {
-		const reaction = _reactions.value[i][0];
-		if (reaction in newSource && newSource[reaction] !== 0) {
-			_reactions.value[i][1] = newSource[reaction];
-			newReactions.push(_reactions.value[i]);
-		}
-	}
-
-	// 服务器按首次回应时间给出顺序，新增种类追加在末尾；计数变化不改变位置。
-	let sorted = Object.entries(newSource);
-	if (prefer.s.showAvailableReactionsFirstInNote) {
-		sorted = [...sorted.filter(([emoji]) => canReact(emoji)), ...sorted.filter(([emoji]) => !canReact(emoji))];
-	}
-
-	const newReactionsNames = new Set(newReactions.map(([x]) => x));
-	newReactions = [
-		...newReactions,
-		...sorted.filter(([y]) => !newReactionsNames.has(y)),
-	];
-
-	for (const reaction of myReactions.value) {
-		if (!newReactions.some(([x]) => x === reaction)) newReactions.push([reaction, newSource[reaction] ?? 1]);
-	}
-
-	_reactions.value = newReactions;
-}, { immediate: true, deep: true });
 </script>
 

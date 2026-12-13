@@ -10,6 +10,7 @@ import { NoteDraftService } from '@/core/NoteDraftService.js';
 import { MAX_NOTE_TEXT_LENGTH } from '@/const.js';
 import { CONTENT_LIMITS } from 'misskey-js';
 import { contentTooLongError } from '@/misc/content-limits.js';
+import { commentPolicyParams, invalidCommentSettingsError } from '@/misc/comment-policy.js';
 import { ApiError } from '@/server/api/error.js';
 import { NoteDraftEntityService } from '@/core/entities/NoteDraftEntityService.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
@@ -36,6 +37,7 @@ export const meta = {
 	},
 
 	errors: {
+		invalidCommentSettings: { ...invalidCommentSettingsError, id: 'c08c4961-5379-45d0-860c-36a1dbfac514' },
 		contentTooLong: { ...contentTooLongError, id: '276f959f-0112-4980-a6bc-b63a5799c6e2' },
 		noSuchRenoteTarget: {
 			message: 'No such renote target.',
@@ -170,6 +172,7 @@ export const paramDef = {
 		reactionAcceptance: { type: 'string', nullable: true, enum: [null, 'likeOnly', 'likeOnlyForRemote', 'nonSensitiveOnly', 'nonSensitiveOnlyForLocalLikeOnlyForRemote'], default: null },
 		replyId: { type: 'string', format: 'misskey:id', nullable: true },
 		publishReply: { type: 'boolean', default: false },
+		...commentPolicyParams,
 		renoteId: { type: 'string', format: 'misskey:id', nullable: true },
 		channelId: { type: 'string', format: 'misskey:id', nullable: true },
 
@@ -230,6 +233,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				hashtag: ps.hashtag ?? null,
 				localOnly: ps.localOnly,
 				reactionAcceptance: ps.reactionAcceptance,
+				commentPolicy: ps.commentPolicy,
+				commentMinFollowDays: ps.commentMinFollowDays,
 				visibility: ps.visibility,
 				visibleUserIds: ps.visibleUserIds ?? [],
 				channelId: ps.channelId ?? null,
@@ -237,6 +242,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				isActuallyScheduled: ps.isActuallyScheduled,
 			}, ps.publishReply).catch((err) => {
 				if (err instanceof IdentifiableError) {
+					if (err.id === invalidCommentSettingsError.id) throw new ApiError(meta.errors.invalidCommentSettings);
 					if (err.id === contentTooLongError.id) throw new ApiError(meta.errors.contentTooLong);
 					switch (err.id) {
 						case '9ee33bbe-fde3-4c71-9b51-e50492c6b9c8':

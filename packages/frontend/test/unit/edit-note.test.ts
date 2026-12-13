@@ -15,7 +15,7 @@ import { navigationIcons } from '@/navigation-icons.js';
 const mocks = vi.hoisted(() => ({
 	post: vi.fn(), apiWithDialog: vi.fn(), popupMenu: vi.fn(), chooseFileFromPc: vi.fn(),
 	chooseDriveFile: vi.fn(), toast: vi.fn(), confirm: vi.fn(), api: vi.fn(),
-	uploadFiles: vi.fn(),
+	uploadFiles: vi.fn(), form: vi.fn(),
 	me: {
 		id: 'self', username: 'self', name: 'Self', host: null, avatarUrl: '/avatar.png',
 		avatarBlurhash: null, avatarDecorations: [], emojis: {}, onlineStatus: 'unknown',
@@ -281,5 +281,30 @@ describe('comment attachment limits in the complete composer', () => {
 		expect(mocks.chooseDriveFile).toHaveBeenCalledWith({ multiple: true, signal: expect.any(AbortSignal) });
 		expect(view.getByTestId('attachments').children).toHaveLength(16);
 		expect(view.getByTestId('attachments').getAttribute('data-removable')).toBe('false');
+	});
+
+	test('the author can change only the comment settings of a published root', async () => {
+		const current = composerNote({ replyId: null, commentPolicy: 'everyone', commentMinFollowDays: 0 });
+		const view = await renderComposer({ editingNote: current });
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts.other }));
+		const menu = mocks.popupMenu.mock.lastCall![0] as { text?: string; action: () => Promise<void> }[];
+		mocks.form.mockResolvedValue({ result: { commentPolicy: 'followers', commentMinFollowDays: 365 } });
+		await menu.find(item => item.text === i18n.ts._commentPolicy.title)!.action();
+		mocks.apiWithDialog.mockResolvedValue({ ...current, commentPolicy: 'followers', commentMinFollowDays: 365 });
+		await fireEvent.click(view.getByTestId('post-form-submit'));
+		await waitFor(() => expect(mocks.apiWithDialog).toHaveBeenCalledWith('notes/update', expect.objectContaining({ noteId: current.id, commentPolicy: 'followers', commentMinFollowDays: 365 })));
+	});
+
+	test('editing an existing reply does not expose a thread policy or send one to the server', async () => {
+		const current = composerNote({ commentPolicy: 'closed', commentMinFollowDays: 0 });
+		const view = await renderComposer({ editingNote: current });
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts.other }));
+		const menu = mocks.popupMenu.mock.lastCall![0] as { text?: string }[];
+		expect(menu.some(item => item.text === i18n.ts._commentPolicy.title)).toBe(false);
+		await fireEvent.update(view.input, 'Correcting an earlier comment');
+		mocks.apiWithDialog.mockResolvedValue(current);
+		await fireEvent.click(view.getByTestId('post-form-submit'));
+		await waitFor(() => expect(mocks.apiWithDialog).toHaveBeenCalled());
+		expect(mocks.apiWithDialog.mock.calls[0][1]).not.toHaveProperty('commentPolicy');
 	});
 });

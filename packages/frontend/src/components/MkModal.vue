@@ -480,10 +480,15 @@ defineExpose({
 			padding: 32px;
 			display: flex;
 			overflow: auto;
+			overscroll-behavior: contain;
 
 			@media (max-width: 500px) {
 				padding: 16px;
 			}
+		}
+
+		&:not(.fullScreen) > .content > * {
+			margin: auto;
 		}
 
 		&.fullScreen > .content {

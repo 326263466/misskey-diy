@@ -4,19 +4,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard>
+<PageWithHeader v-model:tab="tab" :tabs="tabs" contentCard>
+	<template #header-actions>
+		<div class="_adminToolbar _adminHeaderToolbar">
+			<MkButton small @click="openSetupWizard">{{ i18n.ts._serverSettings.openSetupWizard }}</MkButton>
+		</div>
+	</template>
 	<div class="_pageBody">
 		<SearchMarker path="/admin/settings" :label="i18n.ts.general" :keywords="['general', 'settings']" icon="ti ti-settings">
-			<div class="_gaps_m">
-				<SearchMarker :keywords="['information', 'meta']">
-					<MkFolder :defaultOpen="true">
-						<template #icon><SearchIcon><i class="ti ti-info-circle"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts.info }}</SearchLabel></template>
-						<template v-if="infoForm.modified.value" #footer>
-							<MkFormFooter :form="infoForm"/>
-						</template>
-
-						<div class="_gaps">
+			<SearchMarker v-if="tab === 'info'" :keywords="['information', 'meta']">
+				<section :class="$style.section">
+					<div class="_gaps">
+						<FormSplit :minWidth="280">
 							<SearchMarker :keywords="['name']">
 								<MkInput v-model="infoForm.state.name">
 									<template #label><SearchLabel>{{ i18n.ts.instanceName }}</SearchLabel><span v-if="infoForm.modifiedStates.name" class="_modified">{{ i18n.ts.modified }}</span></template>
@@ -29,28 +28,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<template #caption><SearchText>{{ i18n.ts._serverSettings.shortNameDescription }}</SearchText></template>
 								</MkInput>
 							</SearchMarker>
+						</FormSplit>
 
-							<SearchMarker :keywords="['description']">
-								<MkTextarea v-model="infoForm.state.description">
-									<template #label><SearchLabel>{{ i18n.ts.instanceDescription }}</SearchLabel><span v-if="infoForm.modifiedStates.description" class="_modified">{{ i18n.ts.modified }}</span></template>
-								</MkTextarea>
+						<SearchMarker :keywords="['description']">
+							<MkTextarea v-model="infoForm.state.description">
+								<template #label><SearchLabel>{{ i18n.ts.instanceDescription }}</SearchLabel><span v-if="infoForm.modifiedStates.description" class="_modified">{{ i18n.ts.modified }}</span></template>
+							</MkTextarea>
+						</SearchMarker>
+
+						<FormSplit :minWidth="280">
+							<SearchMarker :keywords="['maintainer', 'name']">
+								<MkInput v-model="infoForm.state.maintainerName">
+									<template #label><SearchLabel>{{ i18n.ts.maintainerName }}</SearchLabel><span v-if="infoForm.modifiedStates.maintainerName" class="_modified">{{ i18n.ts.modified }}</span></template>
+								</MkInput>
 							</SearchMarker>
 
-							<FormSplit :minWidth="300">
-								<SearchMarker :keywords="['maintainer', 'name']">
-									<MkInput v-model="infoForm.state.maintainerName">
-										<template #label><SearchLabel>{{ i18n.ts.maintainerName }}</SearchLabel><span v-if="infoForm.modifiedStates.maintainerName" class="_modified">{{ i18n.ts.modified }}</span></template>
-									</MkInput>
-								</SearchMarker>
+							<SearchMarker :keywords="['maintainer', 'email', 'contact']">
+								<MkInput v-model="infoForm.state.maintainerEmail" type="email">
+									<template #label><SearchLabel>{{ i18n.ts.maintainerEmail }}</SearchLabel><span v-if="infoForm.modifiedStates.maintainerEmail" class="_modified">{{ i18n.ts.modified }}</span></template>
+									<template #prefix><i class="ti ti-mail"></i></template>
+								</MkInput>
+							</SearchMarker>
+						</FormSplit>
 
-								<SearchMarker :keywords="['maintainer', 'email', 'contact']">
-									<MkInput v-model="infoForm.state.maintainerEmail" type="email">
-										<template #label><SearchLabel>{{ i18n.ts.maintainerEmail }}</SearchLabel><span v-if="infoForm.modifiedStates.maintainerEmail" class="_modified">{{ i18n.ts.modified }}</span></template>
-										<template #prefix><i class="ti ti-mail"></i></template>
-									</MkInput>
-								</SearchMarker>
-							</FormSplit>
-
+						<FormSplit :minWidth="280">
 							<SearchMarker :keywords="['tos', 'termsOfService']">
 								<MkInput v-model="infoForm.state.tosUrl" type="url">
 									<template #label><SearchLabel>{{ i18n.ts.tosUrl }}</SearchLabel><span v-if="infoForm.modifiedStates.tosUrl" class="_modified">{{ i18n.ts.modified }}</span></template>
@@ -64,7 +65,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<template #prefix><i class="ti ti-link"></i></template>
 								</MkInput>
 							</SearchMarker>
+						</FormSplit>
 
+						<FormSplit :minWidth="280">
 							<SearchMarker :keywords="['inquiry', 'contact', 'support', 'qq']">
 								<MkInput v-model="infoForm.state.inquiryUrl" type="text">
 									<template #label><SearchLabel>{{ i18n.ts._serverSettings.inquiryUrl }}</SearchLabel><span v-if="infoForm.modifiedStates.inquiryUrl" class="_modified">{{ i18n.ts.modified }}</span></template>
@@ -80,127 +83,81 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<template #prefix><i class="ti ti-link"></i></template>
 								</MkInput>
 							</SearchMarker>
+						</FormSplit>
 
-							<MkInfo v-if="!instance.providesTarball && !infoForm.state.repositoryUrl" warn>
-								{{ i18n.ts.repositoryUrlOrTarballRequired }}
-							</MkInfo>
+						<MkInfo v-if="!instance.providesTarball && !infoForm.state.repositoryUrl" warn>
+							{{ i18n.ts.repositoryUrlOrTarballRequired }}
+						</MkInfo>
 
-							<SearchMarker :keywords="['impressum', 'legalNotice']">
-								<MkInput v-model="infoForm.state.impressumUrl" type="url">
-									<template #label><SearchLabel>{{ i18n.ts.impressumUrl }}</SearchLabel><span v-if="infoForm.modifiedStates.impressumUrl" class="_modified">{{ i18n.ts.modified }}</span></template>
-									<template #caption><SearchText>{{ i18n.ts.impressumDescription }}</SearchText></template>
-									<template #prefix><i class="ti ti-link"></i></template>
+						<SearchMarker :keywords="['impressum', 'legalNotice']">
+							<MkInput v-model="infoForm.state.impressumUrl" type="url">
+								<template #label><SearchLabel>{{ i18n.ts.impressumUrl }}</SearchLabel><span v-if="infoForm.modifiedStates.impressumUrl" class="_modified">{{ i18n.ts.modified }}</span></template>
+								<template #caption><SearchText>{{ i18n.ts.impressumDescription }}</SearchText></template>
+								<template #prefix><i class="ti ti-link"></i></template>
+							</MkInput>
+						</SearchMarker>
+
+						<FormSplit :minWidth="280">
+							<SearchMarker :keywords="['app', 'download', 'client', 'banner']">
+								<MkInput v-model="infoForm.state.appDownloadUrl" type="url">
+									<template #label><SearchLabel>{{ i18n.ts._serverSettings.appDownloadUrl }}</SearchLabel><span v-if="infoForm.modifiedStates.appDownloadUrl" class="_modified">{{ i18n.ts.modified }}</span></template>
+									<template #caption><SearchText>{{ i18n.ts._serverSettings.appDownloadUrlDescription }}</SearchText></template>
+									<template #prefix><i class="ti ti-download"></i></template>
 								</MkInput>
 							</SearchMarker>
-						</div>
-					</MkFolder>
-				</SearchMarker>
 
-				<SearchMarker v-slot="slotProps" :keywords="['pinned', 'users']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #icon><SearchIcon><i class="ti ti-user-star"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts.pinnedUsers }}</SearchLabel></template>
-						<template v-if="pinnedUsersForm.modified.value" #footer>
-							<MkFormFooter :form="pinnedUsersForm"/>
-						</template>
+							<SearchMarker :keywords="['group', 'chat', 'room', 'community', 'banner']">
+								<MkInput v-model="infoForm.state.communityGroupChatRoomId" type="text">
+									<template #label><SearchLabel>{{ i18n.ts._serverSettings.communityGroupChatRoomId }}</SearchLabel><span v-if="infoForm.modifiedStates.communityGroupChatRoomId" class="_modified">{{ i18n.ts.modified }}</span></template>
+									<template #caption><SearchText>{{ i18n.ts._serverSettings.communityGroupChatRoomIdDescription }}</SearchText></template>
+									<template #prefix><i class="ti ti-messages"></i></template>
+								</MkInput>
+							</SearchMarker>
+						</FormSplit>
+					</div>
+					<div v-if="infoForm.modified.value" :class="$style.footer">
+						<MkFormFooter :form="infoForm"/>
+					</div>
+				</section>
+			</SearchMarker>
 
-						<MkTextarea v-model="pinnedUsersForm.state.pinnedUsers">
-							<template #label>{{ i18n.ts.pinnedUsers }}<span v-if="pinnedUsersForm.modifiedStates.pinnedUsers" class="_modified">{{ i18n.ts.modified }}</span></template>
-							<template #caption><SearchText>{{ i18n.ts.pinnedUsersDescription }}</SearchText></template>
-						</MkTextarea>
-					</MkFolder>
-				</SearchMarker>
+			<SearchMarker v-else-if="tab === 'pinnedUsers'" :keywords="['pinned', 'users']">
+				<section :class="$style.section">
+					<MkTextarea v-model="pinnedUsersForm.state.pinnedUsers">
+						<template #label>{{ i18n.ts.pinnedUsers }}<span v-if="pinnedUsersForm.modifiedStates.pinnedUsers" class="_modified">{{ i18n.ts.modified }}</span></template>
+						<template #caption><SearchText>{{ i18n.ts.pinnedUsersDescription }}</SearchText></template>
+					</MkTextarea>
+					<div v-if="pinnedUsersForm.modified.value" :class="$style.footer">
+						<MkFormFooter :form="pinnedUsersForm"/>
+					</div>
+				</section>
+			</SearchMarker>
 
-				<SearchMarker v-slot="slotProps" :keywords="['serviceWorker']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #icon><SearchIcon><i class="ti ti-world-cog"></i></SearchIcon></template>
-						<template #label><SearchLabel>ServiceWorker</SearchLabel></template>
-						<template v-if="serviceWorkerForm.modified.value" #footer>
-							<MkFormFooter :form="serviceWorkerForm"/>
-						</template>
+			<SearchMarker v-else-if="tab === 'urlPreview'" :keywords="['url', 'preview']">
+				<section :class="$style.section">
+					<div class="_gaps">
+						<SearchMarker>
+							<MkSwitch v-model="urlPreviewForm.state.urlPreviewEnabled">
+								<template #label><SearchLabel>{{ i18n.ts._urlPreviewSetting.enable }}</SearchLabel><span v-if="urlPreviewForm.modifiedStates.urlPreviewEnabled" class="_modified">{{ i18n.ts.modified }}</span></template>
+							</MkSwitch>
+						</SearchMarker>
 
-						<div class="_gaps">
-							<SearchMarker>
-								<MkSwitch v-model="serviceWorkerForm.state.enableServiceWorker">
-									<template #label><SearchLabel>{{ i18n.ts.enableServiceworker }}</SearchLabel><span v-if="serviceWorkerForm.modifiedStates.enableServiceWorker" class="_modified">{{ i18n.ts.modified }}</span></template>
-									<template #caption><SearchText>{{ i18n.ts.serviceworkerInfo }}</SearchText></template>
+						<template v-if="urlPreviewForm.state.urlPreviewEnabled">
+							<SearchMarker :keywords="['allow', 'redirect']">
+								<MkSwitch v-model="urlPreviewForm.state.urlPreviewAllowRedirect">
+									<template #label><SearchLabel>{{ i18n.ts._urlPreviewSetting.allowRedirect }}</SearchLabel><span v-if="urlPreviewForm.modifiedStates.urlPreviewAllowRedirect" class="_modified">{{ i18n.ts.modified }}</span></template>
+									<template #caption>{{ i18n.ts._urlPreviewSetting.allowRedirectDescription }}</template>
 								</MkSwitch>
 							</SearchMarker>
 
-							<template v-if="serviceWorkerForm.state.enableServiceWorker">
-								<SearchMarker>
-									<MkInput v-model="serviceWorkerForm.state.swPublicKey">
-										<template #label><SearchLabel>{{ i18n.ts.publicKey }}</SearchLabel><span v-if="serviceWorkerForm.modifiedStates.swPublicKey" class="_modified">{{ i18n.ts.modified }}</span></template>
-										<template #prefix><i class="ti ti-key"></i></template>
-									</MkInput>
-								</SearchMarker>
-
-								<SearchMarker>
-									<MkInput v-model="serviceWorkerForm.state.swPrivateKey">
-										<template #label><SearchLabel>{{ i18n.ts.privateKey }}</SearchLabel><span v-if="serviceWorkerForm.modifiedStates.swPrivateKey" class="_modified">{{ i18n.ts.modified }}</span></template>
-										<template #prefix><i class="ti ti-key"></i></template>
-									</MkInput>
-								</SearchMarker>
-							</template>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-
-				<SearchMarker v-slot="slotProps" :keywords="['ads']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #icon><SearchIcon><i class="ti ti-ad"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts._ad.adsSettings }}</SearchLabel></template>
-						<template v-if="adForm.modified.value" #footer>
-							<MkFormFooter :form="adForm"/>
-						</template>
-
-						<div class="_gaps">
-							<div class="_gaps_s">
-								<SearchMarker>
-									<MkInput v-model="adForm.state.notesPerOneAd" :min="0" type="number">
-										<template #label><SearchLabel>{{ i18n.ts._ad.notesPerOneAd }}</SearchLabel><span v-if="adForm.modifiedStates.notesPerOneAd" class="_modified">{{ i18n.ts.modified }}</span></template>
-										<template #caption>{{ i18n.ts._ad.setZeroToDisable }}</template>
-									</MkInput>
-								</SearchMarker>
-
-								<MkInfo v-if="adForm.state.notesPerOneAd > 0 && adForm.state.notesPerOneAd < 20" :warn="true">
-									{{ i18n.ts._ad.adsTooClose }}
-								</MkInfo>
-							</div>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-
-				<SearchMarker v-slot="slotProps" :keywords="['url', 'preview']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #icon><SearchIcon><i class="ti ti-world-search"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts._urlPreviewSetting.title }}</SearchLabel></template>
-						<template v-if="urlPreviewForm.modified.value" #footer>
-							<MkFormFooter :form="urlPreviewForm"/>
-						</template>
-
-						<div class="_gaps">
-							<SearchMarker>
-								<MkSwitch v-model="urlPreviewForm.state.urlPreviewEnabled">
-									<template #label><SearchLabel>{{ i18n.ts._urlPreviewSetting.enable }}</SearchLabel><span v-if="urlPreviewForm.modifiedStates.urlPreviewEnabled" class="_modified">{{ i18n.ts.modified }}</span></template>
+							<SearchMarker :keywords="['contentLength']">
+								<MkSwitch v-model="urlPreviewForm.state.urlPreviewRequireContentLength">
+									<template #label><SearchLabel>{{ i18n.ts._urlPreviewSetting.requireContentLength }}</SearchLabel><span v-if="urlPreviewForm.modifiedStates.urlPreviewRequireContentLength" class="_modified">{{ i18n.ts.modified }}</span></template>
+									<template #caption>{{ i18n.ts._urlPreviewSetting.requireContentLengthDescription }}</template>
 								</MkSwitch>
 							</SearchMarker>
 
-							<template v-if="urlPreviewForm.state.urlPreviewEnabled">
-								<SearchMarker :keywords="['allow', 'redirect']">
-									<MkSwitch v-model="urlPreviewForm.state.urlPreviewAllowRedirect">
-										<template #label><SearchLabel>{{ i18n.ts._urlPreviewSetting.allowRedirect }}</SearchLabel><span v-if="urlPreviewForm.modifiedStates.urlPreviewAllowRedirect" class="_modified">{{ i18n.ts.modified }}</span></template>
-										<template #caption>{{ i18n.ts._urlPreviewSetting.allowRedirectDescription }}</template>
-									</MkSwitch>
-								</SearchMarker>
-
-								<SearchMarker :keywords="['contentLength']">
-									<MkSwitch v-model="urlPreviewForm.state.urlPreviewRequireContentLength">
-										<template #label><SearchLabel>{{ i18n.ts._urlPreviewSetting.requireContentLength }}</SearchLabel><span v-if="urlPreviewForm.modifiedStates.urlPreviewRequireContentLength" class="_modified">{{ i18n.ts.modified }}</span></template>
-										<template #caption>{{ i18n.ts._urlPreviewSetting.requireContentLengthDescription }}</template>
-									</MkSwitch>
-								</SearchMarker>
-
+							<FormSplit :minWidth="280">
 								<SearchMarker :keywords="['contentLength']">
 									<MkInput v-model="urlPreviewForm.state.urlPreviewMaximumContentLength" type="number">
 										<template #label><SearchLabel>{{ i18n.ts._urlPreviewSetting.maximumContentLength }}</SearchLabel><span v-if="urlPreviewForm.modifiedStates.urlPreviewMaximumContentLength" class="_modified">{{ i18n.ts.modified }}</span></template>
@@ -214,178 +171,104 @@ SPDX-License-Identifier: AGPL-3.0-only
 										<template #caption>{{ i18n.ts._urlPreviewSetting.timeoutDescription }}</template>
 									</MkInput>
 								</SearchMarker>
+							</FormSplit>
 
-								<SearchMarker :keywords="['userAgent']">
-									<MkInput v-model="urlPreviewForm.state.urlPreviewUserAgent" type="text">
-										<template #label><SearchLabel>{{ i18n.ts._urlPreviewSetting.userAgent }}</SearchLabel><span v-if="urlPreviewForm.modifiedStates.urlPreviewUserAgent" class="_modified">{{ i18n.ts.modified }}</span></template>
-										<template #caption>{{ i18n.ts._urlPreviewSetting.userAgentDescription }}</template>
+							<SearchMarker :keywords="['userAgent']">
+								<MkInput v-model="urlPreviewForm.state.urlPreviewUserAgent" type="text">
+									<template #label><SearchLabel>{{ i18n.ts._urlPreviewSetting.userAgent }}</SearchLabel><span v-if="urlPreviewForm.modifiedStates.urlPreviewUserAgent" class="_modified">{{ i18n.ts.modified }}</span></template>
+									<template #caption>{{ i18n.ts._urlPreviewSetting.userAgentDescription }}</template>
+								</MkInput>
+							</SearchMarker>
+
+							<div>
+								<SearchMarker :keywords="['proxy']">
+									<MkInput v-model="urlPreviewForm.state.urlPreviewSummaryProxyUrl" type="text">
+										<template #label><SearchLabel>{{ i18n.ts._urlPreviewSetting.summaryProxy }}</SearchLabel><span v-if="urlPreviewForm.modifiedStates.urlPreviewSummaryProxyUrl" class="_modified">{{ i18n.ts.modified }}</span></template>
+										<template #caption>[{{ i18n.ts.notUsePleaseLeaveBlank }}] {{ i18n.ts._urlPreviewSetting.summaryProxyDescription }}</template>
 									</MkInput>
 								</SearchMarker>
 
-								<div>
-									<SearchMarker :keywords="['proxy']">
-										<MkInput v-model="urlPreviewForm.state.urlPreviewSummaryProxyUrl" type="text">
-											<template #label><SearchLabel>{{ i18n.ts._urlPreviewSetting.summaryProxy }}</SearchLabel><span v-if="urlPreviewForm.modifiedStates.urlPreviewSummaryProxyUrl" class="_modified">{{ i18n.ts.modified }}</span></template>
-											<template #caption>[{{ i18n.ts.notUsePleaseLeaveBlank }}] {{ i18n.ts._urlPreviewSetting.summaryProxyDescription }}</template>
-										</MkInput>
-									</SearchMarker>
-
-									<div :class="$style.subCaption">
-										{{ i18n.ts._urlPreviewSetting.summaryProxyDescription2 }}
-										<ul style="padding-left: 20px; margin: 4px 0">
-											<li>{{ i18n.ts._urlPreviewSetting.timeout }} / key:timeout</li>
-											<li>{{ i18n.ts._urlPreviewSetting.maximumContentLength }} / key:contentLengthLimit</li>
-											<li>{{ i18n.ts._urlPreviewSetting.requireContentLength }} / key:contentLengthRequired</li>
-											<li>{{ i18n.ts._urlPreviewSetting.userAgent }} / key:userAgent</li>
-										</ul>
-									</div>
+								<div :class="$style.subCaption">
+									{{ i18n.ts._urlPreviewSetting.summaryProxyDescription2 }}
+									<ul style="padding-left: 20px; margin: 4px 0">
+										<li>{{ i18n.ts._urlPreviewSetting.timeout }} / key:timeout</li>
+										<li>{{ i18n.ts._urlPreviewSetting.maximumContentLength }} / key:contentLengthLimit</li>
+										<li>{{ i18n.ts._urlPreviewSetting.requireContentLength }} / key:contentLengthRequired</li>
+										<li>{{ i18n.ts._urlPreviewSetting.userAgent }} / key:userAgent</li>
+									</ul>
 								</div>
+							</div>
 
-								<SearchMarker :keywords="['deny', 'list']">
-									<MkTextarea v-model="urlPreviewForm.state.urlPreviewSensitiveList" tall>
-										<template #label><SearchLabel>{{ i18n.ts.urlPreviewSensitiveList }}</SearchLabel><span v-if="urlPreviewForm.modifiedStates.urlPreviewSensitiveList" class="_modified">{{ i18n.ts.modified }}</span></template>
-										<template #caption>{{ i18n.ts.urlPreviewSensitiveListDescription }}</template>
-									</MkTextarea>
-								</SearchMarker>
-							</template>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-
-				<SearchMarker v-slot="slotProps" :keywords="['federation']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #icon><SearchIcon><i class="ti ti-planet"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts.federation }}</SearchLabel></template>
-						<template v-if="federationForm.savedState.federation === 'all'" #suffix>{{ i18n.ts.all }}</template>
-						<template v-else-if="federationForm.savedState.federation === 'specified'" #suffix>{{ i18n.ts.specifyHost }}</template>
-						<template v-else-if="federationForm.savedState.federation === 'none'" #suffix>{{ i18n.ts.none }}</template>
-						<template v-if="federationForm.modified.value" #footer>
-							<MkFormFooter :form="federationForm"/>
+							<SearchMarker :keywords="['deny', 'list']">
+								<MkTextarea v-model="urlPreviewForm.state.urlPreviewSensitiveList" tall>
+									<template #label><SearchLabel>{{ i18n.ts.urlPreviewSensitiveList }}</SearchLabel><span v-if="urlPreviewForm.modifiedStates.urlPreviewSensitiveList" class="_modified">{{ i18n.ts.modified }}</span></template>
+									<template #caption>{{ i18n.ts.urlPreviewSensitiveListDescription }}</template>
+								</MkTextarea>
+							</SearchMarker>
 						</template>
+					</div>
+					<div v-if="urlPreviewForm.modified.value" :class="$style.footer">
+						<MkFormFooter :form="urlPreviewForm"/>
+					</div>
+				</section>
+			</SearchMarker>
 
-						<div class="_gaps">
+			<SearchMarker v-else-if="tab === 'serviceWorker'" :keywords="['serviceWorker']">
+				<section :class="$style.section">
+					<div class="_gaps">
+						<SearchMarker>
+							<MkSwitch v-model="serviceWorkerForm.state.enableServiceWorker">
+								<template #label><SearchLabel>{{ i18n.ts.enableServiceworker }}</SearchLabel><span v-if="serviceWorkerForm.modifiedStates.enableServiceWorker" class="_modified">{{ i18n.ts.modified }}</span></template>
+								<template #caption><SearchText>{{ i18n.ts.serviceworkerInfo }}</SearchText></template>
+							</MkSwitch>
+						</SearchMarker>
+
+						<template v-if="serviceWorkerForm.state.enableServiceWorker">
 							<SearchMarker>
-								<MkRadios
-									v-model="federationForm.state.federation"
-									:options="[
-										{ value: 'all', label: i18n.ts.all },
-										{ value: 'specified', label: i18n.ts.specifyHost },
-										{ value: 'none', label: i18n.ts.none },
-									]"
-								>
-									<template #label><SearchLabel>{{ i18n.ts.behavior }}</SearchLabel><span v-if="federationForm.modifiedStates.federation" class="_modified">{{ i18n.ts.modified }}</span></template>
-								</MkRadios>
+								<MkInput v-model="serviceWorkerForm.state.swPublicKey">
+									<template #label><SearchLabel>{{ i18n.ts.publicKey }}</SearchLabel><span v-if="serviceWorkerForm.modifiedStates.swPublicKey" class="_modified">{{ i18n.ts.modified }}</span></template>
+									<template #prefix><i class="ti ti-key"></i></template>
+								</MkInput>
 							</SearchMarker>
 
-							<SearchMarker :keywords="['hosts']">
-								<MkTextarea v-if="federationForm.state.federation === 'specified'" v-model="federationForm.state.federationHosts">
-									<template #label><SearchLabel>{{ i18n.ts.federationAllowedHosts }}</SearchLabel><span v-if="federationForm.modifiedStates.federationHosts" class="_modified">{{ i18n.ts.modified }}</span></template>
-									<template #caption>{{ i18n.ts.federationAllowedHostsDescription }}</template>
-								</MkTextarea>
+							<SearchMarker>
+								<MkInput v-model="serviceWorkerForm.state.swPrivateKey">
+									<template #label><SearchLabel>{{ i18n.ts.privateKey }}</SearchLabel><span v-if="serviceWorkerForm.modifiedStates.swPrivateKey" class="_modified">{{ i18n.ts.modified }}</span></template>
+									<template #prefix><i class="ti ti-key"></i></template>
+								</MkInput>
 							</SearchMarker>
-
-							<SearchMarker :keywords="['suspended', 'software']">
-								<MkFolder>
-									<template #icon><i class="ti ti-list"></i></template>
-									<template #label><SearchLabel>{{ i18n.ts._serverSettings.deliverSuspendedSoftware }}</SearchLabel></template>
-									<template #footer>
-										<div class="_buttons">
-											<MkButton @click="federationForm.state.deliverSuspendedSoftware.push({software: '', versionRange: ''})"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
-										</div>
-									</template>
-
-									<div :class="$style.metadataRoot" class="_gaps_s">
-										<MkInfo>{{ i18n.ts._serverSettings.deliverSuspendedSoftwareDescription }}</MkInfo>
-										<div v-for="(element, index) in federationForm.state.deliverSuspendedSoftware" :key="index" v-panel :class="$style.fieldDragItem">
-											<button class="_button" :class="$style.dragItemRemove" @click="federationForm.state.deliverSuspendedSoftware.splice(index, 1)"><i class="ti ti-x"></i></button>
-											<div :class="$style.dragItemForm">
-												<FormSplit :minWidth="200">
-													<MkInput v-model="element.software" small :placeholder="i18n.ts.softwareName">
-													</MkInput>
-													<MkInput v-model="element.versionRange" small :placeholder="i18n.ts.version">
-													</MkInput>
-												</FormSplit>
-											</div>
-										</div>
-									</div>
-								</MkFolder>
-							</SearchMarker>
-
-							<SearchMarker :keywords="['sign', 'get']">
-								<MkSwitch v-model="federationForm.state.signToActivityPubGet">
-									<template #label><SearchLabel>{{ i18n.ts._serverSettings.signToActivityPubGet }}</SearchLabel><span v-if="federationForm.modifiedStates.signToActivityPubGet" class="_modified">{{ i18n.ts.modified }}</span></template>
-									<template #caption><SearchText>{{ i18n.ts._serverSettings.signToActivityPubGet_description }}</SearchText></template>
-								</MkSwitch>
-							</SearchMarker>
-
-							<SearchMarker :keywords="['proxy', 'remote', 'files']">
-								<MkSwitch v-model="federationForm.state.proxyRemoteFiles">
-									<template #label><SearchLabel>{{ i18n.ts._serverSettings.proxyRemoteFiles }}</SearchLabel><span v-if="federationForm.modifiedStates.proxyRemoteFiles" class="_modified">{{ i18n.ts.modified }}</span></template>
-									<template #caption><SearchText>{{ i18n.ts._serverSettings.proxyRemoteFiles_description }}</SearchText></template>
-								</MkSwitch>
-							</SearchMarker>
-
-							<SearchMarker :keywords="['allow', 'external', 'redirect']">
-								<MkSwitch v-model="federationForm.state.allowExternalApRedirect">
-									<template #label><SearchLabel>{{ i18n.ts._serverSettings.allowExternalApRedirect }}</SearchLabel><span v-if="federationForm.modifiedStates.allowExternalApRedirect" class="_modified">{{ i18n.ts.modified }}</span></template>
-									<template #caption>
-										<div><SearchText>{{ i18n.ts._serverSettings.allowExternalApRedirect_description }}</SearchText></div>
-										<div>{{ i18n.ts.needToRestartServerToApply }}</div>
-									</template>
-								</MkSwitch>
-							</SearchMarker>
-
-							<SearchMarker :keywords="['cache', 'remote', 'files']">
-								<MkSwitch v-model="federationForm.state.cacheRemoteFiles">
-									<template #label><SearchLabel>{{ i18n.ts.cacheRemoteFiles }}</SearchLabel><span v-if="federationForm.modifiedStates.cacheRemoteFiles" class="_modified">{{ i18n.ts.modified }}</span></template>
-									<template #caption><SearchText>{{ i18n.ts.cacheRemoteFilesDescription }}</SearchText>{{ i18n.ts.youCanCleanRemoteFilesCache }}</template>
-								</MkSwitch>
-							</SearchMarker>
-
-							<template v-if="federationForm.state.cacheRemoteFiles">
-								<SearchMarker :keywords="['cache', 'remote', 'sensitive', 'files']">
-									<MkSwitch v-model="federationForm.state.cacheRemoteSensitiveFiles">
-										<template #label><SearchLabel>{{ i18n.ts.cacheRemoteSensitiveFiles }}</SearchLabel><span v-if="federationForm.modifiedStates.cacheRemoteSensitiveFiles" class="_modified">{{ i18n.ts.modified }}</span></template>
-										<template #caption><SearchText>{{ i18n.ts.cacheRemoteSensitiveFilesDescription }}</SearchText></template>
-									</MkSwitch>
-								</SearchMarker>
-							</template>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-
-				<SearchMarker v-slot="slotProps" :keywords="['proxy', 'account']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #icon><SearchIcon><i class="ti ti-ghost"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts.proxyAccount }}</SearchLabel></template>
-						<template v-if="proxyAccountForm.modified.value" #footer>
-							<MkFormFooter :form="proxyAccountForm" :canSaving="proxyDescriptionValid"/>
 						</template>
+					</div>
+					<div v-if="serviceWorkerForm.modified.value" :class="$style.footer">
+						<MkFormFooter :form="serviceWorkerForm"/>
+					</div>
+				</section>
+			</SearchMarker>
 
-						<div class="_gaps">
-							<MkInfo>{{ i18n.ts.proxyAccountDescription }}</MkInfo>
+			<SearchMarker v-else :keywords="['proxy', 'account']">
+				<section :class="$style.section">
+					<div class="_gaps">
+						<MkInfo>{{ i18n.ts.proxyAccountDescription }}</MkInfo>
 
-							<SearchMarker :keywords="['description']">
-					<MkTextarea v-model="proxyAccountForm.state.description" :counterMaxLength="CONTENT_LIMITS.profileDescription" tall mfmAutocomplete :mfmPreview="true">
-									<template #label><SearchLabel>{{ i18n.ts._profile.description }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._profile.youCanIncludeHashtags }}</template>
-								</MkTextarea>
-							</SearchMarker>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-
-				<MkButton primary @click="openSetupWizard">
-					{{ i18n.ts._serverSettings.openSetupWizard }}
-				</MkButton>
-			</div>
+						<SearchMarker :keywords="['description']">
+							<MkTextarea v-model="proxyAccountForm.state.description" :counterMaxLength="CONTENT_LIMITS.profileDescription" tall mfmAutocomplete :mfmPreview="true">
+								<template #label><SearchLabel>{{ i18n.ts._profile.description }}</SearchLabel></template>
+								<template #caption>{{ i18n.ts._profile.youCanIncludeHashtags }}</template>
+							</MkTextarea>
+						</SearchMarker>
+					</div>
+					<div v-if="proxyAccountForm.modified.value" :class="$style.footer">
+						<MkFormFooter :form="proxyAccountForm" :canSaving="proxyDescriptionValid"/>
+					</div>
+				</section>
+			</SearchMarker>
 		</SearchMarker>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { CONTENT_LIMITS } from 'misskey-js';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -398,10 +281,17 @@ import { fetchInstance, instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkButton from '@/components/MkButton.vue';
-import MkFolder from '@/components/MkFolder.vue';
 import { useForm } from '@/composables/use-form.js';
 import MkFormFooter from '@/components/MkFormFooter.vue';
-import MkRadios from '@/components/MkRadios.vue';
+
+const tab = ref<'info' | 'pinnedUsers' | 'urlPreview' | 'serviceWorker' | 'proxyAccount'>('info');
+const tabs = [
+	{ key: 'info', title: i18n.ts.info },
+	{ key: 'pinnedUsers', title: i18n.ts.pinnedUsers },
+	{ key: 'urlPreview', title: i18n.ts._urlPreviewSetting.title },
+	{ key: 'serviceWorker', title: 'ServiceWorker' },
+	{ key: 'proxyAccount', title: i18n.ts.proxyAccount },
+];
 
 const meta = await misskeyApi('admin/meta');
 
@@ -418,6 +308,8 @@ const infoForm = useForm({
 	inquiryUrl: meta.inquiryUrl ?? '',
 	repositoryUrl: meta.repositoryUrl ?? '',
 	impressumUrl: meta.impressumUrl ?? '',
+	appDownloadUrl: meta.appDownloadUrl ?? '',
+	communityGroupChatRoomId: meta.communityGroupChatRoomId ?? '',
 }, async (state) => {
 	await os.apiWithDialog('admin/update-meta', {
 		name: state.name,
@@ -430,6 +322,8 @@ const infoForm = useForm({
 		inquiryUrl: state.inquiryUrl,
 		repositoryUrl: state.repositoryUrl,
 		impressumUrl: state.impressumUrl,
+		appDownloadUrl: state.appDownloadUrl.trim() === '' ? null : state.appDownloadUrl.trim(),
+		communityGroupChatRoomId: state.communityGroupChatRoomId.trim() === '' ? null : state.communityGroupChatRoomId.trim(),
 	});
 	fetchInstance(true);
 });
@@ -456,15 +350,6 @@ const serviceWorkerForm = useForm({
 	fetchInstance(true);
 });
 
-const adForm = useForm({
-	notesPerOneAd: meta.notesPerOneAd,
-}, async (state) => {
-	await os.apiWithDialog('admin/update-meta', {
-		notesPerOneAd: state.notesPerOneAd,
-	});
-	fetchInstance(true);
-});
-
 const urlPreviewForm = useForm({
 	urlPreviewEnabled: meta.urlPreviewEnabled,
 	urlPreviewAllowRedirect: meta.urlPreviewAllowRedirect,
@@ -484,29 +369,6 @@ const urlPreviewForm = useForm({
 		urlPreviewUserAgent: state.urlPreviewUserAgent,
 		urlPreviewSummaryProxyUrl: state.urlPreviewSummaryProxyUrl,
 		urlPreviewSensitiveList: state.urlPreviewSensitiveList.split('\n'),
-	});
-	fetchInstance(true);
-});
-
-const federationForm = useForm({
-	federation: meta.federation,
-	federationHosts: meta.federationHosts.join('\n'),
-	deliverSuspendedSoftware: meta.deliverSuspendedSoftware,
-	signToActivityPubGet: meta.signToActivityPubGet,
-	proxyRemoteFiles: meta.proxyRemoteFiles,
-	allowExternalApRedirect: meta.allowExternalApRedirect,
-	cacheRemoteFiles: meta.cacheRemoteFiles,
-	cacheRemoteSensitiveFiles: meta.cacheRemoteSensitiveFiles,
-}, async (state) => {
-	await os.apiWithDialog('admin/update-meta', {
-		federation: state.federation,
-		federationHosts: state.federationHosts.split('\n'),
-		deliverSuspendedSoftware: state.deliverSuspendedSoftware,
-		signToActivityPubGet: state.signToActivityPubGet,
-		proxyRemoteFiles: state.proxyRemoteFiles,
-		allowExternalApRedirect: state.allowExternalApRedirect,
-		cacheRemoteFiles: state.cacheRemoteFiles,
-		cacheRemoteSensitiveFiles: state.cacheRemoteSensitiveFiles,
 	});
 	fetchInstance(true);
 });
@@ -547,58 +409,18 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.section {
+	max-width: 840px;
+}
+
+.footer {
+	margin-top: 16px;
+	padding-top: 12px;
+	border-top: var(--MI-divider);
+}
+
 .subCaption {
 	font-size: 0.85em;
 	color: var(--MI_THEME-fgTransparentWeak);
-}
-
-.metadataRoot {
-	container-type: inline-size;
-}
-
-.fieldDragItem {
-	display: flex;
-	padding: 10px;
-	align-items: flex-end;
-	border-radius: 6px;
-
-	// (drag button) 32px + (drag button margin) 8px + (input width) 200px * 2 + (input gap) 12px = 452px
-	@container (max-width: 452px) {
-		align-items: center;
-	}
-}
-
-.dragItemHandle {
-	cursor: grab;
-	width: 32px;
-	height: 32px;
-	margin: 0 8px 0 0;
-	color: var(--MI_THEME-fgTransparentWeak);
-	flex-shrink: 0;
-
-	&:active {
-		cursor: grabbing;
-	}
-}
-
-.dragItemRemove {
-	@extend .dragItemHandle;
-
-	color: var(--MI_THEME-error);
-	opacity: 1;
-	cursor: pointer;
-
-	&:hover, &:focus {
-		opacity: .7;
-	}
-
-	&:active {
-		cursor: pointer;
-	}
-}
-
-.dragItemForm {
-	flex-grow: 1;
-	min-width: 0;
 }
 </style>

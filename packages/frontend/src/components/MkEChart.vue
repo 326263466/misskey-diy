@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, useTemplateRef, watch } from 'vue';
-import { buildChartTheme, chartColors, echarts } from '@/utility/echarts.js';
+import { buildChartTheme, echarts, useChartColors } from '@/utility/echarts.js';
 import type { ECElementEvent, EChartsCoreOption } from '@/utility/echarts.js';
 import { prefer } from '@/preferences.js';
 
@@ -25,6 +25,7 @@ const emit = defineEmits<{
 }>();
 
 const rootEl = useTemplateRef('rootEl');
+const chartColors = useChartColors();
 let chart: echarts.ECharts | null = null;
 let observer: ResizeObserver | null = null;
 

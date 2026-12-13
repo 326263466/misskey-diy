@@ -4,7 +4,6 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
@@ -13,7 +12,7 @@ import { IsNull } from 'typeorm';
 import fastifyStatic from '@fastify/static';
 import { vary } from 'vary';
 import { locales } from 'i18n';
-import { formatPageTitle, getPageTitle, getPageTitleAudience, requiresSiteLogin } from 'i18n/const';
+import { getPageTitle, getPageTitleAudience, requiresSiteLogin } from 'i18n/const';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import * as Acct from '@/misc/acct.js';
@@ -51,10 +50,8 @@ import { UrlPreviewService } from './UrlPreviewService.js';
 import { ClientLoggerService } from './ClientLoggerService.js';
 import { HtmlTemplateService } from './HtmlTemplateService.js';
 import { DEFAULT_FAVICON_URL, getManifestIcons } from './branding.js';
-import { getDocumentTheme } from './document-theme.js';
 
 import { BasePage } from './views/base.js';
-import { StatusPage } from './views/status.js';
 import { htmlToPlainText } from '@/misc/html-to-plain-text.js';
 import { UserPage } from './views/user.js';
 import { NotePage } from './views/note.js';
@@ -166,7 +163,7 @@ export class ClientServerService {
 			'background_color': '#313a42',
 			// 空文字列の場合右辺を使いたいため
 			// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-			'theme_color': this.meta.themeColor || '#86b300',
+			'theme_color': this.meta.themeColor || '#1e80ff',
 			'icons': getManifestIcons(this.meta),
 			'share_target': {
 				'action': '/share/',
@@ -413,21 +410,15 @@ export class ClientServerService {
 
 		//#endregion
 
-		const documentTheme = getDocumentTheme(this.config.rootDir);
-		const statusStyles = documentTheme.styles + readFileSync(resolve(this.staticAssets, 'misc/not-found.css'), 'utf8');
-		const defaultNotFoundImage = `data:image/png;base64,${readFileSync(resolve(this.clientAssets, '404-trail-map.png'), 'base64')}`;
-		const renderStatus = (reply: FastifyReply, status: number, error?: { code: string; id: string }) => {
+		const renderNotFound = async (reply: FastifyReply, status = 404) => {
 			reply.code(status);
 			reply.header('Cache-Control', 'private, no-store');
-			const props = {
-				status,
-				lang: HtmlTemplateService.getPageLanguage(reply),
-				icon: this.meta.iconUrl,
-				styles: statusStyles,
-				themeScript: documentTheme.script,
-				image: status === 404 ? this.meta.notFoundImageUrl || defaultNotFoundImage : this.meta.serverErrorImageUrl,
-			};
-			return HtmlTemplateService.replyHtml(reply, error ? ErrorPage({ ...props, ...error }) : StatusPage(props));
+			const common = await this.htmlTemplateService.getCommonData(reply);
+			return await HtmlTemplateService.replyHtml(reply, BasePage({
+				...common,
+				notFound: true,
+				noindex: true,
+			}));
 		};
 		const renderBase = async (reply: FastifyReply, data: Partial<Parameters<typeof BasePage>[0]> = {}) => {
 			const lang = HtmlTemplateService.getPageLanguage(reply);
@@ -441,24 +432,21 @@ export class ClientServerService {
 					...common,
 					title: locale._authPage.welcomeTitle,
 					memberTitle: {
-						title: memberPageTitle == null ? '404' : formatPageTitle(memberPageTitle, common.instanceName),
-						pageTitle: memberPageTitle ?? '404',
+						title: memberPageTitle ?? locale.notFound,
+						deniedTitle: locale.notFound,
 						audience: getPageTitleAudience(path),
 					},
 					noindex: true,
 				}));
 			}
 			const title = getPageTitle(path, locale, this.meta.articleCategories);
-			if (title == null) {
-				reply.header('X-Misskey-Error-Page', 'unknown-route');
-				return await renderStatus(reply, 404);
-			}
+			if (title == null) return await renderNotFound(reply);
 
 			reply.header('Cache-Control', this.meta.loginRequired ? 'private, no-store' : 'public, no-cache');
 			const audience = getPageTitleAudience(path);
 			const guestWelcome = ['/', '/reset-password'].includes(path) && (this.meta.loginRequired || this.meta.rootUserId == null);
 			const memberTitle = path === '/reset-password' ? locale.home : title;
-			const guestTitle = guestWelcome ? locale._authPage.welcomeTitle : audience ? undefined : path === '/reset-password' ? locale.home : title;
+			const guestTitle = guestWelcome ? locale._authPage.welcomeTitle : audience ? undefined : memberTitle;
 			const common = await this.htmlTemplateService.getCommonData(reply);
 			return await HtmlTemplateService.replyHtml(reply, BasePage({
 				...common,
@@ -466,15 +454,13 @@ export class ClientServerService {
 				title: guestTitle,
 				notFound: guestTitle == null,
 				memberTitle: guestTitle !== memberTitle || audience ? {
-					title: formatPageTitle(memberTitle, common.instanceName),
-					pageTitle: memberTitle,
+					title: memberTitle,
 					audience,
 				} : undefined,
 				desc: this.meta.description == null ? undefined : htmlToPlainText(this.meta.description),
 				...data,
 			}));
 		};
-		const renderNotFound = (reply: FastifyReply) => renderStatus(reply, 404);
 
 		const htmlRoute = { config: { siteAccess: 'html' as const } };
 		const contentRoute = { config: { siteAccess: 'content' as const } };
@@ -641,7 +627,7 @@ export class ClientServerService {
 				!note.user!.requireSigninToViewContents
 			) {
 				const _note = await this.noteEntityService.pack(note);
-				if (_note.isHidden) return await renderBase(reply, { noindex: true });
+				if (_note.isHidden) return await renderBase(reply, { title: locales[HtmlTemplateService.getPageLanguage(reply)].noteDetails, noindex: true });
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: note.userId });
 				reply.header('Cache-Control', 'public, no-cache');
 				if (profile.preventAiLearning) {
@@ -657,7 +643,7 @@ export class ClientServerService {
 					}),
 				}));
 			} else {
-				return await renderBase(reply);
+				return await renderBase(reply, { title: locales[HtmlTemplateService.getPageLanguage(reply)].noteDetails });
 			}
 		});
 
@@ -715,7 +701,7 @@ export class ClientServerService {
 			});
 
 			if (page?.user == null || !isArticle(page)) return await renderNotFound(reply);
-			if (page.visibility !== 'public' || page.user.requireSigninToViewContents) return await renderBase(reply, { noindex: true });
+			if (page.visibility !== 'public' || page.user.requireSigninToViewContents) return await renderBase(reply, { title: locales[HtmlTemplateService.getPageLanguage(reply)]._article.article, noindex: true });
 
 			const _page = await this.pageEntityService.pack(page);
 			const profile = await this.userProfilesRepository.findOneByOrFail({ userId: page.userId });
@@ -890,7 +876,7 @@ export class ClientServerService {
 
 			reply.header('Cache-Control', 'public, max-age=3600');
 			return await HtmlTemplateService.replyHtml(reply, BaseEmbed({
-				title: _user.name ? `${_user.name} (@${_user.username})` : `@${_user.username}`,
+				title: _user.host != null ? undefined : _user.name ? `${_user.name} (@${_user.username})` : `@${_user.username}`,
 				...(await this.htmlTemplateService.getCommonData(reply)),
 				embedCtxJson: htmlSafeJsonStringify({
 					user: _user,
@@ -921,7 +907,7 @@ export class ClientServerService {
 			const common = await this.htmlTemplateService.getCommonData(reply);
 			return await HtmlTemplateService.replyHtml(reply, BaseEmbed({
 				...common,
-				title: locales[common.lang].noteDetails,
+				title: _note.url != null || _note.uri != null ? undefined : locales[common.lang].noteDetails,
 				embedCtxJson: htmlSafeJsonStringify({
 					note: _note,
 				}),
@@ -958,7 +944,7 @@ export class ClientServerService {
 			const common = await this.htmlTemplateService.getCommonData(reply);
 			return await HtmlTemplateService.replyHtml(reply, BaseEmbed({
 				...common,
-				title: locales[common.lang].embed,
+				title: /^\/embed\/tags\/[^/?#]+/.test(request.url) ? locales[common.lang].embed : undefined,
 			}));
 		});
 
@@ -1038,7 +1024,7 @@ export class ClientServerService {
 			const status = [error.statusCode, reply.statusCode].find(code => code != null && Number.isInteger(code) && code >= 400 && code < 600) ?? 500;
 			const retryAfter = Object.entries(error.headers ?? {}).find(([key]) => key.toLowerCase() === 'retry-after')?.[1];
 			if (typeof retryAfter === 'number' || typeof retryAfter === 'string') reply.header('Retry-After', retryAfter);
-			if (status < 500) return await renderStatus(reply, status);
+			if (status < 500) return await renderNotFound(reply, status);
 
 			const errId = randomUUID();
 			this.clientLoggerService.logger.error(`Internal error occurred in ${request.routeOptions.url}: ${error.message}`, {
@@ -1047,9 +1033,15 @@ export class ClientServerService {
 				stack: error.stack,
 				id: errId,
 			});
+			reply.code(status);
+			reply.header('Cache-Control', 'private, no-store');
 			reply.header('X-Request-Id', errId);
-			reply.header('X-Misskey-Error-Page', '1');
-			return await renderStatus(reply, status, { code: error.code ?? String(status), id: errId });
+			return await HtmlTemplateService.replyHtml(reply, ErrorPage({
+				instanceName: this.meta.name ?? this.config.host,
+				title: locales[HtmlTemplateService.getPageLanguage(reply)].internalServerError,
+				code: error.code ?? String(status),
+				id: errId,
+			}));
 		});
 
 		done();

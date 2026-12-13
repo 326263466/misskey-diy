@@ -7,17 +7,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 <header ref="headerRoot" :class="$style.root">
 	<div ref="headerInner" :class="$style.inner">
 		<button class="_button" :class="$style.logo" :aria-label="instance.name ?? i18n.ts.instance" @click="goHome" @contextmenu.prevent.stop>
-			<img :src="instanceIconUrl" width="40" height="40" alt="" loading="eager" fetchpriority="high" data-image-fade="off" :class="$style.logoIcon"/>
+			<img :src="instanceIconUrl" width="30" height="30" alt="" loading="eager" fetchpriority="high" data-image-fade="off" :class="$style.logoIcon"/>
 			<span :class="$style.logoText">{{ instance.name ?? i18n.ts.instance }}</span>
 		</button>
 
 		<nav :class="$style.nav" :aria-label="i18n.ts.navbar">
 			<div :class="$style.navLinks">
 				<MkA :class="$style.navItem" :activeClass="$style.navItemActive" to="/" exact>
-					<span>{{ i18n.ts.home }}</span>
+					<span :class="$style.navLabel">{{ i18n.ts.home }}</span>
 				</MkA>
 				<MkA :class="$style.navItem" :activeClass="$style.navItemActive" to="/timeline">
-					<span>{{ i18n.ts.timeline }}</span>
+					<span :class="$style.navLabel">{{ i18n.ts.timeline }}</span>
 				</MkA>
 				<template v-for="item in navItems" :key="item">
 					<MkA
@@ -26,27 +26,26 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:activeClass="$style.navItemActive"
 						:to="navbarItemDef[item].to"
 					>
-						<span>{{ navbarItemDef[item].title }}</span>
+						<span :class="$style.navLabel">{{ navbarItemDef[item].title }}</span>
 						<span v-if="navbarItemDef[item].indicated" :class="$style.navItemIndicator" class="_blinkingIndicator"><i class="_indicatorCircle"></i></span>
 					</MkA>
 				</template>
 			</div>
-			<button type="button" class="_button" :class="$style.navItem" :aria-label="i18n.ts.more" aria-haspopup="dialog" :aria-expanded="moreMenuShowing" @click="more">
-				<span>{{ i18n.ts.more }}</span>
+			<button type="button" class="_button" :class="[$style.navItem, { [$style.navItemActive]: moreActive }]" :aria-label="i18n.ts.more" aria-haspopup="dialog" :aria-expanded="moreMenuShowing" @click="more">
+				<span :class="$style.navLabel">{{ i18n.ts.more }}</span>
 				<i class="ti ti-chevron-down" :class="$style.navCaret" aria-hidden="true"></i>
 				<span v-if="otherNavItemIndicated" :class="$style.navItemIndicator" class="_blinkingIndicator"><i class="_indicatorCircle"></i></span>
 			</button>
 		</nav>
 
 		<div :class="$style.right">
-			<div ref="searchRoot" :class="[$style.searchRoot, { [$style.searchAnimated]: prefer.s.animation }]" @focusout="onSearchFocusOut" @keydown="onSearchKeydown">
+			<div ref="searchRoot" :class="$style.searchRoot" @focusout="onSearchFocusOut" @keydown="onSearchKeydown">
 				<button ref="compactSearchButton" v-tooltip="i18n.ts.search" type="button" class="_button _iconButton" :class="$style.compactSearch" :aria-label="i18n.ts.search" :aria-controls="searchId" :aria-expanded="searchExpanded" @click="toggleSearch">
 					<i :class="navigationIcons.search" aria-hidden="true"></i>
 				</button>
 				<form :id="searchId" :class="[$style.search, { [$style.searchExpanded]: searchExpanded }]" role="search" @submit.prevent="search">
-					<button ref="searchTypeButton" type="button" class="_button" :class="$style.searchType" :aria-label="`${i18n.ts.search}: ${searchTypeLabel}`" aria-haspopup="menu" :aria-expanded="searchTypeMenuShowing" @click="openSearchTypeMenu">
-						<span>{{ searchTypeLabel }}</span>
-						<i class="ti ti-chevron-down" aria-hidden="true"></i>
+					<button v-tooltip="i18n.ts.search" type="submit" class="_button _iconButton" :class="$style.searchIcon" :aria-label="i18n.ts.search" :disabled="searchQuery.trim() === ''" @mousedown.prevent>
+						<i :class="navigationIcons.search" aria-hidden="true"></i>
 					</button>
 					<input
 						ref="searchInput"
@@ -59,8 +58,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						aria-keyshortcuts="Control+k Meta+k"
 						@keydown.enter="onSearchEnter"
 					>
-					<button v-tooltip="i18n.ts.search" type="submit" class="_button _iconButton" :class="$style.searchIcon" :aria-label="i18n.ts.search" :disabled="searchQuery.trim() === ''" @mousedown.prevent>
-						<i :class="navigationIcons.search" aria-hidden="true"></i>
+					<button ref="searchTypeButton" type="button" class="_button" :class="$style.searchType" :aria-label="`${i18n.ts.search}: ${searchTypeLabel}`" aria-haspopup="menu" :aria-expanded="searchTypeMenuShowing" @click="openSearchTypeMenu">
+						<span>{{ searchTypeLabel }}</span>
+						<i class="ti ti-chevron-down" aria-hidden="true"></i>
 					</button>
 				</form>
 			</div>
@@ -87,7 +87,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</button>
 
 			<button v-if="$i != null" v-tooltip="accountTooltip" type="button" class="_button" :class="$style.account" :aria-label="`${i18n.ts.account}: @${$i.username}`" aria-haspopup="menu" :aria-expanded="accountMenuShowing" @click="openAccountMenu" @contextmenu.stop="openAccountLinkMenu">
-				<MkAvatar :user="$i" :class="$style.avatar" title="" indicator :indicatorTooltip="false"/>
+				<MkAvatar :user="$i" :class="$style.avatar" title="" :indicator="false" :indicatorTooltip="false"/>
 			</button>
 			<div v-else :class="$style.guestActions">
 				<button type="button" class="_button" :class="$style.guestButton" @click="signin">{{ i18n.ts.login }}</button>
@@ -99,7 +99,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, unref, useId, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, unref, useId, useTemplateRef } from 'vue';
 import type { Ref } from 'vue';
 import { launchPadExcludedItems, navbarItemDef, primaryNavItems } from '@/navbar.js';
 import { navigationIcons } from '@/navigation-icons.js';
@@ -108,11 +108,11 @@ import { instanceIconUrl } from '@/utility/instance-branding.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import * as os from '@/os.js';
-import { getAccountMenu } from '@/accounts.js';
 import { getLinkMenu } from '@/components/global/MkA.vue';
 import { userName, userPage } from '@@/js/user.js';
 import { prefer } from '@/preferences.js';
 import MkLaunchPad from '@/components/MkLaunchPad.vue';
+import HeaderAccountMenu from '@/ui/_common_/header-account-menu.vue';
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
 import { useRouter } from '@/router.js';
 import { openAuthentication } from '@/utility/authentication-dialog.js';
@@ -138,8 +138,6 @@ const chatIcon = useTemplateRef('chatIcon');
 useGlobalEvent('chatPoked', () => nudgeChatEntry(chatIcon.value));
 const accountTooltip = computed(() => $i != null ? userName($i) : '');
 const accountMenuShowing = ref(false);
-let accountMenuBusy = false;
-let accountMenuCloseRequested: Ref<boolean> | null = null;
 const searchRoot = useTemplateRef('searchRoot');
 const compactSearchButton = useTemplateRef('compactSearchButton');
 const searchTypeButton = useTemplateRef('searchTypeButton');
@@ -243,7 +241,6 @@ onMounted(() => {
 	}
 });
 onBeforeUnmount(() => {
-	if (accountMenuCloseRequested) accountMenuCloseRequested.value = true;
 	if (searchTypeMenuCloseRequested) searchTypeMenuCloseRequested.value = true;
 	accountMenuShowing.value = false;
 	window.document.removeEventListener('keydown', searchHotkey);
@@ -272,8 +269,8 @@ const compactNavigation = ref(false);
 
 function syncHeaderLayout() {
 	if (headerInner.value == null) return;
-	const style = window.getComputedStyle(headerInner.value);
-	compactNavigation.value = style.getPropertyValue('--headerCompactNavigation').trim() === '1';
+	const computedStyle = window.getComputedStyle(headerInner.value);
+	compactNavigation.value = computedStyle.getPropertyValue('--headerCompactNavigation').trim() === '1';
 }
 
 const navItems = computed(() => compactNavigation.value ? ['shop'] : primaryNavItems);
@@ -326,31 +323,34 @@ function more(ev: MouseEvent) {
 
 const moreMenuShowing = ref(false);
 
-async function openAccountMenu(ev: PointerEvent) {
-	if (accountMenuBusy || $i == null) return;
+const moreActive = computed<boolean>(() => {
+	const currentPath = router.currentRef.value._parsedRoute.fullPath.split(/[?#]/)[0].replace(/\/+$/, '') || '/';
+	for (const key in navbarItemDef) {
+		if (excludedMoreItems.value.has(key)) continue;
+		const def = navbarItemDef[key];
+		if (def?.to == null || unref(def.show) === false) continue;
+		const targetPath = def.to.split(/[?#]/)[0].replace(/\/+$/, '') || '/';
+		if (currentPath === targetPath || (targetPath !== '/' && currentPath.startsWith(`${targetPath}/`))) {
+			return true;
+		}
+	}
+	return false;
+});
+
+function openAccountMenu(ev: PointerEvent) {
+	if (accountMenuShowing.value || $i == null) return;
 	const anchor = getHTMLElementOrNull(ev.currentTarget ?? ev.target);
 	if (anchor == null) return;
-	accountMenuBusy = true;
-	const closeRequested = ref(false);
-	accountMenuCloseRequested = closeRequested;
-	try {
-		const menuItems = await getAccountMenu({
-			withExtraOperation: true,
-		});
-		if (closeRequested.value || !anchor.isConnected || $i == null) return;
-
-		accountMenuShowing.value = true;
-		await os.popupMenu(menuItems, anchor, {
-			closeRequested,
-			onClosing: () => {
-				accountMenuShowing.value = false;
-			},
-		});
-	} finally {
-		accountMenuShowing.value = false;
-		accountMenuBusy = false;
-		accountMenuCloseRequested = null;
-	}
+	accountMenuShowing.value = true;
+	const { dispose } = os.popup(HeaderAccountMenu, {
+		anchorElement: anchor,
+		anchor: { x: 'center', y: 'bottom' },
+	}, {
+		closed: () => {
+			dispose();
+			accountMenuShowing.value = false;
+		},
+	});
 }
 
 function openAccountLinkMenu(ev: PointerEvent) {
@@ -371,7 +371,7 @@ $logo-text-hide-threshold: layout.to-rem(860px);
 $compact-controls-threshold: layout.to-rem(920px);
 
 .root {
-	--MI-globalHeaderControlHeight: #{layout.to-rem(36px)};
+	--MI-globalHeaderControlHeight: #{layout.to-rem(34px)};
 	--headerHeight: var(--MI-globalHeaderHeight);
 	--headerControlHeight: var(--MI-globalHeaderControlHeight);
 	--headerRoundControlSize: var(--headerControlHeight);
@@ -382,14 +382,16 @@ $compact-controls-threshold: layout.to-rem(920px);
 	min-height: var(--headerHeight);
 	box-sizing: border-box;
 	font-size: 1rem;
-	background: var(--MI_THEME-navBg);
+	background: color-mix(in srgb, var(--MI_THEME-navBg) 84%, transparent);
+	-webkit-backdrop-filter: saturate(180%) blur(16px);
+	backdrop-filter: saturate(180%) blur(16px);
 	// 境界を線で描かない代わりに、下のカラム内で position: sticky する要素
 	// (ページ側の MkStickyContainer ヘッダー等) が header の上に重なって
 	// はみ出さないよう、header 自身を重ね順で前に出しておく
 	position: relative;
 	z-index: 1;
 
-	box-shadow: 0 1px 2px rgb(from var(--MI_THEME-shadow) r g b / min(calc(alpha * .5), .05));
+	box-shadow: none;
 }
 
 .inner {
@@ -418,14 +420,15 @@ $compact-controls-threshold: layout.to-rem(920px);
 
 .logo {
 	flex-shrink: 1;
-	min-width: 2.857rem;
+	min-width: 2.286rem;
 	display: flex;
 	align-items: center;
-	gap: 0.571rem;
-	height: 3.429rem;
+	gap: 0.5rem;
+	height: 2.714rem;
 	line-height: 1;
-	margin-right: 0.857rem;
-	padding: 0 0.571rem;
+	margin-right: 0.714rem;
+	padding: 0 0.429rem;
+	border-radius: 6px;
 
 	@container site-header (max-width: #{$compact-controls-threshold}) {
 		min-width: 2.286rem;
@@ -435,15 +438,16 @@ $compact-controls-threshold: layout.to-rem(920px);
 }
 
 .logoIcon {
-	height: 2.857rem;
-	width: 2.857rem;
+	height: 2.143rem;
+	width: 2.143rem;
 	object-fit: contain;
 	flex-shrink: 0;
 }
 
 .logoText {
 	font-weight: 700;
-	font-size: 1rem;
+	font-size: layout.to-rem(16px);
+	letter-spacing: -0.01em;
 	max-width: 12.857rem;
 	min-width: 0;
 	overflow: hidden;
@@ -457,6 +461,7 @@ $compact-controls-threshold: layout.to-rem(920px);
 
 .nav {
 	position: relative;
+	isolation: isolate;
 	display: flex;
 	align-items: center;
 	gap: 0.286rem;
@@ -464,6 +469,8 @@ $compact-controls-threshold: layout.to-rem(920px);
 }
 
 .navLinks {
+	position: relative;
+	z-index: 1;
 	display: flex;
 	align-items: center;
 	gap: 0.286rem;
@@ -480,23 +487,32 @@ $compact-controls-threshold: layout.to-rem(920px);
 
 .navItem {
 	@include navigation-item.item;
+	position: relative;
+	z-index: 1;
 	height: var(--headerControlHeight);
+	min-height: var(--headerControlHeight);
 	gap: 0.429rem;
 	padding: 0 0.857rem;
-	font-size: 1rem;
-	line-height: 1;
+	border-radius: 6px;
+	font-size: layout.to-rem(15px);
+	font-weight: 500;
+	line-height: 1.2;
 	color: var(--MI_THEME-fg);
+	background: transparent;
 
-	&:hover { color: var(--MI_THEME-fgHighlighted); }
+	&:hover {
+		color: var(--MI_THEME-fg);
+		background: transparent;
+	}
 
 	@container site-header (max-width: #{$compact-controls-threshold}) {
 		min-height: 0;
 		padding: 0 0.714rem;
 	}
+}
 
-	&.navItemActive {
-		@include navigation-item.active;
-	}
+.navItemActive > .navLabel {
+	color: color-mix(in srgb, var(--MI_THEME-navActive) 78%, var(--MI_THEME-fg));
 }
 
 .primaryNavItem {
@@ -522,11 +538,11 @@ $compact-controls-threshold: layout.to-rem(920px);
 }
 
 .right {
-	--headerIconSize: 1.429rem;
+	--headerIconSize: #{layout.to-rem(19px)};
 	--headerIconInset: 0px;
 	display: flex;
 	align-items: center;
-	gap: 0.857rem;
+	gap: 0.714rem;
 	margin-left: auto;
 	flex-shrink: 0;
 
@@ -544,23 +560,13 @@ $compact-controls-threshold: layout.to-rem(920px);
 
 .searchRoot {
 	flex-shrink: 0;
-	width: layout.to-rem(213px);
+	width: layout.to-rem(212px);
 	height: var(--headerSearchHeight);
-
-	&.searchAnimated {
-		@media (prefers-reduced-motion: no-preference) {
-			transition: width 0.2s ease;
-		}
-	}
 
 	@container site-header (max-width: #{$search-collapse-threshold}) {
 		width: var(--headerRoundControlSize);
 		height: var(--headerRoundControlSize);
 		margin-inline: var(--headerIconInset);
-
-		&:focus-within {
-			width: var(--headerRoundControlSize);
-		}
 	}
 }
 
@@ -590,9 +596,26 @@ $compact-controls-threshold: layout.to-rem(920px);
 	@include search.container;
 	--MI-searchHeight: var(--headerSearchHeight);
 	gap: 0.286rem;
-	padding: 0 0.286rem 0 0;
+	padding: 0 0.643rem 0 0.429rem;
 	width: 100%;
-	font-size: .95rem;
+	border: 0;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--MI_THEME-fg) 4%, transparent);
+	box-shadow: none;
+	font-size: 1rem;
+	transition: background-color 0.18s ease;
+
+	&:hover {
+		border: 0;
+		box-shadow: none;
+		background: color-mix(in srgb, var(--MI_THEME-fg) 6.5%, transparent);
+	}
+
+	&:focus-within {
+		border: 0;
+		box-shadow: none;
+		background: color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent);
+	}
 	@container site-header (max-width: #{$search-collapse-threshold}) {
 		--MI-inputFill: var(--MI_THEME-popup);
 		display: none;
@@ -611,16 +634,22 @@ $compact-controls-threshold: layout.to-rem(920px);
 }
 
 .searchType {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
+	justify-content: center;
 	flex-shrink: 0;
 	gap: 0.143rem;
-	height: 100%;
-	min-width: layout.to-rem(63px);
+	height: layout.to-rem(24px);
+	min-width: auto;
 	max-width: 5.5rem;
-	padding: 0 layout.to-rem(7px) 0 layout.to-rem(16px);
-	color: var(--MI_THEME-fg);
-	font: inherit;
+	padding: 0 layout.to-rem(4px);
+	border-radius: 6px;
+	background: transparent;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: 1rem;
+	font-weight: 400;
+	transition: color 0.15s ease;
 
 	> span {
 		overflow: hidden;
@@ -629,21 +658,29 @@ $compact-controls-threshold: layout.to-rem(920px);
 	}
 
 	> i { font-size: .85em; }
-	&:hover { color: var(--headerIconHoverColor); }
+	&:hover { color: var(--MI_THEME-accent); }
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
 }
 
 .search > .searchIcon {
 	@include search.icon;
+	--searchIconSize: #{layout.to-rem(16px)};
 	display: flex;
 	align-items: center;
-	font-size: var(--headerIconSize);
+	justify-content: center;
+	width: layout.to-rem(26px);
+	height: layout.to-rem(26px);
+	border-radius: 6px;
+	font-size: var(--searchIconSize);
+	transition: color 0.15s ease;
 
-	&:enabled:hover { color: var(--headerIconHoverColor); }
+	&:enabled {
+		color: var(--MI_THEME-accent);
+	}
 
 	> i {
-		width: var(--headerIconSize);
-		height: var(--headerIconSize);
+		width: var(--searchIconSize);
+		height: var(--searchIconSize);
 	}
 }
 
@@ -652,21 +689,21 @@ $compact-controls-threshold: layout.to-rem(920px);
 }
 
 .right > .iconButton {
-	--headerIconSize: #{layout.to-rem(24px)};
+	--headerIconSize: #{layout.to-rem(21px)};
 	position: relative;
 	display: flex;
 	flex-shrink: 0;
 	align-items: center;
 	justify-content: center;
-	width: var(--headerRoundControlSize);
-	height: var(--headerRoundControlSize);
+	width: layout.to-rem(36px);
+	height: layout.to-rem(36px);
 	// 沿用导航的紧凑间距，点击区域保留完整的控件尺寸。
 	margin-inline: var(--headerIconInset);
-	border-radius: 0.714rem;
-	color: var(--MI_THEME-fgTransparentWeak);
+	border-radius: 999px;
+	color: var(--MI_THEME-fgTransparent);
 	font-size: var(--headerIconSize);
 	line-height: 1;
-	transition: color .15s ease;
+	transition: color .15s ease, background-color .15s ease;
 
 	> i,
 	.notificationIcon > i {
@@ -677,11 +714,13 @@ $compact-controls-threshold: layout.to-rem(920px);
 
 	&:hover {
 		text-decoration: none;
-		color: var(--headerIconHoverColor);
+		color: var(--MI_THEME-fgHighlighted);
+		background: color-mix(in srgb, var(--MI_THEME-fg) 6%, transparent);
 	}
 
 	&.iconButtonActive {
 		color: var(--MI_THEME-navActive);
+		background: var(--MI_THEME-accentedBg);
 	}
 
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
@@ -735,17 +774,33 @@ $compact-controls-threshold: layout.to-rem(920px);
 	flex: none;
 	align-items: center;
 	justify-content: center;
-	gap: var(--MI-iconTextGap);
+	gap: 0.357rem;
 	height: var(--headerActionHeight);
-	padding-inline: .857rem;
-	border-radius: var(--MI-radius);
-	color: var(--MI_THEME-accent);
-	background: var(--MI_THEME-accentedBg);
-	font-size: layout.to-rem(13px);
-	font-weight: 600;
+	padding-inline: 1.143rem;
+	border-radius: 999px;
+	color: var(--MI_THEME-fgOnAccent);
+	background: linear-gradient(180deg, color-mix(in srgb, var(--MI_THEME-accent) 88%, #fff) 0%, var(--MI_THEME-accent) 100%);
+	box-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 24%),
+		0 1px 3px color-mix(in srgb, var(--MI_THEME-accent) 28%, transparent);
+	font-size: 1rem;
+	font-weight: 500;
 	white-space: nowrap;
 	line-height: 1;
-	&:hover { text-decoration: none; }
+	transition: filter 0.15s ease, box-shadow 0.15s ease;
+
+	> i {
+		font-size: layout.to-rem(16px);
+	}
+
+	&:hover {
+		text-decoration: none;
+		filter: brightness(1.04);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 30%),
+			0 2px 8px color-mix(in srgb, var(--MI_THEME-accent) 34%, transparent);
+	}
+
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
 }
 
@@ -754,34 +809,44 @@ $compact-controls-threshold: layout.to-rem(920px);
 	align-items: center;
 	gap: layout.to-rem(10px);
 	flex-shrink: 0;
-	font-size: layout.to-rem(13px);
+	font-size: 1rem;
 }
 
 .guestActions > .guestButton {
 	height: var(--headerActionHeight);
-	padding: 0 layout.to-rem(15px);
-	border-radius: layout.to-rem(4px);
+	padding: 0 layout.to-rem(16px);
+	border: 0;
+	border-radius: 999px;
 	white-space: nowrap;
 	color: var(--MI_THEME-accent);
 	background: var(--MI_THEME-accentedBg);
+	font-size: 1rem;
+	font-weight: 500;
+	transition: background-color 0.15s ease;
 
 	&:hover { background: var(--MI_THEME-buttonHoverBg); }
 
 	&.signup {
 		min-width: layout.to-rem(78px);
-		padding-inline: layout.to-rem(9px);
+		padding-inline: layout.to-rem(16px);
 		color: var(--MI_THEME-fgOnAccent);
 		background: var(--MI_THEME-accent);
+
+		&:hover {
+			background: var(--MI_THEME-accentHover, color-mix(in srgb, var(--MI_THEME-accent) 88%, var(--MI_THEME-fgOnAccent)));
+		}
 	}
 }
 
 .account {
+	--headerAvatarSize: #{layout.to-rem(32px)};
 	display: flex;
 	flex-shrink: 0;
 	align-items: center;
 	justify-content: center;
-	height: var(--headerRoundControlSize);
-	width: var(--headerRoundControlSize);
+	height: var(--headerAvatarSize);
+	width: var(--headerAvatarSize);
+	margin-inline-start: 0.143rem;
 	padding: 0;
 	border-radius: 999px;
 	font-size: 1em;
@@ -791,8 +856,8 @@ $compact-controls-threshold: layout.to-rem(920px);
 
 .avatar {
 	flex: 0 0 auto;
-	width: var(--headerRoundControlSize);
-	height: var(--headerRoundControlSize);
+	width: var(--headerAvatarSize);
+	height: var(--headerAvatarSize);
 }
 
 </style>

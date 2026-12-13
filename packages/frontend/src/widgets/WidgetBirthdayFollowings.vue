@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkContainer :style="`height: ${widgetProps.height}px;`" :showHeader="widgetProps.showHeader" :scrollable="true" class="mkw-bdayfollowings">
 	<template #icon><i class="ti ti-cake"></i></template>
 	<template #header>{{ i18n.ts._widgets.birthdayFollowings }}</template>
-	<template #func="{ buttonStyleClass }"><button type="button" class="_button _iconButton" :class="buttonStyleClass" :disabled="refreshing" :aria-busy="refreshing || undefined" :aria-label="i18n.ts.reload" @click="fetch"><MkLoading v-if="refreshing" em/><i v-else class="ti ti-refresh" aria-hidden="true"></i></button></template>
+	<template #func="{ buttonStyleClass }"><button type="button" class="_button _iconButton" :class="buttonStyleClass" :disabled="refreshing" :aria-busy="refreshing || undefined" :aria-label="i18n.ts.reload" @click="fetch"><i class="ti ti-refresh" aria-hidden="true"></i></button></template>
 
 	<MkPagination v-slot="{ items }" :paginator="birthdayUsersPaginator">
 		<div>

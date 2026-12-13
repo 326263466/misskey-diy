@@ -12,8 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<Mfm v-if="room && !floatingLayout" :text="room.name" :plain="true" :nowrap="true" :class="$style.subtitle"/>
 		</div>
 	</header>
-	<div v-if="loading && !ready" :class="$style.state" aria-busy="true"><MkLoading/></div>
-	<MkError v-else-if="failed && !ready" :class="$style.state" @retry="load"/>
+	<MkError v-if="!loading && failed && !ready" :class="$style.state" @retry="load"/>
 	<XSidebar
 		v-else-if="pageActive && room?.isMember === true && ready"
 		:room="room"

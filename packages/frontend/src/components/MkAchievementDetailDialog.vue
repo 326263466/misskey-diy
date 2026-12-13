@@ -77,7 +77,6 @@ function close(): void {
 	box-sizing: border-box;
 	width: 400px;
 	max-width: calc(100vw - 32px);
-	margin: auto;
 	overflow: clip;
 }
 

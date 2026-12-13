@@ -240,7 +240,7 @@ const gameInfo = computed(() => props.game === 'bubble' ? {
 
 @container (max-width: 620px) {
 	.layout {
-		padding: 12px var(--MI-margin) 0;
+		padding: var(--MI-pageTopInset, 12px) var(--MI-margin) 0;
 		gap: 14px;
 	}
 

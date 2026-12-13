@@ -10,37 +10,31 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #actions>
 				<div :class="$style.controls">
 					<button v-if="directory !== 'my'" ref="mobileSearchButton" type="button" class="_button" :class="$style.mobileSearchToggle" :aria-label="i18n.ts.search" :title="i18n.ts.search" :aria-expanded="searchExpanded" :aria-controls="searchFormId" @click="openMobileSearch"><i class="ti ti-search" aria-hidden="true"></i></button>
-					<MkSearchBar v-if="directory !== 'my'" :id="searchFormId" ref="searchInput" v-model="searchQuery" :class="$style.search" :placeholder="i18n.ts._play.searchPlaceholder" :maxLength="100" @search="search" @keydown.esc="onMobileSearchEscape"/>
+					<MkSearchBar v-if="directory !== 'my'" :id="searchFormId" ref="searchInput" v-model="searchQuery" iconOnly :clearable="searchQuery !== ''" :class="$style.search" :placeholder="i18n.ts._play.searchPlaceholder" :maxLength="100" @search="search" @clear="clearSearch" @keydown.esc="onMobileSearchEscape"/>
 					<button type="button" class="_button" :class="$style.mobileSearchClose" :aria-label="i18n.ts.close" :title="i18n.ts.close" @click="closeMobileSearch"><i class="ti ti-x" aria-hidden="true"></i></button>
-					<div :class="$style.toolbarActions">
-						<button v-if="publicDirectory" type="button" class="_button" :class="$style.sort" :title="`${i18n.ts._play.sortLabel}：${sortLabel}`" :aria-label="`${i18n.ts._play.sortLabel}：${sortLabel}`" aria-haspopup="menu" :aria-expanded="sortMenuOpen" @click="showSortMenu">
-							<i class="ti ti-arrows-sort" aria-hidden="true"></i>
-							<span>{{ sortLabel }}</span>
-							<i class="ti ti-chevron-down" :class="$style.sortChevron" aria-hidden="true"></i>
-						</button>
-						<div :class="$style.viewSwitch" role="group" :aria-label="i18n.ts._play.viewLabel">
-							<button type="button" class="_button" :class="[$style.viewButton, { [$style.viewActive]: viewMode === 'cards' }]" :title="i18n.ts._play.cardView" :aria-label="i18n.ts._play.cardView" :aria-pressed="viewMode === 'cards'" @click="viewMode = 'cards'"><i class="ti ti-layout-grid" aria-hidden="true"></i></button>
-							<button type="button" class="_button" :class="[$style.viewButton, { [$style.viewActive]: viewMode === 'list' }]" :title="i18n.ts._play.listView" :aria-label="i18n.ts._play.listView" :aria-pressed="viewMode === 'list'" @click="viewMode = 'list'"><i class="ti ti-list" aria-hidden="true"></i></button>
-						</div>
-					</div>
-					<MkButton v-if="$i" type="routerLink" to="/play/new" small :class="$style.create" :aria-label="i18n.ts._play.new" :title="i18n.ts._play.new"><i class="ti ti-plus" aria-hidden="true"></i><span :class="$style.createLabel">{{ i18n.ts._play.new }}</span></MkButton>
+					<button v-if="publicDirectory" type="button" class="_button" :class="$style.sort" :title="`${i18n.ts._play.sortLabel}：${sortLabel}`" :aria-label="`${i18n.ts._play.sortLabel}：${sortLabel}`" aria-haspopup="menu" :aria-expanded="sortMenuOpen" @click="showSortMenu">
+						<i class="ti ti-arrows-sort" :class="$style.sortMobileIcon" aria-hidden="true"></i>
+						<span>{{ sortLabel }}</span>
+						<i class="ti ti-chevron-down" :class="$style.sortChevron" aria-hidden="true"></i>
+					</button>
+					<MkButton v-if="$i" type="routerLink" to="/play/new" small :class="$style.create" :aria-label="i18n.ts._play.new" :title="i18n.ts._play.new"><i class="ti ti-plus" aria-hidden="true"></i><span :class="$style.createLabel">{{ i18n.ts.create }}</span></MkButton>
 				</div>
 			</template>
 		</MkPageHeader>
 	</template>
 	<div class="_pageBody _gaps">
 		<MkPagination v-if="paginator" :paginator="paginator" pageEmpty>
-			<template #empty><MkResult type="empty" :page="true" :text="keyword !== '' ? i18n.ts._play.noResults : i18n.ts._play.empty"/></template>
+			<template #empty><MkResult type="empty" :text="keyword !== '' ? i18n.ts._play.noResults : i18n.ts._play.empty"/></template>
 			<template #default="{ items }">
-				<div :class="[$style.items, { [$style.listItems]: viewMode === 'list' }]" role="list" :aria-label="listLabel">
-					<MkFlashPreview v-for="item in items" :key="item.id" :flash="'flash' in item ? item.flash : item" :list="viewMode === 'list'" directory role="listitem" @deleted="paginator.reload()"/>
+				<div :class="$style.items" role="list" :aria-label="listLabel">
+					<MkFlashPreview v-for="item in items" :key="item.id" :flash="'flash' in item ? item.flash : item" directory role="listitem" @deleted="paginator.reload()"/>
 				</div>
 			</template>
 		</MkPagination>
-		<MkResult v-else-if="requiresSignin" type="empty" :page="true" :text="i18n.ts.signinRequired">
+		<MkResult v-else-if="requiresSignin" type="empty" :text="i18n.ts.signinRequired">
 			<MkButton primary @click="pleaseLogin()">{{ i18n.ts.login }}</MkButton>
 		</MkResult>
-		<MkResult v-else type="empty" :page="true" :text="i18n.ts._play.searchPlaceholder"/>
+		<MkResult v-else type="empty" :text="i18n.ts._play.searchPlaceholder"/>
 	</div>
 </PageWithHeader>
 </template>
@@ -61,7 +55,7 @@ import * as os from '@/os.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { openFlash } from '@/utility/flash-dialog.js';
 import { DI } from '@/di.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 
 const props = defineProps<{
 	directory: 'featured' | 'latest' | 'search' | 'my' | 'liked';
@@ -75,9 +69,7 @@ const pageActive = inject(DI.pageActive, ref(true));
 const mounted = ref(false);
 const activated = ref(true);
 const active = computed(() => mounted.value && activated.value && pageActive.value);
-const deepLinkError = ref<unknown>(null);
 const deepLinkTitle = ref<string | null>(null);
-usePageResourceError(deepLinkError, 'NO_SUCH_FLASH');
 let flashDialog: ReturnType<typeof openFlash> | null = null;
 let dialogRevision = 0;
 
@@ -95,7 +87,6 @@ function isCurrentDeepLink(id: string) {
 
 watch([() => props.id, active], ([id, isActive]) => {
 	disposeFlashDialog();
-	deepLinkError.value = null;
 	deepLinkTitle.value = null;
 	if (!id || !isActive || !isCurrentDeepLink(id)) return;
 	const revision = dialogRevision;
@@ -103,9 +94,6 @@ watch([() => props.id, active], ([id, isActive]) => {
 		useHistory: false,
 		onLoaded: flash => {
 			if (revision === dialogRevision && active.value && isCurrentDeepLink(id)) deepLinkTitle.value = flash.title;
-		},
-		onLoadError: error => {
-			if (revision === dialogRevision && active.value && isCurrentDeepLink(id)) deepLinkError.value = error;
 		},
 		onClosed: () => {
 			if (revision !== dialogRevision) return;
@@ -172,7 +160,6 @@ const sortOptions = [
 ];
 const sortLabel = sortOptions.find(option => option.value === sortOrder)!.label;
 const sortMenuOpen = ref(false);
-const viewMode = prefer.model('flashViewMode');
 const listLabel = tab === 'my' ? i18n.ts._play.my : tab === 'liked' ? i18n.ts._play.liked : i18n.ts.play;
 
 function directoryPath(sort: 'popular' | 'latest', query = '') {
@@ -191,21 +178,23 @@ function search() {
 	router.pushByPath(directoryPath(sortOrder, trimmed));
 }
 
+function clearSearch() {
+	searchQuery.value = '';
+	if (keyword !== '') router.pushByPath(directoryPath(sortOrder));
+}
+
 async function showSortMenu(event: MouseEvent) {
 	if (sortMenuOpen.value) return;
-	const closeRequested = ref(false);
 	let selectedSort: typeof sortOrder = sortOrder;
 	sortMenuOpen.value = true;
 	try {
 		await os.popupMenu(sortOptions.map(option => ({
-			type: 'radioOption',
 			text: option.label,
 			active: option.value === sortOrder,
 			action: () => {
 				selectedSort = option.value;
-				closeRequested.value = true;
 			},
-		})), event.currentTarget, { closeRequested });
+		})), event.currentTarget, { anchorAlign: 'end' });
 	} finally {
 		sortMenuOpen.value = false;
 	}
@@ -237,21 +226,12 @@ definePage(() => ({ title: i18n.ts.play, documentTitle: props.id ? deepLinkTitle
 	margin-inline-start: auto;
 }
 
-.toolbarActions {
-	display: flex;
-	flex-shrink: 0;
-	align-items: center;
-	gap: 4px;
-	max-width: 100%;
-}
-
 .search {
-	--MI-searchHeight: 30px;
+	--MI-searchHeight: 36px;
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	flex: 0 1 320px;
-	width: 320px;
+	flex: 0 1 240px;
+	width: 240px;
 	max-width: 100%;
 	min-width: 0;
 	font-size: 1rem;
@@ -261,43 +241,23 @@ definePage(() => ({ title: i18n.ts.play, documentTitle: props.id ? deepLinkTitle
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: 6px;
-	height: 30px;
-	padding: 0 8px;
+	gap: 4px;
+	height: 36px;
+	padding: 0 6px;
 	box-sizing: border-box;
-	border-radius: var(--MI-radius);
-	color: var(--MI_THEME-fgTransparentWeak);
+	border: 0;
+	background: transparent;
+	color: var(--MI_THEME-fgTransparent);
 	font-size: 1rem;
+	font-weight: 500;
 	white-space: nowrap;
-	&:hover, &[aria-expanded="true"] { background: var(--MI_THEME-panelHighlight); }
+	&:hover, &[aria-expanded="true"] { color: var(--MI_THEME-fg); }
 }
 
-.sortChevron { font-size: .8em; }
+.sortMobileIcon { display: none; }
+.sortChevron { font-size: 1rem; }
 
-.viewSwitch {
-	display: flex;
-	gap: 2px;
-	height: 30px;
-	border-radius: var(--MI-radius);
-	background: color-mix(in srgb, var(--MI_THEME-fg) 4%, var(--MI_THEME-panel));
-}
-
-.viewButton {
-	display: grid;
-	place-items: center;
-	width: 30px;
-	height: 30px;
-	border-radius: var(--MI-radius);
-	color: var(--MI_THEME-fgTransparentWeak);
-	&:hover { background: var(--MI_THEME-panelHighlight); }
-}
-
-.viewActive {
-	background: var(--MI_THEME-panelHighlight);
-	color: var(--MI_THEME-accent);
-}
-
-.viewButton:focus-visible, .sort:focus-visible {
+.sort:focus-visible {
 	outline: 2px solid var(--MI_THEME-focus);
 	outline-offset: 2px;
 }
@@ -306,12 +266,12 @@ definePage(() => ({ title: i18n.ts.play, documentTitle: props.id ? deepLinkTitle
 	display: flex;
 	flex-shrink: 0;
 	align-items: center;
-	height: 30px;
+	height: 36px;
 	padding: 0 10px;
 	font-size: 1rem;
 	background: transparent;
-	color: var(--MI_THEME-fgTransparentWeak);
-	&:not(:disabled, [aria-disabled='true']):is(:hover, :active) { background: var(--MI_THEME-panelHighlight); }
+	color: var(--MI_THEME-fgTransparent);
+	&:not(:disabled, [aria-disabled='true']):is(:hover, :active) { color: var(--MI_THEME-fg); background: transparent; }
 }
 
 .mobileSearchToggle,
@@ -320,8 +280,8 @@ definePage(() => ({ title: i18n.ts.play, documentTitle: props.id ? deepLinkTitle
 	flex-shrink: 0;
 	align-items: center;
 	justify-content: center;
-	width: 30px;
-	height: 30px;
+	width: 36px;
+	height: 36px;
 	border-radius: var(--MI-radius);
 	color: var(--MI_THEME-fgTransparentWeak);
 	&:hover { background: var(--MI_THEME-panelHighlight); }
@@ -336,41 +296,31 @@ definePage(() => ({ title: i18n.ts.play, documentTitle: props.id ? deepLinkTitle
 	width: 100%;
 }
 
-.items.listItems { grid-template-columns: minmax(0, 1fr); gap: var(--MI-cardGap); }
-
-@container flash-directory (max-width: 900px) {
-	.controls { flex-wrap: wrap; width: 100%; margin-inline-start: 0; }
-	.search { flex: 1 1 280px; max-width: 320px; }
-	.toolbarActions { margin-inline-start: auto; }
+@container flash-directory (max-width: 820px) {
 	.items { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-@container flash-directory (max-width: 640px) {
+@container flash-directory (max-width: 620px) {
 	.items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-@container flash-directory (max-width: 520px) {
+@container flash-directory (max-width: 480px) {
 	.items { grid-template-columns: minmax(0, 1fr); }
-}
-
-@container flash-directory (max-width: 500px) {
-	.sort { width: 30px; padding: 0; }
-	.sort > span, .sortChevron { display: none; }
 }
 
 @container flash-directory (max-width: 600px) {
 	.controls { flex: 0 0 auto; flex-wrap: nowrap; width: auto; gap: 6px; margin-inline-start: 0; }
 	.search { display: none; }
 	.mobileSearchToggle { display: inline-flex; }
-	.toolbarActions { margin-inline-start: 0; }
-	.sort { width: 30px; padding: 0; }
+	.sortMobileIcon { display: inline; }
+	.sort { width: 36px; padding: 0; }
 	.sort > span,
 	.sortChevron { display: none; }
-	.toolbar .create { display: grid; place-items: center; width: 30px; padding: 0; border-radius: var(--MI-radius); }
+	.toolbar .create { display: grid; place-items: center; width: 36px; padding: 0; border-radius: var(--MI-radius); }
 	.createLabel { display: none; }
 	.mobileSearchOpen {
 		.mobileSearchToggle,
-		.toolbarActions,
+		.sort,
 		.create { display: none; }
 		.controls { flex: 1; min-width: 0; }
 		.search { display: flex; flex: 1; width: 100%; max-width: none; }

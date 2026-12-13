@@ -7,12 +7,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div class="_pageLayout">
 	<PageWithHeader class="_pageContent" hideHeader :class="[$style.root, { [$style.still]: !prefer.s.animation }]">
 		<template #header>
-			<MkPageHeader hideTitle tabsInline translucentOnScroll :class="[$style.toolbar, { [$style.mobileSearchOpen]: searchExpanded, [$style.withFilters]: tab === 'owned' || (tab === 'search' && routeQuery !== '') }]" :tabs="searchExpanded ? [] : headerTabs" :tab="tab" @update:tab="selectSection">
+			<MkPageHeader hideTitle tabsInline translucentOnScroll :class="[$style.toolbar, { [$style.mobileSearchOpen]: searchExpanded }]" :tabs="searchExpanded ? [] : headerTabs" :tab="tab" @update:tab="selectSection">
 				<template #actions>
 					<div :class="$style.controls">
 						<button ref="mobileSearchButton" type="button" class="_button" :class="$style.mobileSearchToggle" :aria-label="i18n.ts.search" :title="i18n.ts.search" :aria-expanded="searchExpanded" :aria-controls="searchFormId" @click="openMobileSearch"><i class="ti ti-search" aria-hidden="true"></i></button>
-						<MkSearchBar :id="searchFormId" ref="searchInput" v-model="query" :class="$style.search" :placeholder="i18n.ts._channel.searchPlaceholder" :clearable="tab === 'search'" @search="search" @clear="clearSearch" @keydown.esc="onMobileSearchEscape"/>
+						<MkSearchBar :id="searchFormId" ref="searchInput" v-model="query" iconOnly :class="$style.search" :placeholder="i18n.ts._channel.searchPlaceholder" :clearable="tab === 'search' || query !== ''" @search="search" @clear="clearSearch" @keydown.esc="onMobileSearchEscape"/>
 						<button type="button" class="_button" :class="$style.mobileSearchClose" :aria-label="i18n.ts.close" :title="i18n.ts.close" @click="closeMobileSearch"><i class="ti ti-x" aria-hidden="true"></i></button>
+						<button v-if="tab === 'search' && routeQuery !== ''" type="button" class="_button" :class="[$style.scopeTrigger, { [$style.scopeActive]: routeType === 'nameOnly' }]" :title="searchTypeLabel" :aria-label="searchTypeLabel" aria-haspopup="menu" :aria-expanded="scopeMenuOpen" @click="showScopeMenu">
+							<span>{{ searchTypeLabel }}</span>
+							<i class="ti ti-chevron-down" aria-hidden="true"></i>
+						</button>
 						<MkButton v-if="$i?.policies.canCreateChannel" type="routerLink" small to="/channels/new" :class="$style.create" :aria-label="i18n.ts._channel.create" :title="i18n.ts._channel.create"><i class="ti ti-plus" aria-hidden="true"></i><span :class="$style.createLabel">{{ i18n.ts._channel.create }}</span></MkButton>
 					</div>
 				</template>
@@ -38,6 +42,7 @@ import { $i } from '@/i.js';
 import { definePage } from '@/page.js';
 import { useRouter } from '@/router.js';
 import { prefer } from '@/preferences.js';
+import * as os from '@/os.js';
 
 const router = useRouter();
 const initialRoute = router.current.route.path === '/channels' ? router.current : router.resolve('/channels')!;
@@ -68,11 +73,17 @@ const tab = computed(() => items.find(item => item.key === currentRoute.value.ch
 // 关键词和范围保存在搜索页地址中，搜索框跟随地址，刷新、前进和后退都能恢复。
 const routeQuery = computed(() => tab.value === 'search' ? String(currentRoute.value.child?.props.get('query') ?? '') : '');
 const routeType = computed(() => currentRoute.value.child?.props.get('type') === 'nameOnly' ? 'nameOnly' : 'nameAndDescription');
+const searchTypes = [
+	{ value: 'nameAndDescription' as const, label: i18n.ts._channel.nameAndDescription },
+	{ value: 'nameOnly' as const, label: i18n.ts._channel.nameOnly },
+];
+const searchTypeLabel = computed(() => searchTypes.find(option => option.value === routeType.value)!.label);
 const query = ref(routeQuery.value);
 const searchExpanded = ref(false);
 const searchFormId = useId();
 const searchInput = useTemplateRef('searchInput');
 const mobileSearchButton = useTemplateRef<HTMLButtonElement>('mobileSearchButton');
+const scopeMenuOpen = ref(false);
 
 async function openMobileSearch() {
 	searchExpanded.value = true;
@@ -105,7 +116,25 @@ function search() {
 
 function clearSearch() {
 	query.value = '';
-	router.pushByPath('/channels');
+	if (tab.value === 'search') router.pushByPath('/channels');
+}
+
+async function showScopeMenu(event: MouseEvent) {
+	if (scopeMenuOpen.value || routeQuery.value === '') return;
+	let selected = routeType.value;
+	scopeMenuOpen.value = true;
+	try {
+		await os.popupMenu(searchTypes.map(option => ({
+			text: option.label,
+			active: option.value === routeType.value,
+			action: () => {
+				selected = option.value;
+			},
+		})), event.currentTarget, { anchorAlign: 'end' });
+	} finally {
+		scopeMenuOpen.value = false;
+	}
+	if (selected !== routeType.value) router.replaceByPath(`/channels/search?q=${encodeURIComponent(routeQuery.value)}&type=${selected}`);
 }
 
 definePage(() => ({
@@ -125,10 +154,6 @@ definePage(() => ({
 	min-width: 0;
 }
 
-.toolbar.withFilters {
-	--MI-pageHeaderGap: 0px;
-}
-
 .controls {
 	display: flex;
 	align-items: center;
@@ -138,27 +163,46 @@ definePage(() => ({
 }
 
 .search {
-	--MI-searchHeight: 30px;
+	--MI-searchHeight: 36px;
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	flex: 0 1 320px;
-	width: 320px;
+	flex: 0 1 240px;
+	width: 240px;
 	max-width: 100%;
 	min-width: 0;
 	font-size: 1rem;
+}
+
+.scopeTrigger {
+	flex-shrink: 0;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 36px;
+	padding: 0 6px;
+	border: 0;
+	background: transparent;
+	color: var(--MI_THEME-fgTransparent);
+	font-size: 1rem;
+	font-weight: 500;
+	white-space: nowrap;
+
+	&.scopeActive { color: var(--MI_THEME-accent); font-weight: 600; }
+	&:hover, &[aria-expanded="true"] { color: var(--MI_THEME-fg); }
+	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
+	> i { font-size: 1rem; }
 }
 
 .toolbar .create {
 	display: flex;
 	flex-shrink: 0;
 	align-items: center;
-	height: 30px;
+	height: 36px;
 	padding: 0 10px;
 	font-size: 1rem;
 	background: transparent;
-	color: var(--MI_THEME-fgTransparentWeak);
-	&:not(:disabled, [aria-disabled='true']):is(:hover, :active) { background: var(--MI_THEME-panelHighlight); }
+	color: var(--MI_THEME-fgTransparent);
+	&:not(:disabled, [aria-disabled='true']):is(:hover, :active) { color: var(--MI_THEME-fg); background: transparent; }
 }
 
 .mobileSearchToggle,
@@ -167,28 +211,23 @@ definePage(() => ({
 	flex-shrink: 0;
 	align-items: center;
 	justify-content: center;
-	width: 30px;
-	height: 30px;
+	width: 36px;
+	height: 36px;
 	border-radius: var(--MI-radius);
 	color: var(--MI_THEME-fgTransparentWeak);
 	&:hover { background: var(--MI_THEME-panelHighlight); }
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
 }
 
-@container channel-directory (max-width: 900px) {
-	.controls { flex-wrap: wrap; width: 100%; margin-inline-start: 0; }
-	.search { flex: 1 1 280px; max-width: 320px; }
-	.create { margin-inline-start: auto; }
-}
-
 @container channel-directory (max-width: 600px) {
 	.controls { flex: 0 0 auto; flex-wrap: nowrap; width: auto; gap: 6px; margin-inline-start: 0; }
 	.search { display: none; }
 	.mobileSearchToggle { display: inline-flex; }
-	.toolbar .create { display: grid; place-items: center; width: 30px; padding: 0; margin-inline-start: 0; border-radius: var(--MI-radius); }
+	.toolbar .create { display: grid; place-items: center; width: 36px; padding: 0; margin-inline-start: 0; border-radius: var(--MI-radius); }
 	.createLabel { display: none; }
 	.mobileSearchOpen {
 		.mobileSearchToggle,
+		.scopeTrigger,
 		.create { display: none; }
 		.controls { flex: 1; min-width: 0; }
 		.search { display: flex; flex: 1; width: 100%; max-width: none; }

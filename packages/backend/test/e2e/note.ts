@@ -59,6 +59,139 @@ describe('Note', () => {
 		assert.deepStrictEqual(accepted.body, { reaction: '❤' });
 	});
 
+	describe('comment permissions', () => {
+		test('only the original author controls all reply levels and closing preserves existing comments', async () => {
+			const original = await post(alice, { text: 'Original', localOnly: true });
+			const comment = await post(bob, { text: 'First reply', replyId: original.id });
+			const nested = await post(root, { text: 'Nested reply', replyId: comment.id });
+			const unauthorized = await api('notes/update', { noteId: original.id, commentPolicy: 'closed' }, bob);
+			assert.strictEqual(castAsError(unauthorized.body).error.code, 'ACCESS_DENIED');
+			const override = await api('notes/update', { noteId: comment.id, commentPolicy: 'followers' }, bob);
+			assert.strictEqual(castAsError(override.body).error.code, 'INVALID_COMMENT_SETTINGS');
+			const closed = await api('notes/update', { noteId: original.id, commentPolicy: 'closed' }, alice);
+			assert.strictEqual(closed.body.commentPolicy, 'closed');
+			for (const [viewer, replyId] of [[alice, original.id], [bob, comment.id], [root, nested.id]] as const) {
+				const denied = await api('notes/create', { text: 'Late reply', replyId }, viewer);
+				assert.strictEqual(denied.status, 403);
+				assert.strictEqual(castAsError(denied.body).error.code, 'COMMENT_NOT_ALLOWED');
+				const shown = await api('notes/show', { noteId: replyId }, viewer);
+				assert.strictEqual(shown.body.commentRootId, original.id);
+				assert.strictEqual(shown.body.commentPolicy, 'closed');
+				assert.strictEqual(shown.body.canComment, false);
+			}
+			const listed = await api('notes/replies', { noteId: original.id, recursive: true }, bob);
+			assert.deepStrictEqual(listed.body.items.map(item => item.id).sort(), [comment.id, nested.id].sort());
+			assert.strictEqual((await Notes.findOneByOrFail({ id: original.id })).repliesCount, 2);
+			const other = await post(alice, { text: 'Another discussion', localOnly: true });
+			assert.strictEqual((await api('notes/create', { replyId: other.id, text: 'Still open' }, bob)).status, 200);
+			assert.strictEqual((await api('notes/update', { noteId: original.id, commentPolicy: 'everyone' }, alice)).status, 200);
+			const reopened = await api('notes/show', { noteId: nested.id }, bob);
+			assert.strictEqual(reopened.body.commentPolicy, 'everyone');
+			assert.strictEqual(reopened.body.canComment, true);
+			const later = await post(bob, { replyId: nested.id, text: 'Reopened' });
+			assert.strictEqual((await api('notes/delete', { noteId: original.id }, alice)).status, 204);
+			const deleted = await api('notes/create', { replyId: later.id, text: 'After deletion' }, bob);
+			assert.strictEqual(castAsError(deleted.body).error.code, 'NO_SUCH_REPLY_TARGET');
+		});
+
+		test('a surviving reply with no original post is closed', async () => {
+			const original = await post(alice, { text: 'Former root', localOnly: true });
+			const first = await post(bob, { replyId: original.id, text: 'First reply' });
+			const nested = await post(bob, { replyId: first.id, text: 'Nested reply' });
+			// Older rows can retain a replyId after a parent disappeared.
+			await Notes.delete(original.id);
+			const shown = await api('notes/show', { noteId: nested.id }, bob);
+			assert.strictEqual(shown.body.canComment, false);
+			assert.strictEqual(shown.body.commentRootId, undefined);
+			const denied = await api('notes/create', { replyId: nested.id, text: 'No original' }, bob);
+			assert.strictEqual(castAsError(denied.body).error.code, 'NO_SUCH_REPLY_TARGET');
+		});
+
+		test('an addressed reply does not grant access to its original post', async () => {
+			const original = await post(alice, { text: 'For Bob', visibility: 'specified', visibleUserIds: [bob.id], localOnly: true });
+			const comment = await post(bob, { text: 'For Root', replyId: original.id, visibility: 'specified', visibleUserIds: [root.id] });
+			const shown = await api('notes/show', { noteId: comment.id }, root);
+			assert.strictEqual(shown.body.text, 'For Root');
+			assert.strictEqual(shown.body.canComment, false);
+			assert.strictEqual(shown.body.commentRootId, undefined);
+			const denied = await api('notes/create', { replyId: comment.id, text: 'Reply', visibility: 'specified', visibleUserIds: [bob.id] }, root);
+			assert.strictEqual(castAsError(denied.body).error.code, 'CANNOT_REPLY_TO_AN_INVISIBLE_NOTE');
+		});
+
+		test('an old public reply respects a block from the original author and the original channel', async () => {
+			const original = await post(alice, { text: 'Public discussion', localOnly: true });
+			const comment = await post(bob, { replyId: original.id, text: 'Public reply' });
+			const reply = () => api('notes/create', { replyId: comment.id, text: 'Reply to old comment' }, root);
+			const assertInaccessible = async () => {
+				const shown = await api('notes/show', { noteId: comment.id }, root);
+				assert.strictEqual(shown.body.text, 'Public reply');
+				assert.strictEqual(shown.body.canComment, false);
+				assert.strictEqual(shown.body.commentRootId, undefined);
+				assert.strictEqual(castAsError((await reply()).body).error.code, 'CANNOT_REPLY_TO_AN_INVISIBLE_NOTE');
+			};
+			assert.strictEqual((await api('blocking/create', { userId: root.id }, alice)).status, 200);
+			try {
+				await assertInaccessible();
+			} finally {
+				await api('blocking/delete', { userId: root.id }, alice);
+			}
+			assert.strictEqual((await reply()).status, 200);
+			const channel = await api('channels/create', { name: 'Members only', listingType: 'exclusive' }, alice);
+			assert.strictEqual(channel.status, 200);
+			const moved = await api('notes/update', { noteId: original.id, channelId: channel.body.id }, alice);
+			assert.strictEqual(moved.status, 200);
+			await assertInaccessible();
+		});
+
+		test('followers, minimum continuous duration and mutuals refer to the original author', async () => {
+			const original = await post(alice, { text: 'Followers', localOnly: true, commentPolicy: 'followers' });
+			const reply = (replyId: string, viewer = bob) => api('notes/create', { replyId, text: 'Reply' }, viewer);
+			assert.strictEqual(castAsError((await reply(original.id)).body).error.code, 'COMMENT_NOT_ALLOWED');
+			const own = await reply(original.id, alice);
+			assert.strictEqual(own.status, 200);
+			await api('following/create', { userId: alice.id }, bob);
+			try {
+				const nested = await reply(own.body.createdNote.id);
+				assert.strictEqual(nested.status, 200);
+				const restricted = await api('notes/update', { noteId: original.id, commentMinFollowDays: 90 }, alice);
+				assert.strictEqual(restricted.body.commentMinFollowDays, 90);
+				const shown = await api('notes/show', { noteId: nested.body.createdNote.id }, bob);
+				assert.strictEqual(shown.body.commentMinFollowDays, 90);
+				assert.strictEqual(shown.body.canComment, false);
+				assert.strictEqual(castAsError((await reply(nested.body.createdNote.id)).body).error.code, 'COMMENT_NOT_ALLOWED');
+				const mutual = await api('notes/update', { noteId: original.id, commentPolicy: 'mutuals' }, alice);
+				assert.strictEqual(mutual.body.commentMinFollowDays, 0);
+				assert.strictEqual(castAsError((await reply(nested.body.createdNote.id)).body).error.code, 'COMMENT_NOT_ALLOWED');
+				await api('following/create', { userId: bob.id }, alice);
+				assert.strictEqual((await reply(nested.body.createdNote.id)).status, 200);
+			} finally {
+				await api('following/delete', { userId: alice.id }, bob);
+				await api('following/delete', { userId: bob.id }, alice);
+			}
+		});
+
+		test('a scheduled draft retains its deadline and rules when edited', async () => {
+			const scheduledAt = Date.now() + 24 * 60 * 60 * 1000;
+			const created = await api('notes/drafts/create', {
+				text: 'Scheduled', scheduledAt, isActuallyScheduled: true, commentPolicy: 'followers', commentMinFollowDays: 30,
+			}, alice);
+			assert.strictEqual(created.status, 200);
+			const { id: draftId, commentPolicy, commentMinFollowDays } = created.body.createdDraft;
+			assert.strictEqual(commentPolicy, 'followers');
+			assert.strictEqual(commentMinFollowDays, 30);
+			try {
+				const edited = await api('notes/drafts/update', { draftId, text: 'Updated scheduled post' }, alice);
+				assert.strictEqual(edited.body.updatedDraft.commentMinFollowDays, 30);
+				const updated = await api('notes/drafts/update', { draftId, commentPolicy: 'closed' }, alice);
+				assert.strictEqual(updated.body.updatedDraft.scheduledAt, scheduledAt);
+				assert.strictEqual(updated.body.updatedDraft.commentPolicy, 'closed');
+				assert.strictEqual(updated.body.updatedDraft.commentMinFollowDays, 0);
+			} finally {
+				await api('notes/drafts/delete', { draftId }, alice);
+			}
+		});
+	});
+
 	test('ファイルを添付できる', async () => {
 		const file = await uploadUrl(alice, 'https://raw.githubusercontent.com/misskey-dev/misskey/develop/packages/backend/test/resources/192.jpg');
 

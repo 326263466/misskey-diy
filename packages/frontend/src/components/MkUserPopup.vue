@@ -18,47 +18,55 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:aria-label="interactive ? (user ? userName(user) : i18n.ts.userInfo) : undefined"
 		:tabindex="interactive ? -1 : undefined"
 		@mouseover="!interactive && emit('mouseover')"
-		@mouseleave="!interactive && !menuShown && emit('mouseleave')"
+		@mouseleave="!interactive && emit('mouseleave')"
 	>
 		<MkError v-if="error" @retry="fetchUser()"/>
 		<div v-else-if="user != null">
 			<div class="_imageContainer" :class="$style.banner">
 				<img v-if="user.bannerUrl" class="_imageBackground" :src="prefer.s.disableShowingAnimatedImages ? getStaticImageUrl(user.bannerUrl) : user.bannerUrl" alt=""/>
 			</div>
-			<div :class="$style.actions">
-				<MkFollowButton v-if="user.id !== $i?.id" :user="user" class="_imageOverlayButton" :class="[$style.action, $style.follow]" @update:user="sourceUser = $event"/>
-				<button v-tooltip="i18n.ts.more" type="button" class="_button _imageOverlayButton" :class="[$style.action, $style.menu]" :aria-label="i18n.ts.more" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
-			</div>
+			<MkFollowButton v-if="user.id !== $i?.id" :user="user" :class="$style.follow" @update:user="sourceUser = $event"/>
 			<div :class="$style.main">
-				<MkA :to="userPage(user)" :class="$style.avatarLink">
-					<MkAvatar :class="$style.avatar" :user="user" indicator/>
-				</MkA>
-				<div :class="$style.title">
-					<div :class="$style.nameRow">
-						<MkUserNameGroup :user="user" :class="$style.profileName">
-							<MkA :class="$style.name" :to="userPage(user)"><MkUserName :user="user" :nowrap="true"/></MkA>
-						</MkUserNameGroup>
-						<MkUserRoles :user="user" compact/>
+				<header :class="$style.header">
+					<MkA :to="userPage(user)" :class="$style.avatarLink">
+						<MkAvatar :class="$style.avatar" :user="user" imageOnly/>
+					</MkA>
+					<div :class="$style.title">
+						<div :class="$style.nameRow">
+							<MkUserNameGroup :user="user" :class="$style.profileName">
+								<MkA :class="$style.name" :to="userPage(user)"><MkUserName :user="user" :nowrap="true"/></MkA>
+							</MkUserNameGroup>
+							<MkUserRoles :user="user" compact :class="$style.roles"/>
+						</div>
+						<div :class="$style.username">
+							<MkAcct :user="user"/>
+							<span v-if="$i && $i.id != user.id && user.isFollowed" :class="$style.followed">{{ i18n.ts.followsYou }}</span>
+						</div>
 					</div>
-					<div :class="$style.username">
-						<MkAcct :user="user"/>
-						<span v-if="$i && $i.id != user.id && user.isFollowed" :class="$style.followed">{{ i18n.ts.followsYou }}</span>
-					</div>
-					<MkUserWork :user="user" :class="$style.work"/>
-				</div>
-				<div :class="$style.description">
-					<Mfm v-if="user.description" :class="$style.mfm" :text="user.description" :author="user"/>
-					<span v-else :class="$style.noDescription">{{ i18n.ts.noAccountDescription }}</span>
-				</div>
+				</header>
+				<dl v-if="jobTitle || company || user.description" :class="$style.details">
+					<template v-if="jobTitle">
+						<dt>{{ i18n.ts._profile.jobTitle }}</dt>
+						<dd>{{ jobTitle }}</dd>
+					</template>
+					<template v-if="company">
+						<dt>{{ i18n.ts._profile.company }}</dt>
+						<dd>{{ company }}</dd>
+					</template>
+					<template v-if="user.description">
+						<dt>{{ i18n.ts._profile.description }}</dt>
+						<dd><Mfm :text="user.description" :author="user"/></dd>
+					</template>
+				</dl>
 				<div :class="$style.status">
 					<MkA :class="$style.statusItem" :to="userPage(user, 'notes')">
-						<b>{{ number(user.notesCount) }}</b>{{ i18n.ts.notes }}
+						<b>{{ number(user.notesCount) }}</b><span>{{ i18n.ts.notes }}</span>
 					</MkA>
 					<button v-if="isFollowingVisibleForMe(user)" type="button" class="_button" :class="$style.statusItem" @click="showFollowDialog('following')">
-						<b>{{ number(user.followingCount) }}</b>{{ i18n.ts.following }}
+						<b>{{ number(user.followingCount) }}</b><span>{{ i18n.ts.following }}</span>
 					</button>
 					<button v-if="isFollowersVisibleForMe(user)" type="button" class="_button" :class="$style.statusItem" @click="showFollowDialog('followers')">
-						<b>{{ number(user.followersCount) }}</b>{{ i18n.ts.followers }}
+						<b>{{ number(user.followersCount) }}</b><span>{{ i18n.ts.followers }}</span>
 					</button>
 				</div>
 			</div>
@@ -74,7 +82,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkFollowButton from '@/components/MkFollowButton.vue';
-import MkUserWork from '@/components/MkUserWork.vue';
 import MkUserNameGroup from '@/components/MkUserNameGroup.vue';
 import MkUserRoles from '@/components/MkUserRoles.vue';
 import { userName, userPage } from '@@/js/user.js';
@@ -82,7 +89,6 @@ import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { calcDropdownPosition } from '@/utility/menu-position.js';
 import type { MenuSide } from '@/utility/menu-position.js';
-import { getUserMenu } from '@/utility/get-user-menu.js';
 import number from '@/filters/number.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
@@ -118,11 +124,11 @@ const zIndex = os.claimZIndex('middle');
 const rootEl = useTemplateRef('rootEl');
 const sourceUser = ref<Misskey.entities.UserDetailed | null>(null);
 const user = useUserProfile(sourceUser);
+const jobTitle = computed(() => user.value?.jobTitle?.trim() || '');
+const company = computed(() => user.value?.company?.trim() || '');
 useUserStatistics(sourceUser, { active: useUserStatisticsVisibility(rootEl, computed(() => props.showing)) });
 const position = shallowRef<{ top: number; left: number; side: MenuSide; maxHeight: number | null }>();
 const error = ref(false);
-let menuShown = false;
-let keepOpenAfterMenu = false;
 let profileRevision = 0;
 
 function showFollowDialog(type: 'following' | 'followers'): void {
@@ -130,34 +136,6 @@ function showFollowDialog(type: 'following' | 'followers'): void {
 	if (!props.showing || target == null) return;
 	emit('close');
 	openUserFollowDialog(target, type);
-}
-
-function resumeHoverDismissal(): void {
-	if (props.interactive) return;
-	void nextTick(() => {
-		if (props.showing && !menuShown && rootEl.value && !rootEl.value.matches(':hover') && !props.source.matches(':hover')) emit('mouseleave');
-	});
-}
-
-function showMenu(ev: PointerEvent) {
-	if (!props.showing || user.value == null || menuShown) return;
-	const { menu, cleanup } = getUserMenu(user.value);
-	menuShown = true;
-	keepOpenAfterMenu = false;
-	let actioned = false;
-	if (!props.interactive) emit('mouseover');
-	os.popupMenu(menu, ev.currentTarget ?? ev.target, {
-		onAction: () => {
-			if (actioned) return;
-			actioned = true;
-			if (props.showing && !keepOpenAfterMenu) emit('close');
-		},
-		onBackdropClick: onOutsideClick,
-	}).finally(() => {
-		menuShown = false;
-		cleanup();
-		if (!actioned || keepOpenAfterMenu) resumeHoverDismissal();
-	});
 }
 
 async function fetchUser() {
@@ -204,7 +182,7 @@ function setPosition() {
 	const moreRoomBelow = viewport.height + viewport.offsetTop - anchor.bottom > anchor.top - viewport.offsetTop;
 	const initialSide = position.value?.side ?? (user.value == null && !error.value && moreRoomBelow ? 'bottom' : 'top');
 	const { left, top, side, maxHeight } = calcDropdownPosition({ width: card.offsetWidth, height: card.scrollHeight }, anchor, viewport, {
-		initialSide, initialAlign: 'center', allowSideFlip: false, keepAnchorVisible: true,
+		initialSide, initialAlign: 'center', keepAnchorVisible: true,
 	});
 	position.value = { left: left + window.scrollX, top: top + window.scrollY, side, maxHeight };
 }
@@ -214,23 +192,7 @@ watch([() => props.q, () => user.value != null, error], setPosition, { flush: 'p
 function onOutsideClick(event: MouseEvent) {
 	if (!props.showing || !props.closeOnBackdrop) return;
 	const target = event.target as Node | null;
-	if (rootEl.value?.contains(target) || props.source.contains(target)) {
-		if (menuShown) keepOpenAfterMenu = true;
-		return;
-	}
-	if (menuShown) {
-		if (!(target instanceof Element && target.classList.contains('_modalBg'))) return;
-		// 菜单遮罩覆盖了卡片，用视口坐标判断点击是否仍在卡片或触发元素内。
-		const inside = [rootEl.value, props.source].some(element => {
-			if (element == null) return false;
-			const rect = element.getBoundingClientRect();
-			return event.clientX >= rect.left && event.clientX < rect.right && event.clientY >= rect.top && event.clientY < rect.bottom;
-		});
-		if (inside) {
-			keepOpenAfterMenu = true;
-			return;
-		}
-	}
+	if (props.source.contains(target)) return;
 	emit('close');
 }
 
@@ -239,10 +201,8 @@ usePopupDismissal({
 	isShowing: () => props.showing,
 	useHistory: () => props.interactive,
 	onEscape: () => {
-		if (menuShown) return false;
 		if (props.interactive) props.source.focus({ preventScroll: true });
 		emit('close');
-		return true;
 	},
 	onClickOutside: onOutsideClick,
 });
@@ -276,45 +236,50 @@ onUnmounted(() => {
 .root {
 	position: absolute;
 	box-sizing: border-box;
-	width: min(300px, calc(100vw - 32px));
+	width: min(296px, calc(100vw - 32px));
 	max-height: calc(100dvh - 32px);
 	overflow: auto;
+	scrollbar-width: none;
 	overscroll-behavior: contain;
+	font-size: .9rem;
 }
 
 .loading {
 	display: grid;
 	place-items: center;
-	min-height: min(14rem, calc(100dvh - 32px));
+	min-height: min(12rem, calc(100dvh - 32px));
 }
 
 .banner {
-	height: 84px;
-	background: linear-gradient(135deg, color-mix(in srgb, var(--MI_THEME-accent) 55%, var(--MI_THEME-popup)), color-mix(in srgb, var(--MI_THEME-accent) 20%, var(--MI_THEME-popup)));
+	position: relative;
+	height: 80px;
+	background: var(--MI-userBannerBg);
 }
 
 .main {
-	padding: 0 var(--MI-cardPadding) var(--MI-cardPadding);
+	padding: 0 16px 8px;
+}
+
+.header {
+	position: relative;
+	z-index: 1;
+	margin-top: -27px;
 }
 
 .avatarLink {
-	position: relative;
-	z-index: 1;
 	display: block;
 	width: fit-content;
-	margin-top: -32px;
 }
 
 .avatar {
 	display: block;
-	width: 64px;
-	height: 64px;
-	box-shadow: 0 0 0 3px var(--MI_THEME-popup);
+	width: 54px;
+	height: 54px;
+	box-shadow: 0 0 0 3px var(--MI_THEME-popup), 0 4px 12px color-mix(in srgb, var(--MI_THEME-shadow) 14%, transparent);
 }
 
 .title {
-	margin-top: 10px;
-	min-width: 0;
+	margin-top: 6px;
 }
 
 .nameRow {
@@ -330,17 +295,28 @@ onUnmounted(() => {
 	flex: 0 1 auto;
 	min-width: 0;
 	max-width: 100%;
-	color: inherit;
+	color: var(--MI_THEME-fgHighlighted);
 	font-family: inherit;
 	font-size: inherit;
-	font-weight: bold;
+	font-weight: 700;
+	line-height: 1.3;
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
+
+	&:hover {
+		text-decoration: underline;
+	}
 }
 
 .profileName {
-	font-size: 1.05em;
+	font-size: 1rem;
+}
+
+.nameRow > .roles {
+	--MI-roleBadgeBg: transparent;
+	--MI-roleBadgeWarmBg: transparent;
+	font-size: .85rem;
 }
 
 .username {
@@ -348,58 +324,53 @@ onUnmounted(() => {
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--MI-userIdentityGap);
-	margin-top: 2px;
-	font-size: .85em;
+	margin-top: 4px;
+	overflow-wrap: anywhere;
 	color: var(--MI_THEME-fgTransparentWeak);
 }
 
 .followed {
 	padding: 1px 6px;
 	border-radius: 4px;
-	font-size: .9em;
 	color: var(--MI_THEME-fgTransparent);
 	background: var(--MI_THEME-buttonBg);
 }
 
-.work {
-	margin-top: 6px;
-}
-
-.description {
-	margin-top: 10px;
-	font-size: .9em;
-	line-height: 1.6;
+.details {
+	display: grid;
+	grid-template-columns: fit-content(36%) minmax(0, 1fr);
+	gap: 4px 8px;
+	margin: 10px 0 0;
+	line-height: 1.55;
 	color: var(--MI_THEME-fgTransparent);
-}
+	overflow-wrap: anywhere;
 
-.mfm {
-	display: -webkit-box;
-	-webkit-line-clamp: 3;
-	-webkit-box-orient: vertical;
-	overflow: hidden;
-}
-
-.noDescription {
-	color: var(--MI_THEME-fgTransparentWeak);
+	> dt { color: var(--MI_THEME-fgTransparentWeak); }
+	> dd { margin: 0; }
 }
 
 .status {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 4px 16px;
-	margin-top: 12px;
-	padding-top: 12px;
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
+	gap: 4px;
+	margin-top: 8px;
+	padding-top: 6px;
 	border-top: var(--MI-divider);
-	font-size: .85em;
 }
 
-.statusItem {
+.status > .statusItem {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
 	color: var(--MI_THEME-fgTransparentWeak);
 	font: inherit;
-	text-align: inherit;
+	text-align: center;
+	overflow-wrap: anywhere;
 
 	b {
-		margin-right: 4px;
 		color: var(--MI_THEME-fg);
 		font-variant-numeric: tabular-nums;
 	}
@@ -409,32 +380,14 @@ onUnmounted(() => {
 	}
 }
 
-// 与源码一致，操作按钮浮在横幅右上角。
-.actions {
+.root .follow.follow {
 	position: absolute;
 	top: 8px;
 	right: 8px;
 	z-index: 2;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-}
-
-.actions > .action.action {
+	min-width: 0;
 	height: 26px;
-	border-radius: 999px;
+	padding: 0 6px;
 	font-size: 12px;
-}
-
-.actions > .follow.follow {
-	min-width: 56px;
-	padding: 0 12px;
-}
-
-.actions > .menu.menu {
-	display: inline-grid;
-	place-items: center;
-	width: 26px;
-	font-size: 14px;
 }
 </style>

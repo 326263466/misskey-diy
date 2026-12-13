@@ -60,11 +60,11 @@ export const HeaderBusy = {
 		indicator: true,
 	},
 } satisfies StoryObj<typeof MkAvatar>;
-export const ProfilePageCustomStatus = {
+export const ProfilePageAway = {
 	...ProfilePage,
 	args: {
 		...ProfilePage.args,
-		user: { ...userDetailed(), onlineStatus: 'online', customStatus: { icon: 'coffee', text: 'ひと休み' } },
+		user: { ...userDetailed(), onlineStatus: 'away' },
 	},
 } satisfies StoryObj<typeof MkAvatar>;
 export const ProfilePageCat = {

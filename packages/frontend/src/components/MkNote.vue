@@ -37,7 +37,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkUserNameGroup>
 			<span>{{ i18n.ts.renoted }}</span>
 		</span>
-		<div v-if="note.visibility !== 'public' || note.channel" :class="$style.renoteInfo">
+		<div :class="$style.renoteInfo">
+			<button ref="renoteTime" type="button" class="_button" :class="$style.renoteTime" :aria-label="i18n.ts.renoteDetails" aria-haspopup="menu" :aria-expanded="isPopupMenuOpen(renoteTime)" @click.stop="showRenoteMenu()">
+				<i class="ti ti-dots" aria-hidden="true"></i><MkTime :time="note.createdAt"/>
+			</button>
 			<span v-if="note.visibility !== 'public'" :title="i18n.ts._visibility[note.visibility]">
 				<i v-if="note.visibility === 'home'" class="ti ti-home"></i>
 				<i v-else-if="note.visibility === 'followers'" class="ti ti-lock"></i>
@@ -145,15 +148,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<div :class="$style.footerButtonSlot">
 					<button
-						v-if="canRenote || isRenote"
+						v-if="canRenote"
 						ref="renoteButton"
-						v-tooltip.icon="isRenote ? i18n.ts.more : i18n.ts.renote"
+						v-tooltip.icon="i18n.ts.renote"
 						:class="[$style.footerButton, { [$style.renoted]: isRenotedByMe }]"
 						class="_button"
-						:aria-label="isRenote ? i18n.ts.more : i18n.ts.renote"
+						:aria-label="i18n.ts.renote"
 						aria-haspopup="menu"
 						:aria-expanded="isPopupMenuOpen(renoteButton)"
-						@click.stop="toggleRenote()"
+						@click.stop="renote()"
 						@keydown.enter.stop
 					>
 						<i class="ti ti-repeat"></i>
@@ -299,6 +302,7 @@ const rootEl = useTemplateRef('rootEl');
 const viewEl = useTemplateRef('viewEl');
 const menuButton = useTemplateRef('menuButton');
 const renoteButton = useTemplateRef('renoteButton');
+const renoteTime = useTemplateRef('renoteTime');
 const reactButton = useTemplateRef('reactButton');
 const clipButton = useTemplateRef('clipButton');
 const galleryEl = useTemplateRef('galleryEl');
@@ -331,7 +335,7 @@ const {
 	canRenote,
 
 	renote,
-	toggleRenote,
+	showRenoteMenu,
 	deleteRenote,
 	react,
 	reactViaMfmEmoji,
@@ -348,6 +352,7 @@ const {
 	viewEl,
 	menuButton,
 	renoteButton,
+	renoteTime,
 	reactButton,
 	clipButton,
 }, {
@@ -356,7 +361,6 @@ const {
 	inChannel,
 	currentClip,
 	currentAntenna,
-	moreMenuOptions: () => ({ includeShare: false, includeClip: !prefer.s.showClipButtonInNoteFooter }),
 });
 
 // provide
@@ -659,7 +663,15 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 	display: flex;
 	align-items: center;
 	gap: var(--MI-userIdentityGap);
+	margin-inline-start: auto;
 	font-size: calc(1em - 1px);
+}
+
+.renoteTime {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: inherit;
 }
 
 .collapsedRenoteTarget {

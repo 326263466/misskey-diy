@@ -9,15 +9,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.layout">
 			<main :class="$style.main">
 				<header :class="$style.composer" data-testid="feedback-header">
-					<div :class="$style.hero">
-						<span :class="$style.heroIcon" aria-hidden="true"><i class="ti ti-message-heart"></i></span>
-						<div :class="$style.heroText"><h1>{{ i18n.ts._feedback.title }}</h1><p>{{ i18n.ts._feedback.description }}</p></div>
-					</div>
 					<form :class="$style.form" :aria-busy="publishing" novalidate @submit.prevent="publish">
 						<MkPostFormInput ref="draftEditor" v-model="draftDescription" v-model:files="draftFiles" :maxLength="CONTENT_LIMITS.feedbackText" :label="i18n.ts._feedback.descriptionLabel" :placeholder="i18n.ts._feedback.publishDescription" :disabled="publishing" @submit="publish">
 							<template #actions="{ valid }">
 								<div :class="$style.composeActions">
-									<MkSelect v-model="draftCategory" :items="categoryOptions" small :class="$style.select" :disabled="publishing"><template #label><span :class="$style.selectLabel">{{ i18n.ts._feedback.category }}</span></template></MkSelect>
+									<button type="button" class="_button" :class="$style.filterTrigger" :aria-label="i18n.ts._feedback.category" aria-haspopup="menu" :disabled="publishing" @click="openDraftCategoryMenu"><span>{{ draftCategoryLabel }}</span><i class="ti ti-chevron-down" aria-hidden="true"></i></button>
 									<MkButton type="submit" primary rounded data-testid="feedback-publish" :wait="publishing" :disabled="!$i || listLocked || !valid">{{ publishing ? i18n.ts._feedback.submitting : i18n.ts._feedback.publish }}</MkButton>
 								</div>
 							</template>
@@ -29,26 +25,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #header>
 							<div :class="$style.boardToolbar">
 								<h2 :id="`${id}-board`" :class="$style.boardHeading">{{ i18n.ts._feedback.board }}</h2>
-								<div :class="$style.statusFilters" data-testid="feedback-status-filters" role="group" :aria-label="i18n.ts._feedback.status">
-									<button type="button" class="_button" :class="[$style.statusFilter, $style.all, { [$style.activeFilter]: status === 'all' }]" :aria-pressed="status === 'all'" :disabled="listLocked" @click="status = 'all'"><span :class="$style.statusCount">{{ counts?.all ?? '–' }}</span><span :class="$style.statusName"><i class="ti ti-stack-2" aria-hidden="true"></i>{{ i18n.ts.all }}</span></button>
-									<button v-for="option in statuses" :key="option.key" type="button" class="_button" :class="[$style.statusFilter, $style[option.key], { [$style.activeFilter]: status === option.key }]" :aria-pressed="status === option.key" :disabled="listLocked" @click="status = option.key"><span :class="$style.statusCount">{{ counts?.[option.key] ?? '–' }}</span><span :class="$style.statusName"><i :class="option.icon" aria-hidden="true"></i>{{ option.label }}</span></button>
-								</div>
 								<div :class="$style.boardHeader">
-									<div class="_tabList" :class="$style.scope" role="group" :aria-label="i18n.ts.sort">
-										<button type="button" class="_button _tabUnderline" :class="{ [$style.scopeActive]: sort === 'latest', _tabUnderlineAnimated: prefer.s.animation }" :aria-pressed="sort === 'latest'" :disabled="listLocked" @click="sort = 'latest'">{{ i18n.ts._feedback.latest }}</button>
-										<button type="button" class="_button _tabUnderline" :class="{ [$style.scopeActive]: sort === 'updated', _tabUnderlineAnimated: prefer.s.animation }" :aria-pressed="sort === 'updated'" :disabled="listLocked" @click="sort = 'updated'">{{ i18n.ts._feedback.updated }}</button>
+									<div :class="$style.statusFilters" data-testid="feedback-status-filters" role="group" :aria-label="i18n.ts._feedback.status">
+										<button type="button" class="_button" :class="[$style.statusFilter, $style.all, { [$style.activeFilter]: status === 'all' }]" :aria-pressed="status === 'all'" :disabled="listLocked" @click="status = 'all'"><span :class="$style.statusName">{{ i18n.ts.all }}</span><span :class="$style.statusCount">{{ counts?.all ?? '–' }}</span></button>
+										<button v-for="option in statuses" :key="option.key" type="button" class="_button" :class="[$style.statusFilter, $style[option.key], { [$style.activeFilter]: status === option.key }]" :aria-pressed="status === option.key" :disabled="listLocked" @click="status = option.key"><span :class="$style.statusName">{{ option.label }}</span><span :class="$style.statusCount">{{ counts?.[option.key] ?? '–' }}</span></button>
 									</div>
-									<button v-if="$i" type="button" class="_button" :class="[$style.mineToggle, { [$style.scopeActive]: mine }]" :aria-pressed="mine" :disabled="listLocked" @click="mine = !mine"><i class="ti ti-user" aria-hidden="true"></i>{{ i18n.ts._feedback.mine }}</button>
 									<div :class="$style.toolbar">
-										<label :class="$style.search"><i class="ti ti-search" aria-hidden="true"></i><input v-model="query" type="search" maxlength="100" :placeholder="i18n.ts._feedback.searchPlaceholder" :aria-label="i18n.ts._feedback.searchPlaceholder" :disabled="listLocked" enterkeyhint="search" @compositionstart="searchComposing = true" @compositionend="searchComposing = false" @keydown="onSearchKeydown"></label>
-										<MkSelect v-model="category" :items="filterCategoryOptions" small :class="$style.select" :disabled="listLocked"><template #label><span :class="$style.selectLabel">{{ i18n.ts._feedback.category }}</span></template></MkSelect>
-										<button type="button" class="_button" :class="$style.iconButton" :title="i18n.ts.reload" :aria-label="i18n.ts.reload" :disabled="listLocked || loading" :aria-busy="loading || undefined" @click="load()"><MkLoading v-if="loading" em/><i v-else class="ti ti-refresh" aria-hidden="true"></i></button>
+										<button v-if="$i" type="button" class="_button" :class="[$style.filterTrigger, { [$style.scopeActive]: mine }]" :aria-label="i18n.ts._feedback.mine" aria-haspopup="menu" :disabled="listLocked" @click="openScopeMenu"><span>{{ mine ? i18n.ts._feedback.mine : i18n.ts._feedback.all }}</span><i class="ti ti-chevron-down" aria-hidden="true"></i></button>
+										<button type="button" class="_button" :class="[$style.filterTrigger, { [$style.scopeActive]: category !== 'all' }]" :aria-label="i18n.ts._feedback.category" aria-haspopup="menu" :disabled="listLocked" @click="openCategoryMenu"><span>{{ currentCategoryLabel }}</span><i class="ti ti-chevron-down" aria-hidden="true"></i></button>
+										<button type="button" class="_button" :class="[$style.filterTrigger, { [$style.scopeActive]: sort !== 'latest' }]" :aria-label="i18n.ts.sort" aria-haspopup="menu" :disabled="listLocked" @click="openSortMenu"><span>{{ currentSortLabel }}</span><i class="ti ti-chevron-down" aria-hidden="true"></i></button>
 									</div>
 								</div>
 							</div>
 						</template>
 						<MkPagination :paginator="paginator" :disabled="listLocked" :autoLoad="!listLocked" :pullToRefresh="false">
-							<template #loading><div :class="$style.empty" role="status"><MkLoading/><p>{{ i18n.ts._feedback.loading }}</p></div></template>
 							<template #error="{ retry }"><MkError :class="$style.empty" role="alert" :text="i18n.ts._feedback.loadFailed" :retryLabel="i18n.ts._feedback.retry" :retryDisabled="listLocked" @retry="retry"/></template>
 							<template #empty><div :class="$style.empty">
 								<div :class="$style.emptyArtwork"><i :class="filtered ? 'ti ti-search' : 'ti ti-message-plus'" aria-hidden="true"></i></div>
@@ -60,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<div :class="$style.itemSummary">
 										<MkAvatar :user="item.user" :class="$style.feedAvatar"/>
 										<div :class="$style.itemBody">
-												<h3 :class="$style.feedHeading"><div :class="$style.feedAuthor"><MkA :to="userPage(item.user)" :class="$style.author"><MkUserName :user="item.user"/></MkA><MkTime :time="item.createdAt"/></div><MkStatusTag :type="statusTags[item.status].type" :icon="statusTags[item.status].icon">{{ statusTags[item.status].label }}</MkStatusTag></h3>
+											<h3 :class="$style.feedHeading"><div :class="$style.feedAuthor"><MkA :to="userPage(item.user)" :class="$style.author"><MkUserName :user="item.user"/></MkA><span :class="$style.metaDot" aria-hidden="true">·</span><MkTime :time="item.createdAt"/></div><MkStatusTag :type="statusTags[item.status].type" :icon="statusTags[item.status].icon">{{ statusTags[item.status].label }}</MkStatusTag></h3>
 											<Mfm :text="item.description" :author="item.user" class="_selectable" :class="[$style.preview, $style.formattedText]"/>
 											<MkMediaList v-if="item.files.length" :mediaList="item.files"/>
 											<div :class="$style.metadata">
@@ -98,7 +88,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkStickyContainer>
 				</section>
 			</main>
-			<aside :class="$style.aside">
+			<aside data-page-column :class="$style.aside">
 				<section :class="$style.sideCard">
 					<h2 :class="$style.sideTitle">{{ i18n.ts._feedback.guidelinesTitle }}</h2>
 					<ol :class="$style.guidelines">
@@ -109,13 +99,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<h2 :class="$style.sideTitle">{{ i18n.ts._feedback.workflowTitle }}</h2>
 					<p :class="$style.sideText">{{ i18n.ts._feedback.workflowDescription }}</p>
 					<ol :class="$style.workflow">
-						<li v-for="step in statuses.slice(0, 3)" :key="step.key" :class="$style[step.key]"><span :class="$style.workflowDot"><i :class="step.icon" aria-hidden="true"></i></span>{{ step.label }}</li>
+						<li v-for="(step, index) in statuses.slice(0, 3)" :key="step.key" :class="$style[step.key]"><span :class="$style.workflowDot" aria-hidden="true">{{ index + 1 }}</span><span>{{ step.label }}</span></li>
 					</ol>
 				</section>
 				<section v-if="instance.maintainerEmail" :class="[$style.sideCard, $style.contact]">
-					<h2 :class="$style.sideTitle"><i class="ti ti-mail" aria-hidden="true"></i>{{ i18n.ts._feedback.contactTitle }}</h2>
+					<h2 :class="$style.sideTitle">{{ i18n.ts._feedback.contactTitle }}</h2>
 					<p :class="$style.sideText">{{ i18n.ts._feedback.contactDescription }}</p>
-					<a :href="`mailto:${instance.maintainerEmail}`" class="_link">{{ instance.maintainerEmail }} <i class="ti ti-arrow-up-right" aria-hidden="true"></i></a>
+					<a :href="`mailto:${instance.maintainerEmail}`" class="_link">{{ instance.maintainerEmail }}</a>
 				</section>
 			</aside>
 		</div>
@@ -129,13 +119,10 @@ import { computed, markRaw, nextTick, onBeforeUnmount, ref, useId, useTemplateRe
 import { CONTENT_LIMITS } from 'misskey-js';
 import type { entities } from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
-import MkSelect from '@/components/MkSelect.vue';
 import MkPostFormInput from '@/components/MkPostFormInput.vue';
 import MkMediaList from '@/components/MkMediaList.vue';
 import MkPagination from '@/components/MkPagination.vue';
-import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
-import { onSearchKeydown } from '@/utility/search-keydown.js';
 import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
 import { definePage } from '@/page.js';
@@ -143,8 +130,8 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
-import { useSearchQuery } from '@/composables/use-search-query.js';
 import { userPage } from '@@/js/user.js';
+import type { MenuItem } from '@/types/menu.js';
 import * as os from '@/os.js';
 
 type Feedback = entities.Feedback;
@@ -154,6 +141,13 @@ type Category = Feedback['category'];
 const id = useId();
 const categoryOptions = computed(() => categories.map(option => ({ value: option.key, label: option.label })));
 const filterCategoryOptions = computed(() => [{ value: 'all' as const, label: i18n.ts._feedback.allCategories }, ...categoryOptions.value]);
+const sortOptions = computed(() => [
+	{ value: 'latest' as const, label: i18n.ts._feedback.latest },
+	{ value: 'updated' as const, label: i18n.ts._feedback.updated },
+]);
+const currentCategoryLabel = computed(() => filterCategoryOptions.value.find(option => option.value === category.value)?.label ?? i18n.ts._feedback.allCategories);
+const currentSortLabel = computed(() => sortOptions.value.find(option => option.value === sort.value)?.label ?? i18n.ts._feedback.latest);
+const draftCategoryLabel = computed(() => categoryOptions.value.find(option => option.value === draftCategory.value)?.label ?? i18n.ts._feedback.bug);
 const statusOptions = computed(() => statuses.map(option => ({ value: option.key, label: option.label })));
 const categories = [
 	{ key: 'bug', label: i18n.ts._feedback.bug, icon: 'ti ti-bug' },
@@ -178,17 +172,13 @@ const categoryLabel = (value: Category) => categories.find(c => c.key === value)
 const categoryIcon = (value: Category) => categories.find(c => c.key === value)?.icon;
 const canModerate = $i?.isAdmin || $i?.isModerator;
 const counts = ref<Record<Status | 'all', number> | null>(null);
-const query = ref('');
-const searchComposing = ref(false);
-const debouncedQuery = useSearchQuery(query, undefined, searchComposing);
 const category = ref<Category | 'all'>('all');
 const status = ref<Status | 'all'>('all');
 const mine = ref(false);
 const sort = ref<'latest' | 'updated'>('latest');
-const filtered = computed(() => Boolean(query.value.trim()) || category.value !== 'all' || status.value !== 'all' || mine.value);
+const filtered = computed(() => category.value !== 'all' || status.value !== 'all' || mine.value);
 const paginator = markRaw(new PagedPaginator('feedback/list', {
 	computedParams: computed(() => ({
-		query: debouncedQuery.value || undefined,
 		category: category.value === 'all' ? undefined : category.value,
 		status: status.value === 'all' ? undefined : status.value,
 		mine: mine.value,
@@ -196,7 +186,6 @@ const paginator = markRaw(new PagedPaginator('feedback/list', {
 	})),
 }));
 const items = paginator.items;
-const loading = paginator.fetching;
 
 let disposed = false;
 const draftCategory = ref<Category>('bug');
@@ -227,10 +216,44 @@ async function load(reset = false) {
 }
 
 function resetFilters() {
-	query.value = '';
 	category.value = 'all';
 	status.value = 'all';
 	mine.value = false;
+}
+
+function openDraftCategoryMenu(ev: MouseEvent) {
+	const menuItems: MenuItem[] = categoryOptions.value.map(option => ({
+		text: option.label,
+		active: draftCategory.value === option.value,
+		action: () => { draftCategory.value = option.value; },
+	}));
+	os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
+}
+
+function openScopeMenu(ev: MouseEvent) {
+	const menuItems: MenuItem[] = [
+		{ text: i18n.ts._feedback.all, active: !mine.value, action: () => { mine.value = false; } },
+		{ text: i18n.ts._feedback.mine, active: mine.value, action: () => { mine.value = true; } },
+	];
+	os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
+}
+
+function openCategoryMenu(ev: MouseEvent) {
+	const menuItems: MenuItem[] = filterCategoryOptions.value.map(option => ({
+		text: option.label,
+		active: category.value === option.value,
+		action: () => { category.value = option.value; },
+	}));
+	os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
+}
+
+function openSortMenu(ev: MouseEvent) {
+	const menuItems: MenuItem[] = sortOptions.value.map(option => ({
+		text: option.label,
+		active: sort.value === option.value,
+		action: () => { sort.value = option.value; },
+	}));
+	os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
 }
 
 watch(paginator.response, result => {
@@ -264,7 +287,7 @@ async function publish() {
 		if (disposed) return;
 		draftEditor.value?.submitted();
 		draftCategory.value = 'bug';
-		const filtersChanged = debouncedQuery.value !== '' || category.value !== 'all' || status.value !== 'all' || mine.value || sort.value !== 'latest';
+		const filtersChanged = category.value !== 'all' || status.value !== 'all' || mine.value || sort.value !== 'latest';
 		resetFilters();
 		sort.value = 'latest';
 		await nextTick();
@@ -395,7 +418,6 @@ definePage(() => ({ title: i18n.ts._feedback.title, icon: 'ti ti-messages', need
 </script>
 
 <style lang="scss" module>
-@use '../styles/search.scss' as search;
 @use '../styles/layout.scss' as layout;
 
 // 以 14px 为基准，辅助信息不低于 12px。
@@ -414,56 +436,16 @@ definePage(() => ({ title: i18n.ts._feedback.title, icon: 'ti ti-messages', need
 	> * { flex-shrink: 0; }
 }
 
-// 发布区：顶部标题，下方直接输入，不跳转页面。
+// 发布区：直接输入，不跳转页面。
 .composer {
 	overflow: clip;
 	border-radius: var(--MI-cardRadius);
 	background: var(--MI_THEME-panel);
 }
 
-.hero {
-	position: relative;
-	display: flex;
-	align-items: center;
-	gap: 14px;
-	padding: var(--MI-cardPadding);
-}
-
-.heroIcon {
-	display: grid;
-	flex-shrink: 0;
-	place-items: center;
-	width: 48px;
-	height: 48px;
-	border-radius: calc(var(--MI-radius) * 2);
-	background: var(--MI_THEME-accent);
-	color: var(--MI_THEME-fgOnAccent);
-	font-size: 26px;
-	box-shadow: 0 6px 16px color-mix(in srgb, var(--MI_THEME-accent) 30%, transparent);
-}
-
-.heroText {
-	min-width: 0;
-
-	h1 { margin: 0; font-size: 1.35em; font-weight: 700; line-height: 1.4; }
-	p { margin: 4px 0 0; color: var(--MI_THEME-fgTransparent); line-height: 1.6; }
-}
-
-.form { padding: 4px var(--MI-cardPadding) var(--MI-cardPadding); }
-// 分类和发布按钮放进工具栏，与左侧操作图标同行；工具图标 30px，分类和按钮统一 33px 高，行内垂直居中。
+.form { padding: var(--MI-cardPadding); }
+// 分类和发布按钮放进工具栏，与左侧操作图标同行，行内垂直居中。
 .composeActions { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: 0; }
-.select {
-	min-width: 128px;
-	max-width: 100%;
-
-	// 隐藏的分类 label 占位不占高度，否则下拉框比同行的发布按钮低 8px。
-	> :first-child {
-		height: 0;
-		padding: 0;
-		overflow: hidden;
-	}
-}
-.selectLabel { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 // 看板：顶部状态统计兼作筛选，下方排序、搜索和列表。
 .board { overflow: clip; border-radius: var(--MI-cardRadius); background: var(--MI_THEME-panel); }
 // 面向读屏软件的看板标题，视觉上由状态统计卡承担。
@@ -472,104 +454,101 @@ definePage(() => ({ title: i18n.ts._feedback.title, icon: 'ti ti-messages', need
 .boardHeading { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .statusFilters {
-	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr));
-	gap: 8px;
-	padding: var(--MI-cardPadding) var(--MI-cardPadding) 0;
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: stretch;
+	gap: 2px;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
 }
 
 .statusFilter {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 2px;
-	min-width: 0;
-	padding: 10px 12px;
-	border: var(--MI-divider);
-	border-radius: calc(var(--MI-radius) * 1.6);
-	text-align: left;
-	transition: border-color .15s ease, background-color .15s ease;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: 0 0 auto;
+	padding: 12px 8px;
+	border: 0;
+	background: transparent;
+	color: var(--MI_THEME-fgTransparent);
+	font-size: 1rem;
+	font-weight: 500;
+	transition: color .15s ease;
 
-	&:hover:not(:disabled) { border-color: color-mix(in srgb, var(--MI-statusColor) 45%, var(--MI-dividerColor)); }
+	&:hover:not(:disabled) {
+		color: var(--MI_THEME-fg);
+	}
 
 	&.activeFilter {
-		border-color: var(--MI-statusColor);
-		background: color-mix(in srgb, var(--MI-statusColor) 8%, var(--MI_THEME-panel));
+		color: var(--MI_THEME-fg);
+		font-weight: 600;
 	}
 }
 
 .statusCount {
-	color: var(--MI-statusColor);
-	font-size: 1.4em;
-	font-weight: 700;
-	line-height: 1.3;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: 1rem;
+	font-weight: 500;
 	font-variant-numeric: tabular-nums;
 }
 
-.statusName {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	max-width: 100%;
-	overflow: hidden;
-	color: var(--MI_THEME-fgTransparent);
-	font-size: .9em;
-	white-space: nowrap;
-	text-overflow: ellipsis;
+.activeFilter .statusCount {
+	color: var(--MI-statusColor);
+	font-weight: 600;
+}
 
-	> i { color: var(--MI-statusColor); }
+.statusName {
+	white-space: nowrap;
 }
 
 .boardHeader {
 	display: flex;
 	align-items: center;
-	flex-wrap: wrap;
-	gap: 8px 16px;
-	padding: 6px var(--MI-cardPadding) 0;
+	justify-content: space-between;
+	flex-wrap: nowrap;
+	gap: 8px;
+	padding: 0 var(--MI-cardPadding);
 	border-bottom: var(--MI-divider);
 }
 
-.scope { display: flex; }
-.scope button { padding-block: 12px; color: var(--MI_THEME-fg); font-weight: 600; }
-.scope button.scopeActive { --MI-tabUnderlineOpacity: 1; }
-// 选中指示条贴合底部 1px 分割线。
-// “我的反馈”是筛选项，与排序分开摆放。
-.mineToggle { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; color: var(--MI_THEME-fgTransparent); font-weight: 600; }
-.mineToggle:has(i) { font-size: .95em; }
-.mineToggle:hover:not(:disabled) { color: var(--MI_THEME-fg); background: var(--MI_THEME-buttonHoverBg); }
-.mineToggle.scopeActive { color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); }
-
-.toolbar { display: flex; flex: 1; align-items: flex-end; justify-content: flex-end; gap: 8px; min-width: 0; padding: 6px 0; }
-.search {
-	@include search.container;
-	--MI-searchHeight: 33px;
-	flex: 0 1 260px;
-	> i { @include search.icon; }
+.filterTrigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 8px 6px;
+	border: 0;
+	background: transparent;
+	color: var(--MI_THEME-fgTransparent);
+	font-size: 1rem;
+	font-weight: 500;
+	white-space: nowrap;
+	transition: color .15s ease;
 }
-.search input { @include search.input; width: 100%; }
+.filterTrigger:hover:not(:disabled) { color: var(--MI_THEME-fg); }
+.filterTrigger.scopeActive { color: var(--MI_THEME-accent); font-weight: 600; }
 
-.iconButton { display: grid; place-items: center; flex-shrink: 0; width: 33px; height: 33px; border-radius: 8px; color: var(--MI_THEME-fgTransparentWeak); font-size: 18px; }
-.iconButton:hover:not(:disabled) { color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); }
+.toolbar { display: flex; align-items: center; flex-shrink: 0; gap: 8px; }
 // 列表项：状态由右上角标签表达，不额外画左侧细条，也不做整行悬停高亮。
 .item {
-	padding: var(--MI-cardPadding);
+	padding: 18px var(--MI-cardPadding);
 
 	& + & { border-top: var(--MI-divider); }
 }
 
 .itemSummary { display: flex; gap: 12px; }
-.feedAvatar { width: 40px; height: 40px; flex-shrink: 0; }
+.feedAvatar { width: 36px; height: 36px; flex-shrink: 0; }
 .itemBody { flex: 1; min-width: 0; }
 // 条目标题不放大字号，只为标题导航提供正确层级。
-.feedHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin: 0; font-size: 1em; font-weight: normal; }
-.feedAuthor { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.feedAuthor > :last-child { color: var(--MI_THEME-fgTransparentWeak); font-size: .9em; }
-.author { max-width: 100%; overflow: hidden; color: var(--MI_THEME-fg); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.feedHeading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; font-size: 1rem; font-weight: normal; }
+.feedAuthor { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; color: var(--MI_THEME-fgTransparentWeak); font-size: 1rem; }
+.author { max-width: 100%; overflow: hidden; color: var(--MI_THEME-fg); font-size: 1rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.metaDot { opacity: .6; }
 
 .formattedText { display: block; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .preview { margin: 8px 0; color: var(--MI_THEME-fg); line-height: 1.75; }
 
-.metadata { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; color: var(--MI_THEME-fgTransparentWeak); font-size: .9em; line-height: 1.5; }
+.metadata { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; color: var(--MI_THEME-fgTransparentWeak); font-size: 1rem; line-height: 1.5; }
 .categoryLabel { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px; background: var(--MI_THEME-buttonBg); color: var(--MI_THEME-fgTransparent); }
 .itemActions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-left: auto; }
 .responseEdit { color: var(--MI_THEME-accent); }
@@ -579,18 +558,18 @@ definePage(() => ({ title: i18n.ts._feedback.title, icon: 'ti ti-messages', need
 .response {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: 6px;
 	min-width: 0;
-	margin-top: 8px;
-	padding: 8px 12px;
-	border-left: 3px solid var(--MI_THEME-accent);
+	margin-top: 12px;
+	padding: 10px 14px;
+	border-left: 2px solid var(--MI_THEME-accent);
 	border-radius: 0 8px 8px 0;
-	background: var(--MI_THEME-accentedBg);
+	background: color-mix(in srgb, var(--MI_THEME-accent) 6%, var(--MI_THEME-panel));
 }
 .responseHeader { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.response h4 { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--MI_THEME-accent); font-size: .95em; }
+.response h4 { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--MI_THEME-accent); font-size: 1rem; }
 .responseContent { min-width: 0; max-width: 100%; margin: 0; overflow-wrap: anywhere; line-height: 1.6; }
-.response small { color: var(--MI_THEME-fgTransparentWeak); font-size: .85em; }
+.response small { color: var(--MI_THEME-fgTransparentWeak); font-size: 1rem; }
 .responseForm { display: flex; flex-direction: column; gap: 8px; margin: 4px 0; }
 .responseActions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 // 编辑时保存按钮与左侧操作图标同行，由 MkPostFormInput 的工具栏布局承载。
@@ -603,20 +582,21 @@ definePage(() => ({ title: i18n.ts._feedback.title, icon: 'ti ti-messages', need
 .emptyTitle { margin: 18px 0 0; font-size: 1.15em; font-weight: 700; }
 .empty p { margin: 8px 0 20px; color: var(--MI_THEME-fgTransparentWeak); line-height: 1.7; }
 
-.emptyArtwork { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); font-size: 34px; }
+.emptyArtwork { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); font-size: 26px; }
 // 侧栏
 .sideCard { padding: var(--MI-cardPadding); border-radius: var(--MI-cardRadius); background: var(--MI_THEME-panel); }
-.sideTitle { display: flex; align-items: center; gap: 6px; margin: 0 0 14px; font-size: 1.05em; font-weight: 700; }
-.sideText { margin: 0 0 16px; color: var(--MI_THEME-fgTransparentWeak); line-height: 1.7; }
+.sideTitle { margin: 0 0 12px; font-size: 1rem; font-weight: 700; }
+.sideText { margin: 0 0 12px; color: var(--MI_THEME-fgTransparentWeak); font-size: 1rem; line-height: 1.65; }
 
-.guidelines { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; }
-.guidelines li { display: flex; align-items: flex-start; gap: 10px; color: var(--MI_THEME-fgTransparent); line-height: 1.7; }
-.guideIcon { display: grid; flex-shrink: 0; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); font-size: 16px; }
+.guidelines { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.guidelines li { display: flex; align-items: flex-start; gap: 8px; color: var(--MI_THEME-fgTransparent); font-size: 1rem; line-height: 1.65; }
+.guideIcon { display: grid; flex-shrink: 0; place-items: center; width: 20px; height: 20px; margin-top: 2px; color: var(--MI_THEME-accent); font-size: 15px; }
 
 .workflow {
 	position: relative;
 	display: flex;
-	justify-content: space-between;
+	flex-direction: column;
+	gap: 12px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -624,34 +604,32 @@ definePage(() => ({ title: i18n.ts._feedback.title, icon: 'ti ti-messages', need
 	&::before {
 		content: '';
 		position: absolute;
-		top: 16px;
-		left: 16%;
-		right: 16%;
-		height: 2px;
-		background: linear-gradient(90deg, var(--MI_THEME-warn), var(--MI_THEME-accent), var(--MI_THEME-success));
-		opacity: .35;
+		top: 12px;
+		bottom: 12px;
+		left: 12px;
+		width: 1px;
+		background: var(--MI-dividerColor);
 	}
 
-	li { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; gap: 8px; color: var(--MI_THEME-fgTransparent); font-size: .9em; }
+	li { position: relative; display: flex; align-items: center; gap: 10px; color: var(--MI_THEME-fgTransparent); font-size: 1rem; }
 }
-.workflowDot { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: color-mix(in srgb, var(--MI-statusColor) 14%, var(--MI_THEME-panel)); color: var(--MI-statusColor); font-size: 18px; }
+.workflowDot { display: grid; place-items: center; flex-shrink: 0; width: 24px; height: 24px; border: 1px solid color-mix(in srgb, var(--MI-statusColor) 35%, transparent); border-radius: 50%; background: color-mix(in srgb, var(--MI-statusColor) 12%, var(--MI_THEME-panel)); color: var(--MI-statusColor); font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .contact a { overflow-wrap: anywhere; }
 
 @container (max-width: 1000px) {
 	.layout { grid-template-columns: minmax(0, 1fr) 240px; }
-	.statusFilter { padding: 8px 10px; }
-	.toolbar { flex-basis: 100%; justify-content: stretch; }
-	.search { flex: 1 1 auto; }
 }
 @container (max-width: 780px) {
 	.layout { grid-template-columns: minmax(0, 1fr); }
 	.aside { position: static; max-height: none; overflow: visible; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.contact { grid-column: 1 / -1; }
 }
+@container (max-width: 640px) {
+	.boardHeader { flex-wrap: wrap; }
+	.toolbar { width: 100%; justify-content: flex-end; border-top: var(--MI-divider); }
+}
 @container (max-width: 480px) {
-	.statusFilters { display: flex; overflow-x: auto; scrollbar-width: none; }
-	.statusFilter { flex: 0 0 auto; min-width: 84px; }
 	.composeActions { flex-wrap: wrap; }
 	.feedAvatar { width: 32px; height: 32px; }
 	.itemActions { margin-left: 0; }
@@ -660,6 +638,6 @@ definePage(() => ({ title: i18n.ts._feedback.title, icon: 'ti ti-messages', need
 .page button:focus-visible, .page a:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
-	.statusFilter, .item, .search { transition: none; }
+	.statusFilter, .item { transition: none; }
 }
 </style>

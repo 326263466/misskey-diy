@@ -28,14 +28,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<path d="M96,63L63,96" pathLength="1" style="--duration:0.3s;--delay:0.2s;" :class="[$style.line, $style.animLine]"/>
 	<circle cx="80" cy="80" r="56" pathLength="1" :class="[$style.line, $style.animCircle]"/>
 </svg>
-<LoadingPlaceholder v-else-if="type === 'waiting'" :class="[$style.icon, $style.waiting]" :static="!prefer.s.animation"/>
+<MkLoading v-else-if="type === 'waiting'" em colored/>
 </template>
 
 <script lang="ts" setup>
-import LoadingPlaceholder from '@@/components/LoadingPlaceholder.vue';
-import { prefer } from '@/preferences.js';
-
-const props = defineProps<{
+defineProps<{
 	type: 'info' | 'question' | 'success' | 'warn' | 'error' | 'waiting';
 }>();
 </script>
@@ -63,10 +60,6 @@ const props = defineProps<{
 
 	&.error {
 		color: var(--MI_THEME-error);
-	}
-
-	&.waiting {
-		color: var(--MI_THEME-accent);
 	}
 }
 

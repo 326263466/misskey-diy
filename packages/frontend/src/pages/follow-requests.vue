@@ -7,11 +7,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader v-model:tab="tab" contentCard :tabs="headerTabs" :swipable="true" :loading="paginator.fetching.value">
 	<div class="_pageBody">
 		<MkPagination :paginator="paginator" pageEmpty>
-			<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts.noFollowRequests" page :loading="fetching"/></template>
+			<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts.noFollowRequests" :loading="fetching"/></template>
 			<template #default="{items}">
 				<div class="mk-follow-requests">
 					<div v-for="req in items" :key="req.id" class="user">
-						<MkAvatar class="avatar" :user="displayUser(req)" indicator link preview/>
+						<MkAvatar class="avatar" :user="displayUser(req)" link preview/>
 						<div class="body">
 							<div class="name">
 								<MkA v-user-preview="displayUser(req).id" class="name" :to="userPage(displayUser(req))"><MkUserName :user="displayUser(req)"/></MkA>

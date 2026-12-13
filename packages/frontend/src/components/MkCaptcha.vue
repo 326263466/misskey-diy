@@ -34,7 +34,6 @@ import { ref, useTemplateRef, computed, onMounted, onBeforeUnmount, watch, onUnm
 import type Reciever_typeReferenceOnly from '@mcaptcha/core-glue';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
-import MkLoading from '@/components/global/MkLoading.vue';
 
 // APIs provided by Captcha services
 // see: https://docs.hcaptcha.com/configuration/#javascript-api

@@ -75,7 +75,7 @@ import: "가오기"
 export: "내가기"
 files: "파일"
 download: "내리받기"
-driveFileDeleteConfirm: "‘{name}’ 파일얼 뭉캡니꺼? 요 파일얼 서넌 콘텐츠도 뭉캐집니다."
+driveFileDeleteConfirm: "‘{name}’ 파일얼 뭉캡니꺼?"
 unfollowConfirm: "{name}님얼 고마 팔로잉합니꺼?"
 exportRequested: "내가기 요청얼 햇십니다. 시간이 쪼매 걸릴 깁니다. 요청이 껕나모 ‘드라이브’에 옇십니다."
 importRequested: "가오기 요청얼 햇십니다. 시간이 쪼매 걸릴 깁니다."
@@ -859,3 +859,8 @@ _watermarkEditor:
   image: "이미지"
 _qr:
   showTabTitle: "보기"
+_dialog:
+  deleteFileDescription: "이 파일얼 쓰는 콘텐츠에서 파일이 안 보이게 됩니다. 되돌릴 수는 없십니다."
+  keepUsing: "로그인 유지하기"
+  confirmInput: "입력 확정하기"
+  confirmSelection: "선택 확정하기"

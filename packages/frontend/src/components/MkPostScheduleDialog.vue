@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="440" :height="540" autoHeight :closeButtonRight="true" headerIcon="ti ti-calendar-time" @close="cancel" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :width="440" headerIcon="ti ti-calendar-time" @close="cancel" @closed="emit('closed')">
 	<template #header>{{ i18n.ts.schedulePost }}</template>
 	<form :id="formId" :class="$style.content" novalidate @submit.prevent="save">
 		<MkDatePicker v-model="dateTime" type="datetime-local" :min="minimumDate" embedded @validity="pickerValid = $event" @close="cancel"/>

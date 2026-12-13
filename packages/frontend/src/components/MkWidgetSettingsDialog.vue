@@ -9,14 +9,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 	headerIcon="ti ti-icons"
 	:closeOnBackdrop="false"
 	:width="1000"
-	:height="600"
-	:scroll="false"
 	@close="cancel()"
 	@closed="emit('closed')"
 >
 	<template #header>{{ widgetName === 'chat' ? i18n.ts.chat : (i18n.ts._widgets[widgetName] ?? widgetName) }}</template>
 
-	<MkPreviewWithControls>
+	<MkPreviewWithControls :class="$style.previewWorkspace">
 		<template #preview>
 			<div :class="[$style.previewWrapper, { [$style.previewInteractive]: widgetName === 'pomodoro' }]">
 				<div class="_acrylic" :class="$style.previewTitle">{{ i18n.ts.preview }}</div>
@@ -152,6 +150,10 @@ onBeforeUnmount(() => {
 </script>
 
 <style module>
+div.previewWorkspace {
+	height: min(554px, calc(85dvh - 96px));
+}
+
 .previewContainer {
 	display: flex;
 	flex-direction: column;

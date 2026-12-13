@@ -5,7 +5,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkPagination :paginator="paginator" :inPageFooter="inPageFooter" :pageEmpty="directory">
-	<template #empty><MkResult type="empty" :page="directory"/></template>
 
 	<template #default="{ items }">
 		<div :class="[$style.root, { [$style.directory]: directory }]">
@@ -50,9 +49,21 @@ withDefaults(defineProps<{
 
 .directory {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 258px), 1fr));
+	grid-template-columns: repeat(3, minmax(0, 1fr));
 	align-items: stretch;
 	grid-auto-rows: 1fr;
 	gap: var(--MI-cardGap);
+}
+
+@container (max-width: 760px) {
+	.directory {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@container (max-width: 520px) {
+	.directory {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 </style>

@@ -252,7 +252,7 @@ function pollingSubscribe(props: {
 }
 
 function realtimeSubscribe(props: {
-	note: Pick<Misskey.entities.Note, 'id' | 'createdAt'>;
+	note: Pick<Misskey.entities.Note, 'id'>;
 }): () => void {
 	const note = props.note;
 	const connection = useStream();
@@ -346,6 +346,10 @@ function realtimeSubscribe(props: {
 		connection.off('noteUpdated', onStreamNoteUpdated);
 		connection.off('_connected_', onStreamConnected);
 	};
+}
+
+export function subscribeCommentRoot(id: string): () => void {
+	return realtimeSubscribe({ note: { id } });
 }
 
 export function subscribeQueuedNote(note: Misskey.entities.Note): () => void {

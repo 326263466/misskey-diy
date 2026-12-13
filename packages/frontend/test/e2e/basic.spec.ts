@@ -245,15 +245,60 @@ test.describe('After user setup', () => {
 		await postNote(page, 'Hello, Misskey!');
 	});
 
-	test('opens the article editor in a new tab without navigating away', async ({ page }) => {
-		const original = page.url();
-		const link = page.locator('header a[href="/articles/new"]');
-		const opened = page.waitForEvent('popup');
-		await link.click();
-		const editor = await opened;
-		await expect(editor).toHaveURL(/\/articles\/new$/);
-		await expect(page).toHaveURL(original);
-		await editor.close();
+	for (const width of [1280, 390]) {
+		test(`opens a writable article editor in place without waiting for site metadata at ${width}px`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 800 });
+			const link = page.locator(`${width === 390 ? 'nav' : 'header'} a[href="/articles/new"]`).filter({ visible: true });
+			await expect(link).toBeVisible();
+			const origin = await page.evaluate(() => performance.timeOrigin);
+			const metadata = Promise.withResolvers<void>();
+			await page.route('**/api/meta', async route => {
+				await metadata.promise;
+				await route.abort();
+			});
+			try {
+				await link.click();
+				await expect(page).toHaveURL(/\/articles\/new$/);
+				await page.getByTestId('article-editor-title').fill('New title');
+				await page.locator('.md-editor .cm-content').fill('New body');
+				await expect(page.locator('.md-editor .cm-content')).toHaveText('New body');
+				expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin);
+				const refresh = page.waitForRequest('**/api/meta');
+				await page.getByRole('button', { name: 'Publish', exact: true }).click();
+				await refresh;
+				await expect(page.getByRole('dialog')).toBeVisible();
+				await page.keyboard.press('Escape');
+				await expect(page.getByRole('dialog')).toHaveCount(0);
+				await page.goBack();
+				await expect(link).toBeVisible();
+				await page.goForward();
+				await expect(page.getByTestId('article-editor-title')).toHaveValue('New title');
+				await expect(page.locator('.md-editor .cm-content')).toHaveText('New body');
+			} finally {
+				metadata.resolve();
+				await page.unrouteAll({ behavior: 'wait' });
+			}
+		});
+	}
+
+	test('honors links to a specific cloud draft and to a blank editor', async ({ page }) => {
+		const draftId = 'a000000000000001';
+		await page.route('**/api/articles/drafts/show', async route => {
+			expect(route.request().postDataJSON().draftId).toBe(draftId);
+			await route.fulfill({ json: {
+				id: draftId, title: 'Cloud title', text: 'Cloud body', summary: '', name: 'cloud-article',
+				articleId: null, articleCategoryId: null, articleTags: [], cover: null,
+				revision: 1, updatedAt: '2026-01-01T00:00:00Z',
+			} });
+		});
+		await page.goto(`/articles/new?cloudDraft=${draftId}`);
+		const title = page.getByTestId('article-editor-title');
+		await expect(title).toHaveValue('Cloud title');
+		await expect(page.locator('.md-editor .cm-content')).toHaveText('Cloud body');
+		await page.goto('/articles/new?draft=new');
+		await expect(title).toBeEditable();
+		await expect(title).toHaveValue('');
+		await expect(page.locator('.md-editor .cm-content')).toHaveText('');
 	});
 
 	test('focus the timeline composer with the note hotkey', async ({ page }) => {

@@ -4,43 +4,49 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<section class="_panel _card" :class="$style.root" :aria-label="i18n.ts._checkin.dailyCheckin">
+<MkContainer :showHeader="false" role="region" :aria-label="i18n.ts._checkin.dailyCheckin">
 	<MkA v-if="!checkedInToday" to="/checkin" :class="$style.reward">
-		<i class="ti ti-gift" aria-hidden="true"></i>{{ i18n.ts._checkin.claimReward }}
+		<i class="ti ti-gift" aria-hidden="true"></i>{{ i18n.ts._checkin.checkIn }}
 	</MkA>
 	<button v-else ref="actionButton" type="button" class="_button" :class="$style.reward" :disabled="rewardLoading" @click="showReward">
 		<i class="ti ti-gift" aria-hidden="true"></i>
 		{{ status?.todayPoints != null ? i18n.tsx._checkin.rewardReceivedToday({ n: numberFormat.format(status.todayPoints) }) : i18n.ts._checkin.checkedIn }}
 	</button>
+
 	<div :class="$style.tabs" role="group" :aria-label="i18n.ts._checkin.ranking">
-		<button v-for="tab in tabs" :key="tab.type" type="button" class="_button" :class="$style.tab" :aria-pressed="selectedTab.type === tab.type" @click="selectedTab = tab"><span>{{ tab.label }}</span></button>
+		<button v-for="tab in tabs" :key="tab.type" type="button" class="_button" :class="$style.tab" :aria-pressed="selectedTab.type === tab.type" @click="selectedTab = tab">{{ tab.label }}</button>
 	</div>
+
 	<ul v-if="items?.length" :class="$style.list" :aria-label="selectedTab.label">
-		<li v-for="item in items" :key="item.user.id" :class="$style.row">
-			<MkA :to="userPage(item.user)" :class="$style.user">
+		<li v-for="item in items" :key="item.user.id">
+			<MkA :to="userPage(item.user)" :class="$style.row">
 				<MkAvatar :user="item.user" :link="false" imageOnly :class="$style.avatar"/>
 				<span :class="$style.identity">
 					<MkUserName :user="item.user" :class="$style.name"/>
-					<MkTime :time="item.checkedInAt" :datetime="item.checkedInAt" :class="$style.time"/>
+					<MkTime v-if="selectedTab.type === 'today'" :time="item.checkedInAt" :datetime="item.checkedInAt" :class="$style.time"/>
 				</span>
+				<span v-if="selectedTab.type === 'today'" :class="$style.value" :title="i18n.ts._checkin.totalPoints"><i class="ti ti-coins" role="img" :aria-label="i18n.ts._checkin.totalPoints"></i>{{ numberFormat.format(item.checkinPoints) }}</span>
+				<span v-else-if="selectedTab.type === 'consecutive'" :class="$style.value">{{ i18n.tsx._checkin.streakDaysLabel({ n: numberFormat.format(item.days) }) }}</span>
+				<span v-else :class="$style.value">{{ i18n.tsx._checkin.totalDaysLabel({ n: numberFormat.format(item.days) }) }}</span>
 			</MkA>
-			<span v-if="selectedTab.type === 'today'" :class="$style.value" :title="i18n.ts._checkin.totalPoints"><i class="ti ti-coins" role="img" :aria-label="i18n.ts._checkin.totalPoints"></i>{{ numberFormat.format(item.checkinPoints) }}</span>
-			<span v-else-if="selectedTab.type === 'consecutive'" :class="$style.value">{{ i18n.tsx._checkin.streakDaysLabel({ n: numberFormat.format(item.days) }) }}</span>
-			<span v-else :class="$style.value">{{ i18n.tsx._checkin.totalDaysLabel({ n: numberFormat.format(item.days) }) }}</span>
 		</li>
 	</ul>
-	<p v-else class="_cardEmpty" :aria-busy="items === undefined">
-		<template v-if="items === null">{{ i18n.ts._checkin.loadFailed }}</template>
-		<template v-else-if="items !== undefined">{{ i18n.ts._checkin.noEntries }}</template>
+	<p v-else-if="items === null" class="_cardEmpty">
+		<button type="button" class="_textButton" @click="refreshHomeSidebar(true)">{{ i18n.ts.retry }}</button>
 	</p>
-	<MkA to="/community-ranking?type=checkin" class="_homeSidebarFooter" :class="$style.footer">{{ i18n.ts._checkin.ranking }}</MkA>
-</section>
+	<p v-else class="_cardEmpty" :aria-busy="items === undefined">
+		<template v-if="items !== undefined">{{ i18n.ts._checkin.noEntries }}</template>
+	</p>
+
+	<MkA to="/community-ranking?type=checkin" class="_homeSidebarFooter">{{ i18n.ts._checkin.ranking }}</MkA>
+</MkContainer>
 </template>
 
 <script lang="ts" setup>
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import { userPage } from '@@/js/user.js';
 import { versatileLang } from '@@/js/intl-const.js';
+import MkContainer from '@/components/MkContainer.vue';
 import { i18n } from '@/i18n.js';
 import { useCheckinStatus } from '@/composables/use-checkin-status.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -98,21 +104,15 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" module>
-.root {
-	--checkin-padding: 16px;
-	--checkin-rowHeight: 44px;
-	margin-bottom: var(--MI-margin);
-}
-
 .reward {
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	gap: 5px;
 	width: 100%;
-	min-height: 54px;
-	padding: 12px var(--checkin-padding);
+	padding: 9px var(--MI-cardPadding);
 	box-sizing: border-box;
+	border-bottom: var(--MI-divider);
 	background: linear-gradient(90deg, var(--MI-checkinPromptStart), var(--MI-checkinPromptEnd) 50%);
 	background-clip: text;
 	-webkit-text-fill-color: transparent;
@@ -127,93 +127,88 @@ onBeforeUnmount(() => {
 		color: var(--MI-checkinPromptStart);
 		-webkit-text-fill-color: currentColor;
 	}
-	&:disabled { cursor: wait; opacity: .7; }
-}
 
-.tabs {
-	position: relative;
-	isolation: isolate;
-	display: flex;
-	align-items: center;
-	min-height: 43px;
-	margin-inline: var(--checkin-padding);
-	padding: 0;
-	box-sizing: border-box;
-	overflow: clip;
-	border-radius: var(--MI-cardRadius);
-	background-color: var(--MI-checkinAccent);
-	color: var(--MI-checkinForeground);
-
-	&::before {
-		content: '';
-		position: absolute;
-		inset: 0;
-		z-index: -1;
-		pointer-events: none;
-		background: color-mix(in srgb, var(--MI-checkinForeground) 32%, transparent);
-		mask: url('/client-assets/checkin-grain.svg') center / cover no-repeat;
+	&:disabled {
+		cursor: wait;
+		opacity: .7;
 	}
 }
 
+.tabs {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	padding-inline: var(--MI-cardPadding);
+	border-bottom: var(--MI-divider);
+}
+
 .tab {
-	flex: 1;
 	min-width: 0;
-	padding: 8px 0;
-	font-size: 1rem;
+	padding: 9px 2px;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: .93rem;
 	line-height: 1.4;
 	text-align: center;
+	white-space: nowrap;
 
-	> span { display: inline-block; padding: 4px 6px; border-radius: 999px; }
-	&[aria-pressed="true"] > span { background: color-mix(in srgb, var(--MI-checkinForeground) 40%, transparent); }
-	&:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+	&:hover {
+		color: var(--MI_THEME-fg);
+	}
+
+	&[aria-pressed="true"] {
+		color: var(--MI_THEME-accent);
+		font-weight: 600;
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: -2px;
+	}
 }
 
 .list {
 	margin: 0;
-	padding: 8px var(--checkin-padding) 6px;
+	padding: 6px calc(var(--MI-cardPadding) - 6px);
 	list-style: none;
 }
 
 .row {
 	display: flex;
 	align-items: center;
-	gap: 10px;
-	min-height: var(--checkin-rowHeight);
-}
-
-.user {
-	display: flex;
-	flex: 1;
-	align-items: center;
 	gap: 8px;
-	min-width: 0;
+	padding: 6px;
+	border-radius: var(--MI-cardRadius);
+	color: inherit;
+
+	&:hover {
+		background: var(--MI_THEME-panelHighlight);
+	}
 }
 
 .avatar {
 	flex: 0 0 auto;
-	width: 30px;
-	height: 30px;
+	width: 28px;
+	height: 28px;
 	border-radius: var(--MI-cardRadius);
 }
 
 .identity {
 	display: flex;
+	flex: 1;
 	flex-direction: column;
-	gap: 0;
 	min-width: 0;
 }
 
 .name {
 	overflow: hidden;
 	font-size: 1rem;
-	line-height: 1.4;
+	line-height: 1.35;
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
 
 .time {
-	font-size: .93rem;
-	line-height: 1.4;
+	font-size: .88rem;
+	line-height: 1.3;
 	color: var(--MI_THEME-fgTransparentWeak);
 }
 
@@ -221,16 +216,14 @@ onBeforeUnmount(() => {
 	display: inline-flex;
 	flex-shrink: 0;
 	align-items: center;
-	gap: 4px;
-	font-size: 1rem;
+	gap: 3px;
+	font-size: .93rem;
 	font-variant-numeric: tabular-nums;
+	color: var(--MI_THEME-fgTransparentWeak);
 	white-space: nowrap;
 
-	> i { font-size: 1em; }
+	> i {
+		font-size: 1em;
+	}
 }
-
-.footer {
-	font-size: .857rem;
-}
-
 </style>

@@ -5,18 +5,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader contentCard paginationFooter>
-	<template #header-actions>
-		<div class="_adminToolbar _adminHeaderToolbar">
-			<div ref="editorActions" class="_adminToolbarActions">
-				<MkButton small primary :disabled="editingAd != null || saving" @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</MkButton>
-			</div>
-		</div>
-	</template>
 	<div ref="pageContainer" class="_pageBody">
-		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
+		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts._adminMenu.ads">
 			<MkSelect v-model="filterType" :items="filterTypeDef" class="_adminToolbarField">
 				<template #label>{{ i18n.ts.state }}</template>
 			</MkSelect>
+			<div ref="editorActions" class="_adminToolbarActions">
+				<MkButton v-if="iAmAdmin" small :disabled="editingAd != null || adSettingsOpen || saving || savingAdSettings" @click="openAdSettings"><i class="ti ti-settings" aria-hidden="true"></i> {{ i18n.ts._ad.adsSettings }}</MkButton>
+				<MkButton small primary :disabled="editingAd != null || adSettingsOpen || saving" @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</MkButton>
+			</div>
 		</div>
 		<div class="_adminPanel">
 			<MkPagination v-slot="{ items }" :paginator="paginator" pageEmpty inPageFooter>
@@ -54,10 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkModalWindow
 		v-if="editingAd"
 		ref="editorWindow"
-		:width="680"
-		:height="700"
-		autoHeight
-		closeButtonRight
+		:width="720"
 		:closeOnBackdrop="false"
 		:withCloseButton="!saving"
 		headerIcon="ti ti-ad"
@@ -70,8 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@closed="onEditorClosed"
 	>
 		<template #header>{{ (!editingAd.id ? i18n.ts.create : i18n.ts.edit) + ' · ' + i18n.ts.ads }}</template>
-		<div :class="$style.editor">
-			<div class="_gaps_m">
+		<div class="_gaps_m">
 				<MkAd v-if="editingAd.url" :key="editingAd.id" :specify="editingAd"/>
 
 				<MkInput v-model="editingAd.url" type="url" :disabled="saving">
@@ -109,27 +102,61 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #label>{{ i18n.ts.sensitive }}</template>
 				</MkSwitch>
 
-				<MkFolder>
+				<FormSlot>
 					<template #label>{{ i18n.ts._ad.schedule }}</template>
-					<div class="_gaps_s">
-						<div>{{ i18n.ts._ad.timezoneinfo }}</div>
-						<MkSwitch
-							v-for="(day, index) in daysOfWeek" :key="index"
-							:modelValue="(editingAd.dayOfWeek & (1 << index)) !== 0"
+					<template #caption>{{ i18n.ts._ad.timezoneinfo }}</template>
+					<div :class="$style.weekdays" role="group" :aria-label="i18n.ts._ad.schedule">
+						<button
+							v-for="(day, index) in daysOfWeek"
+							:key="index"
+							type="button"
+							class="_button"
+							:class="[$style.weekdayButton, { [$style.weekdayActive]: (editingAd.dayOfWeek & (1 << index)) !== 0 }]"
+							:aria-pressed="(editingAd.dayOfWeek & (1 << index)) !== 0"
 							:disabled="saving"
-							@update:modelValue="toggleDayOfWeek(editingAd, index)"
-						>{{ day }}</MkSwitch>
+							@click="toggleDayOfWeek(editingAd, index)"
+						>
+							{{ day }}
+						</button>
 					</div>
-				</MkFolder>
+				</FormSlot>
 
 				<MkTextarea v-model="editingAd.memo" :disabled="saving">
 					<template #label>{{ i18n.ts.memo }}</template>
 				</MkTextarea>
-
-			</div>
 		</div>
 		<template #footer>
 			<MkAdminDialogFooter :busy="saving" :submitLabel="!editingAd.id ? i18n.ts.create : i18n.ts.save" @cancel="closeEditor" @save="save(editingAd)"/>
+		</template>
+	</MkModalWindow>
+	<MkModalWindow
+		v-if="adSettingsOpen"
+		ref="adSettingsWindow"
+		:width="520"
+		:closeOnBackdrop="false"
+		:withCloseButton="!savingAdSettings"
+		headerIcon="ti ti-settings"
+		role="dialog"
+		tabindex="-1"
+		aria-modal="true"
+		:aria-label="i18n.ts._ad.adsSettings"
+		@close="closeAdSettings"
+		@esc="closeAdSettings"
+		@closed="onAdSettingsClosed"
+	>
+		<template #header>{{ i18n.ts._ad.adsSettings }}</template>
+		<div class="_gaps_s">
+				<MkInput v-model="notesPerOneAd" :min="0" type="number" :disabled="savingAdSettings">
+					<template #label>{{ i18n.ts._ad.notesPerOneAd }}</template>
+					<template #caption>{{ i18n.ts._ad.setZeroToDisable }}</template>
+				</MkInput>
+
+				<MkInfo v-if="notesPerOneAd > 0 && notesPerOneAd < 20" :warn="true">
+					{{ i18n.ts._ad.adsTooClose }}
+				</MkInfo>
+		</div>
+		<template #footer>
+			<MkAdminDialogFooter :busy="savingAdSettings" :submitLabel="i18n.ts.save" @cancel="closeAdSettings" @save="saveAdSettings"/>
 		</template>
 	</MkModalWindow>
 </Teleport>
@@ -146,11 +173,14 @@ import MkPagination from '@/components/MkPagination.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkRadios from '@/components/MkRadios.vue';
-import MkFolder from '@/components/MkFolder.vue';
+import FormSlot from '@/components/form/slot.vue';
 import MkSelect from '@/components/MkSelect.vue';
+import MkInfo from '@/components/MkInfo.vue';
 import FormSplit from '@/components/form/split.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import * as os from '@/os.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
+import { iAmAdmin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { fetchInstance } from '@/instance.js';
@@ -185,6 +215,10 @@ let editorRevision = 0;
 const editingAd = ref<Ad | null>(null);
 const originalAd = ref<Misskey.entities.Ad | null>(null);
 const editorWindow = useTemplateRef('editorWindow');
+const adSettingsOpen = ref(false);
+const savingAdSettings = ref(false);
+const notesPerOneAd = ref(0);
+const adSettingsWindow = useTemplateRef('adSettingsWindow');
 const editorActions = useTemplateRef('editorActions');
 const pageContainer = useTemplateRef('pageContainer');
 let editorFocusTarget: HTMLElement | null = null;
@@ -212,8 +246,13 @@ function onEditorClosed() {
 	if (!target || !pageActive.value || !componentActive.value) return;
 	nextTick(() => {
 		if (!pageActive.value || !componentActive.value) return;
-		const nextTarget = target?.isConnected ? target : editorActions.value?.querySelector<HTMLButtonElement>('button') ?? pageContainer.value?.querySelector<HTMLButtonElement>('button');
-		nextTarget?.focus({ preventScroll: true });
+		if (target.isConnected && target.matches('button:enabled')) {
+			target.focus({ preventScroll: true });
+		} else {
+			const fallback = editorActions.value?.querySelector<HTMLButtonElement>('button:enabled')
+				?? pageContainer.value?.querySelector<HTMLElement>('button:enabled, [role="button"][tabindex="0"]:not([aria-disabled="true"])');
+			fallback?.focus();
+		}
 	});
 }
 
@@ -226,6 +265,45 @@ function dismissEditor() {
 	editorFocusTarget = null;
 	editingAd.value = null;
 	originalAd.value = null;
+	adSettingsOpen.value = false;
+}
+
+async function openAdSettings() {
+	if (disposed || saving.value || savingAdSettings.value || adSettingsOpen.value || editingAd.value != null || !pageActive.value || !componentActive.value) return;
+	savingAdSettings.value = true;
+	try {
+		const meta = await misskeyApi('admin/meta');
+		if (disposed || !pageActive.value || !componentActive.value) return;
+		notesPerOneAd.value = meta.notesPerOneAd;
+		adSettingsOpen.value = true;
+	} finally {
+		savingAdSettings.value = false;
+	}
+}
+
+function closeAdSettings() {
+	if (!savingAdSettings.value) adSettingsWindow.value?.close();
+}
+
+function onAdSettingsClosed() {
+	adSettingsOpen.value = false;
+}
+
+async function saveAdSettings() {
+	if (savingAdSettings.value || disposed || !pageActive.value || !componentActive.value) return;
+	savingAdSettings.value = true;
+	try {
+		await os.apiWithDialog('admin/update-meta', {
+			notesPerOneAd: Number(notesPerOneAd.value) || 0,
+		});
+		void fetchInstance(true).catch(() => {});
+		os.toast(i18n.ts.saved, 'success');
+		if (!disposed && pageActive.value && componentActive.value) {
+			adSettingsWindow.value?.close();
+		}
+	} catch { /* 失败提示由 apiWithDialog 处理 */ } finally {
+		savingAdSettings.value = false;
+	}
 }
 
 watch(pageActive, value => {
@@ -344,16 +422,12 @@ async function remove(ad: Misskey.entities.Ad) {
 }
 
 definePage(() => ({
-	title: i18n.ts.ads,
+	title: i18n.ts._adminMenu.ads,
 	icon: 'ti ti-ad',
 }));
 </script>
 
 <style lang="scss" module>
-.editor {
-	padding: var(--MI-cardPadding);
-}
-
 .thumbnail {
 	display: block;
 	flex: 0 0 auto;
@@ -386,5 +460,33 @@ definePage(() => ({
 
 .shape {
 	white-space: nowrap;
+}
+
+.weekdays {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.weekdayButton {
+	min-width: 56px;
+	padding: 6px 12px;
+	border: 1px solid var(--admin-border, var(--MI_THEME-divider));
+	border-radius: var(--admin-radius, 4px);
+	background: var(--admin-surface, var(--MI_THEME-panel));
+	color: var(--MI_THEME-fg);
+	font-size: 0.9em;
+	transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+
+	&:hover:not(:disabled) {
+		border-color: var(--MI_THEME-accent);
+	}
+}
+
+.weekdayActive {
+	border-color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-accentedBg);
+	color: var(--MI_THEME-accent);
+	font-weight: 600;
 }
 </style>

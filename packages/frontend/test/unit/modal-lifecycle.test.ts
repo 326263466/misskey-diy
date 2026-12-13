@@ -38,7 +38,6 @@ function renderDialog({ loading = false, locked = false } = {}) {
 	const view = render(defineComponent({
 		setup: () => () => open.value ? h(MkModalWindow, {
 			ref: dialog,
-			height: 480,
 			loading: pending.value,
 			closeButtonDisabled: locked,
 			closeOnBackdrop: !locked,
@@ -85,6 +84,23 @@ describe('modal window lifecycle', () => {
 			first.remove();
 			second.remove();
 		}
+	});
+
+	test('places the title before the close button in the shared header', () => {
+		const { view } = renderDialog();
+		const title = view.getByTestId('modal-window-title');
+		const close = view.getByTestId('modal-window-close');
+		expect(title.parentElement?.firstElementChild).toBe(title);
+		expect(title.parentElement?.lastElementChild).toBe(close);
+	});
+
+	test('leaves height to its content', async () => {
+		const { view } = renderDialog();
+		await nextTick();
+		const surface = view.getByRole('dialog', { name: 'People' });
+		expect(surface.style.height).toBe('');
+		expect(surface.style.minHeight).toBe('');
+		expect(surface.style.maxHeight).toBe('');
 	});
 
 	test('opens while loading, keeps the same content, and leaves before the host unmounts it', async () => {

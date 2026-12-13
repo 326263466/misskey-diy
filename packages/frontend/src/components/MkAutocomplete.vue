@@ -38,9 +38,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span>{{ mfmParameterLabel(param) }}</span>
 		</li>
 	</ol>
-	<div v-if="type === 'user' && (userQuery || userHost) || type === 'hashtag' && q" ref="statusEl" :class="$style.state" role="status" aria-live="polite">
-		<MkLoading v-if="type === 'user' ? userSearch.fetching.value : fetching" inline em/>
-		<template v-else-if="type === 'user' ? userSearch.failed.value : searchFailed">
+	<div v-if="type === 'user' && (userQuery || userHost) && !userSearch.fetching.value || type === 'hashtag' && q && !fetching" ref="statusEl" :class="$style.state" role="status" aria-live="polite">
+		<template v-if="type === 'user' ? userSearch.failed.value : searchFailed">
 			{{ i18n.ts.error }} <button type="button" class="_textButton" @click="type === 'user' ? userSearch.retry() : exec()">{{ i18n.ts.retry }}</button>
 		</template>
 		<button v-else-if="type === 'user' && userSearch.nextOffset.value != null" type="button" class="_textButton" @click="userSearch.loadMore()">{{ i18n.ts.loadMore }}</button>

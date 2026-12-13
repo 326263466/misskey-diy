@@ -4,9 +4,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialog" admin :width="560" :height="640" autoHeight closeButtonRight :closeOnBackdrop="false" :withCloseButton="!saving" headerIcon="ti ti-users" role="dialog" aria-modal="true" tabindex="-1" :aria-label="title" @close="cancel" @closed="emit('closed')">
+<MkModalWindow ref="dialog" admin :width="520" :closeOnBackdrop="false" :withCloseButton="!saving" headerIcon="ti ti-users" role="dialog" aria-modal="true" tabindex="-1" :aria-label="title" @close="cancel" @closed="emit('closed')">
 	<template #header>{{ title }}</template>
-	<div class="_gaps" :class="$style.body" :aria-busy="loading || saving">
+	<div class="_gaps" :aria-busy="loading || saving">
 		<MkLoading v-if="loading"/>
 		<MkError v-else-if="loadError" @retry="load"/>
 		<template v-else>
@@ -233,7 +233,6 @@ async function save() {
 </script>
 
 <style lang="scss" module>
-.body { padding: var(--MI-cardPadding); }
 .row {
 	display: flex;
 	align-items: center;

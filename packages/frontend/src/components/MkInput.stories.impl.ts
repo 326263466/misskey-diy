@@ -28,3 +28,8 @@ export const ManualSave = {
 	...Default,
 	args: { ...Default.args, manualSave: true },
 } satisfies StoryObj<typeof MkInput>;
+
+export const ValidationError = {
+	...Default,
+	args: { ...Default.args, error: i18n.ts.invalidValue },
+} satisfies StoryObj<typeof MkInput>;

@@ -6,13 +6,20 @@
 // IconPark 圆头线性图标及许可保存在 assets/icons/，尺寸和对齐沿用公共 .ti 样式。
 .ti.mi-poll::before,
 .ti.mi-red-packet::before {
+	content: '';
+	display: block;
+	width: 100%;
+	height: 100%;
 	background-color: currentColor;
+	mask-position: center;
+	mask-size: contain;
+	mask-repeat: no-repeat;
 }
 
 .ti.mi-poll::before {
-	mask-image: url('/client-assets/icons/poll.svg');
+	mask-image: url('../../assets/icons/poll.svg?inline');
 }
 
 .ti.mi-red-packet::before {
-	mask-image: url('/client-assets/icons/red-packet.svg');
+	mask-image: url('../../assets/icons/red-packet.svg?inline');
 }

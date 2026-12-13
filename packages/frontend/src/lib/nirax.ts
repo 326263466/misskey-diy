@@ -14,6 +14,8 @@ import type { Component, ComputedRef, ShallowRef } from 'vue';
 interface RouteDefBase {
 	path: string;
 	query?: Record<string, string>;
+	/** Query parameters owned by the mounted page, e.g. its comment list. */
+	pageQuery?: readonly string[];
 	/** 这些参数变化时复用页面；页面需响应其更新，其余参数继续区分实例。 */
 	reuseOnPropsChange?: readonly string[];
 	/** 当前路由最终渲染的是 not-found 页面。 */
@@ -116,6 +118,7 @@ export function getRouteViewKey(resolved: PathResolvedResult, entryId: string): 
 		return JSON.stringify([resolved.route.path, [...resolved.props].sort(([a], [b]) => a.localeCompare(b))]);
 	}
 	const reusableProps = resolved.route.reuseOnPropsChange;
+	if (resolved.route.pageQuery) return JSON.stringify([resolved._parsedRoute.fullPath.split(/[?#]/)[0], entryId]);
 	if (!reusableProps) return JSON.stringify([resolved._parsedRoute.fullPath.split('#')[0], entryId]);
 	const identityProps = [...resolved.props].filter(([name]) => !reusableProps.includes(name));
 	identityProps.sort(([a], [b]) => a.localeCompare(b));
@@ -291,10 +294,10 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 		this.canGoBack = computed(() => this.historyIndexRef.value > 0);
 	}
 
-	public init(triggerForceReplace = false) {
-		const res = this.resolveForNavigation(this.currentFullPath);
+	public init({ fullPath = this.currentFullPath, forceReplace = false }: { fullPath?: string; forceReplace?: boolean } = {}) {
+		const res = this.resolveForNavigation(fullPath);
 
-		if (triggerForceReplace && res.route.path === '/:(*)') {
+		if (forceReplace && res.route.path === '/:(*)') {
 			this.emit('forceReplace', {
 				onInit: true,
 				fullPath: res._parsedRoute.fullPath,
@@ -465,14 +468,23 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 		};
 	}
 
+	private applyLoginRequirement(res: PathResolvedResult): boolean {
+		// An unknown child is still missing, even within an account-only layout.
+		if (res.route.notFound || (res.child && !this.applyLoginRequirement(res.child))) return false;
+		if (res.route.loginRequired && 'component' in res.route) {
+			res.route = { ...res.route, component: this.notFoundPageComponent };
+			res.props = new Map([['showLoginPopup', true]]);
+			// The page exists, but its account data and children require a session.
+			res.child = undefined;
+		}
+		return true;
+	}
+
 	/** 解決された`res`に応じてrouterの状態を更新する。 */
 	private navigate(res: PathResolvedResult, navigation: NavigationState, emitChange = true) {
 		const beforeFullPath = this.currentFullPath;
 
-		if (res.route.loginRequired && !this.isLoggedIn && 'component' in res.route) {
-			res.route = { ...res.route, component: this.notFoundPageComponent, notFound: true };
-			res.props.set('showLoginPopup', true);
-		}
+		if (!this.isLoggedIn) this.applyLoginRequirement(res);
 
 		const context: NavigationContext = {
 			beforeFullPath,
@@ -514,6 +526,11 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 
 	public getCurrentFullPath() {
 		return this.currentFullPath;
+	}
+
+	public isNotFoundRoute(resolved = this.currentRef.value): boolean {
+		if ('component' in resolved.route && resolved.route.component === this.notFoundPageComponent) return true;
+		return resolved.child != null && this.isNotFoundRoute(resolved.child);
 	}
 
 	public back() {
@@ -651,6 +668,24 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 			if (documentPath) this.emit('forceReplace', { fullPath: documentPath, onInit: false });
 			else this.replaceResolvedPath(fullPath);
 		}, fullPath !== this.currentFullPath);
+	}
+
+	/** Update local list state without remounting the page or running scroll restoration. */
+	public replacePageQuery(values: Record<string, string | null>, clearHash = false): void {
+		const keys = this.current.route.pageQuery;
+		if (!keys || !Object.keys(values).every(key => keys.includes(key)) || this.canNavigate?.() === false) return;
+		const { queryString, hash } = this.current._parsedRoute;
+		const params = new URLSearchParams(queryString ?? '');
+		for (const [key, value] of Object.entries(values)) {
+			if (value == null) params.delete(key);
+			else params.set(key, value);
+		}
+		const query = params.toString();
+		const fullPath = this.currentFullPath.split(/[?#]/)[0] + (query ? `?${query}` : '') + (!clearHash && hash ? `#${hash}` : '');
+		if (fullPath === this.currentFullPath) return;
+		const navigation: NavigationState = { type: 'replace', entryId: this.navigationRef.value.entryId };
+		this.navigate(this.resolveForNavigation(fullPath), navigation, false);
+		this.emit('replace', { fullPath, navigation });
 	}
 
 	private replaceResolvedPath(fullPath: string) {

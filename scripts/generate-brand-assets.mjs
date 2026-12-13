@@ -23,6 +23,9 @@ async function writeIfChanged(url, content) {
 /** The SVG is the only authored logo; platform-specific files are derived from it. */
 export async function generateBrandAssets() {
 	const source = await readFile(new URL('logo.svg', assets));
+	const whiteSource = Buffer.from(source.toString('utf8').replace(/fill="[^"]*"/g, match => (
+		match === 'fill="none"' ? match : 'fill="#FFFFFF"'
+	)));
 	const render = size => sharp(source, { density: 384 }).resize(size, size).png().toBuffer();
 	await Promise.all([
 		['favicon.png', 64],
@@ -30,6 +33,10 @@ export async function generateBrandAssets() {
 		['icons/icon-192x192.png', 192],
 		['icons/icon-512x512.png', 512],
 	].map(async ([name, size]) => writeIfChanged(new URL(name, assets), await render(size))));
+	await writeIfChanged(
+		new URL('mi-white.png', assets),
+		await sharp(whiteSource, { density: 384 }).resize(256, 256).png().toBuffer(),
+	);
 
 	// ICO supports PNG image payloads; preserve small sizes without another dependency.
 	const sizes = [16, 24, 32, 48, 64, 128, 256];

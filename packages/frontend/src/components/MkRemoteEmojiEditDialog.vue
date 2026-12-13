@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="windowEl" admin :width="540" :height="680" autoHeight closeButtonRight :closeOnBackdrop="false" :withCloseButton="!busy" headerIcon="ti ti-download" role="dialog" aria-modal="true" :aria-label="title" @close="close" @closed="emit('closed')">
+<MkModalWindow ref="windowEl" admin :width="520" :closeOnBackdrop="false" :withCloseButton="!busy" headerIcon="ti ti-download" role="dialog" aria-modal="true" :aria-label="title" @close="close" @closed="emit('closed')">
 	<template #header>{{ title }}</template>
 	<div class="_spacer _spacerCard _gaps_m" :inert="busy">
 		<div v-if="imgUrl != null" :class="$style.imgs">

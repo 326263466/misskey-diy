@@ -70,14 +70,26 @@ describe('[NIRAX] フォールバック', () => {
 			assert.strictEqual(ctx.onInit, true);
 		});
 
-		router.init(true); // forceReplaceを強制的に発火させる
+		router.init({ forceReplace: true });
 
 		assert.deepStrictEqual(forceReplacements, ['/missing']);
 		assert.strictEqual(router.getCurrentFullPath(), '/missing');
 		assert.strictEqual(router.current.route.path, '/:(*)');
 	});
 
-	test('loginRequiredなルートではコンポーネントを差し替えてshowLoginPopupを設定する', () => {
+	test('initializes the current history entry with the normalized document path', () => {
+		const router = createRouter('/posts/42?loginId=old&from=mail#pswp');
+		const before = router.navigationRef.value.entryId;
+		const replacements: string[] = [];
+		router.addListener('replace', event => replacements.push(event.fullPath));
+		router.init({ fullPath: '/posts/42?from=mail' });
+		assert.deepStrictEqual(replacements, ['/posts/42?from=mail']);
+		assert.strictEqual(router.getCurrentFullPath(), '/posts/42?from=mail');
+		assert.strictEqual(router.current.props.get('source'), 'mail');
+		assert.deepStrictEqual(router.historyRef.value, [{ entryId: before, resolved: router.current }]);
+	});
+
+	test('private pages request login on the not-found view', () => {
 		const router = createRouter('/', false);
 
 		router.init();
@@ -87,7 +99,36 @@ describe('[NIRAX] フォールバック', () => {
 		assert.strictEqual(router.current.route.path, '/private');
 		assert.ok('component' in router.current.route);
 		assert.strictEqual(router.current.route.component, loginFallbackComponent);
-		assert.strictEqual(router.current.props.get('showLoginPopup'), true);
+		assert.notStrictEqual(router.current.route.notFound, true);
+		assert.isTrue(router.isNotFoundRoute());
+		assert.isTrue(router.current.props.get('showLoginPopup'));
+	});
+
+	test.each([true, false])('guards nested private pages and preserves unknown children (private parent: %s)', privateParent => {
+		const router = new Nirax([{
+			path: '/account', component: homeComponent, loginRequired: privateParent, children: [
+				{ path: '/profile', component: homeComponent, loginRequired: !privateParent, children: [{ path: '/', component: homeComponent }] },
+				{ path: '/:(*)', component: homeComponent, notFound: true },
+			],
+		}], '/account/profile?tab=details#name', false, loginFallbackComponent);
+		router.init();
+		const blocked = privateParent ? router.current : router.current.child!;
+		assert.ok('component' in blocked.route);
+		assert.strictEqual(blocked.route.component, loginFallbackComponent);
+		assert.notStrictEqual(blocked.route.notFound, true);
+		assert.isTrue(blocked.props.get('showLoginPopup'));
+		assert.isUndefined(blocked.child);
+		assert.strictEqual(router.getCurrentFullPath(), '/account/profile?tab=details#name');
+		router.pushByPath('/account/missing');
+		assert.strictEqual(router.current.child?.route.notFound, true);
+		router.back();
+		assert.strictEqual(router.getCurrentFullPath(), '/account/profile?tab=details#name');
+	});
+
+	test('signed-in users retain the private page component', () => {
+		const router = createRouter('/private', true);
+		router.init();
+		assert.strictEqual(router.current.route, routes.find(route => route.path === '/private'));
 	});
 
 	test('closed browsing keeps restricted and unknown URLs, but still resolves public documents', () => {
@@ -116,5 +157,22 @@ describe('[NIRAX] フォールバック', () => {
 		router.init();
 		assert.strictEqual(router.current.route, routes[1]);
 		assert.strictEqual(router.resolve('/missing')?.route.path, '/:(*)');
+	});
+
+	test('closed browsing hides restricted route props and children', () => {
+		const entrance = { path: '/', component: homeComponent, name: 'guest-entry' };
+		const path = '/account/42?from=mail#reply';
+		const router = new Nirax([{
+			path: '/account/:id', loginRequired: true, component: loginFallbackComponent,
+			children: [{ path: '/', component: loginFallbackComponent, query: { from: 'source' }, hash: 'section' }],
+		}, ...routes], path, false, loginFallbackComponent, undefined, () => entrance);
+		router.init();
+		assert.strictEqual(router.current.route, entrance);
+		assert.strictEqual(router.current.props.size, 0);
+		assert.isUndefined(router.current.child);
+		assert.strictEqual(router.getCurrentFullPath(), path);
+		router.pushByPath('/posts/42?from=mail#reply');
+		assert.strictEqual(router.current.route, entrance);
+		assert.strictEqual(router.current.props.size, 0);
 	});
 });

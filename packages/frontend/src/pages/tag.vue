@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</template>
 	</PageWithHeader>
-	<aside v-if="!narrow" :class="$style.sidebar" :aria-label="i18n.ts.hashtags">
+	<aside v-if="!narrow" data-page-column :class="$style.sidebar" :aria-label="i18n.ts.hashtags">
 		<MkContainer v-if="stats" :class="$style.sideCard">
 			<template #header>{{ i18n.ts._hashtag.stats }}</template>
 			<div :class="[$style.sideBody, $style.statistics]">
@@ -154,13 +154,14 @@ definePage(() => ({
 	padding-bottom: 0;
 
 	.main {
-		--MI-stickyBottom: var(--MI-mobileFooterTopOffset, env(safe-area-inset-bottom, 0px));
+		--postFooterBottom: var(--MI-pageBottomInset, var(--MI-mobileFooterTopOffset, env(safe-area-inset-bottom, 0px)));
+		--MI-stickyBottom: var(--postFooterBottom);
 		padding-bottom: var(--MI-stickyBottom);
 	}
 
 	.timeline {
 		// StickyContainer reports the combined height of the action bar and any outer footer.
-		min-height: calc(100cqh - var(--MI-stickyTop, 0px) - var(--MI-stickyBottom, 0px) - var(--MI-mobileFooterTopOffset, 0px));
+		min-height: calc(100cqh - var(--MI-stickyTop, 0px) - var(--MI-stickyBottom, 0px) - var(--postFooterBottom));
 	}
 }
 

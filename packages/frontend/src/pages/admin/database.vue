@@ -39,7 +39,7 @@ const tableColumns = [
 const databasePromiseFactory = () => misskeyApi('admin/get-table-stats').then(res => Object.entries(res).sort((a, b) => b[1].size - a[1].size));
 
 definePage(() => ({
-	title: i18n.ts.database,
+	title: i18n.ts._adminMenu.database,
 	icon: 'ti ti-database',
 }));
 </script>

@@ -12,9 +12,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkTip>
 
 			<MkButton primary rounded style="margin: 0 auto;" @click="create"><i class="ti ti-plus"></i> {{ i18n.ts.createList }}</MkButton>
-			<MkLoading v-if="fetching && items.length === 0" page data-content-loading/>
-			<MkResult v-else-if="!error && items.length === 0" type="empty" page/>
-			<MkError v-else-if="error && items.length === 0" page @retry="_fetch_"/>
+			<div v-if="fetching && items.length === 0" data-content-loading aria-busy="true"></div>
+			<MkResult v-else-if="!error && items.length === 0" type="empty"/>
+			<MkError v-else-if="error && items.length === 0" @retry="_fetch_"/>
 
 			<div v-else class="_gaps">
 				<MkError v-if="error" @retry="_fetch_"/>

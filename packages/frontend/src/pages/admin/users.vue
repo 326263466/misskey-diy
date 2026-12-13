@@ -5,15 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader contentCard paginationFooter>
-	<template v-if="iAmAdmin" #header-actions>
-		<div class="_adminToolbar _adminHeaderToolbar">
-			<div class="_adminToolbarActions">
-				<MkButton small primary :disabled="createOpen || creating" @click="addUser"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.addUser }}</MkButton>
-			</div>
-		</div>
-	</template>
 	<div class="_pageBody">
-		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
+		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts._adminMenu.users">
 			<MkInput v-model="searchQuery" class="_adminToolbarField" type="search" :placeholder="i18n.ts.usernameOrUserId" :spellcheck="false" autocapitalize="off" @compositionstart="searchComposing = true" @compositionend="searchComposing = false">
 				<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
 			</MkInput>
@@ -24,6 +17,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts.state }}</template>
 			</MkSelect>
 			<MkButton small @click="resetQuery">{{ i18n.ts.reset }}</MkButton>
+			<div v-if="iAmAdmin" class="_adminToolbarActions">
+				<MkButton small primary :disabled="createOpen || creating" @click="addUser"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts._adminUser.createAccount }}</MkButton>
+			</div>
 		</div>
 		<div class="_gaps">
 			<div class="_adminPanel">
@@ -60,11 +56,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<td>{{ user.isLocked ? i18n.ts.yes : i18n.ts.no }}</td>
 							<td class="_adminTableNumber">{{ number(user.notesCount) }}</td>
 							<td :class="$style.date">
-								<MkTime v-if="user.updatedAt" :time="user.updatedAt" mode="date"/>
+								<MkTime v-if="user.updatedAt" :time="user.updatedAt" mode="absolute"/>
 								<span v-else class="_adminTableSecondary">{{ i18n.ts.unknown }}</span>
 							</td>
 							<td :class="$style.date">
-								<MkTime :time="user.createdAt" mode="date"/>
+								<MkTime :time="user.createdAt" mode="absolute"/>
 							</td>
 							<td class="_adminTableActions">
 								<MkAdminUserActions :user="user" :deleting="deletingAccounts.has(user.id)" :refreshing="paginator.fetching.value" :hasEditableRoles="hasEditableRoles"/>
@@ -81,21 +77,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 		v-if="createOpen"
 		ref="createWindow"
 		:width="520"
-		:height="400"
-		autoHeight
-		closeButtonRight
 		:closeOnBackdrop="false"
 		:withCloseButton="!creating"
 		headerIcon="ti ti-user-plus"
 		role="dialog"
 		tabindex="-1"
 		aria-modal="true"
-		:aria-label="i18n.ts.addUser"
+		:aria-label="i18n.ts._adminUser.createAccount"
 		@close="closeCreate"
 		@esc="closeCreate"
 		@closed="onCreateClosed"
 	>
-		<template #header>{{ i18n.ts.addUser }}</template>
+		<template #header>{{ i18n.ts._adminUser.createAccount }}</template>
 		<form :id="createFormId" class="_gaps" :class="$style.createForm" :aria-busy="creating" @compositionstart="createComposing = true" @compositionend="createComposing = false" @keydown="onCreateKeydown" @submit.prevent="createUser">
 			<MkInput v-model="createUsername" :disabled="creating" :spellcheck="false" autocapitalize="off" autocomplete="off" autofocus>
 				<template #label>{{ i18n.ts.username }}</template>
@@ -104,7 +97,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts.password }}</template>
 			</MkInput>
 		</form>
-		<template #footer><MkAdminDialogFooter :form="createFormId" :busy="creating" :disabled="!createUsername.trim() || !createPassword" :submitLabel="i18n.ts.create" @cancel="closeCreate"/></template>
+		<template #footer><MkAdminDialogFooter :form="createFormId" :busy="creating" :disabled="!createUsername.trim() || !createPassword" :submitLabel="i18n.ts._adminUser.createAccount" @cancel="closeCreate"/></template>
 	</MkModalWindow>
 </Teleport>
 </template>
@@ -158,12 +151,12 @@ const {
 	def: sortDef,
 } = useMkSelect({
 	items: [
-		{ label: `${i18n.ts.registeredDate} (${i18n.ts.ascendingOrder})`, value: '-createdAt' },
 		{ label: `${i18n.ts.registeredDate} (${i18n.ts.descendingOrder})`, value: '+createdAt' },
-		{ label: `${i18n.ts.lastPostedAt} (${i18n.ts.ascendingOrder})`, value: '-updatedAt' },
+		{ label: `${i18n.ts.registeredDate} (${i18n.ts.ascendingOrder})`, value: '-createdAt' },
 		{ label: `${i18n.ts.lastPostedAt} (${i18n.ts.descendingOrder})`, value: '+updatedAt' },
+		{ label: `${i18n.ts.lastPostedAt} (${i18n.ts.ascendingOrder})`, value: '-updatedAt' },
 	],
-	initialValue: storedQuery.sort ?? '-createdAt',
+	initialValue: storedQuery.sort ?? '+createdAt',
 });
 const {
 	model: state,
@@ -287,7 +280,7 @@ useGlobalEvent('adminAccountUpdated', (userId, action) => {
 useGlobalEvent('userRolesUpdated', () => { void paginator.reload(); });
 
 function resetQuery() {
-	sort.value = '-createdAt';
+	sort.value = '+createdAt';
 	state.value = 'all';
 	searchQuery.value = '';
 }
@@ -301,7 +294,7 @@ watchEffect(() => {
 });
 
 definePage(() => ({
-	title: i18n.ts.userList,
+	title: i18n.ts._adminMenu.users,
 	icon: 'ti ti-users',
 }));
 </script>
@@ -310,7 +303,7 @@ definePage(() => ({
 .table {
 	--admin-actionsWidth: auto;
 	table-layout: fixed;
-	min-width: 1110px;
+	min-width: 1206px;
 }
 
 .userColumn {
@@ -326,7 +319,7 @@ definePage(() => ({
 }
 
 .dateColumn {
-	width: 120px;
+	width: 168px;
 }
 
 .stateColumn {
@@ -382,7 +375,6 @@ definePage(() => ({
 }
 
 .createForm {
-	padding: var(--MI-cardPadding);
 	font-size: 1em;
 }
 </style>

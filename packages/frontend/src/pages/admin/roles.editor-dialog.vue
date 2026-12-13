@@ -4,9 +4,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialog" admin :width="680" :height="720" closeButtonRight :closeOnBackdrop="false" :withCloseButton="!saving" headerIcon="ti ti-badge" role="dialog" aria-modal="true" tabindex="-1" :aria-label="title" @close="cancel" @closed="emit('closed')">
+<MkModalWindow ref="dialog" admin :width="720" :closeOnBackdrop="false" :withCloseButton="!saving" headerIcon="ti ti-badge" role="dialog" aria-modal="true" tabindex="-1" :aria-label="title" @close="cancel" @closed="emit('closed')">
 	<template #header>{{ title }}</template>
-	<div :class="$style.body" :inert="saving" :aria-busy="saving">
+	<div :inert="saving" :aria-busy="saving">
 		<RoleEditor v-model="draft"/>
 	</div>
 	<template #footer><MkAdminDialogFooter :busy="saving" :disabled="!draft.name.trim()" @cancel="cancel" @save="save"/></template>
@@ -61,7 +61,3 @@ async function save() {
 	}
 }
 </script>
-
-<style lang="scss" module>
-.body { padding: var(--MI-cardPadding); }
-</style>

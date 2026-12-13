@@ -8,6 +8,7 @@ import { Injectable } from '@nestjs/common';
 import { MAX_NOTE_TEXT_LENGTH } from '@/const.js';
 import { CONTENT_LIMITS } from 'misskey-js';
 import { contentTooLongError } from '@/misc/content-limits.js';
+import { commentNotAllowedError, commentPolicyParams, invalidCommentSettingsError } from '@/misc/comment-policy.js';
 import { channelMembershipRequired } from '@/misc/channel-membership.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
@@ -43,6 +44,8 @@ export const meta = {
 	},
 
 	errors: {
+		commentNotAllowed: commentNotAllowedError,
+		invalidCommentSettings: invalidCommentSettingsError,
 		channelMembershipRequired,
 		contentTooLong: { ...contentTooLongError, id: 'da52b4fa-a47f-4f31-a2e5-784571fc5de1' },
 		...redPacketApiErrors,
@@ -146,6 +149,7 @@ export const paramDef = {
 		noExtractHashtags: { type: 'boolean', default: false },
 		noExtractEmojis: { type: 'boolean', default: false },
 		publishReply: { type: 'boolean', default: false },
+		...commentPolicyParams,
 		replyId: { type: 'string', format: 'misskey:id', nullable: true },
 		renoteId: { type: 'string', format: 'misskey:id', nullable: true },
 		channelId: { type: 'string', format: 'misskey:id', nullable: true },
@@ -247,6 +251,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					renoteId: ps.renoteId ?? null,
 					localOnly: ps.localOnly,
 					reactionAcceptance: ps.reactionAcceptance,
+					commentPolicy: ps.commentPolicy,
+					commentMinFollowDays: ps.commentMinFollowDays,
 					visibility: ps.visibility,
 					visibleUserIds: ps.visibleUserIds ?? [],
 					channelId: ps.channelId ?? null,
@@ -262,6 +268,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			} catch (err) {
 				// TODO: 他のErrorもここでキャッチしてエラーメッセージを当てるようにしたい
 				if (err instanceof IdentifiableError) {
+					if (err.id === commentNotAllowedError.id) throw new ApiError(meta.errors.commentNotAllowed);
+					if (err.id === invalidCommentSettingsError.id) throw new ApiError(meta.errors.invalidCommentSettings);
 					if (err.id === channelMembershipRequired.id) throw new ApiError(meta.errors.channelMembershipRequired);
 					if (err.id === contentTooLongError.id) throw new ApiError(meta.errors.contentTooLong);
 					if (err.id === '689ee33f-f97c-479a-ac49-1b9f8140af99') {

@@ -120,7 +120,7 @@ function getLogs(items: typeof paginator.items.value): Misskey.entities.Moderati
 }
 
 definePage(() => ({
-	title: i18n.ts.moderationLogs,
+	title: i18n.ts._adminMenu.logs,
 	icon: 'ti ti-list-search',
 }));
 </script>

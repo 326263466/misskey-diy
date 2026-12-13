@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { packedCommentSettings } from '@/misc/comment-policy.js';
+
 const blockBaseSchema = {
 	type: 'object',
 	properties: {
@@ -130,6 +132,7 @@ export const packedPageBlockSchema = {
 export const packedPageSchema = {
 	type: 'object',
 	properties: {
+		...packedCommentSettings,
 		id: {
 			type: 'string',
 			optional: false, nullable: false,

@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader :embedded="mobileLayout" :actions="headerActions">
 	<div class="_pageBody">
-		<MkError v-if="error" page @retry="fetchList"/>
+		<MkError v-if="error" @retry="fetchList"/>
 		<MkStreamingNotesTimeline v-else
 			ref="tlEl" :key="listId"
 			pageEmpty
@@ -24,7 +24,7 @@ import type { Ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
 import { deviceKind } from '@/utility/device-kind.js';
@@ -38,7 +38,6 @@ const props = defineProps<{
 
 const list = ref<Misskey.entities.UserList | null>(null);
 const error = ref<unknown>(null);
-usePageResourceError(error, 'NO_SUCH_LIST');
 
 async function fetchList() {
 	const listId = props.listId;

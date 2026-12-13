@@ -7,8 +7,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkModalWindow
 	ref="dialog"
 	:width="400"
-	:height="450"
-	autoHeight
 	:withOkButton="true"
 	:okButtonDisabled="false"
 	@ok="ok()"

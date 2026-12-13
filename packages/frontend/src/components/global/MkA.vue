@@ -29,12 +29,14 @@ export function getLinkMenu(to: string, router: Router, options?: { plainCanvas?
 		icon: 'ti ti-app-window',
 		text: i18n.ts.openInWindow,
 		action: () => {
+			os.closeMenus();
 			os.pageWindow(to, options, router);
 		},
 	}, {
 		icon: 'ti ti-player-eject',
 		text: i18n.ts.openInCurrentPage,
 		action: () => {
+			os.closeMenus();
 			router.pushByPath(to, 'forcePage');
 		},
 	});
@@ -106,7 +108,6 @@ const active = computed(() => {
 
 function onContextmenu(ev: PointerEvent) {
 	if (documentLink.value) return;
-	ev.preventDefault();
 	ev.stopPropagation();
 	const selection = window.getSelection();
 	if (selection && selection.toString() !== '') return;

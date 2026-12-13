@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.root" :aria-busy="loading || saving || uploading > 0" @focusout="scheduleBlurSave" @compositionstart="startComposition" @compositionend="endComposition">
 		<header :class="$style.header">
 			<div :class="$style.titleField">
-				<input v-model="title" :class="$style.title" :disabled="!ready || saving || !editorActive" :aria-label="i18n.ts._article.title" :aria-invalid="titleLength > CONTENT_LIMITS.articleTitle" :placeholder="`${i18n.ts._article.title}…`">
+				<input v-model="title" data-testid="article-editor-title" :class="$style.title" :disabled="!ready || saving || !editorActive" :aria-label="i18n.ts._article.title" :aria-invalid="titleLength > CONTENT_LIMITS.articleTitle" :placeholder="`${i18n.ts._article.title}…`">
 				<span v-if="titleLength > CONTENT_LIMITS.articleTitle" :class="$style.titleLimitExceeded">{{ titleLength }}/{{ CONTENT_LIMITS.articleTitle }}</span>
 			</div>
 			<Teleport defer :to="`#${editorId}-actions`" :disabled="!mobileLayout">
@@ -26,8 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</header>
 		<p v-if="draftStatus === 'failed'" :class="$style.saveError" role="alert">{{ i18n.ts._article.draftSaveFailed }} <button type="button" class="_textButton" @click="flushDraft">{{ i18n.ts.retry }}</button></p>
 		<p v-if="cloudError" :class="$style.saveError" role="alert">{{ cloudError }} <button type="button" class="_textButton" :disabled="cloudSaving" @click="saveCloudDraft(cloudConflict)">{{ cloudConflict ? i18n.ts._article.saveDraftCopy : i18n.ts.retry }}</button></p>
-		<MkLoading v-if="loading"/>
-		<template v-else-if="ready">
+		<template v-if="ready && !loading">
 			<MdEditor
 				:id="editorId"
 				ref="markdownEditor"
@@ -55,7 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</template>
 			</MdEditor>
 		</template>
-		<MkButton v-else @click="init()">{{ i18n.ts.retry }}</MkButton>
+		<MkButton v-else-if="!loading" @click="init()">{{ i18n.ts.retry }}</MkButton>
 		<footer :id="`${editorId}-actions`" :class="$style.mobileActions"></footer>
 	</div>
 	<Teleport to="#misskey-popups" defer>
@@ -74,6 +73,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.field">
 						<label :for="`${editorId}-tags`" :class="$style.fieldLabel">{{ i18n.ts._article.tags }}</label>
 						<TagSelect :id="`${editorId}-tags`" v-model="articleTags" :disabled="!ready || saving || !editorActive"/>
+					</div>
+					<div :class="$style.field">
+						<span :id="`${editorId}-comments`" :class="$style.fieldLabel">{{ i18n.ts._commentPolicy.title }}</span>
+						<MkButton small :aria-describedby="`${editorId}-comments`" :disabled="!canOpenSettings" @click="editCommentRules"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ commentPolicyLabel(commentRules) }} <i class="ti ti-chevron-down" aria-hidden="true"></i></MkButton>
 					</div>
 					<div :class="$style.field">
 						<span :class="$style.fieldLabel">{{ i18n.ts._article.cover }}</span>
@@ -150,6 +153,8 @@ import { createArticleCoverFile, generateArticleCover } from '@/utility/article-
 import { sanitizeMarkdown } from '@/utility/markdown.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
 import { createDraftSession } from '@/utility/draft-session.js';
+import { commentSettings } from '@/types/comments.js';
+import { chooseCommentPolicy, commentPolicyLabel } from '@/utility/comment-policy.js';
 import * as os from '@/os.js';
 
 const props = defineProps<{ articleId?: string; draftKey?: string; cloudDraftId?: string }>();
@@ -164,6 +169,7 @@ const title = ref('');
 const summary = ref('');
 const articleCategoryId = ref<string | null>(null);
 const articleTags = ref<string[]>([]);
+const commentRules = ref(commentSettings());
 const markdown = ref('');
 const titleLength = computed(() => Array.from(title.value).length);
 const summaryLength = computed(() => Array.from(summary.value).length);
@@ -279,7 +285,14 @@ function isWithinContentLimits(original: ArticleText | null) {
 }
 
 function snapshot() {
-	return { title: title.value, summary: summary.value, text: markdown.value, name: name.value, articleCategoryId: articleCategoryId.value, articleTags: articleTags.value, cover: cover.value };
+	return { title: title.value, summary: summary.value, text: markdown.value, name: name.value, articleCategoryId: articleCategoryId.value, articleTags: articleTags.value, cover: cover.value, ...commentRules.value };
+}
+
+async function editCommentRules() {
+	if (!canOpenSettings.value) return;
+	const context = editorContext();
+	const choice = await chooseCommentPolicy(commentRules.value);
+	if (choice && isCurrentEditor(context) && canOpenSettings.value) commentRules.value = choice;
 }
 
 function clearSaveTimer() {
@@ -360,7 +373,7 @@ function startComposition() { composing = true; clearSaveTimer(); }
 
 function endComposition() { composing = false; scheduleSave(); }
 
-watch([title, summary, markdown, cover, articleCategoryId, () => [...articleTags.value]], () => { contentVersion++; scheduleSave(); }, { flush: 'sync' });
+watch([title, summary, markdown, cover, articleCategoryId, commentRules, () => [...articleTags.value]], () => { contentVersion++; scheduleSave(); }, { flush: 'sync' });
 
 function openArticleMenu(event: MouseEvent) {
 	if (!canManageDrafts()) return;
@@ -448,7 +461,7 @@ async function loadCloudDrafts() {
 }
 
 function cloudEntry(draft: entities.ArticlesDraftsShowResponse): StoredArticleDraft {
-	return { key: '', raw: '', draft: { version: 1, title: draft.title, summary: draft.summary, text: draft.text, name: draft.name, articleCategoryId: draft.articleCategoryId, articleTags: draft.articleTags, cover: draft.cover, updatedAt: draft.updatedAt, ...(draft.articleId ? { articleId: draft.articleId } : {}), cloudId: draft.id, cloudRevision: draft.revision } };
+	return { key: '', raw: '', draft: { version: 1, title: draft.title, summary: draft.summary, text: draft.text, name: draft.name, articleCategoryId: draft.articleCategoryId, articleTags: draft.articleTags, cover: draft.cover, updatedAt: draft.updatedAt, ...(draft.commentPolicy ? commentSettings(draft) : {}), ...(draft.articleId ? { articleId: draft.articleId } : {}), cloudId: draft.id, cloudRevision: draft.revision } };
 }
 
 async function restoreCloudDraft(draft: entities.ArticlesDraftsShowResponse) {
@@ -517,6 +530,7 @@ async function applyDraft(entry: StoredArticleDraft, isCurrent: () => boolean) {
 	markdown.value = entry.draft.text;
 	articleCategoryId.value = entry.draft.articleCategoryId;
 	articleTags.value = entry.draft.articleTags ?? [];
+	if (entry.draft.commentPolicy || !props.articleId) commentRules.value = commentSettings(entry.draft);
 	cloudId.value = entry.draft.cloudId ?? null;
 	cloudRevision.value = entry.draft.cloudRevision ?? 0;
 	cover.value = entry.draft.cover;
@@ -573,6 +587,7 @@ function resetDraft() {
 	cover.value = null;
 	articleCategoryId.value = null;
 	articleTags.value = [];
+	commentRules.value = commentSettings();
 	name.value = `article-${genId()}`;
 }
 
@@ -630,6 +645,10 @@ function openPublishSettings() {
 	settingsVisible.value = true;
 }
 
+watch(settingsVisible, visible => {
+	if (visible) void fetchInstance(true).catch(() => { /* 元数据不可用时仍使用缓存中的分类。 */ });
+});
+
 function closePublishSettings() {
 	if (saving.value) return;
 	publishModal.value?.close();
@@ -653,8 +672,6 @@ async function init(selected: StoredArticleDraft | undefined = initializingDraft
 	saved = false;
 	loading.value = true;
 	try {
-		await fetchInstance(true).catch(() => { /* 元数据不可用时仍使用缓存中的分类。 */ });
-		if (!isCurrent()) return;
 		if (props.articleId) {
 			const article = await misskeyApi('pages/show', { pageId: props.articleId });
 			if (!isCurrent()) return;
@@ -667,6 +684,7 @@ async function init(selected: StoredArticleDraft | undefined = initializingDraft
 			summary.value = article.summary ?? '';
 			articleCategoryId.value = restoredCategoryId(article.articleCategoryId);
 			articleTags.value = article.articleTags ?? [];
+			commentRules.value = commentSettings(article);
 			markdown.value = articleBody(article);
 			originalArticle.value = { title: title.value, summary: summary.value, text: markdown.value, articleTags: [...articleTags.value] };
 			cover.value = article.eyeCatchingImage;
@@ -676,8 +694,8 @@ async function init(selected: StoredArticleDraft | undefined = initializingDraft
 		if (!candidate && props.cloudDraftId) candidate = cloudEntry(await misskeyApi('articles/drafts/show', { draftId: props.cloudDraftId }));
 		if (!isCurrent()) return;
 		if (candidate && candidate.draft.articleId !== props.articleId) throw new Error('Article draft does not match this editor');
-		if (refreshDrafts(true) && !candidate) {
-			candidate = props.draftKey === 'new' ? undefined : drafts.value.find(entry =>
+		if (!candidate && props.draftKey !== 'new' && refreshDrafts(true)) {
+			candidate = drafts.value.find(entry =>
 				entry.draft.articleId === props.articleId && !activeComposerDrafts.has(entry.key) && (!props.draftKey || entry.key === props.draftKey));
 		}
 		initializingDraft = candidate;
@@ -712,6 +730,7 @@ async function save() {
 		name: name.value,
 		articleCategoryId: articleCategoryId.value,
 		articleTags: articleTags.value,
+		...commentRules.value,
 		content: [{ id: 'body', type: 'markdown', text: markdown.value }],
 		variables: [], script: '', alignCenter: false, hideTitleWhenPinned: false, font: 'sans-serif', eyeCatchingImageId: requestedCover && !('kind' in requestedCover) ? requestedCover.id : null,
 	};
@@ -866,16 +885,14 @@ watch(editorActive, active => {
 		if (saved) { resetDraft(); void init(); } else if (!ready.value) void init(initializingDraft);
 		installLeaveHook();
 	}
-}, { flush: 'sync' });
+}, { flush: 'sync', immediate: true });
 
 onMounted(() => {
-	installLeaveHook();
 	editorMedia.addEventListener('change', updateEditorWidth);
 	window.addEventListener('beforeunload', saveBeforeLeave);
 	window.addEventListener('pagehide', flushDraft);
 	window.addEventListener('storage', onStorage);
 	window.document.addEventListener('visibilitychange', saveWhenHidden);
-	void init();
 });
 
 function onStorage() { refreshDrafts(); }
@@ -926,6 +943,7 @@ definePage(() => ({ title: props.articleId ? i18n.ts._article.edit : i18n.ts._ar
 	align-items: center;
 	gap: layout.to-rem(12px);
 	min-height: layout.to-rem(56px);
+	margin-block-end: var(--MI-pageEdgeGap);
 	padding: 0 layout.to-rem(24px);
 	flex-shrink: 0;
 }
@@ -997,6 +1015,7 @@ definePage(() => ({ title: props.articleId ? i18n.ts._article.edit : i18n.ts._ar
 	min-width: 0;
 	height: 0;
 	min-height: layout.to-rem(320px);
+	margin-block-end: var(--MI-pageEdgeGap);
 
 	:global(.md-editor-toolbar-item .ti) { margin: 4px; }
 }

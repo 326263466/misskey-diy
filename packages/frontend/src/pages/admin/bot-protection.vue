@@ -5,19 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <SearchMarker markerId="botProtection" :keywords="['bot', 'protection', 'captcha', 'hcaptcha', 'mcaptcha', 'recaptcha', 'turnstile']">
-	<MkFolder>
-		<template #icon><SearchIcon><i class="ti ti-shield"></i></SearchIcon></template>
-		<template #label><SearchLabel>{{ i18n.ts.botProtection }}</SearchLabel></template>
-		<template v-if="botProtectionForm.savedState.provider === 'hcaptcha'" #suffix>hCaptcha</template>
-		<template v-else-if="botProtectionForm.savedState.provider === 'mcaptcha'" #suffix>mCaptcha</template>
-		<template v-else-if="botProtectionForm.savedState.provider === 'recaptcha'" #suffix>reCAPTCHA</template>
-		<template v-else-if="botProtectionForm.savedState.provider === 'turnstile'" #suffix>Turnstile</template>
-		<template v-else-if="botProtectionForm.savedState.provider === 'testcaptcha'" #suffix>testCaptcha</template>
-		<template v-else #suffix>{{ i18n.ts.none }} ({{ i18n.ts.notRecommended }})</template>
-		<template v-if="botProtectionForm.modified.value" #footer>
-			<MkFormFooter :canSaving="canSaving" :form="botProtectionForm"/>
-		</template>
-
+	<section :class="$style.section">
 		<div class="_gaps_m">
 			<MkRadios
 				v-model="botProtectionForm.state.provider"
@@ -155,7 +143,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</FormSlot>
 			</template>
 		</div>
-	</MkFolder>
+		<div v-if="botProtectionForm.modified.value" :class="$style.footer">
+			<MkFormFooter :canSaving="canSaving" :form="botProtectionForm"/>
+		</div>
+	</section>
 </SearchMarker>
 </template>
 
@@ -172,7 +163,6 @@ import { fetchInstance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { useForm } from '@/composables/use-form.js';
 import MkFormFooter from '@/components/MkFormFooter.vue';
-import MkFolder from '@/components/MkFolder.vue';
 import MkInfo from '@/components/MkInfo.vue';
 
 const MkCaptcha = defineAsyncComponent(() => import('@/components/MkCaptcha.vue'));
@@ -271,6 +261,16 @@ const canSaving = computed((): boolean => {
 </script>
 
 <style lang="scss" module>
+.section {
+	max-width: 760px;
+}
+
+.footer {
+	margin-top: 16px;
+	padding-top: 12px;
+	border-top: var(--MI-divider);
+}
+
 .captchaInfoMsg {
 	display: flex;
 	flex-direction: column;

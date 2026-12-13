@@ -83,6 +83,8 @@ export class MetaEntityService {
 			impressumUrl: instance.impressumUrl,
 			privacyPolicyUrl: instance.privacyPolicyUrl,
 			inquiryUrl: instance.inquiryUrl,
+			appDownloadUrl: instance.appDownloadUrl,
+			communityGroupChatRoomId: instance.communityGroupChatRoomId,
 			disableRegistration: instance.disableRegistration,
 			emailRequiredForSignup: instance.emailRequiredForSignup,
 			enableHcaptcha: instance.enableHcaptcha,

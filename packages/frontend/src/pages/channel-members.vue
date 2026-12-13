@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader contentCard>
 	<div class="_pageBody">
 		<MkUserList v-if="channelName != null" :paginator="paginator" pageEmpty/>
-		<MkError v-else-if="error" page @retry="reload++"/>
+		<MkError v-else-if="error" @retry="reload++"/>
 		<MkLoading v-else/>
 	</div>
 </PageWithHeader>
@@ -18,7 +18,7 @@ import { computed, inject, markRaw, ref, watch } from 'vue';
 import { DI } from '@/di.js';
 import MkUserList from '@/components/MkUserList.vue';
 import { i18n } from '@/i18n.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { handleDirectCircleEntry } from '@/utility/circle-admission.js';
@@ -31,7 +31,6 @@ const props = defineProps<{
 const channelName = ref<string | null>(null);
 const error = ref<unknown>(null);
 const reload = ref(0);
-usePageResourceError(error, 'NO_SUCH_CHANNEL');
 const router = useRouter();
 const pageActive = inject(DI.pageActive, ref(true));
 

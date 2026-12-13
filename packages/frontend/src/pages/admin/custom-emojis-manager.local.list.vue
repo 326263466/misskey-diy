@@ -40,12 +40,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 </div>
 <Teleport to="#misskey-popups" defer>
 	<XSearch v-if="searchWindowOpening" :query="searchQuery" @queryUpdated="searchQuery = $event" @search="onSearchRequest" @closed="onSearchClosed"/>
-	<MkModalWindow v-if="bulkEditorOpening" ref="bulkEditorWindow" :width="820" :height="620" autoHeight closeButtonRight :closeOnBackdrop="false" :withCloseButton="!operationBusy" role="dialog" aria-modal="true" :aria-label="i18n.ts.edit" @close="closeBulkEditor" @esc="closeBulkEditor" @closed="onBulkEditorClosed">
+	<MkModalWindow v-if="bulkEditorOpening" ref="bulkEditorWindow" :width="720" :closeOnBackdrop="false" :withCloseButton="!operationBusy" role="dialog" aria-modal="true" :aria-label="i18n.ts.edit" @close="closeBulkEditor" @esc="closeBulkEditor" @closed="onBulkEditorClosed">
 		<template #header>{{ i18n.ts.edit }} ({{ bulkItems.length }})</template>
 		<div :class="$style.bulkEditor" :inert="operationBusy"><MkGrid :data="bulkItems" :settings="bulkGridSettings" :class="$style.bulkGrid" v-on="bulkGridEvents"/></div>
 		<template #footer><MkAdminDialogFooter :busy="operationBusy" :disabled="bulkEditorClosing || !bulkValid || !canInteract" @save="applyBulkEditor" @cancel="closeBulkEditor"/></template>
 	</MkModalWindow>
-	<MkModalWindow v-if="editingItem" ref="editorWindow" :width="580" :height="660" autoHeight closeButtonRight :closeOnBackdrop="false" :withCloseButton="!operationBusy" role="dialog" aria-modal="true" :aria-label="editorReadOnly ? i18n.ts.details : i18n.ts.edit" @close="closeEditor" @esc="closeEditor" @closed="onEditorClosed">
+	<MkModalWindow v-if="editingItem" ref="editorWindow" :width="520" :closeOnBackdrop="false" :withCloseButton="!operationBusy" role="dialog" aria-modal="true" :aria-label="editorReadOnly ? i18n.ts.details : i18n.ts.edit" @close="closeEditor" @esc="closeEditor" @closed="onEditorClosed">
 		<template #header>{{ editorReadOnly ? i18n.ts.details : i18n.ts.edit }} - {{ editingItem.name }}</template>
 		<div class="_spacer _spacerCard _gaps" :class="$style.editor" :inert="operationBusy">
 			<div :class="$style.editorPreview"><img :src="editingItem.url" :alt="editingItem.name" loading="lazy"/><MkButton v-if="!editorReadOnly" small @click="selectEditorFile">{{ i18n.ts.selectFile }}</MkButton></div>
@@ -82,7 +82,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkAdminDialogFooter v-else :busy="operationBusy" :disabled="editorClosing || editorValidation != null" @save="applyEditor" @cancel="closeEditor"/>
 		</template>
 	</MkModalWindow>
-	<MkModalWindow v-if="logsOpening" ref="logsWindow" :width="740" :height="580" autoHeight @close="logsWindow?.close()" @esc="logsWindow?.close()" @closed="logsOpening = false">
+	<MkModalWindow v-if="logsOpening" ref="logsWindow" :width="720" @close="logsWindow?.close()" @esc="logsWindow?.close()" @closed="logsOpening = false">
 		<template #header>{{ i18n.ts._customEmojisManager._gridCommon.registrationLogs }}</template>
 		<div class="_spacer _spacerCard"><XRegisterLogs :logs="requestLogs" inModal/></div>
 	</MkModalWindow>
@@ -768,7 +768,7 @@ onUnmounted(() => { componentActive.value = false; cancelLoad(); });
 .statuses { display: flex; flex-wrap: wrap; gap: 4px; }
 .validationError { margin: 4px 0 0; color: var(--MI_THEME-error); }
 .editor { font-size: 1em; }
-.bulkEditor { padding: 16px; }
+.bulkEditor { min-width: 0; }
 .bulkGrid { width: max-content; font-size: 1em; }
 .editorPreview { display: flex; align-items: center; gap: 16px; }
 .editorPreview > img { width: 80px; height: 64px; object-fit: contain; }

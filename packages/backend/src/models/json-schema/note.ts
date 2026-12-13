@@ -3,11 +3,15 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { packedCommentSettings } from '@/misc/comment-policy.js';
 import { packedRedPacketSummarySchema } from './red-packet.js';
 
 export const packedNoteSchema = {
 	type: 'object',
 	properties: {
+		...packedCommentSettings,
+		canComment: { type: 'boolean', optional: true, nullable: false },
+		commentRootId: { type: 'string', format: 'id', optional: true, nullable: false },
 		id: {
 			type: 'string',
 			optional: false, nullable: false,

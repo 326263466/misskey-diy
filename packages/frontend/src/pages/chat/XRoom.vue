@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.header">
 		<div style="font-weight: bold;"><Mfm :text="room.name" :plain="true" :author="room.owner"/></div>
 		<img v-if="room.avatarUrl" :src="room.avatarUrl" alt="" :class="$style.headerAvatar"/>
-		<MkAvatar v-else :user="room.owner" :link="false" :class="$style.headerAvatar"/>
+		<MkAvatar v-else :user="room.owner" :link="false" :class="$style.headerAvatar" showDecorations/>
 	</div>
 	<hr>
 	<div><Mfm :text="room.description" :plain="true" :author="room.owner"/></div>

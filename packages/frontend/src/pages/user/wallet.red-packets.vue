@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div class="_tabList" :class="$style.filterTabs">
 					<button v-for="option in scopeOptions" :key="option.value" type="button" class="_button _tabUnderline" :class="[$style.filterTab, { [$style.filterTabActive]: scope === option.value, _tabUnderlineAnimated: prefer.s.animation }]" :aria-pressed="scope === option.value" @click="selectScope(option.value)">{{ option.label }}</button>
 				</div>
-				<button v-tooltip="i18n.ts.reload" type="button" class="_button _iconButton" :class="$style.refresh" :disabled="refreshing" :aria-busy="refreshing || undefined" :aria-label="i18n.ts.reload" @click="paginator.reload()"><MkLoading v-if="refreshing" em/><i v-else class="ti ti-refresh" aria-hidden="true"></i></button>
+				<button v-tooltip="i18n.ts.reload" type="button" class="_button _iconButton" :class="$style.refresh" :disabled="refreshing" :aria-busy="refreshing || undefined" :aria-label="i18n.ts.reload" @click="paginator.reload()"><i class="ti ti-refresh" aria-hidden="true"></i></button>
 			</div>
 		</div>
 	</template>

@@ -46,11 +46,6 @@ export function getUserPublicLastActiveDate(user: PresenceUser): Date | null {
 	return (user.onlineStatusOverride === 'invisible' ? user.lastDisconnectedAt : user.lastActiveDate) ?? null;
 }
 
-/** A custom status replaces a fixed one, so it expires with activity like the other overrides. */
-export function getUserCustomStatus(user: PresenceUser & Pick<MiUser, 'customStatus'>, isSelf = false): UserCustomStatus | null {
-	return isSelf || getUserOnlineStatus(user) === 'online' ? user.customStatus ?? null : null;
-}
-
 /** A saved automatic reply keeps working while the user is away from their client. */
 export function getUserOnlineStatusAutoReply(user: Pick<MiUser, 'hideOnlineStatus' | 'onlineStatusOverride' | 'onlineStatusAutoReplies'>): string | null {
 	if (user.hideOnlineStatus || user.onlineStatusOverride === 'online' || user.onlineStatusOverride === 'invisible') return null;

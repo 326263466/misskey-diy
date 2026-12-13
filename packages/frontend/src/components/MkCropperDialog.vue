@@ -8,15 +8,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 	ref="dialogEl"
 	:closeOnBackdrop="false"
 	:width="800"
-	:height="500"
-	:scroll="false"
 	:withOkButton="true"
 	@close="cancel()"
 	@ok="ok()"
 	@closed="emit('closed')"
 >
 	<template #header>{{ i18n.ts.cropImage }}</template>
-	<div class="mk-cropper-dialog" data-image-fade="off" :style="`--vw: 100%; --vh: 100%;`">
+	<div class="mk-cropper-dialog" data-image-fade="off">
 		<Transition name="fade">
 			<div v-if="loading" class="loading">
 				<MkLoading/>
@@ -151,8 +149,8 @@ onUnmounted(() => {
 .mk-cropper-dialog {
 	display: flex;
 	flex-direction: column;
-	width: var(--vw);
-	height: var(--vh);
+	width: 100%;
+	height: min(454px, calc(85dvh - 96px));
 	position: relative;
 
 	> .loading {

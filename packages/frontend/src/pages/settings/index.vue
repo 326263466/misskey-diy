@@ -32,6 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, inject, onActivated, onMounted, provide, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
 import { i18n } from '@/i18n.js';
+import { uiOptions } from '@/navbar.js';
 import { navigationIcons } from '@/navigation-icons.js';
 import MkInfo from '@/components/MkInfo.vue';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
@@ -106,7 +107,7 @@ const menuDef = computed<SuperMenuDef[]>(() => {
 			{ icon: 'ti ti-palette', text: i18n.ts.theme, to: '/settings/theme', active: active === 'theme' },
 			{ icon: 'ti ti-list', text: i18n.ts.navbar, to: '/settings/navbar', active: active === 'navbar' },
 			{ icon: 'ti ti-layout-bottombar', text: i18n.ts.statusbar, to: '/settings/statusbar', active: active === 'statusbar' },
-			{ icon: 'ti ti-columns', text: i18n.ts.deck, to: '/settings/deck', active: active === 'deck' },
+			{ icon: 'ti ti-columns', text: i18n.ts.switchUi, to: '/settings/deck', active: active === 'deck' },
 			{ icon: 'ti ti-code', text: i18n.ts.customCss, to: '/settings/custom-css', active: active === 'custom-css' },
 			{ icon: 'ti ti-mood-happy', text: i18n.ts.emojiPalette, to: '/settings/emoji-palette', active: active === 'emoji-palette' },
 			{ icon: 'ti ti-volume', text: i18n.ts.sounds, to: '/settings/sounds', active: active === 'sounds' },
@@ -193,7 +194,10 @@ const emailNotConfigured = computed(() => $i && instance.enableEmail && ($i.emai
 
 definePage(indexInfo);
 
-const searchIndex = await import('search-index:settings').then(({ searchIndexes }) => genSearchIndexes(searchIndexes));
+const { searchIndexes } = await import('search-index:settings');
+const settingsIndex = genSearchIndexes(searchIndexes);
+const deckPage = settingsIndex.find(item => item.path === '/settings/deck');
+const searchIndex = uiOptions.deck.active || !deckPage ? settingsIndex : settingsIndex.filter(item => item.parentId !== deckPage.id);
 const storagePersisted = await getStoragePersistenceStatusRef();
 // w 890
 // h 700

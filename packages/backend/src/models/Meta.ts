@@ -430,6 +430,18 @@ export class MiMeta {
 	public inquiryUrl: string | null;
 
 	@Column('varchar', {
+		length: 1024,
+		nullable: true,
+	})
+	public appDownloadUrl: string | null;
+
+	@Column('varchar', {
+		length: 128,
+		nullable: true,
+	})
+	public communityGroupChatRoomId: string | null;
+
+	@Column('varchar', {
 		length: 8192,
 		nullable: true,
 	})

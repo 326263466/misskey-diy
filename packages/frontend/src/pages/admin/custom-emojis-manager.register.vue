@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</MkPaginationBar>
 	<Teleport to="#misskey-popups" defer>
-		<MkModalWindow v-if="batchOpen" ref="batchWindow" :width="860" :height="580" autoHeight :closeOnBackdrop="false" @close="requestBatchClose" @esc="requestBatchClose" @closed="closeBatchEditor">
+		<MkModalWindow v-if="batchOpen" ref="batchWindow" :width="720" :closeOnBackdrop="false" @close="requestBatchClose" @esc="requestBatchClose" @closed="closeBatchEditor">
 			<template #header>{{ i18n.ts.edit }}</template>
 			<div class="_spacer _spacerCard" :inert="batchClosing || !canInteract"><MkGrid :key="batchRevision" :data="batchItems" :settings="batchGridSettings" v-on="batchGridEvents"/></div>
 			<template #footer>
@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 		</MkModalWindow>
-		<MkModalWindow v-if="logsOpen" :width="720" :height="560" autoHeight @closed="logsOpen = false">
+		<MkModalWindow v-if="logsOpen" :width="720" @closed="logsOpen = false">
 			<template #header>{{ i18n.ts._customEmojisManager._gridCommon.registrationLogs }}</template>
 			<div class="_spacer _spacerCard"><XRegisterLogs :logs="requestLogs" inModal/></div>
 		</MkModalWindow>

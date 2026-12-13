@@ -64,7 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkButton v-else primary @click="addSecurityKey">{{ i18n.ts._2fa.registerSecurityKey }}</MkButton>
 							<MkFolder v-for="key in $i.securityKeysList!" :key="key.id">
 								<template #label>{{ key.name }}</template>
-								<template #suffix><I18n :src="i18n.ts.lastUsedAt"><template #t><MkTime :time="key.lastUsed"/></template></I18n></template>
+								<template #suffix><I18n :src="i18n.ts.lastUsedAt"><template #t><MkTime :time="key.lastUsed" mode="relative"/></template></I18n></template>
 								<div class="_gaps_s">
 									<I18n :src="i18n.ts.lastUsedAt"><template #t><MkTime :time="key.lastUsed" mode="absolute"/></template></I18n>
 									<div class="_buttons">
@@ -217,7 +217,6 @@ async function addSecurityKey() {
 		null,
 		err => os.alert({ type: 'error', text: passkeyErrorMessage(err) }),
 		i18n.ts._2fa.tapSecurityKey,
-		{ loadingVariant: 'spinner' },
 	).catch(() => null);
 	if (!credential) return;
 

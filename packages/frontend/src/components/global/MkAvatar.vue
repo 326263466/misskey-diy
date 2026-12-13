@@ -59,9 +59,12 @@ const props = withDefaults(defineProps<{
 	target?: string | null;
 	link?: boolean;
 	preview?: boolean;
+	// 仅在聊天、个人资料和自己的状态入口显式开启；内容署名和普通名单保持关闭。
 	indicator?: boolean;
 	indicatorTooltip?: boolean;
 	decorations?: DecorationEditorDecoration[];
+	// 仅在聊天/聊天室场景显式开启挂件，其他页面默认只显示头像。
+	showDecorations?: boolean;
 	forceShowDecoration?: boolean;
 	// 只显示头像图片，不显示挂件、猫耳和在线状态，用于表格等紧凑场景。
 	imageOnly?: boolean;
@@ -72,6 +75,7 @@ const props = withDefaults(defineProps<{
 	indicator: false,
 	indicatorTooltip: true,
 	decorations: undefined,
+	showDecorations: false,
 	forceShowDecoration: false,
 	imageOnly: false,
 });
@@ -81,7 +85,7 @@ const emit = defineEmits<{
 }>();
 
 const inOverlay = inject(DI.inModal, false) || inject('inWindow', false);
-const showDecoration = computed(() => !props.imageOnly && (!inOverlay || props.forceShowDecoration) && (props.forceShowDecoration || prefer.s.showAvatarDecorations));
+const showDecoration = computed(() => !props.imageOnly && (props.forceShowDecoration || (props.showDecorations && prefer.s.showAvatarDecorations)));
 const avatar = computed(() => getUserAvatar(props.user));
 const isCat = computed(() => !props.imageOnly && (!inOverlay || props.forceShowDecoration) && avatar.value.isCat);
 

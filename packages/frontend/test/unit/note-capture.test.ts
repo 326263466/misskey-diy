@@ -34,6 +34,7 @@ function makeNote(id: string, overrides: Partial<Misskey.entities.Note> = {}): M
 		id, createdAt: '2026-09-06T00:00:00.000Z', userId: 'self',
 		user: { id: 'self', username: 'self', host: null } as Misskey.entities.UserLite,
 		text: id, visibility: 'public', localOnly: false,
+		commentPolicy: 'everyone', commentMinFollowDays: 0,
 		reactionCount: 0, reactions: {}, reactionEmojis: {}, repliesCount: 0, renoteCount: 0,
 		viewsCount: 0, favoritesCount: 0, isFavorited: false,
 		reactionAcceptance: null,

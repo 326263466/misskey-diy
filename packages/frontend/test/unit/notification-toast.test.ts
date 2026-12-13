@@ -39,6 +39,7 @@ async function showNotification(id: string, header: string) {
 		id, header, type: 'app', body: 'A notification', icon: null, createdAt: new Date().toISOString(),
 	} as Misskey.entities.Notification);
 	await nextTick();
+	await vi.dynamicImportSettled();
 }
 
 function notificationCard(view: ReturnType<typeof render>, name: string) {

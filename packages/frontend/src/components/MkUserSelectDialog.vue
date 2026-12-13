@@ -35,11 +35,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</button>
 			</div>
-			<div v-if="searching" :class="$style.empty" role="status"><MkLoading inline em/></div>
-			<div v-else-if="searchState.failed.value" :class="$style.empty" role="status">
+			<div v-if="!searching && searchState.failed.value" :class="$style.empty" role="status">
 				{{ i18n.ts.error }} <button type="button" class="_textButton" @click="searchState.retry()">{{ i18n.ts.retry }}</button>
 			</div>
-			<div v-else-if="displayedUsers.length === 0" :class="$style.empty" role="status">
+			<div v-else-if="!searching && displayedUsers.length === 0" :class="$style.empty" role="status">
 				<span>{{ i18n.ts.noUsers }}</span>
 			</div>
 			<div v-if="searchState.nextOffset.value != null && !searching && !searchState.failed.value" :class="$style.empty"><button type="button" class="_textButton" @click="searchState.loadMore()">{{ i18n.ts.loadMore }}</button></div>

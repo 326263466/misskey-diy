@@ -4,10 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard>
+<PageWithHeader v-model:tab="tab" :tabs="tabs" contentCard>
 	<div class="_pageBody">
-		<SearchMarker path="/admin/performance" :label="i18n.ts.performance" :keywords="['performance']" icon="ti ti-bolt">
-			<div class="_gaps">
+		<SearchMarker path="/admin/performance" :label="i18n.ts._adminMenu.performance" :keywords="['performance']" icon="ti ti-bolt">
+			<section v-if="tab === 'general'" :class="$style.section" class="_gaps">
 				<SearchMarker>
 					<MkSwitch v-model="enableServerMachineStats" @change="onChange_enableServerMachineStats">
 						<template #label><SearchLabel>{{ i18n.ts.enableServerMachineStats }}</SearchLabel></template>
@@ -49,36 +49,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #caption>{{ i18n.ts.turnOffToImprovePerformance }}</template>
 					</MkSwitch>
 				</SearchMarker>
+			</section>
 
-				<SearchMarker>
-					<MkFolder :defaultOpen="true">
-						<template #icon><SearchIcon><i class="ti ti-bolt"></i></SearchIcon></template>
-						<template #label><SearchLabel>Fan-out Timeline Technology (FTT)</SearchLabel></template>
-						<template v-if="fttForm.savedState.enableFanoutTimeline" #suffix>{{ i18n.ts.enabled }}</template>
-						<template v-else #suffix>{{ i18n.ts.disabled }}</template>
-						<template v-if="fttForm.modified.value" #footer>
-							<MkFormFooter :form="fttForm"/>
-						</template>
+			<SearchMarker v-else-if="tab === 'ftt'">
+				<section :class="$style.section">
+					<div class="_gaps">
+						<SearchMarker>
+							<MkSwitch v-model="fttForm.state.enableFanoutTimeline">
+								<template #label><SearchLabel>{{ i18n.ts.enable }}</SearchLabel><span v-if="fttForm.modifiedStates.enableFanoutTimeline" class="_modified">{{ i18n.ts.modified }}</span></template>
+								<template #caption>
+									<div><SearchText>{{ i18n.ts._serverSettings.fanoutTimelineDescription }}</SearchText></div>
+									<div><MkLink target="_blank" url="https://misskey-hub.net/docs/for-admin/features/ftt/" class="_textAction">{{ i18n.ts.details }}<i class="ti ti-arrow-right" aria-hidden="true"></i></MkLink></div>
+								</template>
+							</MkSwitch>
+						</SearchMarker>
 
-						<div class="_gaps">
-							<SearchMarker>
-								<MkSwitch v-model="fttForm.state.enableFanoutTimeline">
-									<template #label><SearchLabel>{{ i18n.ts.enable }}</SearchLabel><span v-if="fttForm.modifiedStates.enableFanoutTimeline" class="_modified">{{ i18n.ts.modified }}</span></template>
-									<template #caption>
-										<div><SearchText>{{ i18n.ts._serverSettings.fanoutTimelineDescription }}</SearchText></div>
-										<div><MkLink target="_blank" url="https://misskey-hub.net/docs/for-admin/features/ftt/" class="_textAction">{{ i18n.ts.details }}<i class="ti ti-arrow-right" aria-hidden="true"></i></MkLink></div>
-									</template>
+						<template v-if="fttForm.state.enableFanoutTimeline">
+							<SearchMarker :keywords="['db', 'database', 'fallback']">
+								<MkSwitch v-model="fttForm.state.enableFanoutTimelineDbFallback">
+									<template #label><SearchLabel>{{ i18n.ts._serverSettings.fanoutTimelineDbFallback }}</SearchLabel><span v-if="fttForm.modifiedStates.enableFanoutTimelineDbFallback" class="_modified">{{ i18n.ts.modified }}</span></template>
+									<template #caption><SearchText>{{ i18n.ts._serverSettings.fanoutTimelineDbFallbackDescription }}</SearchText></template>
 								</MkSwitch>
 							</SearchMarker>
 
-							<template v-if="fttForm.state.enableFanoutTimeline">
-								<SearchMarker :keywords="['db', 'database', 'fallback']">
-									<MkSwitch v-model="fttForm.state.enableFanoutTimelineDbFallback">
-										<template #label><SearchLabel>{{ i18n.ts._serverSettings.fanoutTimelineDbFallback }}</SearchLabel><span v-if="fttForm.modifiedStates.enableFanoutTimelineDbFallback" class="_modified">{{ i18n.ts.modified }}</span></template>
-										<template #caption><SearchText>{{ i18n.ts._serverSettings.fanoutTimelineDbFallbackDescription }}</SearchText></template>
-									</MkSwitch>
-								</SearchMarker>
-
+							<FormSplit :minWidth="280">
 								<SearchMarker>
 									<MkInput v-model="fttForm.state.perLocalUserUserTimelineCacheMax" type="number">
 										<template #label><SearchLabel>perLocalUserUserTimelineCacheMax</SearchLabel><span v-if="fttForm.modifiedStates.perLocalUserUserTimelineCacheMax" class="_modified">{{ i18n.ts.modified }}</span></template>
@@ -90,7 +84,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 										<template #label><SearchLabel>perRemoteUserUserTimelineCacheMax</SearchLabel><span v-if="fttForm.modifiedStates.perRemoteUserUserTimelineCacheMax" class="_modified">{{ i18n.ts.modified }}</span></template>
 									</MkInput>
 								</SearchMarker>
+							</FormSplit>
 
+							<FormSplit :minWidth="280">
 								<SearchMarker>
 									<MkInput v-model="fttForm.state.perUserHomeTimelineCacheMax" type="number">
 										<template #label><SearchLabel>perUserHomeTimelineCacheMax</SearchLabel><span v-if="fttForm.modifiedStates.perUserHomeTimelineCacheMax" class="_modified">{{ i18n.ts.modified }}</span></template>
@@ -102,63 +98,56 @@ SPDX-License-Identifier: AGPL-3.0-only
 										<template #label><SearchLabel>perUserListTimelineCacheMax</SearchLabel><span v-if="fttForm.modifiedStates.perUserListTimelineCacheMax" class="_modified">{{ i18n.ts.modified }}</span></template>
 									</MkInput>
 								</SearchMarker>
-							</template>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-
-				<SearchMarker>
-					<MkFolder :defaultOpen="true">
-						<template #icon><SearchIcon><i class="ti ti-bolt"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts._serverSettings.reactionsBuffering }}</SearchLabel></template>
-						<template v-if="rbtForm.savedState.enableReactionsBuffering" #suffix>{{ i18n.ts.enabled }}</template>
-						<template v-else #suffix>{{ i18n.ts.disabled }}</template>
-						<template v-if="rbtForm.modified.value" #footer>
-							<MkFormFooter :form="rbtForm"/>
+							</FormSplit>
 						</template>
+					</div>
+					<div v-if="fttForm.modified.value" :class="$style.footer">
+						<MkFormFooter :form="fttForm"/>
+					</div>
+				</section>
+			</SearchMarker>
 
-						<div class="_gaps_m">
-							<SearchMarker>
-								<MkSwitch v-model="rbtForm.state.enableReactionsBuffering">
-									<template #label><SearchLabel>{{ i18n.ts.enable }}</SearchLabel><span v-if="rbtForm.modifiedStates.enableReactionsBuffering" class="_modified">{{ i18n.ts.modified }}</span></template>
-									<template #caption><SearchText>{{ i18n.ts._serverSettings.reactionsBufferingDescription }}</SearchText></template>
-								</MkSwitch>
-							</SearchMarker>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-
-				<SearchMarker>
-					<MkFolder :defaultOpen="true">
-						<template #icon><SearchIcon><i class="ti ti-recycle"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts._serverSettings.remoteNotesCleaning }}</SearchLabel></template>
-						<template v-if="remoteNotesCleaningForm.savedState.enableRemoteNotesCleaning" #suffix>{{ i18n.ts.enabled }}</template>
-						<template v-else #suffix>{{ i18n.ts.disabled }}</template>
-						<template v-if="remoteNotesCleaningForm.modified.value" #footer>
-							<MkFormFooter :form="remoteNotesCleaningForm"/>
-						</template>
-
-						<div class="_gaps_m">
-							<MkSwitch v-model="remoteNotesCleaningForm.state.enableRemoteNotesCleaning">
-								<template #label><SearchLabel>{{ i18n.ts.enable }}</SearchLabel><span v-if="remoteNotesCleaningForm.modifiedStates.enableRemoteNotesCleaning" class="_modified">{{ i18n.ts.modified }}</span></template>
-								<template #caption><SearchText>{{ i18n.ts._serverSettings.remoteNotesCleaning_description }}</SearchText></template>
+			<SearchMarker v-else-if="tab === 'buffering'">
+				<section :class="$style.section">
+					<div class="_gaps_m">
+						<SearchMarker>
+							<MkSwitch v-model="rbtForm.state.enableReactionsBuffering">
+								<template #label><SearchLabel>{{ i18n.ts._serverSettings.reactionsBuffering }}</SearchLabel><span v-if="rbtForm.modifiedStates.enableReactionsBuffering" class="_modified">{{ i18n.ts.modified }}</span></template>
+								<template #caption><SearchText>{{ i18n.ts._serverSettings.reactionsBufferingDescription }}</SearchText></template>
 							</MkSwitch>
+						</SearchMarker>
+					</div>
+					<div v-if="rbtForm.modified.value" :class="$style.footer">
+						<MkFormFooter :form="rbtForm"/>
+					</div>
+				</section>
+			</SearchMarker>
 
-							<template v-if="remoteNotesCleaningForm.state.enableRemoteNotesCleaning">
-								<MkInput v-model="remoteNotesCleaningForm.state.remoteNotesCleaningExpiryDaysForEachNotes" type="number">
-									<template #label><SearchLabel>{{ i18n.ts._serverSettings.remoteNotesCleaningExpiryDaysForEachNotes }}</SearchLabel> ({{ i18n.ts.inDays }})<span v-if="remoteNotesCleaningForm.modifiedStates.remoteNotesCleaningExpiryDaysForEachNotes" class="_modified">{{ i18n.ts.modified }}</span></template>
-									<template #suffix>{{ i18n.ts._time.day }}</template>
-								</MkInput>
+			<SearchMarker v-else>
+				<section :class="$style.section">
+					<div class="_gaps_m">
+						<MkSwitch v-model="remoteNotesCleaningForm.state.enableRemoteNotesCleaning">
+							<template #label><SearchLabel>{{ i18n.ts._serverSettings.remoteNotesCleaning }}</SearchLabel><span v-if="remoteNotesCleaningForm.modifiedStates.enableRemoteNotesCleaning" class="_modified">{{ i18n.ts.modified }}</span></template>
+							<template #caption><SearchText>{{ i18n.ts._serverSettings.remoteNotesCleaning_description }}</SearchText></template>
+						</MkSwitch>
 
-								<MkInput v-model="remoteNotesCleaningForm.state.remoteNotesCleaningMaxProcessingDurationInMinutes" type="number">
-									<template #label><SearchLabel>{{ i18n.ts._serverSettings.remoteNotesCleaningMaxProcessingDuration }}</SearchLabel> ({{ i18n.ts.inMinutes }})<span v-if="remoteNotesCleaningForm.modifiedStates.remoteNotesCleaningMaxProcessingDurationInMinutes" class="_modified">{{ i18n.ts.modified }}</span></template>
-									<template #suffix>{{ i18n.ts._time.minute }}</template>
-								</MkInput>
-							</template>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-			</div>
+						<FormSplit v-if="remoteNotesCleaningForm.state.enableRemoteNotesCleaning" :minWidth="280">
+							<MkInput v-model="remoteNotesCleaningForm.state.remoteNotesCleaningExpiryDaysForEachNotes" type="number">
+								<template #label><SearchLabel>{{ i18n.ts._serverSettings.remoteNotesCleaningExpiryDaysForEachNotes }}</SearchLabel> ({{ i18n.ts.inDays }})<span v-if="remoteNotesCleaningForm.modifiedStates.remoteNotesCleaningExpiryDaysForEachNotes" class="_modified">{{ i18n.ts.modified }}</span></template>
+								<template #suffix>{{ i18n.ts._time.day }}</template>
+							</MkInput>
+
+							<MkInput v-model="remoteNotesCleaningForm.state.remoteNotesCleaningMaxProcessingDurationInMinutes" type="number">
+								<template #label><SearchLabel>{{ i18n.ts._serverSettings.remoteNotesCleaningMaxProcessingDuration }}</SearchLabel> ({{ i18n.ts.inMinutes }})<span v-if="remoteNotesCleaningForm.modifiedStates.remoteNotesCleaningMaxProcessingDurationInMinutes" class="_modified">{{ i18n.ts.modified }}</span></template>
+								<template #suffix>{{ i18n.ts._time.minute }}</template>
+							</MkInput>
+						</FormSplit>
+					</div>
+					<div v-if="remoteNotesCleaningForm.modified.value" :class="$style.footer">
+						<MkFormFooter :form="remoteNotesCleaningForm"/>
+					</div>
+				</section>
+			</SearchMarker>
 		</SearchMarker>
 	</div>
 </PageWithHeader>
@@ -172,11 +161,19 @@ import { fetchInstance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkSwitch from '@/components/MkSwitch.vue';
-import MkFolder from '@/components/MkFolder.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkLink from '@/components/MkLink.vue';
+import FormSplit from '@/components/form/split.vue';
 import { useForm } from '@/composables/use-form.js';
 import MkFormFooter from '@/components/MkFormFooter.vue';
+
+const tab = ref<'general' | 'ftt' | 'buffering' | 'cleaning'>('general');
+const tabs = [
+	{ key: 'general', title: i18n.ts.general },
+	{ key: 'ftt', title: 'Fan-out Timeline (FTT)' },
+	{ key: 'buffering', title: i18n.ts._serverSettings.reactionsBuffering },
+	{ key: 'cleaning', title: i18n.ts._serverSettings.remoteNotesCleaning },
+];
 
 const meta = await misskeyApi('admin/meta');
 
@@ -290,7 +287,19 @@ const remoteNotesCleaningForm = useForm({
 });
 
 definePage(() => ({
-	title: i18n.ts.performance,
+	title: i18n.ts._adminMenu.performance,
 	icon: 'ti ti-bolt',
 }));
 </script>
+
+<style lang="scss" module>
+.section {
+	max-width: 840px;
+}
+
+.footer {
+	margin-top: 16px;
+	padding-top: 12px;
+	border-top: var(--MI-divider);
+}
+</style>

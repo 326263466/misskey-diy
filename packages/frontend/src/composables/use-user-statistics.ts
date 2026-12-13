@@ -13,7 +13,7 @@ import { store } from '@/store.js';
 import { useStream } from '@/stream.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
-const accountFields = ['notesCount', 'followingCount', 'followersCount', 'onlineStatus', 'customStatus'] as const;
+const accountFields = ['notesCount', 'followingCount', 'followersCount', 'onlineStatus'] as const;
 // lastActiveAt 随在线状态一起推送，离线后个人主页立即显示最后活跃时间。
 const statisticFields = [...accountFields, 'lastActiveAt', 'isFollowing', 'isFollowed', 'hasPendingFollowRequestFromYou', 'followingVisibility', 'followersVisibility'] as const;
 const BATCH_DELAY = 50;
@@ -293,19 +293,25 @@ export function refreshVisibleUserStatistics(): Promise<void> {
 }
 
 function onFollowed(user: Misskey.entities.UserLite): void {
+	globalEvents.emit('userRelationshipChanged', user.id);
 	refreshActiveInBackground([user.id, ...($i ? [$i.id] : [])]);
+}
+
+function onFollowingChanged(user: UserStatisticsPatch): void {
+	publishUserStatistics(user);
+	globalEvents.emit('userRelationshipChanged', user.id);
 }
 
 export function initializeUserStatisticsSync(main?: MainConnection): void {
 	ensureInitialized();
 	if (main == null || main === mainConnection) return;
-	mainConnection?.off('follow', publishUserStatistics);
-	mainConnection?.off('unfollow', publishUserStatistics);
+	mainConnection?.off('follow', onFollowingChanged);
+	mainConnection?.off('unfollow', onFollowingChanged);
 	mainConnection?.off('meUpdated', publishUserStatistics);
 	mainConnection?.off('followed', onFollowed);
 	mainConnection = main;
-	main.on('follow', publishUserStatistics);
-	main.on('unfollow', publishUserStatistics);
+	main.on('follow', onFollowingChanged);
+	main.on('unfollow', onFollowingChanged);
 	main.on('meUpdated', publishUserStatistics);
 	main.on('followed', onFollowed);
 }

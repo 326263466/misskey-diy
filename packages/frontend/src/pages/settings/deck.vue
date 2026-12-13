@@ -4,8 +4,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/deck" :label="i18n.ts.deck" :keywords="['deck', 'ui']" icon="ti ti-columns">
-	<div class="_gaps_m">
+<SearchMarker path="/settings/deck" :label="i18n.ts.switchUi" :texts="[i18n.ts.default, i18n.ts.deck]" :keywords="['deck', 'ui']" icon="ti ti-columns" class="_gaps_m">
+	<div :class="$style.layouts" role="group" :aria-label="i18n.ts.switchUi">
+		<button
+			v-for="(layout, name) in uiOptions" :key="name"
+			type="button" class="_button" :class="$style.layout"
+			:aria-pressed="layout.active"
+			@click="!layout.active && layout.action()"
+		>
+			<span :class="$style.preview" :data-layout="name" aria-hidden="true">
+				<span v-for="column in 3" :key="column"></span>
+			</span>
+			<span>{{ layout.text }}</span>
+		</button>
+	</div>
+
+	<div v-if="uiOptions.deck.active" class="_gaps_m">
+		<hr>
+
 		<SearchMarker :keywords="['sync', 'profiles', 'devices']">
 			<MkSwitch :modelValue="profilesSyncEnabled" @update:modelValue="changeProfilesSyncEnabled">
 				<template #label><i class="ti ti-cloud-cog"></i> <SearchLabel>{{ i18n.ts._deck.enableSyncBetweenDevicesForProfiles }}</SearchLabel></template>
@@ -114,6 +130,7 @@ import MkRadios from '@/components/MkRadios.vue';
 import MkRange from '@/components/MkRange.vue';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
+import { uiOptions } from '@/navbar.js';
 import { definePage } from '@/page.js';
 import { prefer } from '@/preferences.js';
 import MkPreferenceContainer from '@/components/MkPreferenceContainer.vue';
@@ -159,7 +176,80 @@ function changeProfilesSyncEnabled(value: boolean) {
 }
 
 definePage(() => ({
-	title: i18n.ts.deck,
+	title: i18n.ts.switchUi,
 	icon: 'ti ti-columns',
 }));
 </script>
+
+<style lang="scss" module>
+.layouts {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+}
+
+.layout {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
+	padding: 16px 8px;
+	border: var(--MI-divider);
+	border-radius: var(--MI-radius);
+	overflow-wrap: anywhere;
+
+	&:hover {
+		border-color: var(--MI_THEME-accent);
+	}
+
+	&[aria-pressed="true"] {
+		color: var(--MI_THEME-accent);
+		background: var(--MI_THEME-accentedBg);
+		border-color: currentColor;
+		box-shadow: inset 0 0 0 1px currentColor;
+		font-weight: bold;
+	}
+}
+
+.preview {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 4px;
+	width: min(144px, 90%);
+	aspect-ratio: 1.8;
+
+	> span {
+		border-radius: 3px;
+		background: color-mix(in srgb, currentColor 14%, transparent);
+
+		&::before {
+			content: '';
+			display: block;
+			width: 65%;
+			height: 3px;
+			margin: 8px auto 0;
+			border-radius: 2px;
+			background: currentColor;
+			box-shadow: 0 7px, 0 14px;
+			opacity: 0.3;
+		}
+	}
+
+	&[data-layout="default"] {
+		grid-template-columns: 1fr 3fr 1.5fr;
+		grid-template-rows: 14% 1fr;
+
+		&::before {
+			content: '';
+			grid-column: 1 / -1;
+			border-radius: 3px;
+			background: currentColor;
+			opacity: 0.6;
+		}
+	}
+
+	&[data-layout="deck"] > span {
+		border-top: 9px solid color-mix(in srgb, currentColor 60%, transparent);
+	}
+}
+</style>

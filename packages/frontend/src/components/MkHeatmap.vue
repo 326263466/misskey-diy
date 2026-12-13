@@ -28,7 +28,7 @@ import type { CustomSeriesOption } from 'echarts/charts';
 import { dateOnlyFormat } from '@@/js/intl-const.js';
 import MkEChart from '@/components/MkEChart.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { chartColors, recentDays } from '@/utility/echarts.js';
+import { recentDays, useChartColors } from '@/utility/echarts.js';
 import { dateOnly } from '@/filters/date.js';
 import number from '@/filters/number.js';
 import { i18n } from '@/i18n.js';
@@ -48,6 +48,7 @@ const props = withDefaults(defineProps<{
 });
 
 const rootEl = useTemplateRef('rootEl');
+const chartColors = useChartColors();
 const values = shallowRef<number[] | null>(null);
 const weeks = ref(0);
 const pitch = 22;

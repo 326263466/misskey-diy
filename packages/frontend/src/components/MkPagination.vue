@@ -10,18 +10,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template v-if="$slots.controlHeader" #header><slot name="controlHeader"></slot></template>
 		</MkPaginationControl>
 
-		<template v-if="initialLoading">
-			<slot name="loading">
-				<MkLoading v-if="showLoading" :page="pageEmpty" :showLabel="false"/>
-				<div v-else :class="{ [$style.pageState]: pageEmpty }" aria-busy="true"></div>
-			</slot>
-		</template>
-		<slot v-else-if="paginator.error.value && !paginator.fetching.value" name="error" :retry="paginator.reload">
-			<MkError :page="pageEmpty" :text="paginator.errorMessage?.value ?? undefined" @retry="paginator.reload()"/>
+		<slot v-if="!initialLoading && paginator.error.value && !paginator.fetching.value" name="error" :retry="paginator.reload">
+			<MkError :text="paginator.errorMessage?.value ?? undefined" @retry="paginator.reload()"/>
 		</slot>
-		<template v-else-if="pagePaginator">
+		<template v-else-if="!initialLoading && pagePaginator">
 			<MkError v-if="pagePaginator.refreshError?.value" :text="pagePaginator.errorMessage?.value ?? undefined" @retry="paginator.reload()"/>
-			<slot v-if="pagePaginator.items.value.length === 0" name="empty" :fetching="fetching"><MkResult type="empty" :page="pageEmpty"/></slot>
+			<slot v-if="pagePaginator.total.value != null && pagePaginator.items.value.length === 0" name="empty" :fetching="fetching"><MkResult type="empty"/></slot>
 			<MkPaginationBar
 				v-if="pagedMode"
 				:items="getItems()"
@@ -54,8 +48,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 		</template>
-		<template v-else-if="feedPaginator">
-			<slot v-if="feedPaginator.items.value.length === 0" name="empty" :fetching="fetching"><MkResult type="empty" :page="pageEmpty"/></slot>
+		<template v-else-if="!initialLoading && feedPaginator">
+			<slot v-if="feedPaginator.items.value.length === 0" name="empty" :fetching="fetching"><MkResult type="empty"/></slot>
 			<div v-else class="_gaps">
 				<MkError v-if="feedPaginator.refreshError?.value" @retry="paginator.reload()"/>
 				<p v-if="(upError || downError) && feedPaginator.errorMessage?.value" class="_caption" role="alert">{{ feedPaginator.errorMessage.value }}</p>
@@ -77,6 +71,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 				</div>
 			</div>
+		</template>
+
+		<!-- 先挂载结果，再移除独立的加载节点，不提前结束动画。 -->
+		<template v-if="initialLoading">
+			<slot name="loading">
+				<MkLoading v-if="showLoading" :page="pageEmpty" :showLabel="false"/>
+				<div v-else :class="{ [$style.pageState]: pageEmpty }" aria-busy="true"></div>
+			</slot>
 		</template>
 	</div>
 </component>
@@ -144,9 +146,10 @@ const pagedMode = useAdminPresentation(() => props.paged);
 const feedPaginator = computed(() => props.paginator.kind === 'feed' ? props.paginator as IPaginator : null);
 const pagePaginator = computed(() => props.paginator.kind === 'page' ? props.paginator as IPagedPaginator : null);
 const fetching = computed(() => props.paginator.fetching.value || !!feedPaginator.value && (feedPaginator.value.fetchingOlder.value || feedPaginator.value.fetchingNewer.value));
-const initialLoading = computed(() => pagePaginator.value ? pagePaginator.value.total.value == null && !pagePaginator.value.error.value : props.paginator.items.value.length === 0 && props.paginator.fetching.value);
+const initialLoading = computed(() => props.paginator.fetching.value && (pagePaginator.value ? pagePaginator.value.total.value == null : props.paginator.items.value.length === 0));
 const content = useTemplateRef('content');
 const loadingHeight = ref<number | null>(null);
+let pendingPaginatorHeight: number | null = null;
 const componentActive = ref(true);
 const pageActive = inject(DI.pageActive, ref(true));
 const restorePending = inject(DI.routeScrollPending, ref(false));
@@ -155,9 +158,31 @@ const canAutoLoadMore = computed(() => active.value && !restorePending.value);
 onActivated(() => { componentActive.value = true; });
 onDeactivated(() => { componentActive.value = false; });
 
+watch(() => props.paginator, paginator => {
+	const needsInitialLoad = paginator.fetching.value || (paginator.kind === 'page' ? paginator.total.value == null : paginator.items.value.length === 0);
+	if (!needsInitialLoad) {
+		loadingHeight.value = null;
+		pendingPaginatorHeight = null;
+		return;
+	}
+	const height = content.value?.getBoundingClientRect().height ?? 0;
+	if (height > 0) {
+		pendingPaginatorHeight = height;
+		loadingHeight.value = height;
+	}
+}, { flush: 'sync' });
+
 watch(() => props.paginator.fetching.value, value => {
 	// 筛选和翻页保留原高度，避免卡片收缩后又展开。
-	loadingHeight.value = value ? content.value?.getBoundingClientRect().height ?? null : null;
+	if (value) {
+		const measured = content.value?.getBoundingClientRect().height ?? 0;
+		const preserved = measured > 0 ? measured : pendingPaginatorHeight;
+		loadingHeight.value = preserved && preserved > 0 ? preserved : null;
+		pendingPaginatorHeight = null;
+	} else {
+		loadingHeight.value = null;
+		pendingPaginatorHeight = null;
+	}
 }, { flush: 'sync' });
 
 onMounted(() => {

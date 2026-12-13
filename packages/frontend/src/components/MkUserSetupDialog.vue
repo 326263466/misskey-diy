@@ -9,8 +9,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:headerIcon="headerIcon"
 	:closeOnBackdrop="false"
 	:width="500"
-	:height="550"
-	autoHeight
 	data-testid="user-setup-dialog"
 	@close="close(true)"
 	@closed="emit('closed')"

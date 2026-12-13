@@ -62,7 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkKeyValue>
 				<MkKeyValue oneline style="margin: 1em 0;">
 					<template #key>{{ i18n.ts.latestRequestReceivedAt }}</template>
-					<template #value><MkTime v-if="instance.latestRequestReceivedAt" :time="instance.latestRequestReceivedAt"/><span v-else>N/A</span></template>
+					<template #value><MkTime v-if="instance.latestRequestReceivedAt" :time="instance.latestRequestReceivedAt" mode="relative"/><span v-else>N/A</span></template>
 				</MkKeyValue>
 			</FormSection>
 
@@ -128,7 +128,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<tr v-for="user in items" :key="user.id">
 								<td>
 									<MkA :to="`/admin/user/${user.id}`" behavior="window" class="_adminTableIdentity" :class="$style.userIdentity">
-										<MkAvatar :user="user" class="_adminTableAvatar" :class="$style.userAvatar" indicator/>
+										<MkAvatar :user="user" class="_adminTableAvatar" :class="$style.userAvatar"/>
 										<div>
 											<MkUserNameGroup :user="user"><MkUserName :class="$style.ellipsis" :user="user" :nowrap="true"/></MkUserNameGroup>
 											<div class="_adminTableSecondary _monospace" :class="$style.ellipsis">@{{ acct(user) }}</div>
@@ -147,9 +147,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 										<div><span>{{ i18n.ts.followers }}</span><b>{{ number(user.followersCount) }}</b></div>
 									</div>
 								</td>
-								<td><MkTime :time="user.createdAt" mode="date"/><div class="_adminTableSecondary"><MkTime :time="user.createdAt"/></div></td>
+								<td><MkTime :time="user.createdAt" mode="date"/><div class="_adminTableSecondary"><MkTime :time="user.createdAt" mode="relative"/></div></td>
 								<td>
-									<template v-if="user.updatedAt"><MkTime :key="user.updatedAt" :time="user.updatedAt" mode="date"/><div class="_adminTableSecondary"><MkTime :key="user.updatedAt" :time="user.updatedAt"/></div></template>
+									<template v-if="user.updatedAt"><MkTime :key="user.updatedAt" :time="user.updatedAt" mode="date"/><div class="_adminTableSecondary"><MkTime :key="user.updatedAt" :time="user.updatedAt" mode="relative"/></div></template>
 									<span v-else class="_adminTableSecondary">{{ i18n.ts.unknown }}</span>
 								</td>
 								<td>
@@ -171,7 +171,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkObjectView>
 		</div>
 	</div>
-	<MkError v-else-if="error" page @retry="_fetch_"/>
+	<MkError v-else-if="error" @retry="_fetch_"/>
 </PageWithHeader>
 </template>
 
@@ -194,7 +194,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
 import number from '@/filters/number.js';
 import { iAmModerator, iAmAdmin } from '@/i.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import MkPagination from '@/components/MkPagination.vue';
 import { getProxiedImageUrlNullable } from '@/utility/media-proxy.js';
@@ -276,7 +276,6 @@ async function saveModerationNote(value: string): Promise<unknown> {
 }
 
 const error = ref<unknown>(null);
-usePageResourceError(error);
 
 async function _fetch_(): Promise<void> {
 	error.value = null;

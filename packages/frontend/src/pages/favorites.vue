@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader contentCard>
 	<div class="_pageBody">
 		<MkPagination :paginator="paginator" pageEmpty inPageFooter :showReload="false">
-			<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts.noNotes" page :loading="fetching"/></template>
+			<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts.noNotes" :loading="fetching"/></template>
 
 			<template #default="{ items }">
 				<div :class="$style.notes">

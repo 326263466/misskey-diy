@@ -13,9 +13,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</a>
 			</li>
 		</MkTagCloud>
-		<MkLoading v-else-if="fetching"/>
-		<MkError v-else-if="loadFailed" @retry="fetchInstances"/>
-		<MkResult v-else type="empty"/>
+		<MkError v-else-if="!fetching && loadFailed" @retry="fetchInstances"/>
+		<MkResult v-else-if="!fetching" type="empty"/>
 	</div>
 </MkContainer>
 </template>

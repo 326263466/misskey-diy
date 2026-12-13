@@ -4,12 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="$style.root" class="_gaps_m" data-testid="password-recovery-form">
+<div :class="$style.root" class="_gaps_s" data-testid="password-recovery-form">
 	<p v-if="!instance.enableEmail" :class="[$style.notice, $style.unavailable]" role="status">{{ i18n.ts._forgotPassword.notEnabled }}</p>
 	<div v-else-if="submitted" role="status" aria-live="polite">
 		<MkInfo>{{ i18n.ts._forgotPassword.requestAccepted }}</MkInfo>
 	</div>
-	<form v-else ref="form" class="_gaps_m" :aria-busy="processing" @submit.prevent="onSubmit">
+	<form v-else ref="form" class="_gaps_s" :aria-busy="processing" @submit.prevent="onSubmit">
 		<p v-if="!hideDescription" :class="$style.notice">{{ i18n.ts._forgotPassword.enterEmail }}</p>
 		<MkInput v-model="username" type="text" pattern="^[a-zA-Z0-9_]+$" :spellcheck="false" autocapitalize="none" autocomplete="username" autofocus required :disabled="processing">
 			<template #label>{{ i18n.ts.username }}</template>
@@ -84,13 +84,13 @@ async function onSubmit() {
 	margin: 0;
 	color: var(--MI_THEME-fgTransparentWeak);
 	overflow-wrap: anywhere;
-	font-size: layout.to-rem(13px);
-	line-height: 1.6;
+	font-size: layout.to-rem(12.5px);
+	line-height: 1.5;
 	text-align: left;
 }
 
 .unavailable {
-	padding-block: 12px;
+	padding-block: 8px;
 	text-align: center;
 }
 </style>

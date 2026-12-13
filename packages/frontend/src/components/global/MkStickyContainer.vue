@@ -98,6 +98,14 @@ defineExpose({
 	z-index: 1;
 }
 
+// 手机页面借用自身的标题做顶栏时，把视口的首端间距移到标题下方。
+[data-mobile-local-header] [data-page-header-frame]:has(> .header > *) {
+	margin-top: calc(-1 * var(--MI-mobileLocalHeaderGap, 0px));
+
+	> .header { margin-bottom: var(--MI-mobileLocalHeaderGap, 0px); }
+	> .body { --MI-mobileLocalHeaderGap: 0px; }
+}
+
 .footer {
 	position: sticky;
 	bottom: var(--MI-stickyBottom, 0);

@@ -39,7 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkResult v-else type="empty" :class="{ [$style.modalEmpty]: inModal }" :text="logs.length === 0 ? i18n.ts._customEmojisManager._logs.logNothing : i18n.ts._customEmojisManager._logs.failureLogNothing"/>
 	</MkPaginationBar>
 	<Teleport to="#misskey-popups" defer>
-		<MkModalWindow v-if="copyOpen" :width="760" :height="480" autoHeight @closed="copyOpen = false">
+		<MkModalWindow v-if="copyOpen" :width="720" @closed="copyOpen = false">
 			<template #header>{{ i18n.ts._customEmojisManager._gridCommon.copySelectionRanges }}</template>
 			<div class="_spacer _spacerCard"><MkGrid :data="copyItems" :settings="copyGridSettings"/></div>
 		</MkModalWindow>

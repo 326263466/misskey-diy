@@ -62,27 +62,10 @@ export const DialogContainer = {
 		};
 	},
 } satisfies StoryObj<typeof MkResult>;
-export const pageEmpty = {
-	...Default,
-	args: {
-		...Default.args,
-		page: true,
-	},
-	parameters: {
-		layout: 'padded',
-	},
-} satisfies StoryObj<typeof MkResult>;
 export const Loading = {
 	...Default,
 	args: {
 		...Default.args,
-		loading: true,
-	},
-} satisfies StoryObj<typeof MkResult>;
-export const PageLoading = {
-	...pageEmpty,
-	args: {
-		...pageEmpty.args,
 		loading: true,
 	},
 } satisfies StoryObj<typeof MkResult>;

@@ -5,11 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkModalWindow
-	v-if="ready"
 	ref="dialogEl"
 	:width="600"
-	:height="900"
-	autoHeight
 	:withOkButton="false"
 	@close="cancel()"
 	@closed="emit('closed')"
@@ -19,8 +16,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		{{ props.scheduled ? i18n.ts.scheduled : i18n.ts.drafts }} <template v-if="currentDraftsCount != null">({{ currentDraftsCount }}/{{ $i?.policies.noteDraftLimit }})</template>
 	</template>
 
-	<div ref="listEl" class="_spacer _spacerCard" :class="$style.list" :style="{ minHeight: refreshingHeight == null ? undefined : `${refreshingHeight}px` }">
-		<MkPagination :paginator="paginator" :autoLoad="false" :showLoading="false" :pullToRefresh="false" :paged="false" compactLoadMore>
+	<div class="_spacer _spacerCard" :class="$style.list">
+		<MkPagination :paginator="paginator" :showLoading="false" :pullToRefresh="false" :paged="false" compactLoadMore>
 			<template #empty>
 				<MkResult type="empty" :text="props.scheduled ? i18n.ts.nothing : i18n.ts._drafts.noDrafts" :class="$style.empty"/>
 			</template>
@@ -132,7 +129,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, shallowRef, markRaw, useTemplateRef, watch } from 'vue';
+import { computed, ref, shallowRef, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkPagination from '@/components/MkPagination.vue';
@@ -161,25 +158,10 @@ const paginator = markRaw(new PagedPaginator('notes/drafts/list', {
 	computedParams: computed(() => ({ scheduled: props.scheduled ?? false })),
 }));
 
-const ready = ref(false);
 const currentDraftsCount = ref<number | null>(null);
-const listEl = useTemplateRef('listEl');
-const refreshingHeight = ref<number>();
-
-// Measure before Vue removes the previous rows for a refresh.
-watch(paginator.fetching, fetching => {
-	refreshingHeight.value = fetching ? listEl.value?.getBoundingClientRect().height : undefined;
-}, { flush: 'sync' });
-
-// Mount the window only after its first page is ready, so its opening height is final.
-Promise.all([
-	paginator.reload(),
-	misskeyApi('notes/drafts/count').then(count => {
-		currentDraftsCount.value = count;
-	}).catch(() => { /* The list remains usable without the quota count. */ }),
-]).then(() => {
-	ready.value = true;
-});
+misskeyApi('notes/drafts/count').then(count => {
+	currentDraftsCount.value = count;
+}).catch(() => {});
 
 const dialogEl = shallowRef<InstanceType<typeof MkModalWindow>>();
 

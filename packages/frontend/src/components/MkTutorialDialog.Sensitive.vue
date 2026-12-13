@@ -53,6 +53,8 @@ const exampleNote = reactive<Misskey.entities.Note>({
 	user: $i!,
 	text: i18n.ts._initialTutorial._howToMakeAttachmentsSensitive._exampleNote.note,
 	visibility: 'public',
+	commentPolicy: 'everyone',
+	commentMinFollowDays: 0,
 	localOnly: false,
 	reactionAcceptance: null,
 	renoteCount: 0,

@@ -21,6 +21,8 @@ const base: MiNote = {
 	user: null,
 	localOnly: false,
 	reactionAcceptance: null,
+	commentPolicy: 'everyone',
+	commentMinFollowDays: 0,
 	renoteCount: 0,
 	repliesCount: 0,
 	viewsCount: 0,

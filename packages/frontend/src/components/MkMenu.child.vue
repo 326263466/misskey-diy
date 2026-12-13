@@ -25,6 +25,7 @@ import { nextTick, onMounted, onUnmounted, provide, ref, useTemplateRef, watch }
 import MkMenu from './MkMenu.vue';
 import type { MenuItem } from '@/types/menu.js';
 import { calcMenuPosition, MENU_PADDING_Y, SUBMENU_OVERLAP } from '@/utility/menu-position.js';
+import { isTopmostPopup } from '@/composables/use-popup-dismissal.js';
 
 const props = defineProps<{
 	items: MenuItem[];
@@ -92,6 +93,7 @@ function setPosition() {
 }
 
 function onBridgeMove(ev: MouseEvent) {
+	if (!isTopmostPopup(el.value)) return;
 	// 上下回退时空隙可能落在另一个父菜单项上，不能替该项吞掉 hover。
 	const item = window.document.elementsFromPoint(ev.clientX, ev.clientY)
 		.find(element => props.rootElement.contains(element))

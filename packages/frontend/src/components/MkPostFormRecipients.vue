@@ -24,9 +24,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span :class="$style.identity"><MkUserName :user="user"/><MkAcct :user="user" :class="$style.optionAccount"/></span>
 			</button>
 		</div>
-		<div v-if="fetching || failed || !options.length" :class="$style.status" role="status">
-			<MkLoading v-if="fetching" inline em/>
-			<template v-else-if="failed">{{ i18n.ts.error }} <button type="button" class="_textButton" @click="input?.focus(); retry()">{{ i18n.ts.retry }}</button></template>
+		<div v-if="!fetching && (failed || !options.length)" :class="$style.status" role="status">
+			<template v-if="failed">{{ i18n.ts.error }} <button type="button" class="_textButton" @click="input?.focus(); retry()">{{ i18n.ts.retry }}</button></template>
 			<template v-else>{{ i18n.ts.noUsers }}</template>
 		</div>
 		<button v-if="nextOffset != null && !fetching && !failed" type="button" class="_textButton" :class="$style.status" @click="input?.focus(); loadMore()">{{ i18n.ts.loadMore }}</button>

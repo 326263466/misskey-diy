@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader contentCard>
 	<div v-if="!instance.disableRegistration || !($i && ($i.isAdmin || $i.policies.canInvite))" class="_pageBody">
-		<MkResult type="empty" page/>
+		<MkResult type="empty"/>
 	</div>
 	<div v-else class="_pageBody">
 		<div class="_gaps_m" style="text-align: center;">

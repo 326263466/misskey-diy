@@ -21,7 +21,7 @@ import { claimAchievement } from '@/utility/achievements.js';
 onMounted(() => claimAchievement('viewInstanceChart'));
 
 definePage(() => ({
-	title: i18n.ts.charts,
+	title: i18n.ts._adminMenu.charts,
 	icon: 'ti ti-chart-line',
 }));
 </script>

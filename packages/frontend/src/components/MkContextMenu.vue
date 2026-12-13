@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <Transition
 	name="_popupMotion" :css="prefer.s.animation" appear
 >
-	<div ref="rootEl" v-bind="$attrs" :class="[$style.root, { [$style.fullscreen]: fullscreenTarget != null }]" :style="{ zIndex }" @contextmenu.prevent.stop="() => {}">
+	<div ref="rootEl" v-bind="$attrs" :class="[$style.root, { [$style.fullscreen]: fullscreenTarget != null }]" :style="{ zIndex }">
 		<MkMenu :items="items" :align="'left'" :guardInitialPointer="guardInitialPointer" @close="emit('closed')"/>
 	</div>
 </Transition>

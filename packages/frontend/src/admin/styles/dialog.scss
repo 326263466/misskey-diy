@@ -6,7 +6,40 @@
 @mixin surface {
 	background: var(--admin-surface, var(--MI_THEME-panel));
 	color: var(--admin-text, var(--MI_THEME-fg));
-	border: var(--MI-divider);
-	border-radius: var(--admin-cardRadius, 6px);
-	box-shadow: 0 12px 40px var(--admin-shadow, var(--MI_THEME-shadow));
+	border: 1px solid var(--admin-border, var(--MI_THEME-divider));
+	border-radius: var(--admin-cardRadius, 4px);
+	box-shadow: 0 6px 16px 0 rgb(0 0 0 / 8%), 0 3px 6px -4px rgb(0 0 0 / 12%), 0 9px 28px 8px rgb(0 0 0 / 5%);
+}
+
+@mixin header {
+	min-height: 44px;
+	box-sizing: border-box;
+	padding: 10px 12px 10px 16px;
+	border-bottom: var(--MI-divider);
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+
+@mixin title {
+	margin: 0;
+	padding: 0;
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 22px;
+}
+
+@mixin closeButton {
+	width: 28px;
+	height: 28px;
+	border-radius: var(--admin-radius, 4px);
+}
+
+@mixin body {
+	padding: 16px;
+}
+
+@mixin footer {
+	padding: 10px 16px;
+	border-top: var(--MI-divider);
+	background: var(--MI_THEME-panel);
 }

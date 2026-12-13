@@ -15,21 +15,23 @@ import type { App, Component } from 'vue';
 
 vi.mock('@@/js/config.js', () => ({ instanceName: '测试站' }));
 vi.mock('@@/js/locale.js', () => ({
-	locale: { home: '首页', timeline: '时间线', _authPage: { welcomeTitle: '社区入口' } },
+	locale: { notFound: '未找到', home: '首页', timeline: '时间线', noteDetails: '帖子详情', _authPage: { welcomeTitle: '社区入口' } },
 }));
 vi.mock('@/instance.js', () => ({ instance: { articleCategories: [] } }));
-vi.mock('@/utility/misskey-api.js', () => ({ getApiErrorStatus: () => undefined }));
 
 const emptyPage = defineComponent(() => () => null);
+const notFoundPage = defineComponent(() => () => null);
 const apps: App[] = [];
 
 function createRouter(path = '/', extra: { guest?: boolean } = {}) {
 	const router = new Nirax([
 		{ path: '/', component: emptyPage },
 		{ path: '/timeline', component: emptyPage },
-		{ path: '/notes/:id', component: emptyPage },
-		{ path: '/:(*)', component: emptyPage, notFound: true },
-	], path, !extra.guest, emptyPage, undefined, extra.guest ? () => ({ path: '/', name: 'guest-entry', component: emptyPage }) : undefined);
+		{ path: '/notes/:id', pageQuery: ['commentPage'], component: emptyPage },
+		{ path: '/@:acct', name: 'user', component: emptyPage, children: [{ path: '/:page?', component: emptyPage }] },
+		{ path: '/admin', component: notFoundPage },
+		{ path: '/:(*)', component: notFoundPage, notFound: true },
+	], path, !extra.guest, notFoundPage, undefined, extra.guest ? () => ({ path: '/', name: 'guest-entry', component: emptyPage }) : undefined);
 	router.init();
 	return router as unknown as Router;
 }
@@ -54,7 +56,8 @@ function mountMetadata(router: Router, page: Component = emptyPage) {
 
 afterEach(() => {
 	for (const app of apps.splice(0)) app.unmount();
-	document.title = '';
+	document.querySelector('title')?.remove();
+	window.history.replaceState(null, '', '/');
 });
 
 describe('document titles', () => {
@@ -74,7 +77,7 @@ describe('document titles', () => {
 		const active = ref(true);
 		const name = ref('加载中的帖子');
 		const content = defineComponent(() => {
-			definePage(() => ({ title: name.value }));
+			definePage(() => ({ title: name.value, documentTitle: name.value }));
 			return () => null;
 		});
 		const page = defineComponent(() => {
@@ -102,10 +105,93 @@ describe('document titles', () => {
 		expect(await title()).toBe('时间线 - 测试站');
 	});
 
-	test('guest entrance uses its own label; an authenticated missing route uses a standalone 404', async () => {
+	test('guest entrance uses its own label; an authenticated missing route uses the localized not-found title', async () => {
 		const guestTitle = mountMetadata(createRouter('/not-a-route', { guest: true }));
 		expect(await guestTitle()).toBe('社区入口 - 测试站');
 		const memberTitle = mountMetadata(createRouter('/not-a-route'));
-		expect(await memberTitle()).toBe('404');
+		expect(await memberTitle()).toBe('未找到 - 测试站');
+	});
+
+	test('a forbidden route uses the localized not-found title', async () => {
+		const router = createRouter('/admin');
+		const title = mountMetadata(router);
+		expect(await title()).toBe('未找到 - 测试站');
+		router.push('/timeline');
+		expect(await title()).toBe('时间线 - 测试站');
+		router.back();
+		expect(await title()).toBe('未找到 - 测试站');
+	});
+
+	test('a page error overrides the route title until the page recovers', async () => {
+		const failed = ref(true);
+		const page = defineComponent(() => {
+			definePage(() => failed.value ? { title: '错误', documentTitle: '错误' } : { title: '时间线' });
+			return () => null;
+		});
+		const title = mountMetadata(createRouter('/timeline'), page);
+		expect(await title()).toBe('错误 - 测试站');
+		failed.value = false;
+		expect(await title()).toBe('时间线 - 测试站');
+	});
+
+	test('retains the initial 404 while a matched note route loads and reports a missing note', async () => {
+		window.history.replaceState(null, '', '/notes/missing?commentPage=2');
+		document.title = '未找到 - 测试站';
+		const element = document.querySelector('title')!;
+		element.dataset.pageTitle = '未找到';
+		const state = ref<PageMetadata>({ title: '帖子详情', documentTitle: null });
+		const page = defineComponent(() => {
+			definePage(state);
+			return () => null;
+		});
+		const router = createRouter('/notes/missing?commentPage=2');
+		const title = mountMetadata(router, page);
+		expect(await title()).toBe('未找到 - 测试站');
+		state.value = { title: '未找到', documentTitle: '未找到' };
+		expect(await title()).toBe('未找到 - 测试站');
+		router.replacePageQuery({ commentPage: '3' });
+		expect(router.getCurrentFullPath()).toBe('/notes/missing?commentPage=3');
+		expect(await title()).toBe('未找到 - 测试站');
+		state.value = { title: '帖子详情', documentTitle: '帖子详情' };
+		expect(await title()).toBe('帖子详情 - 测试站');
+	});
+
+	test('keeps the profile title between tabs and clears it for another user', async () => {
+		const router = createRouter('/@alice');
+		const page = defineComponent(() => {
+			definePage({ title: 'Alice', documentTitle: 'Alice 的主页' });
+			return () => null;
+		});
+		const title = mountMetadata(router, page);
+		expect(await title()).toBe('Alice 的主页 - 测试站');
+		router.pushByPath('/@alice/notes');
+		expect(await title()).toBe('Alice 的主页 - 测试站');
+		router.pushByPath('/@bob');
+		expect(await title()).toBe('测试站');
+	});
+
+	test('uses the initial HTML title once and waits for note data on subsequent navigation', async () => {
+		window.history.replaceState(null, '', '/notes/one');
+		document.title = '帖子详情 - 测试站';
+		document.querySelector('title')!.dataset.pageTitle = '帖子详情';
+		const router = createRouter('/notes/one');
+		const title = mountMetadata(router);
+		expect(await title()).toBe('帖子详情 - 测试站');
+		router.pushByPath('/notes/missing');
+		expect(await title()).toBe('测试站');
+		router.push('/timeline');
+		expect(await title()).toBe('时间线 - 测试站');
+	});
+
+	test('formats normal content once, even when it has the same name as an error', async () => {
+		const name = ref('未找到');
+		const page = defineComponent(() => {
+			definePage(() => ({ title: name.value, documentTitle: name.value }));
+			return () => null;
+		});
+		const title = mountMetadata(createRouter('/notes/one'), page);
+		expect(await title()).toBe('未找到 - 测试站');
+		name.value = '文章 - 测试站';
+		expect(await title()).toBe('文章 - 测试站');
 	});
 });

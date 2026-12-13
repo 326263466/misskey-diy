@@ -8,7 +8,7 @@ import { In } from 'typeorm';
 import { RoleService } from '@/core/RoleService.js';
 import { DI } from '@/di-symbols.js';
 import { isUserFollowCountVisible } from '@/misc/is-user-follow-count-visible.js';
-import { getUserCustomStatus, getUserOnlineStatus, getUserPublicLastActiveDate } from '@/misc/user-online-status.js';
+import { getUserOnlineStatus, getUserPublicLastActiveDate } from '@/misc/user-online-status.js';
 import { packedUserCustomStatusSchema } from '@/models/json-schema/user.js';
 import type { FollowingsRepository, FollowRequestsRepository, MiMeta, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
@@ -113,7 +113,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					id,
 					onlineStatus: getUserOnlineStatus(user),
 					lastActiveAt: getUserPublicLastActiveDate(user)?.toISOString() ?? null,
-					customStatus: getUserCustomStatus(user, me?.id === user.id),
+					customStatus: null,
 					notesCount: user.notesCount,
 					followingCount: isUserFollowCountVisible(profile.followingVisibility, visibility) ? user.followingCount : 0,
 					followersCount: isUserFollowCountVisible(profile.followersVisibility, visibility) ? user.followersCount : 0,

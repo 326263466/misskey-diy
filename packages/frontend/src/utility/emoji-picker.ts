@@ -3,26 +3,22 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { shallowRef, ref, watch } from 'vue';
+import { computed, shallowRef, ref } from 'vue';
 import MkEmojiPickerDialog from '@/components/MkEmojiPickerDialog.vue';
 import { popup } from '@/os.js';
 import { prefer } from '@/preferences.js';
 
 /** 打开表情选择器，点击模式选中后关闭，悬停模式允许连续选择。 */
 class EmojiPicker {
-	private emojisRef = ref<string[]>([]);
+	private emojisRef = computed(() => {
+		const paletteId = prefer.r.emojiPaletteForMain.value;
+		const palettes = prefer.r.emojiPalettes.value;
+		return (paletteId == null ? palettes[0] : palettes.find(palette => palette.id === paletteId))?.emojis ?? [];
+	});
 	private activePicker: { close: () => void } | null = null;
 
 	constructor() {
 		// nop
-	}
-
-	public init() {
-		watch([prefer.r.emojiPaletteForMain, prefer.r.emojiPalettes], ([newId, newPalettes]) => {
-			this.emojisRef.value = newId == null ? newPalettes[0].emojis : newPalettes.find(palette => palette.id === newId)?.emojis ?? [];
-		}, {
-			immediate: true,
-		});
 	}
 
 	public show(

@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 	</template>
 
-	<div :class="[$style.root, { [$style.plainCanvas]: plainCanvas }]" class="_forceShrinkSpacer _pageContent">
+	<div :class="[$style.root, { [$style.plainCanvas]: plainCanvas, [$style.adminPage]: adminPresentation }]" class="_forceShrinkSpacer _pageContent">
 		<StackingRouterView v-if="prefer.s['experimental.stackingRouterView']" :key="reloadCount.toString() + ':stacking'" :router="windowRouter"/>
 		<RouterView v-else :key="reloadCount.toString() + ':non-stacking'" :router="windowRouter"/>
 	</div>
@@ -120,7 +120,7 @@ windowRouter.addListener('change', ctx => {
 	});
 });
 
-windowRouter.init(true);
+windowRouter.init({ forceReplace: true });
 
 provide(DI.router, windowRouter);
 provide(DI.inAppSearchMarkerId, searchMarkerId);
@@ -207,6 +207,8 @@ defineExpose({
 	padding: var(--MI-cardPadding);
 	box-sizing: border-box;
 	background: var(--MI_THEME-bg);
+
+	&.adminPage { padding: 0; }
 
 	--MI-margin: var(--MI-marginHalf);
 

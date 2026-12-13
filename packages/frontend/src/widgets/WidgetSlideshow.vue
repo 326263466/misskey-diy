@@ -9,12 +9,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<p v-if="widgetProps.folderId == null">
 			{{ i18n.ts.folder }}
 		</p>
-		<MkLoading v-else-if="images.length === 0 && fetching" mini/>
-		<div v-else-if="loadFailed" class="error" @click.stop>
+		<div v-else-if="!fetching && loadFailed" class="error" @click.stop>
 			<span>{{ i18n.ts.cannotLoad }}</span>
 			<button type="button" class="_textButton" @click.stop="fetch">{{ i18n.ts.retry }}</button>
 		</div>
-		<p v-else-if="images.length === 0" class="_emptyStateText">{{ i18n.ts.nothing }}</p>
+		<p v-else-if="!fetching && images.length === 0" class="_emptyStateText">{{ i18n.ts.nothing }}</p>
 		<div ref="slideA" class="slide a"></div>
 		<div ref="slideB" class="slide b"></div>
 	</div>
@@ -25,7 +24,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
-import { waitForImageReveal } from '@@/js/image-fade.js';
 import { useWidgetPropsManager } from './widget.js';
 import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from './widget.js';
 import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
@@ -83,7 +81,6 @@ const change = async () => {
 	} catch {
 		// 加载失败时保留上一张，不把空白背景切进来。
 	}
-	if (prefer.s.animation) await waitForImageReveal(image);
 	if (sequence !== changeSequence || slideA.value == null || slideB.value == null || image.naturalWidth === 0) return;
 	const img = `url(${JSON.stringify(image.src)})`;
 	if (!prefer.s.animation || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

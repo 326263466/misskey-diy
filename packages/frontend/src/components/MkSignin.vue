@@ -53,19 +53,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script setup lang="ts">
 import { onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue';
-import * as Misskey from 'misskey-js';
-import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
+import type * as Misskey from 'misskey-js';
 import type { PublicKeyCredentialRequestOptionsJSON, AuthenticationResponseJSON } from '@simplewebauthn/browser';
 import type { OpenOnRemoteOptions } from '@/utility/please-login.js';
+import { defineAsyncSigninForm } from '@/utility/async-signin-form.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { showSuspendedDialog } from '@/utility/show-suspended-dialog.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 
 import XInput from '@/components/MkSignin.input.vue';
-import XTotp from '@/components/MkSignin.totp.vue';
-import XPasskey from '@/components/MkSignin.passkey.vue';
 import { login } from '@/accounts.js';
+
+const XTotp = defineAsyncSigninForm(() => import('@/components/MkSignin.totp.vue'));
+const XPasskey = defineAsyncSigninForm(() => import('@/components/MkSignin.passkey.vue'));
 
 const emit = defineEmits<{
 	(ev: 'login', v: Misskey.entities.SigninFlowResponse & { finished: true }): void;
@@ -88,6 +89,7 @@ const props = withDefaults(defineProps<{
 
 const page = ref<'input' | 'totp' | 'passkey'>('input');
 const waiting = ref(false);
+const supportsPasskeys = typeof window.PublicKeyCredential === 'function';
 
 const credentialsForm = useTemplateRef('credentialsForm');
 const passwordStep = ref<'password' | 'captcha' | null>(null);
@@ -105,7 +107,7 @@ const doingPasskeyFromInputPage = ref(false);
 
 function onPasskeyLogin(): void {
 	if (waiting.value) return;
-	if (!browserSupportsWebAuthn()) {
+	if (!supportsPasskeys) {
 		os.alert({ type: 'error', text: i18n.ts._2fa.securityKeyNotSupported });
 		return;
 	}
@@ -197,7 +199,7 @@ async function tryLogin(req: Misskey.entities.SigninFlowRequest) {
 				break;
 			}
 			case 'passkey': {
-				if (browserSupportsWebAuthn()) {
+				if (supportsPasskeys) {
 					credentialRequest.value = res.authRequest;
 					page.value = 'passkey';
 				} else {

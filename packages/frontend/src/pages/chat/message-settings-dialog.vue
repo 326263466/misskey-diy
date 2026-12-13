@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="720" :height="560" autoHeight :closeOnBackdrop="!saving" @close="close" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :width="720" :closeOnBackdrop="!saving" @close="close" @closed="emit('closed')">
 	<template #header>{{ i18n.ts._chat.messageSettings }}</template>
 	<div class="_spacer _spacerCard _gaps">
 		<MkInput v-model="query" type="search" :placeholder="i18n.ts.search"><template #prefix><i class="ti ti-search" aria-hidden="true"></i></template></MkInput>

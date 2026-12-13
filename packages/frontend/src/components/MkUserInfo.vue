@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<img v-if="user.bannerUrl" class="_imageBackground" :src="prefer.s.disableShowingAnimatedImages ? getStaticImageUrl(user.bannerUrl) : user.bannerUrl" alt=""/>
 	</div>
 	<MkA :to="userPage(user)">
-		<MkAvatar :class="$style.avatar" :user="user" indicator/>
+		<MkAvatar :class="$style.avatar" :user="user"/>
 	</MkA>
 	<div :class="$style.title" data-search-highlight>
 		<div :class="$style.nameRow">

@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div ref="rootEl" :class="[$style.thread, { [$style.nested]: nested }]">
 	<slot :items="[]"></slot>
-	<div v-if="!nested && paginator" :class="$style.replies" :aria-busy="paginator.fetching.value">
+	<div v-if="!nested && paginator" v-show="hasRepliesContent" :class="$style.replies" :aria-busy="paginator.fetching.value">
 		<button v-if="paginator.hasPrevious.value" type="button" class="_textButton" :class="[$style.replyAction, $style.replyStatus]" :disabled="!active || disabled || paginator.fetching.value || paginator.error.value" @click="runAction(paginator.loadPrevious)">{{ i18n.ts._comment.previousPage }} <i class="ti ti-chevron-up" aria-hidden="true"></i></button>
 		<slot name="replies" :items="paginator.items.value"></slot>
 		<div v-if="showActions" :class="$style.replyActions">
@@ -52,6 +52,7 @@ const showActions = computed(() => {
 	const paginator = props.paginator;
 	return !!paginator && (paginator.total.value != null || paginator.error.value || actionPending.value) && (paginator.hasMore.value || paginator.error.value || canCollapse.value);
 });
+const hasRepliesContent = computed(() => !!props.paginator && (props.paginator.items.value.length > 0 || props.paginator.hasPrevious.value || showActions.value));
 const mainActionLabel = computed(() => {
 	const paginator = props.paginator;
 	if (!paginator) return '';
@@ -115,22 +116,57 @@ defineSlots<{
 
 <style lang="scss" module>
 .thread {
-	--MI-commentAvatarSize: 32px;
-	--MI-commentColumnGap: 12px;
+	--MI-commentAvatarSize: 36px;
+	--MI-commentColumnGap: 10px;
 	--MI-commentReplyColumnGap: 10px;
-	--MI-commentGap: 16px;
+	--MI-commentGap: 12px;
 	display: grid;
 	grid-template-columns: var(--MI-commentAvatarSize) minmax(0, 1fr);
 	column-gap: var(--MI-commentColumnGap);
 	border-top: var(--MI-divider);
 }
-.replies { grid-column: 2; display: flex; flex-direction: column; min-width: 0; }
+.replies {
+	grid-column: 2;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	margin-bottom: 10px;
+	padding: 2px 10px 4px;
+	border-radius: var(--MI-radius);
+	background: color-mix(in srgb, var(--MI_THEME-fg) 3.5%, transparent);
+}
+.replies > :is(article, .nested) + :is(article, .nested) {
+	--MI-commentChildDivider: var(--MI-divider);
+}
 .nested { display: contents; }
 .replyStatus, .replyActions { margin-inline-start: calc(var(--MI-commentAvatarSize) + var(--MI-commentReplyColumnGap)); }
-.replyStatus { align-self: flex-start; min-height: 32px; margin-top: 8px; }
-.replyActions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-top: 8px; overflow-anchor: none; }
-.replyAction { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; color: var(--MI_THEME-fgTransparentWeak); }
-.replyAction:hover:not(:disabled):not([aria-disabled="true"]) { color: var(--MI_THEME-fg); }
+.replyStatus { align-self: flex-start; min-height: 24px; margin-top: 4px; }
+.replyActions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 2px; overflow-anchor: none; }
+.replyAction {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 24px;
+	padding: 2px 6px;
+	margin-inline-start: -6px;
+	border-radius: 6px;
+	font-size: .9rem;
+	font-weight: 500;
+	color: var(--MI_THEME-fgTransparentWeak);
+	transition: color .14s ease, background-color .14s ease;
+}
+.replyAction:hover:not(:disabled):not([aria-disabled="true"]) {
+	color: var(--MI_THEME-fg);
+	background: color-mix(in srgb, var(--MI_THEME-fg) 5%, transparent);
+}
 .replyAction:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
 .replyActionIcon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1em; height: 1em; }
+
+@media (max-width: 500px) {
+	.replies {
+		grid-column: 1 / -1;
+		margin-inline-start: 16px;
+		padding: 2px 10px 4px;
+	}
+}
 </style>

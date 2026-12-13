@@ -24,6 +24,7 @@ import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.j
 import { DriveFileValidationService } from '@/core/DriveFileValidationService.js';
 import { MiDriveFile } from '@/models/DriveFile.js';
 import { canReadArticle, isArticle } from '@/misc/article-access.js';
+import { canCommentOnContent } from '@/misc/comment-policy.js';
 import { QueryService } from '@/core/QueryService.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
 
@@ -34,6 +35,7 @@ export class ArticleService {
 	public static NoSuchArticleError = class extends Error {};
 	public static NoSuchCommentError = class extends Error {};
 	public static InvalidCommentError = class extends Error {};
+	public static CommentNotAllowedError = class extends Error {};
 	public static AccessDeniedError = class extends Error {};
 	public static AlreadyLikedError = class extends Error {};
 	public static NotLikedError = class extends Error {};
@@ -98,6 +100,7 @@ export class ArticleService {
 		return {
 			article: await this.pageEntityService.pack(article, viewer),
 			commentsCount: await this.commentsQuery(articleId, viewer).andWhere('comment.isDeleted = false').getCount(),
+			canComment: await canCommentOnContent(this.db.manager, this.idService, article, viewer?.id),
 			isFavorited: viewer ? await this.db.getRepository(MiArticleFavorite).existsBy({ articleId, userId: viewer.id }) : false,
 		};
 	}
@@ -263,6 +266,7 @@ export class ArticleService {
 		if ((!trimmed && fileIds.length === 0) || Array.from(text).length > CONTENT_LIMITS.commentText || trimmed.includes('\u0000')) throw new ArticleService.InvalidCommentError();
 		const { article, comment } = await this.db.transaction(async manager => {
 			const article = await this.getArticle(articleId, viewer, manager, true);
+			if (!await canCommentOnContent(manager, this.idService, article, viewer.id)) throw new ArticleService.CommentNotAllowedError();
 			if (replyId && !await this.commentsQuery(articleId, viewer, manager).andWhere('comment.id = :replyId AND comment.isDeleted = false', { replyId }).getExists()) throw new ArticleService.NoSuchCommentError();
 			await this.driveFileValidationService.validateImages(manager, viewer.id, fileIds);
 			const comment = manager.create(MiArticleComment, { id: this.idService.gen(), articleId, userId: viewer.id, text: trimmed, fileIds, isDeleted: false, replyId: replyId ?? null });

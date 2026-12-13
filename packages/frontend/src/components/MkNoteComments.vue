@@ -4,14 +4,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkCommentSection ref="rootEl" :count="count" :showHeading="showHeading" :panel="panel" :showThreads="showThreads" :paginator="paginator" :active="active" :sort="sort" :sortDisabled="hasOpenReply" @pageChange="cancelAnchor" @update:sort="changeSort">
+<MkCommentSection ref="rootEl" :count="count" :showHeading="showHeading" :panel="panel" :showThreads="showThreads" :paginator="paginator" :displayItems="items" :active="active" :sort="sort" :sortDisabled="hasOpenReply" :restriction="restriction" :showLogin="!$i && access.commentPolicy !== 'closed'" @pageChange="selectPage" @update:sort="changeSort">
 	<template #composer>
-		<MkPostForm v-if="$i && !note.isHidden && !note.isDeleted" :key="note.id" ref="commentForm" :reply="note" commentMode fixed :autofocus="autofocus"/>
+		<MkPostForm v-if="$i && !note.isHidden && !note.isDeleted" :key="note.id" ref="commentForm" :reply="note" :replyDisabled="!!restriction" commentMode fixed :autofocus="autofocus" @commentCreated="showPublished"/>
 		<MkCommentComposer v-else-if="!$i && !note.isHidden && !note.isDeleted" :key="note.id" :modelValue="''"/>
 	</template>
 	<template v-if="anchorError" #actionError>{{ anchorError }} <button v-if="anchorRetryable" type="button" class="_textButton" @click="locateComment">{{ i18n.ts.retry }}</button></template>
 	<template #default="{ items: pageReplies }">
-		<MkNoteSub v-for="reply in pageReplies" :key="reply.id" :ref="el => setCommentView(reply.id, el)" :note="reply" detail :thread="threadCache.get(reply.id)" :threadAuthor="threadAuthor ?? getNoteThreadAuthor(note)" :parentComment="note" @collapse="cancelAnchor"/>
+		<MkNoteSub v-for="reply in pageReplies" :key="reply.id" :ref="el => setCommentView(reply.id, el)" :note="reply" detail :thread="threadCache.get(reply.id)" :threadAuthor="threadAuthor ?? getNoteThreadAuthor(note)" :parentComment="note" :replyDisabled="!!restriction" @collapse="cancelAnchor"/>
 	</template>
 </MkCommentSection>
 </template>
@@ -37,15 +37,17 @@ import { noteEvents, useNoteCapture } from '@/composables/use-note-capture.js';
 import { createCommentPaginator } from '@/utility/flat-note-replies.js';
 import type { CommentPaginator } from '@/utility/flat-note-replies.js';
 import { useRouter } from '@/router.js';
+import { useCommentPageQuery } from '@/composables/use-comment-page-query.js';
+import { usePublishedComment } from '@/composables/use-published-comment.js';
 import { i18n } from '@/i18n.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
 import { checkWordMute } from '@/utility/check-word-mute.js';
-import { getScrollContainer, getStickyTop } from '@@/js/scroll.js';
-import { prefer } from '@/preferences.js';
 import { activeCommentReplyId } from '@/utility/comment-reply.js';
+import { useNoteCommentAccess } from '@/composables/use-note-comment-access.js';
 
 const props = withDefaults(defineProps<{
 	note: entities.Note;
+	detailPath?: string;
 	threadAuthor?: entities.UserLite | null;
 	initialCount?: number;
 	showHeading?: boolean;
@@ -60,22 +62,19 @@ const emit = defineEmits<{
 }>();
 const commentForm = useTemplateRef('commentForm');
 const rootEl = useTemplateRef('rootEl');
-const cancelRouteScroll = inject(DI.routeScrollCancel, null);
 const pageActive = inject(DI.pageActive, ref(true));
 const hasScrollSnapshot = inject(DI.routeScrollHasSnapshot, ref(false));
 const router = useRouter();
-const focusRequested = computed(() => {
+const detailRoute = computed(() => {
 	const route = router.currentRef.value._parsedRoute;
-	return route.fullPath.split(/[?#]/)[0] === `/notes/${props.note.id}` && route.hash === 'reply';
+	return route.fullPath.split(/[?#]/)[0].replace(/\/$/, '') === (props.detailPath ?? `/notes/${props.note.id}`) ? route : null;
 });
+const focusRequested = computed(() => detailRoute.value?.hash === 'reply');
 watch([focusRequested, rootEl, commentForm, () => pageActive.value], ([requested, root, form, isActive]) => {
-	if (!requested || !root || !isActive || hasScrollSnapshot.value || ($i && !form)) return;
+	if (!requested || !root || !isActive || hasScrollSnapshot.value || ($i && !form && !restriction.value)) return;
 	focus();
 }, { flush: 'post' });
-const anchorId = computed(() => {
-	const route = router.currentRef.value._parsedRoute;
-	return route.fullPath.split(/[?#]/)[0] === `/notes/${props.note.id}` ? /^comment-([a-zA-Z0-9]+)$/.exec(route.hash ?? '')?.[1] : undefined;
-});
+const anchorId = computed(() => /^comment-([a-zA-Z0-9]+)$/.exec(detailRoute.value?.hash ?? '')?.[1]);
 const anchorError = ref('');
 const anchorRetryable = ref(false);
 const anchorRetry = shallowRef<CommentPaginator<entities.Note> | null>(null);
@@ -84,6 +83,7 @@ let anchorController: AbortController | null = null;
 let cancelHighlight: (() => void) | null = null;
 const componentActive = ref(true);
 const active = computed(() => pageActive.value && componentActive.value && !props.note.isDeleted && !props.note.isHidden);
+const { access, restriction, refresh: refreshCommentAccess } = useNoteCommentAccess(() => props.note, () => active.value, true);
 const sort = ref<CommentSort>('hot');
 let dismissedAnchor: string | undefined;
 const { $note, subscribe } = useNoteCapture({
@@ -100,14 +100,19 @@ type CachedNoteThread = NoteReplyThread & {
 	replyIds: Set<string>;
 };
 const threadCache = new Map<string, CachedNoteThread>();
+useGlobalEvent('noteCommentRejected', (id, rootId) => {
+	if (!rootId && id !== props.note.id && (threadCache.has(id) || [...threadCache.values()].some(thread => thread.replyIds.has(id)))) void refreshCommentAccess();
+});
 let generation = 0;
 let countRevision = 0;
 let reconcilingCount = false;
 let reloadQueued = false;
 const paginator = shallowRef(makePaginator());
+const { published, items } = usePublishedComment(paginator);
+const pageQuery = useCommentPageQuery(router, () => props.detailPath, active, sort, paginator);
 const hasOpenReply = computed(() => {
 	const id = activeCommentReplyId.value;
-	return id != null && paginator.value.items.value.some(note => note.id === id || threadCache.get(note.id)?.paginator.items.value.some(reply => reply.id === id));
+	return id != null && items.value.some(note => note.id === id || threadCache.get(note.id)?.paginator.items.value.some(reply => reply.id === id));
 });
 
 watch(count, value => {
@@ -129,9 +134,9 @@ function queueReload() {
 
 function makePaginator() {
 	const noteId = props.note.id;
-	const order = sort.value;
 	const currentGeneration = generation;
 	return markRaw(createCommentPaginator<entities.Note>(props.note, async (params, signal) => {
+		const order = sort.value;
 		const currentCount = countRevision;
 		const result = await misskeyApi('notes/replies', { ...params, sort: order }, undefined, signal);
 		if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
@@ -154,20 +159,40 @@ function makePaginator() {
 
 function changeSort(value: CommentSort): void {
 	if (sort.value === value || !active.value || hasOpenReply.value) return;
+	published.value = null;
 	dismissedAnchor = anchorId.value;
 	cancelAnchor();
 	anchorError.value = '';
 	anchorRetryable.value = false;
-	generation++;
 	invalidatePageLoad();
-	threadCache.clear();
 	sort.value = value;
-	paginator.value = makePaginator();
-	void paginator.value.reload();
+	pageQuery.select(1);
+	void paginator.value.setPage(1);
+}
+
+function selectPage(page: number): void {
+	published.value = null;
+	cancelAnchor();
+	anchorError.value = '';
+	anchorRetryable.value = false;
+	pageQuery.select(page);
 }
 
 function isVisibleReply(reply: entities.Note): boolean {
 	return !isNoteBlocked(reply) && !reply.isDeleted && !deletedIds.has(reply.id);
+}
+
+async function showPublished(note: entities.Note): Promise<void> {
+	if (!active.value || note.replyId !== props.note.id) return;
+	if (note.userId !== $i?.id || !isVisibleReply(note)) return;
+	cancelAnchor();
+	createThread(note);
+	published.value = note;
+	const page = sort.value === 'newest' ? 1 : paginator.value.page.value;
+	pageQuery.select(page);
+	void paginator.value.setPage(page);
+	await nextTick();
+	if (active.value) cancelHighlight = commentViews.get(note.id)?.getComment(note.id)?.highlight() ?? null;
 }
 
 function createThread(note: entities.Note): CachedNoteThread {
@@ -251,15 +276,8 @@ function invalidatePageLoad(): void {
 }
 
 function focus() {
-	const root = rootEl.value?.rootEl;
-	if (!root) return;
-	cancelRouteScroll?.();
-	const container = getScrollContainer(root);
-	const top = root.getBoundingClientRect().top - (container?.getBoundingClientRect().top ?? 0)
-		+ (container?.scrollTop ?? window.scrollY) - getStickyTop(root, container) - 16;
-	commentForm.value?.focus();
-	const smooth = prefer.s.animation && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-	(container ?? window).scrollTo({ top, behavior: smooth ? 'smooth' : 'instant' });
+	if (!restriction.value) commentForm.value?.focus();
+	rootEl.value?.scrollToStart();
 }
 
 async function reload() {
@@ -402,6 +420,7 @@ useGlobalEvent('notePosted', posted => {
 });
 
 useGlobalEvent('noteDeleted', (noteId, replyId) => {
+	if (published.value?.id === noteId || noteId === props.note.id) published.value = null;
 	if (noteId === anchorId.value) cancelAnchor();
 	if (noteId === props.note.id) {
 		cancelAnchor();
@@ -431,6 +450,7 @@ useGlobalEvent('noteDeleted', (noteId, replyId) => {
 });
 
 watch(() => props.note.id, () => {
+	published.value = null;
 	generation++;
 	dismissedAnchor = undefined;
 	cancelAnchor();
@@ -438,6 +458,7 @@ watch(() => props.note.id, () => {
 	invalidatePageLoad();
 	threadCache.clear();
 	paginator.value = makePaginator();
+	pageQuery.restore();
 	deletedIds.clear();
 	commentViews.clear();
 	if (!anchorId.value) void paginator.value.reload();
@@ -452,6 +473,7 @@ watch(active, value => {
 	} else { cancelAnchor(); invalidatePageLoad(); }
 });
 useGlobalEvent('userBlockingChanged', () => {
+	if (published.value && !isVisibleReply(published.value)) published.value = null;
 	cancelAnchor();
 	invalidatePageLoad();
 	paginator.value.filterItems(reply => !isNoteBlocked(reply));

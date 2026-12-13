@@ -14,7 +14,6 @@ import { clearAppliedThemeCache } from '@/theme.js';
 export async function clearCache() {
 	os.waiting();
 	miLocalStorage.removeItem('instance');
-	miLocalStorage.removeItem('instanceCachedAt');
 	miLocalStorage.removeItem('emojis');
 	miLocalStorage.removeItem('lastEmojisFetchedAt');
 	clearAppliedThemeCache();

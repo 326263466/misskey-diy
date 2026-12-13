@@ -50,10 +50,12 @@ import { CONTENT_LIMITS } from 'misskey-js';
 import { assertContentLength } from '@/misc/content-limits.js';
 import { RoleService } from '@/core/RoleService.js';
 import { FeaturedService } from '@/core/FeaturedService.js';
+import { QueryService } from '@/core/QueryService.js';
 import { FanoutTimelineService, type FanoutTimelineName } from '@/core/FanoutTimelineService.js';
 import { lockNoteReplyAncestors } from '@/misc/note-comments.js';
+import { canCommentOnContent, commentNotAllowedError, invalidCommentSettingsError, resolveCommentSettings, type CommentSettings } from '@/misc/comment-policy.js';
 import { lockNoteChannels, refreshNoteChannelStats } from '@/misc/note-channel-stats.js';
-import { channelMembershipRequired, getParticipatingChannelIds } from '@/misc/channel-membership.js';
+import { channelMembershipRequired, getParticipatingChannelIds, readableChannelCondition } from '@/misc/channel-membership.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { UserBlockingService } from '@/core/UserBlockingService.js';
 import { HIDDEN_REPLY_THREAD_PREFIX, getNoteThreadId, isDeletedReply, isOrdinaryReply } from '@/misc/is-reply.js';
@@ -176,7 +178,7 @@ type MinimumUser = {
 	uri: MiUser['uri'];
 };
 
-type Option = {
+type Option = Partial<CommentSettings> & {
 	createdAt?: Date | null;
 	name?: string | null;
 	text?: string | null;
@@ -277,6 +279,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 		private perUserNotesChart: PerUserNotesChart,
 		private activeUsersChart: ActiveUsersChart,
 		private instanceChart: InstanceChart,
+		private queryService: QueryService,
 		private utilityService: UtilityService,
 		private userBlockingService: UserBlockingService,
 		private cacheService: CacheService,
@@ -293,7 +296,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 		host: MiUser['host'];
 		isBot: MiUser['isBot'];
 		isCat: MiUser['isCat'];
-	}, data: {
+	}, data: Partial<CommentSettings> & {
 		createdAt: Date;
 		replyId: MiNote['id'] | null;
 		renoteId: MiNote['id'] | null;
@@ -446,6 +449,8 @@ export class NoteCreateService implements OnApplicationShutdown {
 			renote,
 			localOnly: data.localOnly,
 			reactionAcceptance: data.reactionAcceptance,
+			commentPolicy: data.commentPolicy,
+			commentMinFollowDays: data.commentMinFollowDays,
 			visibility: data.visibility,
 			visibleUsers,
 			channel,
@@ -681,10 +686,43 @@ export class NoteCreateService implements OnApplicationShutdown {
 		return note;
 	}
 
+	private async lockCommentThread(transaction: EntityManager, reply: MiNote, user: Pick<MiUser, 'id' | 'host'>): Promise<MiNote[]> {
+		const ancestors = await lockNoteReplyAncestors(transaction, reply.id);
+		const root = ancestors[0];
+		const target = ancestors.at(-1);
+		// Check the locked rows still form a complete chain, from a real root to the requested reply.
+		if (!root || !target || target.id !== reply.id || target.channelId !== reply.channelId ||
+			isDeletedReply(root) || isDeletedReply(target) ||
+			!ancestors.every((ancestor, index) => ancestor.replyId === (ancestors[index - 1]?.id ?? null))) {
+			throw new IdentifiableError('60142edb-1519-408e-926d-4f108d27bee0', 'No such reply target');
+		}
+
+		const visible = transaction.getRepository(MiNote).createQueryBuilder('note')
+			.innerJoin('note.user', 'user')
+			.leftJoin('note.reply', 'reply')
+			.where('note.id = :rootId', { rootId: root.id })
+			.andWhere(readableChannelCondition('note.channelId', true), { circleViewer: user.id });
+		this.queryService.generateBlockedUserQuery(visible, user, 'note.userId');
+		// For remote-to-remote delivery the originating server can see follow relationships unknown here.
+		if (root.userHost == null || user.host == null) this.queryService.generateContentVisibilityQuery(visible, user);
+		if ((user.host != null && root.localOnly) || !await visible.getExists()) {
+			throw new IdentifiableError('11cd37b3-a411-4f77-8633-c580ce6a8dce', 'No such reply target');
+		}
+		if (!await canCommentOnContent(transaction, this.idService, root, user.id)) {
+			throw new IdentifiableError(commentNotAllowedError.id, commentNotAllowedError.message);
+		}
+		return ancestors;
+	}
+
 	@bindThis
 	private async insertNote(user: { id: MiUser['id']; host: MiUser['host']; }, data: Option, tags: string[], emojis: string[], mentionedUsers: MinimumUser[], replyAncestors: MiNote[]) {
+		const settings = resolveCommentSettings(data);
+		if (settings == null || (settings.commentPolicy !== 'everyone' && (data.reply != null || (this.isRenote(data) && !this.isQuote(data))))) {
+			throw new IdentifiableError(invalidCommentSettingsError.id, invalidCommentSettingsError.message);
+		}
 		const replyThreadId = data.reply ? getNoteThreadId(data.reply) : null;
 		const insert = new MiNote({
+			...settings,
 			id: this.idService.gen(data.createdAt?.getTime()),
 			fileIds: data.files ? data.files.map(file => file.id) : [],
 			replyId: data.reply ? data.reply.id : null,
@@ -741,10 +779,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 		// 投稿を作成
 		try {
 			const persist = async (transactionalEntityManager: EntityManager) => {
-				const ancestors = insert.replyId == null ? [] : await lockNoteReplyAncestors(transactionalEntityManager, insert.replyId);
-				if (insert.replyId != null && !ancestors.some(ancestor => ancestor.id === insert.replyId && !isDeletedReply(ancestor) && ancestor.channelId === data.reply?.channelId)) {
-					throw new IdentifiableError('60142edb-1519-408e-926d-4f108d27bee0', 'No such reply target');
-				}
+				const ancestors = data.reply == null ? [] : await this.lockCommentThread(transactionalEntityManager, data.reply, user);
 				if (insert.renoteId != null) {
 					const source = await transactionalEntityManager.findOne(MiNote, { where: { id: insert.renoteId }, select: { id: true, channelId: true }, lock: { mode: 'pessimistic_read' } });
 					if (!source || source.channelId !== insert.renoteChannelId) throw new IdentifiableError('7e435f4a-780d-4cfc-a15a-42519bd6fb67', 'Renote target changed');

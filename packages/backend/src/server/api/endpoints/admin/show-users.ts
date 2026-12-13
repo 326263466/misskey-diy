@@ -95,6 +95,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				case 'remote': query.andWhere('user.host IS NOT NULL'); break;
 			}
 
+			// 过滤系统账户（system_account 表记录以及本地保留的带点号系统账号），不计入普通用户列表。
+			query.andWhere('NOT EXISTS (SELECT 1 FROM system_account sa WHERE sa."userId" = user.id)');
+			query.andWhere('NOT (user.host IS NULL AND user."usernameLower" LIKE :systemDot)', { systemDot: '%.%' });
+
 			if (ps.hostname) {
 				query.andWhere('user.host = :hostname', { hostname: ps.hostname.toLowerCase() });
 			}

@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { formatPageTitle } from 'i18n/const';
+import { DocumentTitle } from '@/server/web/views/_title.js';
+
 export function ApiDocPage(props: { instanceName: string }) {
 	return (
 		<>
@@ -11,7 +12,7 @@ export function ApiDocPage(props: { instanceName: string }) {
 			<html lang="zh-CN">
 				<head>
 					<meta charset="UTF-8" />
-					<title safe>{formatPageTitle('API', props.instanceName)}</title>
+					<DocumentTitle pageTitle="API" siteName={props.instanceName} />
 					<meta name="viewport" content="width=device-width, initial-scale=1" />
 					<style>
 						{`body { margin: 0; padding: 0; }`}

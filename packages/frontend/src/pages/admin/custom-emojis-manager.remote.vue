@@ -52,12 +52,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</div>
 	<Teleport to="#misskey-popups" defer>
-		<MkModalWindow v-if="selectionOpen" ref="selectionWindow" :width="860" :height="560" autoHeight :closeOnBackdrop="false" @close="requestSelectionClose" @esc="requestSelectionClose" @closed="closeSelectionWindow">
+		<MkModalWindow v-if="selectionOpen" ref="selectionWindow" :width="720" :closeOnBackdrop="false" @close="requestSelectionClose" @esc="requestSelectionClose" @closed="closeSelectionWindow">
 			<template #header>{{ i18n.ts._customEmojisManager.selectMode }}</template>
 			<div class="_spacer _spacerCard" :inert="selectionClosing || loading || importing || !canLoad"><MkGrid :data="selectionItems" :settings="selectionGridSettings" @event="onSelectionGridEvent"/></div>
 			<template #footer><div class="_buttons"><MkButton small primary :disabled="selectionClosing || loading || importing" @click="applySelection">{{ i18n.ts.apply }}</MkButton><MkButton small @click="requestSelectionClose">{{ i18n.ts.cancel }}</MkButton></div></template>
 		</MkModalWindow>
-		<MkModalWindow v-if="filtersOpen" :width="520" :height="600" autoHeight :withOkButton="true" @ok="applyFilters" @closed="filtersOpen = false">
+		<MkModalWindow v-if="filtersOpen" :width="520" :withOkButton="true" @ok="applyFilters" @closed="filtersOpen = false">
 			<template #header>{{ i18n.ts._customEmojisManager._gridCommon.searchSettings }}</template>
 			<div class="_spacer _spacerCard _gaps">
 				<MkInput v-model="queryUri" type="search" autocapitalize="off" @enter="applyFilters"><template #label>URI</template></MkInput>
@@ -68,7 +68,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 		</MkModalWindow>
-		<MkModalWindow v-if="logsOpen" :width="720" :height="560" autoHeight @closed="logsOpen = false">
+		<MkModalWindow v-if="logsOpen" :width="720" @closed="logsOpen = false">
 			<template #header>{{ i18n.ts._customEmojisManager._gridCommon.registrationLogs }}</template>
 			<div class="_spacer _spacerCard"><XRegisterLogs :logs="requestLogs" inModal/></div>
 		</MkModalWindow>

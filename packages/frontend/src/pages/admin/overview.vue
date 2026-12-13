@@ -6,122 +6,135 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader hideHeader :class="$style.page">
 	<div :class="$style.root">
-		<header :class="$style.hero">
-			<div :class="$style.heroCopy">
-				<h1>{{ i18n.tsx.welcomeBackWithName({ name: $i?.name || $i?.username || i18n.ts.controlPanel }) }}</h1>
-				<p>{{ i18n.tsx._dashboard.welcome({ name: instance.name || i18n.ts.controlPanel }) }}</p>
+		<div v-if="configAlerts.length > 0" :class="$style.alertBanner" role="status">
+			<i class="ti ti-alert-triangle" :class="$style.alertIcon" aria-hidden="true"></i>
+			<div :class="$style.alertItems">
+				<div v-for="alert in configAlerts" :key="alert.key" :class="$style.alertItem">
+					<span>{{ alert.text }}</span>
+					<MkA :to="alert.to" :class="$style.alertLink">{{ i18n.ts.configure }}</MkA>
+				</div>
 			</div>
-			<div :class="$style.heroVisual" aria-hidden="true">
-				<div :class="$style.heroPlatform"></div>
-				<div :class="[$style.heroTile, $style.heroTileMain]"><span :class="$style.heroWindowBar"><span></span><span></span><span></span></span><i class="ti ti-chart-histogram"></i></div>
-				<div :class="[$style.heroTile, $style.heroTileUsers]"><i class="ti ti-users"></i></div>
-				<div :class="[$style.heroTile, $style.heroTileShield]"><i class="ti ti-shield-check"></i></div>
-				<div :class="[$style.heroTile, $style.heroTileServer]"><i class="ti ti-server"></i></div>
-			</div>
-		</header>
+		</div>
 		<p v-if="hasError" role="alert" :class="$style.error">{{ i18n.ts._dashboard.refreshFailed }} <button type="button" class="_button _link" :disabled="refreshing" @click="refresh">{{ i18n.ts.retry }}</button></p>
 		<XStats :class="$style.heroStats" :stats="summary" :onlineCount="online" :failed="failed.summary" :onlineFailed="failed.online"/>
 
-		<section :class="[$style.panel, $style.shortcutsPanel]" :aria-labelledby="`${id}-shortcuts`">
-			<header :class="$style.panelHeader"><h2 :id="`${id}-shortcuts`">{{ i18n.ts.quickAction }}</h2></header>
-			<div :class="$style.shortcuts"><MkA v-for="item in shortcuts" :key="item.to" :to="item.to" :class="$style.shortcut"><span :class="$style.shortcutIcon"><i :class="item.icon" aria-hidden="true"></i></span><span>{{ item.label }}</span></MkA></div>
+		<section :class="$style.panel" :aria-labelledby="`${id}-charts`">
+			<header :class="[$style.panelHeader, $style.chartHeader]">
+				<div :id="`${id}-charts`" :class="$style.chartTabs" role="tablist" :aria-label="i18n.ts._adminMenu.charts">
+					<button type="button" role="tab" class="_button" :class="[$style.chartTab, { [$style.chartTabActive]: activeChart === 'activity' }]" :aria-selected="activeChart === 'activity'" @click="activeChart = 'activity'">{{ i18n.ts._dashboard.activityTrend }}</button>
+					<button type="button" role="tab" class="_button" :class="[$style.chartTab, { [$style.chartTabActive]: activeChart === 'growth' }]" :aria-selected="activeChart === 'growth'" @click="activeChart = 'growth'">{{ i18n.ts._adminMenu.charts }}</button>
+				</div>
+				<span v-if="activeChart === 'activity'">{{ activityDays === 30 ? i18n.ts._dashboard.last30Days : i18n.tsx.recentNDays({ n: activityDays }) }}</span>
+			</header>
+			<div :class="[$style.panelBody, $style.salesGrid]">
+				<div :class="$style.salesChart">
+					<XActiveUsers v-if="activeChart === 'activity'" v-model:days="activityDays" :refreshKey="refreshKey"/>
+					<XGrowthChart v-else :refreshKey="refreshKey" :federationEnabled="federationEnabled"/>
+				</div>
+				<div :class="$style.salesRank">
+					<template v-if="activeChart === 'activity'">
+						<h3 :class="$style.rankTitle">{{ i18n.ts.popularUsers }}</h3>
+						<ul v-if="topUsers && topUsers.length > 0" :class="$style.rankList">
+							<li v-for="(user, index) in topUsers" :key="user.id">
+								<MkA :to="`/admin/user/${user.id}`" :class="$style.rankLink" behavior="window">
+									<span :class="[$style.rankIndex, { [$style.rankTop]: index < 3 }]">{{ index + 1 }}</span>
+									<span :class="$style.rankName">{{ user.name || `@${user.username}` }}</span>
+									<span :class="$style.rankValue">{{ number(user.followersCount) }}</span>
+								</MkA>
+							</li>
+						</ul>
+						<p v-else :class="$style.muted">{{ topUsers == null ? i18n.ts.loading : i18n.ts.nothing }}</p>
+					</template>
+					<template v-else>
+						<h3 :class="$style.rankTitle">{{ i18n.ts.popularTags }}</h3>
+						<ul v-if="topTags && topTags.length > 0" :class="$style.rankList">
+							<li v-for="(tag, index) in topTags" :key="tag.tag">
+								<MkA :to="`/tags/${encodeURIComponent(tag.tag)}`" :class="$style.rankLink">
+									<span :class="[$style.rankIndex, { [$style.rankTop]: index < 3 }]">{{ index + 1 }}</span>
+									<span :class="$style.rankName">#{{ tag.tag }}</span>
+									<span :class="$style.rankValue">{{ number(tag.totalUsersCount) }}</span>
+								</MkA>
+							</li>
+						</ul>
+						<p v-else :class="$style.muted">{{ topTags == null ? i18n.ts.loading : i18n.ts.nothing }}</p>
+					</template>
+				</div>
+			</div>
 		</section>
 
-		<div :class="[$style.columns, $style.overviewColumns]">
-			<section :class="$style.panel" :aria-labelledby="`${id}-activity`">
-				<header :class="$style.panelHeader"><h2 :id="`${id}-activity`">{{ i18n.ts._dashboard.activityTrend }}</h2><span>{{ i18n.ts._dashboard.last30Days }}</span></header>
-				<div :class="[$style.panelBody, $style.trend]"><XActiveUsers :refreshKey="refreshKey"/></div>
-			</section>
-
-			<section :class="$style.panel" :aria-labelledby="`${id}-distribution`">
-				<header :class="$style.panelHeader"><h2 :id="`${id}-distribution`">{{ i18n.ts._dashboard.contentDistribution }}</h2></header>
-				<div v-if="summary && contentTotal > 0" :class="$style.distribution">
-					<div :class="$style.donut"><MkEChart :option="distributionOption" :ariaLabel="i18n.ts._dashboard.contentDistribution"/><div :class="$style.donutValue"><strong>{{ number(contentTotal) }}</strong><span>{{ i18n.ts._dashboard.totalContent }}</span></div></div>
-					<dl :class="$style.legend"><div v-for="item in contentDistribution" :key="item.name"><dt><span :style="{ background: item.color }"></span>{{ item.name }}</dt><dd><strong>{{ number(item.value) }}</strong><span>{{ percentFormat.format(item.value / contentTotal) }}</span></dd></div></dl>
-				</div>
-				<div v-else :class="$style.loading"><MkLoading v-if="!summary && !failed.summary"/><span v-else>{{ failed.summary && !summary ? i18n.ts.unavailable : i18n.ts.nothing }}</span></div>
-			</section>
-
-			<section :class="$style.panel" :aria-labelledby="`${id}-pending`">
-				<header :class="$style.panelHeader"><h2 :id="`${id}-pending`">{{ i18n.ts._dashboard.pendingWork }}</h2></header>
-				<div :class="$style.pending">
-					<MkA to="/admin/abuses" :class="$style.pendingItem">
-						<i :class="ABUSE_REPORT_ICON" aria-hidden="true"></i><span>{{ i18n.ts._dashboard.pendingReports }}</span><strong :class="{ [$style.attention]: (summary?.pendingReportsCount ?? 0) > 0 }">{{ summary ? number(summary.pendingReportsCount) : '—' }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i>
-					</MkA>
-					<MkA to="/feedback" :class="$style.pendingItem">
-						<i class="ti ti-message-report" aria-hidden="true"></i><span>{{ i18n.ts._dashboard.pendingFeedback }}<small>{{ i18n.ts._dashboard.pendingFeedbackHint }}</small></span><strong :class="{ [$style.attention]: (summary?.pendingFeedbackCount ?? 0) > 0 }">{{ summary ? number(summary.pendingFeedbackCount) : '—' }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i>
-					</MkA>
-				</div>
-				<div :class="$style.configuration">
-					<h3>{{ i18n.ts._dashboard.siteConfiguration }}</h3>
-					<dl v-if="summary" :class="$style.settings">
-						<div><dt>{{ i18n.ts.registration }}</dt><dd>{{ summary.settings.registrationOpen ? i18n.ts._dashboard.openRegistration : i18n.ts._dashboard.invitationOnly }}</dd></div>
-						<div><dt>{{ i18n.ts._dashboard.captcha }}</dt><dd>{{ summary.settings.captchaEnabled ? i18n.ts.enabled : i18n.ts.disabled }}</dd></div>
-						<div><dt>{{ i18n.ts.emailServer }}</dt><dd>{{ summary.settings.emailEnabled ? i18n.ts.enabled : i18n.ts.disabled }}</dd></div>
-						<div><dt>{{ i18n.ts.disk }}</dt><dd>{{ summary.settings.objectStorageEnabled ? i18n.ts.objectStorage : i18n.ts._dashboard.localStorage }}</dd></div>
-						<div><dt>{{ i18n.ts.federation }}</dt><dd>{{ federationLabel }}</dd></div>
-					</dl>
-					<p v-else :class="$style.muted">{{ failed.summary ? i18n.ts.unavailable : i18n.ts.loading }}</p>
-				</div>
-			</section>
-		</div>
-
-		<section :class="$style.panel" :aria-labelledby="`${id}-calendar`">
-			<header :class="$style.panelHeader"><h2 :id="`${id}-calendar`">{{ i18n.ts._dashboard.publishingCalendar }}</h2><span>{{ i18n.ts._dashboard.dailyNotes }}</span></header>
-			<div :class="$style.panelBody"><MkHeatmap src="notes" :refreshKey="refreshKey"/></div>
-		</section>
-
-		<div :class="$style.columns">
-			<section :class="$style.panel" :aria-labelledby="`${id}-queues`">
-				<header :class="$style.panelHeader"><h2 :id="`${id}-queues`">{{ i18n.ts._dashboard.backgroundJobs }}</h2><MkA to="/admin/job-queue" class="_link">{{ i18n.ts.details }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA></header>
-				<div v-if="queues == null" :class="$style.loading"><span v-if="failed.queues">{{ i18n.ts.unavailable }}</span><MkLoading v-else/></div>
-				<MkAdminTable v-else :class="$style.tableContainer" :tableClass="$style.table" :columns="tableColumns">
-					<tr v-for="queue in visibleQueues" :key="queue.name">
-						<th scope="row">{{ i18n.ts._queue._types[queue.name] }}</th>
-						<td><MkStatusTag :type="queue.isPaused ? 'warning' : 'success'">{{ queue.isPaused ? i18n.ts._dashboard.paused : i18n.ts.enabled }}</MkStatusTag></td>
-						<td class="_adminTableNumber" :class="{ [$style.attention]: queue.counts.failed > 0 }">{{ number(queue.counts.failed) }}</td>
-						<td class="_adminTableNumber">{{ number(queue.counts.active) }}</td>
-						<td class="_adminTableNumber">{{ number(queue.counts.waiting) }}</td>
-						<td class="_adminTableNumber">{{ number(queue.counts.delayed) }}</td>
-					</tr>
-				</MkAdminTable>
-				<p :class="$style.footnote">{{ i18n.ts._dashboard.queueHint }}</p>
-			</section>
-
-			<section :class="$style.panel" :aria-labelledby="`${id}-runtime`">
-				<header :class="$style.panelHeader"><h2 :id="`${id}-runtime`">{{ i18n.ts._dashboard.runtime }}</h2><i class="ti ti-server" aria-hidden="true"></i></header>
-				<div :class="$style.panelBody">
-					<dl v-if="server" :class="$style.runtime">
-						<div><dt>{{ i18n.ts.version }}</dt><dd>{{ server.version }}</dd></div>
-						<div><dt>{{ i18n.ts._dashboard.operatingSystem }}</dt><dd>{{ server.os }}</dd></div>
-						<div><dt>Node.js</dt><dd>{{ server.node }}</dd></div>
-						<div><dt>PostgreSQL</dt><dd>{{ server.psql }}</dd></div>
-						<div><dt>Redis</dt><dd>{{ server.redis ?? i18n.ts.unavailable }}</dd></div>
-						<div><dt>{{ i18n.ts._dashboard.processor }}</dt><dd>{{ i18n.tsx._dashboard.cpuCores({ n: server.cpu.cores }) }}<small v-if="server.cpu.model">{{ server.cpu.model }}</small><small>{{ i18n.tsx._dashboard.cpuAvailable({ n: server.cpu.available }) }}</small></dd></div>
-						<div><dt>{{ i18n.ts._dashboard.memoryTotal }}</dt><dd>{{ bytes(server.mem.total, 1) }}<small v-if="server.mem.limit != null">{{ i18n.tsx._dashboard.memoryLimit({ n: bytes(server.mem.limit, 1) }) }}</small></dd></div>
-						<div><dt>{{ i18n.ts._dashboard.workerMemory }}</dt><dd>{{ bytes(server.mem.rss, 1) }}</dd></div>
-					</dl>
-					<div v-if="server && server.fs && server.fs.total > 0" :class="$style.storage">
-						<div><span>{{ i18n.ts._dashboard.storageFilesystem }}</span><span>{{ i18n.tsx._dashboard.storageUsed({ used: bytes(server.fs.used, 1), total: bytes(server.fs.total, 1) }) }}</span></div>
-						<progress :value="server.fs.used" :max="server.fs.total" :aria-label="i18n.ts._dashboard.storageFilesystem"></progress>
-						<p>{{ i18n.ts._dashboard.storageFilesystemHint }}</p>
+		<div :class="[$style.columns, $style.analysisColumns]">
+			<section :class="$style.panel" :aria-labelledby="`${id}-content-mix`">
+				<header :class="[$style.panelHeader, $style.chartHeader]">
+					<div :id="`${id}-content-mix`" :class="$style.chartTabs" role="tablist" :aria-label="i18n.ts._dashboard.contentDistribution">
+						<button type="button" role="tab" class="_button" :class="[$style.chartTab, { [$style.chartTabActive]: activeAnalysis === 'mix' }]" :aria-selected="activeAnalysis === 'mix'" @click="activeAnalysis = 'mix'">{{ i18n.ts._dashboard.contentDistribution }}</button>
+						<button type="button" role="tab" class="_button" :class="[$style.chartTab, { [$style.chartTabActive]: activeAnalysis === 'retention' }]" :aria-selected="activeAnalysis === 'retention'" @click="activeAnalysis = 'retention'">{{ i18n.ts._dashboard.retentionRate }}</button>
 					</div>
-					<p v-if="server == null" :class="$style.muted">{{ failed.server ? i18n.ts.unavailable : i18n.ts.loading }}</p>
+					<span v-if="activeAnalysis === 'mix'">{{ i18n.ts._dashboard.last30Days }}</span>
+				</header>
+				<div :class="$style.panelBody">
+					<XContentMix v-if="activeAnalysis === 'mix'" :refreshKey="refreshKey"/>
+					<MkRetentionLineChart v-else :class="$style.retentionChart"/>
 				</div>
 			</section>
+
+			<div :class="$style.sideStack">
+				<section :class="$style.panel" :aria-labelledby="`${id}-pending`">
+					<header :class="$style.panelHeader"><h2 :id="`${id}-pending`">{{ i18n.ts._dashboard.pendingWork }}</h2></header>
+					<div :class="$style.pending">
+						<MkA to="/admin/abuses" :class="$style.pendingItem">
+							<i :class="ABUSE_REPORT_ICON" aria-hidden="true"></i><span>{{ i18n.ts._dashboard.pendingReports }}</span><strong :class="{ [$style.attention]: (summary?.pendingReportsCount ?? 0) > 0 }"><XNumber v-if="summary" :value="summary.pendingReportsCount"/><template v-else>—</template></strong><i class="ti ti-chevron-right" aria-hidden="true"></i>
+						</MkA>
+						<MkA to="/feedback" :class="$style.pendingItem">
+							<i class="ti ti-message-report" aria-hidden="true"></i><span>{{ i18n.ts._dashboard.pendingFeedback }}<small>{{ i18n.ts._dashboard.pendingFeedbackHint }}</small></span><strong :class="{ [$style.attention]: (summary?.pendingFeedbackCount ?? 0) > 0 }"><XNumber v-if="summary" :value="summary.pendingFeedbackCount"/><template v-else>—</template></strong><i class="ti ti-chevron-right" aria-hidden="true"></i>
+						</MkA>
+					</div>
+				</section>
+
+				<section :class="$style.panel" :aria-labelledby="`${id}-runtime`">
+					<header :class="$style.panelHeader"><h2 :id="`${id}-runtime`">{{ i18n.ts._dashboard.runtime }}</h2><i class="ti ti-server" aria-hidden="true"></i></header>
+					<div :class="$style.panelBody">
+						<div v-if="server" :class="$style.resources">
+							<div :class="$style.resourceItem">
+								<div>
+									<span>{{ i18n.ts._dashboard.workerMemory }}</span>
+									<span>{{ bytes(server.mem.rss, 1) }} / {{ bytes(server.mem.limit ?? server.mem.total, 1) }} ({{ memoryPercent }}%)</span>
+								</div>
+								<div :class="$style.meterTrack" role="progressbar" :aria-valuenow="memoryPercent" aria-valuemin="0" aria-valuemax="100" :aria-label="i18n.ts._dashboard.workerMemory">
+									<div :class="[$style.meterFill, $style[meterLevel(memoryPercent)]]" :style="{ width: `${memoryPercent}%` }"></div>
+								</div>
+							</div>
+							<div v-if="server.fs && server.fs.total > 0" :class="$style.resourceItem">
+								<div>
+									<span>{{ i18n.ts._dashboard.storageFilesystem }}</span>
+									<span>{{ i18n.tsx._dashboard.storageUsed({ used: bytes(server.fs.used, 1), total: bytes(server.fs.total, 1) }) }} ({{ diskPercent }}%)</span>
+								</div>
+								<div :class="$style.meterTrack" role="progressbar" :aria-valuenow="diskPercent" aria-valuemin="0" aria-valuemax="100" :aria-label="i18n.ts._dashboard.storageFilesystem">
+									<div :class="[$style.meterFill, $style[meterLevel(diskPercent)]]" :style="{ width: `${diskPercent}%` }"></div>
+								</div>
+							</div>
+						</div>
+						<p v-else :class="$style.muted">{{ failed.server ? i18n.ts.unavailable : i18n.ts.loading }}</p>
+					</div>
+				</section>
+			</div>
 		</div>
 
-		<section v-if="federationEnabled" :class="$style.panel" :aria-labelledby="`${id}-federation`">
-			<header :class="$style.panelHeader"><h2 :id="`${id}-federation`">{{ i18n.ts._dashboard.remoteInstances }}</h2><MkA to="/admin/federation" class="_link">{{ i18n.ts.details }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA></header>
-			<div :class="$style.panelBody"><XInstances :refreshKey="refreshKey"/></div>
+		<section :class="$style.panel" :aria-labelledby="`${id}-queues`">
+			<header :class="$style.panelHeader"><h2 :id="`${id}-queues`">{{ i18n.ts._dashboard.backgroundJobs }}</h2><MkA to="/admin/job-queue" class="_link">{{ i18n.ts.details }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA></header>
+			<div v-if="queues == null" :class="$style.loading"><span v-if="failed.queues">{{ i18n.ts.unavailable }}</span><MkLoading v-else/></div>
+			<MkAdminTable v-else :class="$style.tableContainer" :tableClass="$style.table" :columns="tableColumns">
+				<tr v-for="queue in visibleQueues" :key="queue.name">
+					<th scope="row">{{ i18n.ts._queue._types[queue.name] }}</th>
+					<td><MkStatusTag :type="queue.isPaused ? 'warning' : 'success'">{{ queue.isPaused ? i18n.ts._dashboard.paused : i18n.ts.enabled }}</MkStatusTag></td>
+					<td class="_adminTableNumber" :class="{ [$style.attention]: queue.counts.failed > 0 }">{{ number(queue.counts.failed) }}</td>
+					<td class="_adminTableNumber">{{ number(queue.counts.active) }}</td>
+					<td class="_adminTableNumber">{{ number(queue.counts.waiting) }}</td>
+					<td class="_adminTableNumber">{{ number(queue.counts.delayed) }}</td>
+				</tr>
+			</MkAdminTable>
+			<p :class="$style.footnote">{{ i18n.ts._dashboard.queueHint }}</p>
 		</section>
 
-		<div v-if="noMaintainerInformation || noInquiryUrl || noBotProtection || noEmailServer" class="_gaps_s">
-			<MkInfo v-if="noMaintainerInformation" warn>{{ i18n.ts.noMaintainerInformationWarning }} <MkA to="/admin/settings" class="_link">{{ i18n.ts.configure }}</MkA></MkInfo>
-			<MkInfo v-if="noInquiryUrl" warn>{{ i18n.ts.noInquiryUrlWarning }} <MkA to="/admin/settings" class="_link">{{ i18n.ts.configure }}</MkA></MkInfo>
-			<MkInfo v-if="noBotProtection" warn>{{ i18n.ts.noBotProtectionWarning }} <MkA to="/admin/security" class="_link">{{ i18n.ts.configure }}</MkA></MkInfo>
-			<MkInfo v-if="noEmailServer" warn>{{ i18n.ts.noEmailServerWarning }} <MkA to="/admin/email-settings" class="_link">{{ i18n.ts.configure }}</MkA></MkInfo>
-		</div>
 	</div>
 </PageWithHeader>
 </template>
@@ -132,22 +145,20 @@ import MkAdminTable from '@/components/MkAdminTable.vue';
 import { computed, onBeforeUnmount, ref, shallowRef, useId } from 'vue';
 import type { entities } from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
-import { numberFormat, timeZone } from '@@/js/intl-const.js';
+import { timeZone } from '@@/js/intl-const.js';
 import XActiveUsers from './overview.active-users.vue';
+import XGrowthChart from './overview.growth-chart.vue';
+import XContentMix from './overview.content-mix.vue';
 import XStats from './overview.stats.vue';
-import XInstances from './overview.instances.vue';
-import MkHeatmap from '@/components/MkHeatmap.vue';
-import MkEChart from '@/components/MkEChart.vue';
-import MkInfo from '@/components/MkInfo.vue';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import XNumber from './overview.number.vue';
+import MkRetentionLineChart from '@/components/MkRetentionLineChart.vue';
+import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
-import { navigationIcons } from '@/navigation-icons.js';
 import { definePage } from '@/page.js';
 import { instance } from '@/instance.js';
 import number from '@/filters/number.js';
 import bytes from '@/filters/bytes.js';
-import { $i, iAmAdmin } from '@/i.js';
-import { chartColors } from '@/utility/echarts.js';
+import { iAmAdmin } from '@/i.js';
 import { ABUSE_REPORT_ICON } from '@/utility/abuse-report.js';
 
 const tableColumns = [
@@ -160,14 +171,40 @@ const tableColumns = [
 ];
 
 const id = useId();
+const activeChart = ref<'activity' | 'growth'>('activity');
+const activeAnalysis = ref<'mix' | 'retention'>('mix');
+const activityDays = ref(30);
 const isEmpty = (x: string | null) => x == null || x === '';
-const noMaintainerInformation = computed(() => isEmpty(instance.maintainerName) || isEmpty(instance.maintainerEmail));
-const noInquiryUrl = computed(() => isEmpty(instance.inquiryUrl));
-const noBotProtection = computed(() => !instance.disableRegistration && !instance.enableHcaptcha && !instance.enableRecaptcha && !instance.enableTurnstile && !instance.enableMcaptcha);
-const noEmailServer = computed(() => !instance.enableEmail);
+const configAlerts = computed(() => {
+	if (!iAmAdmin) return [];
+	const list: { key: string; text: string; to: string }[] = [];
+	if (isEmpty(instance.maintainerName) || isEmpty(instance.maintainerEmail)) list.push({ key: 'maintainer', text: i18n.ts.noMaintainerInformationWarning, to: '/admin/settings' });
+	if (isEmpty(instance.inquiryUrl)) list.push({ key: 'inquiry', text: i18n.ts.noInquiryUrlWarning, to: '/admin/settings' });
+	if (!instance.disableRegistration && !instance.enableHcaptcha && !instance.enableRecaptcha && !instance.enableTurnstile && !instance.enableMcaptcha) list.push({ key: 'bot', text: i18n.ts.noBotProtectionWarning, to: '/admin/security' });
+	if (!instance.enableEmail) list.push({ key: 'email', text: i18n.ts.noEmailServerWarning, to: '/admin/email-settings' });
+	return list;
+});
+const memoryPercent = computed(() => {
+	if (!server.value) return 0;
+	const total = server.value.mem.limit ?? server.value.mem.total;
+	return total > 0 ? Math.min(100, Math.round((server.value.mem.rss / total) * 100)) : 0;
+});
+const diskPercent = computed(() => {
+	if (!server.value?.fs || server.value.fs.total <= 0) return 0;
+	return Math.min(100, Math.round((server.value.fs.used / server.value.fs.total) * 100));
+});
+
+function meterLevel(percent: number) {
+	if (percent >= 85) return 'meterDanger';
+	if (percent >= 70) return 'meterWarn';
+	return 'meterNormal';
+}
+
 const summary = shallowRef<entities.AdminOverviewResponse | null>(null);
 const online = ref<number | null>(null);
 const server = shallowRef<entities.AdminServerInfoResponse | null>(null);
+const topUsers = shallowRef<entities.UserDetailed[] | null>(null);
+const topTags = shallowRef<entities.HashtagsTrendResponse | null>(null);
 type Queue = Pick<entities.AdminQueueQueuesResponse[number], 'name' | 'counts' | 'isPaused'>;
 const queues = shallowRef<Queue[] | null>(null);
 const failed = ref({ summary: false, online: false, queues: false, server: false });
@@ -176,34 +213,8 @@ const refreshing = ref(false);
 const refreshKey = ref(0);
 let controller: AbortController | null = null;
 
-const percentFormat = new Intl.NumberFormat(numberFormat.resolvedOptions().locale, { style: 'percent', maximumFractionDigits: 1 });
-const shortcuts = computed(() => [
-	{ to: '/admin/users', icon: 'ti ti-users', label: i18n.ts._adminMenu.users },
-	{ to: '/admin/abuses', icon: ABUSE_REPORT_ICON, label: i18n.ts.abuseReports },
-	{ to: '/admin/files', icon: navigationIcons.drive, label: i18n.ts._adminMenu.files },
-	{ to: '/admin/announcements', icon: 'ti ti-speakerphone', label: i18n.ts._adminMenu.announcements },
-	{ to: '/admin/emojis', icon: 'ti ti-mood-smile', label: i18n.ts._adminMenu.emojis },
-	{ to: '/admin/invites', icon: 'ti ti-user-plus', label: i18n.ts.invitationCode },
-	{ to: '/admin/job-queue', icon: 'ti ti-clock-play', label: i18n.ts.jobQueue },
-	...(iAmAdmin ? [{ to: '/admin/settings', icon: 'ti ti-settings', label: i18n.ts._dashboard.siteConfiguration }] : []),
-]);
-const contentDistribution = computed(() => [
-	{ name: i18n.ts._dashboard.localNotes, value: summary.value?.notesCount ?? 0, color: chartColors.value.accent },
-	{ name: i18n.ts._dashboard.publicArticles, value: summary.value?.articlesCount ?? 0, color: chartColors.value.series(5) },
-]);
-const contentTotal = computed(() => contentDistribution.value.reduce((total, item) => total + item.value, 0));
-const distributionOption = computed(() => ({
-	tooltip: { trigger: 'item', formatter: '{b}<br/>{c} ({d}%)' },
-	series: [{
-		type: 'pie', radius: ['66%', '82%'], center: ['50%', '50%'],
-		label: { show: false }, emphasis: { scale: false },
-		data: contentDistribution.value.map(item => ({ name: item.name, value: item.value, itemStyle: { color: item.color } })),
-	}],
-}));
-
 const federation = computed(() => summary.value?.settings.federation ?? instance.federation);
 const federationEnabled = computed(() => federation.value === 'all' || federation.value === 'specified');
-const federationLabel = computed(() => federation.value === 'all' ? i18n.ts._dashboard.federationAll : federation.value === 'specified' ? i18n.ts._dashboard.federationSpecified : i18n.ts._dashboard.federationOff);
 const visibleQueues = computed(() => (queues.value ?? []).filter(queue => {
 	// 已关闭的功能通常不展示；仍有积压或失败任务时保留入口，避免隐藏待处理工作。
 	const hasWork = ['active', 'waiting', 'delayed', 'failed', 'paused'].some(key => queue.counts[key] > 0);
@@ -237,6 +248,16 @@ async function refresh() {
 		load('online', misskeyApi('get-online-users-count', {}, undefined, signal), result => { online.value = result.count; }),
 		load('queues', misskeyApi('admin/queue/queues', {}, undefined, signal), result => { queues.value = result.map(({ name, counts, isPaused }) => ({ name, counts, isPaused })); }),
 		load('server', misskeyApi('admin/server-info', {}, undefined, signal), result => { server.value = result; }),
+		misskeyApi('admin/show-users', { origin: 'local', state: 'available', sort: '-follower', pageSize: 7 }, undefined, signal).then(result => {
+			if (!current.signal.aborted) topUsers.value = result.items;
+		}).catch(() => {
+			if (!current.signal.aborted && topUsers.value == null) topUsers.value = [];
+		}),
+		misskeyApiGet('hashtags/trend', {}, signal).then(result => {
+			if (!current.signal.aborted) topTags.value = result.slice(0, 7);
+		}).catch(() => {
+			if (!current.signal.aborted && topTags.value == null) topTags.value = [];
+		}),
 	]);
 	if (current.signal.aborted) return;
 	refreshing.value = false;
@@ -245,7 +266,7 @@ async function refresh() {
 useInterval(() => { void refresh(); }, 60_000, { immediate: true, afterMounted: true });
 onBeforeUnmount(() => controller?.abort());
 
-definePage(() => ({ title: i18n.ts.dashboard, icon: 'ti ti-dashboard' }));
+definePage(() => ({ title: i18n.ts._adminMenu._groups.dashboard, icon: 'ti ti-dashboard' }));
 </script>
 
 <style lang="scss" module>
@@ -256,50 +277,149 @@ definePage(() => ({ title: i18n.ts.dashboard, icon: 'ti ti-dashboard' }));
 }
 
 .root { display: flex; flex-direction: column; gap: var(--MI-cardGap); min-width: 0; container-type: inline-size; }
-.hero { position: relative; display: flex; align-items: center; gap: 20px; min-height: 124px; padding: 12px 8px 24px; box-sizing: border-box; }
-.heroCopy { position: relative; z-index: 1; flex: 1; min-width: 0; max-width: calc(100% - 380px); }
-.heroCopy h1 { margin: 0; color: var(--MI_THEME-fgHighlighted); font-size: clamp(1.65em, 2.3cqi, 2.15em); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
-.heroCopy p { margin: 8px 0 0; color: var(--MI_THEME-fgTransparent); font-size: 1em; line-height: 1.5; }
-// 欢迎插画延伸到统计卡后方，文字和卡片仍按正常文档流排布。
-.heroVisual { position: absolute; right: 24px; bottom: -64px; width: 340px; height: 180px; pointer-events: none; }
-.heroPlatform { position: absolute; inset: 98px 0 0; border: 12px solid var(--MI_THEME-panelHighlight); border-radius: 50%; background: var(--MI_THEME-panel); transform: rotate(-8deg); }
-.heroTile { position: absolute; display: grid; place-items: center; border: var(--MI-divider); border-radius: 8px; background: var(--MI_THEME-panel); color: var(--MI_THEME-fgTransparentWeak); }
-.heroTileMain { left: 78px; top: 12px; width: 160px; height: 116px; padding-top: 12px; box-sizing: border-box; transform: perspective(480px) rotateY(-16deg) rotateX(8deg) rotate(-5deg); font-size: 4em; }
-.heroWindowBar { position: absolute; inset: 10px 12px auto; display: flex; gap: 4px; }
-.heroWindowBar > span { width: 4px; height: 4px; border-radius: 50%; background: var(--MI_THEME-divider); } // divider-exempt: decorative window control dots
-.heroTileUsers { left: 16px; bottom: 40px; width: 54px; height: 52px; transform: rotate(-10deg); font-size: 2.1em; }
-.heroTileShield { right: 14px; top: 4px; width: 54px; height: 56px; transform: rotate(8deg); font-size: 2.2em; }
-.heroTileServer { right: 14px; bottom: 26px; width: 68px; height: 48px; transform: rotate(-6deg); font-size: 2.2em; }
+.alertBanner {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 10px 14px;
+	border-radius: var(--MI-cardRadius);
+	background: var(--MI_THEME-infoWarnBg);
+	color: var(--MI_THEME-infoWarnFg);
+	font-size: .9rem;
+	line-height: 1.5;
+}
+.alertIcon {
+	flex: none;
+	margin-top: 2px;
+	font-size: 1.15em;
+}
+.alertItems {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 18px;
+	min-width: 0;
+}
+.alertItem {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.alertLink {
+	font-weight: 600;
+	color: var(--MI_THEME-accent);
+	white-space: nowrap;
+
+	&:hover { text-decoration: underline; }
+}
 .heroStats { position: relative; z-index: 1; }
-.columns { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: stretch; gap: var(--MI-cardGap); }
-.overviewColumns { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.05fr); }
-.overviewColumns > .panel { display: flex; flex-direction: column; }
-.panel { min-width: 0; overflow: clip; background: var(--MI_THEME-panel); border-radius: var(--MI-cardRadius); }
+.columns { display: grid; align-items: stretch; gap: var(--MI-cardGap); }
+.analysisColumns { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.sideStack { display: flex; flex-direction: column; gap: var(--MI-cardGap); min-width: 0; }
+.salesGrid {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr);
+	gap: 24px;
+	align-items: start;
+}
+.salesChart { min-width: 0; }
+.salesRank {
+	min-width: 0;
+	padding-inline-start: 20px;
+	border-inline-start: var(--MI-divider);
+}
+.rankTitle {
+	margin: 4px 0 14px;
+	color: var(--MI_THEME-fgHighlighted);
+	font-size: .95rem;
+	font-weight: 600;
+}
+.rankList {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.rankLink {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 36px;
+	padding: 4px 8px;
+	border-radius: var(--MI-radius);
+	color: var(--MI_THEME-fg);
+	font-size: .92rem;
+
+	&:hover {
+		background: var(--MI_THEME-buttonHoverBg);
+		color: var(--MI_THEME-accent);
+		text-decoration: none;
+	}
+}
+.rankIndex {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: var(--MI_THEME-buttonHoverBg);
+	color: var(--MI_THEME-fgTransparent);
+	font-size: .8em;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+.rankTop {
+	background: var(--MI_THEME-accent);
+	color: var(--MI-buttonPrimaryFg);
+}
+.rankName {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.rankValue {
+	flex: none;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-variant-numeric: tabular-nums;
+}
+.panel { min-width: 0; overflow: clip; border-radius: var(--MI-cardRadius); background: var(--MI_THEME-panel); }
 .panelHeader { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 48px; box-sizing: border-box; padding: 12px var(--MI-cardPadding); }
+.chartHeader { border-bottom: var(--MI-divider); padding-block: 0; }
+.chartTabs { display: flex; align-items: center; gap: 20px; }
+.chartTab {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	height: 48px;
+	padding: 0 2px;
+	color: var(--MI_THEME-fgTransparent);
+	font-size: 1rem;
+	font-weight: 500;
+
+	&:hover { color: var(--MI_THEME-fgHighlighted); }
+	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
+}
+.chartTabActive {
+	color: var(--MI_THEME-accent);
+	font-weight: 600;
+
+	&::after {
+		content: '';
+		position: absolute;
+		inset-inline: 0;
+		bottom: 0;
+		height: 2px;
+		background: var(--MI_THEME-accent);
+	}
+}
 .panelHeader h2 { margin: 0; color: var(--MI_THEME-fgHighlighted); font-size: 1.05em; font-weight: 600; }
 .panelHeader > :not(h2) { color: var(--MI_THEME-fgTransparentWeak); font-size: .875em; }
 .panelHeader > a:hover { color: var(--MI_THEME-accent); }
-.panelBody { min-width: 0; padding: 4px var(--MI-cardPadding) var(--MI-cardPadding); }
-.trend { height: 248px; box-sizing: border-box; display: flex; }
-.shortcutsPanel .panelHeader { min-height: 40px; padding-bottom: 6px; }
-.shortcuts { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; padding: 0 var(--MI-cardPadding) var(--MI-cardPadding); }
-.shortcut { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 6px 4px; border-radius: 6px; color: var(--MI_THEME-fg); text-align: center; font-size: .95em; line-height: 1.5; }
-.shortcutIcon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 8px; background: var(--MI_THEME-panelHighlight); color: var(--MI_THEME-fgTransparent); font-size: 1.85em; }
-.shortcut:hover { background: var(--MI_THEME-buttonHoverBg); text-decoration: none; }
-.shortcut:hover .shortcutIcon { color: var(--MI_THEME-accent); }
-.shortcut:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
-.distribution { display: flex; flex: 1; align-items: center; gap: 16px; padding: 8px var(--MI-cardPadding) var(--MI-cardPadding); }
-.donut { position: relative; flex: 0 1 50%; max-width: 184px; height: 184px; min-width: 0; }
-.donutValue { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; pointer-events: none; }
-.donutValue > strong { max-width: 60%; color: var(--MI_THEME-fgHighlighted); font-size: 1.9em; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: center; }
-.donutValue > span { color: var(--MI_THEME-fgTransparentWeak); font-size: .85em; }
-.legend { display: flex; flex: 1; flex-direction: column; gap: 20px; min-width: 0; margin: 0; font-size: .9em; }
-.legend > div { display: flex; flex-direction: column; gap: 6px; }
-.legend dt { display: flex; align-items: center; gap: 6px; color: var(--MI_THEME-fgTransparentWeak); }
-.legend dt > span { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 2px; }
-.legend dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 0 14px; font-variant-numeric: tabular-nums; }
-.legend dd > strong { color: var(--MI_THEME-fgHighlighted); font-size: 1.4em; font-weight: 600; }
-.legend dd > span { color: var(--MI_THEME-fgTransparentWeak); font-size: .95em; }
+.panelBody { min-width: 0; padding: 12px var(--MI-cardPadding) var(--MI-cardPadding); }
 .pending { padding: 0 var(--MI-cardPadding); }
 .pendingItem { display: flex; align-items: center; gap: 10px; min-height: 56px; color: var(--MI_THEME-fg); font-size: .95em; }
 .pendingItem + .pendingItem { border-top: var(--MI-divider); }
@@ -309,21 +429,24 @@ definePage(() => ({ title: i18n.ts.dashboard, icon: 'ti ti-dashboard' }));
 .pendingItem strong { font-size: 1.35em; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pendingItem:hover { color: var(--MI_THEME-accent); text-decoration: none; }
 .pendingItem:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
-.configuration { margin-top: 8px; padding: 12px var(--MI-cardPadding) var(--MI-cardPadding); border-top: var(--MI-divider); }
-.configuration h3 { margin: 0 0 10px; font-size: .95em; font-weight: 600; }
-.settings, .runtime { display: flex; flex-direction: column; gap: 10px; margin: 0; font-size: .9em; }
-.settings > div, .runtime > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
-.settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; }
-.settings > div { flex-wrap: wrap; gap: 4px 8px; }
-.settings > div:last-child { grid-column: 1 / -1; }
-.settings dt, .runtime dt { flex-shrink: 0; color: var(--MI_THEME-fgTransparentWeak); }
-.settings dd, .runtime dd { margin: 0; min-width: 0; text-align: end; overflow-wrap: anywhere; }
-.runtime small { display: block; margin-top: 4px; color: var(--MI_THEME-fgTransparentWeak); font-size: .9em; line-height: 1.5; }
-.runtime > div + div { padding-top: 10px; border-top: var(--MI-divider); }
-.storage { margin-top: 20px; font-size: .9em; }
-.storage > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; color: var(--MI_THEME-fgTransparentWeak); }
-.storage > p { margin: 8px 0 0; color: var(--MI_THEME-fgTransparentWeak); line-height: 1.6; }
-.storage progress { margin-top: 10px; }
+.resources { display: flex; flex-direction: column; gap: 14px; font-size: .9em; }
+.resourceItem > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; color: var(--MI_THEME-fgTransparentWeak); font-variant-numeric: tabular-nums; }
+.meterTrack {
+	height: 8px;
+	margin-top: 8px;
+	border-radius: 999px;
+	background: var(--MI_THEME-buttonHoverBg);
+	overflow: hidden;
+}
+.meterFill {
+	height: 100%;
+	border-radius: 999px;
+	transition: width 0.35s ease;
+}
+.meterNormal { background: var(--MI_THEME-accent); }
+.meterWarn { background: var(--MI_THEME-warn); }
+.meterDanger { background: var(--MI_THEME-error); }
+.retentionChart { height: 220px; }
 .tableContainer { overflow-x: auto; padding-top: 4px; }
 .table { width: 100%; font-size: .9em; font-variant-numeric: tabular-nums; }
 .table > :is(thead, tbody) > tr > :is(th, td) { padding: 12px 14px; white-space: nowrap; }
@@ -340,17 +463,19 @@ definePage(() => ({ title: i18n.ts.dashboard, icon: 'ti ti-dashboard' }));
 .loading { display: grid; place-items: center; min-height: 210px; color: var(--MI_THEME-fgTransparentWeak); }
 
 @container (max-width: 1040px) {
-	.overviewColumns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.overviewColumns > :first-child { grid-column: 1 / -1; }
-	.heroCopy { max-width: none; }
-	.heroVisual { display: none; }
+	.salesGrid, .analysisColumns { grid-template-columns: minmax(0, 1fr); }
+	.salesRank {
+		padding-inline-start: 0;
+		padding-top: 16px;
+		border-inline-start: none;
+		border-top: var(--MI-divider);
+	}
 }
 
 @container (max-width: 760px) {
 	.columns { grid-template-columns: minmax(0, 1fr); }
 	.shortcuts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 	.hero { min-height: 108px; }
-	.distribution { min-height: 210px; }
 }
 
 @container (max-width: 460px) {

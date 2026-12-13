@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModal v-if="canViewDetails" ref="modal" preferType="dialog" :returnFocusTo="returnFocusTo" @click="close" @esc="close" @closed="emit('closed')">
 	<section :class="[$style.card, { [$style.unopened]: unopened }]" role="dialog" aria-modal="true" :aria-label="canClaim && !detailsOnly ? i18n.ts._redPacket.claim : i18n.ts._redPacket.viewClaimDetails">
-		<button type="button" class="_button _redPacketCoverButton" :class="$style.close" :disabled="claiming" :aria-label="i18n.ts.close" @click="close"><i class="ti ti-x" aria-hidden="true"></i></button>
+		<button type="button" class="_button" :class="$style.close" :disabled="claiming" :aria-label="i18n.ts.close" @click="close"><i class="ti ti-x" aria-hidden="true"></i></button>
 		<header :class="[$style.hero, { [$style.customCover]: packet.coverUrl && !coverFailed }]">
 			<img v-if="packet.coverUrl && !coverFailed" :key="packet.coverUrl" :src="packet.coverUrl" :alt="i18n.ts._redPacket.cover" :class="$style.coverImage" @error="coverFailed = true">
 			<span :class="$style.heroPattern" aria-hidden="true"></span>
@@ -250,7 +250,6 @@ onUnmounted(() => { window.clearTimeout(timer); request++; });
 	--MI-redPacketClaimHeight: 52px;
 	position: relative;
 	box-sizing: border-box;
-	margin: auto;
 	// 参考微信红包：窄长的信封比例
 	width: 360px;
 	max-width: calc(100vw - 32px);
@@ -288,6 +287,14 @@ onUnmounted(() => { window.clearTimeout(timer); request++; });
 	width: 32px;
 	height: 32px;
 	border-radius: 50%;
+	color: var(--MI_THEME-fgOnAccent);
+	background: color-mix(in srgb, var(--MI-redPacketEnd) 60%, transparent);
+
+	&:hover:not(:disabled) {
+		background: var(--MI-redPacketEnd);
+	}
+
+	&:disabled { opacity: .65; }
 }
 
 .hero {

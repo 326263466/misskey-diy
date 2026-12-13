@@ -6,6 +6,7 @@
 import ms from 'ms';
 import { CONTENT_LIMITS } from 'misskey-js';
 import { contentTooLongError } from '@/misc/content-limits.js';
+import { commentPolicyParams, invalidCommentSettingsError } from '@/misc/comment-policy.js';
 import { Inject, Injectable } from '@nestjs/common';
 import type { DriveFilesRepository, MiDriveFile, PagesRepository } from '@/models/_.js';
 import { articleCategoryIdSchema, pageNameSchema } from '@/models/Page.js';
@@ -39,6 +40,7 @@ export const meta = {
 	},
 
 	errors: {
+		invalidCommentSettings: { ...invalidCommentSettingsError, id: '4e52235c-5623-4cfa-81e6-d6a2b15f5778' },
 		contentTooLong: { ...contentTooLongError, id: '2b8c3e94-43cc-48f2-bcb0-29bafac9cf14' },
 		invalidArticleTags: {
 			message: 'Article tags must contain at most three distinct configured tags of up to 10 characters.',
@@ -76,6 +78,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		...commentPolicyParams,
 		articleCategoryId: { ...articleCategoryIdSchema, nullable: true },
 		articleTags: newArticleTagsSchema,
 		title: { type: 'string', maxLength: CONTENT_LIMITS.articleTitle },
@@ -139,6 +142,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 				return await this.pageEntityService.pack(page);
 			} catch (err) {
+				if (err instanceof IdentifiableError && err.id === invalidCommentSettingsError.id) throw new ApiError(meta.errors.invalidCommentSettings);
 				if (err instanceof IdentifiableError && err.id === contentTooLongError.id) throw new ApiError(meta.errors.contentTooLong);
 				if (err instanceof IdentifiableError && err.id === invalidArticleTagsErrorId) {
 					throw new ApiError(meta.errors.invalidArticleTags);

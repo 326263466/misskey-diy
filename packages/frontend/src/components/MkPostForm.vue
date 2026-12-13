@@ -15,9 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
 	<header v-if="!fixed" :class="$style.header">
 		<div :class="$style.headerLeft">
-			<slot name="headerLeading">
-				<MkCloseButton v-if="!fixed" v-tooltip="i18n.ts.cancel" :class="$style.cancel" :aria-label="i18n.ts.cancel" @click="cancel"/>
-			</slot>
+			<slot name="headerLeading"></slot>
 			<button ref="accountMenuEl" v-click-anime v-tooltip="userName(postAccount ?? $i)" class="_button" :class="$style.accountButton" :aria-label="i18n.ts.account" :disabled="isEditing || redPacket != null" @click="openAccountMenu">
 				<img :class="$style.avatar" :src="getUserAvatar(postAccount ?? $i).avatarUrl" alt="" style="border-radius: 100%;"/>
 			</button>
@@ -53,6 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</button>
 		</div>
+		<MkCloseButton v-tooltip="i18n.ts.cancel" :class="$style.cancel" :aria-label="i18n.ts.cancel" @click="cancel"/>
 	</header>
 	<div :class="$style.body">
 		<MkNoteSimple v-if="renoteTargetNote && renoteTargetNote.id !== replyTargetNote?.id" :class="$style.targetNote" :note="renoteTargetNote" compact/>
@@ -66,6 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</I18n> <button class="_textButton" @click="cancelSchedule()">{{ i18n.ts.cancel }}</button>
 		</MkInfo>
 		<MkInfo v-if="hasNotSpecifiedMentions" warn :class="$style.hasNotSpecifiedMentions">{{ i18n.ts.notSpecifiedMentionWarning }}<template v-if="!isEditing"> <button class="_textButton" @click="addMissingMention()">{{ i18n.ts.add }}</button></template></MkInfo>
+		<MkInfo v-if="replyRestriction" warn>{{ replyRestriction }}</MkInfo>
 		<div :class="$style.textOuter">
 			<MkPostFormInput ref="bodyInput" v-model="text" :toolbar="false" :autocomplete="false" :inputClass="$style.text" :rows="bodyRows" :maxLength="maxTextLength" :textLength="textLength" :disabled="posting || posted || redPacketConfirming || pendingRedPacketPost != null" :readonly="textAreaReadOnly" :placeholder="placeholder" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd">
 				<template #footer>
@@ -206,7 +206,10 @@ import type { UploaderItem } from '@/composables/use-uploader.js';
 import MkPostFormInput from '@/components/MkPostFormInput.vue';
 import MkPostFormRecipients from '@/components/MkPostFormRecipients.vue';
 import MkCommentComposer from '@/components/MkCommentComposer.vue';
-import { COMMENT_FILE_LIMIT } from '@/types/comments.js';
+import { COMMENT_FILE_LIMIT, commentSettings } from '@/types/comments.js';
+import type { CommentSettings } from '@/types/comments.js';
+import { chooseCommentPolicy, commentPolicyLabel, commentRestriction } from '@/utility/comment-policy.js';
+import { useNoteCommentAccess } from '@/composables/use-note-comment-access.js';
 import MkButton from '@/components/MkButton.vue';
 import MkCloseButton from '@/components/MkCloseButton.vue';
 import MkPostFormTopics from '@/components/MkPostFormTopics.vue';
@@ -261,6 +264,7 @@ const props = withDefaults(defineProps<PostFormProps & {
 	timelineComposer?: boolean;
 	sessionPersisted?: boolean;
 	commentMode?: boolean;
+	replyDisabled?: boolean;
 	// 评论下方展开的回复框：不显示头像，提交按钮为“回复”。
 	inlineReply?: boolean;
 }>(), {
@@ -287,6 +291,7 @@ provide(DI.mock, props.mock);
 const emit = defineEmits<{
 	(ev: 'sessionChange', draft: PostComposerDraft): void;
 	(ev: 'posted'): void;
+	(ev: 'commentCreated', note: Misskey.entities.Note): void;
 	(ev: 'cancel'): void;
 	(ev: 'esc'): void;
 
@@ -324,6 +329,7 @@ const editSource = editingNote ? {
 	fileIds: [...(editingNote.fileIds ?? editingNote.files?.map(file => file.id) ?? [])],
 	reactionAcceptance: editingNote.reactionAcceptance ?? null,
 	channelId: editingNote.channelId ?? null,
+	...(editingNote.replyId == null ? commentSettings(editingNote) : {}),
 } : undefined;
 const text = ref(props.initialText ?? '');
 const files = ref(props.initialFiles ?? []);
@@ -346,6 +352,7 @@ if (props.initialVisibleUsers) {
 	props.initialVisibleUsers.forEach(u => pushVisibleUser(u));
 }
 const reactionAcceptance = ref(store.s.reactionAcceptance);
+const commentRules = ref(commentSettings(editingNote));
 const scheduledAt = ref<number | null>(null);
 const quoteId = ref<string | null>(null);
 const hasNotSpecifiedMentions = ref(false);
@@ -355,6 +362,13 @@ const textAreaReadOnly = ref(false);
 const justEndedComposition = ref(false);
 const renoteTargetNote: ShallowRef<PostFormProps['renote'] | null> = shallowRef(editingNote?.renote ?? props.renote ?? props.initialNote?.renote);
 const replyTargetNote: ShallowRef<PostFormProps['reply'] | null> = shallowRef(editingNote?.reply ?? props.reply ?? props.initialNote?.reply);
+const postAccount = ref<Misskey.entities.UserDetailed | null>(null);
+const deniedAlternateReply = ref<string | null>(null);
+watch([replyTargetNote, postAccount], () => { deniedAlternateReply.value = null; });
+const replyAccess = !props.commentMode && !isEditing
+	? useNoteCommentAccess(() => postAccount.value ? null : replyTargetNote.value, () => !props.mock && pageActive.value && activated.value && replyTargetNote.value != null, false)
+	: null;
+const replyRestriction = computed(() => deniedAlternateReply.value ?? replyAccess?.restriction.value);
 const targetChannel = shallowRef(editingNote?.channel ?? props.channel ?? replyTargetNote.value?.channel ?? props.initialNote?.channel);
 const visibilityLocked = computed(() => isEditing || targetChannel.value != null || posting.value || posted.value || redPacketConfirming.value || pendingRedPacketPost.value != null || menuCloseRequested.value);
 const draftHasReply = ref(false);
@@ -500,7 +514,7 @@ function canSubmit(useServerDraft = false): boolean {
 		(!redPacket.value || redPacket.value.status === 'active' || pendingRedPacketPost.value != null);
 }
 
-const canPost = computed((): boolean => canSubmit());
+const canPost = computed((): boolean => !props.replyDisabled && !replyRestriction.value && canSubmit());
 
 // cannot save pure renote as draft
 const canSaveAsServerDraft = computed((): boolean => {
@@ -580,6 +594,7 @@ const hasUnsavedEdit = computed(() => editSource != null && !matchesEditSource({
 	fileIds: files.value.map(file => file.id),
 	reactionAcceptance: reactionAcceptance.value,
 	channelId: targetChannel.value?.id ?? null,
+	...(!commentAttachments.value ? commentRules.value : {}),
 }));
 
 function matchesEditSource(source: typeof editSource): boolean {
@@ -587,6 +602,8 @@ function matchesEditSource(source: typeof editSource): boolean {
 		source.text === editSource.text &&
 		source.reactionAcceptance === editSource.reactionAcceptance &&
 		(source.channelId ?? null) === editSource.channelId &&
+		(source.commentPolicy ?? 'everyone') === (editSource.commentPolicy ?? 'everyone') &&
+		(source.commentMinFollowDays ?? 0) === (editSource.commentMinFollowDays ?? 0) &&
 		source.fileIds.length === editSource.fileIds.length &&
 		source.fileIds.every((id, index) => id === editSource.fileIds[index]);
 }
@@ -670,6 +687,7 @@ function watchForDraft() {
 	watch(text, () => saveDraft());
 	watch(files, () => saveDraft(), { deep: true });
 	watch(reactionAcceptance, () => saveDraft());
+	watch(commentRules, () => saveDraft());
 	watch(targetChannel, () => saveDraft());
 	watch(withHashtags, () => saveDraft());
 	watch(hashtags, () => saveDraft());
@@ -882,31 +900,16 @@ async function toggleLocalOnly() {
 	const neverShowInfo = miLocalStorage.getItem('neverShowLocalOnlyInfo');
 
 	if (!localOnly.value && neverShowInfo !== 'true') {
-		const confirm = await os.actions({
+		const { canceled, checked: neverShowAgain } = await os.confirm({
 			type: 'question',
 			title: i18n.ts.disableFederationConfirm,
 			text: i18n.ts.disableFederationConfirmWarn,
-			actions: [
-				{
-					value: 'yes' as const,
-					text: i18n.ts.disableFederationOk,
-					primary: true,
-				},
-				{
-					value: 'neverShow' as const,
-					text: `${i18n.ts.disableFederationOk} (${i18n.ts.neverShow})`,
-					danger: true,
-				},
-				{
-					value: 'no' as const,
-					text: i18n.ts.cancel,
-				},
-			],
+			okText: i18n.ts.disableFederationOk,
+			checkboxLabel: i18n.ts.neverShow,
 		});
-		if (confirm.canceled) return;
-		if (confirm.result === 'no') return;
+		if (canceled) return;
 
-		if (confirm.result === 'neverShow') {
+		if (neverShowAgain) {
 			miLocalStorage.setItem('neverShowLocalOnlyInfo', 'true');
 		}
 	}
@@ -965,6 +968,19 @@ function showOtherSettings() {
 	}
 
 	const menuItems: MenuItem[] = [];
+
+	if (!commentAttachments.value) {
+		menuItems.push({
+			icon: 'ti ti-message-circle',
+			text: i18n.ts._commentPolicy.title,
+			caption: commentPolicyLabel(commentRules.value),
+			disabled: computed(() => posting.value || posted.value || redPacketConfirming.value || pendingRedPacketPost.value != null),
+			action: async () => {
+				const choice = await chooseCommentPolicy(commentRules.value);
+				if (choice && !disposed && !menuCloseRequested.value && !posting.value && !posted.value) commentRules.value = choice;
+			},
+		});
+	}
 
 	if (props.fixed || mobileLayout.value) {
 		if (props.fixed && targetChannel.value == null) {
@@ -1091,6 +1107,7 @@ function clear() {
 	// 常驻回复仍指向同一帖子，保留收件人，避免下一条私密评论遗漏参与者。
 	if (replyTargetNote.value == null) visibleUsers.value = [];
 	reactionAcceptance.value = store.s.reactionAcceptance;
+	commentRules.value = commentSettings();
 	publishReply.value = false;
 	postAccount.value = null;
 	if (!isEditing && props.channel == null && replyTargetNote.value == null && renoteTargetNote.value == null) {
@@ -1251,6 +1268,7 @@ type StoredEditDraft = {
 		text: string;
 		files: Misskey.entities.DriveFile[];
 		reactionAcceptance: typeof reactionAcceptance.value;
+		commentRules?: CommentSettings;
 		channel: typeof targetChannel.value;
 		withHashtags: boolean;
 		hashtags: string;
@@ -1276,6 +1294,7 @@ function saveDraft() {
 				text: text.value,
 				files: files.value,
 				reactionAcceptance: reactionAcceptance.value,
+				commentRules: commentRules.value,
 				channel: targetChannel.value ?? null,
 				withHashtags: withHashtags.value,
 				hashtags: hashtags.value,
@@ -1322,6 +1341,7 @@ async function saveServerDraft(options: {
 		publishReply: publishReply.value,
 		channelId: targetChannel.value ? targetChannel.value.id : null,
 		reactionAcceptance: reactionAcceptance.value,
+		...(!commentAttachments.value ? commentRules.value : {}),
 		scheduledAt: scheduledAt.value,
 		isActuallyScheduled: options.isActuallyScheduled ?? false,
 	});
@@ -1361,6 +1381,7 @@ async function saveEdit() {
 			text: getPostText(),
 			fileIds: files.value.map(file => file.id),
 			reactionAcceptance: reactionAcceptance.value,
+			...(!commentAttachments.value ? commentRules.value : {}),
 			...((targetChannel.value?.id ?? null) !== (editingNote.channelId ?? null) ? { channelId: targetChannel.value?.id ?? null } : {}),
 			expected: editSource,
 		});
@@ -1371,6 +1392,7 @@ async function saveEdit() {
 			files: updated.files ?? [],
 			fileIds: updated.fileIds ?? [],
 			reactionAcceptance: updated.reactionAcceptance,
+			...(updated.replyId == null ? commentSettings(updated) : {}),
 			channelId: updated.channelId ?? null,
 			channel: updated.channel ?? null,
 			visibility: updated.visibility,
@@ -1477,6 +1499,7 @@ async function submitPost(ev?: PointerEvent) {
 		visibility: visibility.value,
 		visibleUserIds: visibility.value === 'specified' ? visibleUsers.value.map(u => u.id) : undefined,
 		reactionAcceptance: reactionAcceptance.value,
+		...(!commentAttachments.value ? commentRules.value : {}),
 	};
 
 	// plugin
@@ -1528,6 +1551,7 @@ async function submitPost(ev?: PointerEvent) {
 
 		nextTick(() => {
 			deleteDraft();
+			if (props.commentMode) emit('commentCreated', res.createdNote);
 			emit('posted');
 			if (postData.text && postData.text !== '') {
 				const hashtags_ = mfm.parse(postData.text).map(x => x.type === 'hashtag' && x.props.hashtag).filter(x => x) as string[];
@@ -1583,11 +1607,19 @@ async function submitPost(ev?: PointerEvent) {
 				misskeyApi('notes/drafts/delete', { draftId: serverDraftId.value });
 			}
 		});
-	}).catch(err => {
+	}).catch(async err => {
 		posting.value = false;
 		if (redPacket.value && redPacketRequestRejected(err)) pendingRedPacketPost.value = null;
 		saveDraft();
 		if (!isAccountSessionErrorHandled(err)) {
+			if (err?.code === 'COMMENT_NOT_ALLOWED' && postData.replyId) {
+				const latest = await misskeyApi('notes/show', { noteId: postData.replyId }, token).catch(() => null);
+				const reason = (latest && commentRestriction(latest, true)) || i18n.ts._commentPolicy.unavailable;
+				if (token == null) globalEvents.emit('noteCommentRejected', postData.replyId, latest?.commentRootId);
+				else deniedAlternateReply.value = reason;
+				os.toast(reason, 'error');
+				return;
+			}
 			const message = err?.code === 'CHANNEL_MEMBERSHIP_REQUIRED' ? i18n.ts._homeCircles.membershipRequired : isBlockedRelationError(err) ? i18n.ts.blockedRelation : [err?.message, err?.id].filter(value => typeof value === 'string' && value).join('\n') || i18n.ts.somethingHappened;
 			os.toast(redPacket.value ? redPacketError(err) : message, 'error');
 		}
@@ -1677,8 +1709,6 @@ function showActions(ev: PointerEvent) {
 	})), ev.currentTarget ?? ev.target, { closeRequested: menuCloseRequested });
 }
 
-const postAccount = ref<Misskey.entities.UserDetailed | null>(null);
-
 async function openAccountMenu(ev: PointerEvent) {
 	if (props.mock || isEditing || redPacket.value) return;
 	const anchor = ev.currentTarget instanceof HTMLElement ? ev.currentTarget : undefined;
@@ -1718,6 +1748,7 @@ async function openAccountMenu(ev: PointerEvent) {
 				draftHasReply.value = draft.replyId != null;
 				publishReply.value = draft.publishReply ?? false;
 				reactionAcceptance.value = draft.reactionAcceptance;
+				commentRules.value = commentSettings(draft);
 				scheduledAt.value = draft.scheduledAt ?? null;
 				targetChannel.value = props.channel ?? draft.channel ?? draft.reply?.channel ?? null;
 				audienceBeforeChannel = targetChannel.value ? { ...initialAudience, visibleUsers: [...initialAudience.visibleUsers] } : undefined;
@@ -1830,6 +1861,7 @@ function restoreEditingNote() {
 	} : null;
 	quoteId.value = editingNote.renoteId ?? null;
 	reactionAcceptance.value = editingNote.reactionAcceptance ?? null;
+	commentRules.value = commentSettings(editingNote);
 }
 
 let stopSessionWatch: (() => void) | undefined;
@@ -1839,6 +1871,7 @@ function composerDraft(): PostComposerDraft {
 		text: text.value, hashtags: hashtags.value, withHashtags: withHashtags.value,
 		files: files.value, poll: poll.value, visibility: visibility.value, localOnly: localOnly.value, visibleUsers: visibleUsers.value,
 		reactionAcceptance: reactionAcceptance.value, channel: targetChannel.value, reply: replyTargetNote.value, renote: renoteTargetNote.value,
+		...commentRules.value,
 		audienceBeforeChannel, draftHasReply: draftHasReply.value,
 		quoteId: quoteId.value, publishReply: publishReply.value, scheduledAt: scheduledAt.value, redPacket: redPacket.value,
 		pendingRedPacketPost: pendingRedPacketPost.value, postAccount: postAccount.value, serverDraftId: serverDraftId.value, serverDraftContent: serverDraftContent.value,
@@ -1855,6 +1888,7 @@ function restoreComposerDraft(draft: PostComposerDraft) {
 	localOnly.value = draft.localOnly;
 	visibleUsers.value = draft.visibleUsers;
 	reactionAcceptance.value = draft.reactionAcceptance;
+	commentRules.value = commentSettings(draft);
 	targetChannel.value = draft.channel;
 	audienceBeforeChannel = draft.audienceBeforeChannel;
 	draftHasReply.value = draft.draftHasReply;
@@ -1915,6 +1949,7 @@ onMounted(() => {
 				text.value = draft.data.text;
 				files.value = deepClone(draft.data.files);
 				reactionAcceptance.value = draft.data.reactionAcceptance;
+				if (draft.data.commentRules) commentRules.value = commentSettings(draft.data.commentRules);
 				if (canChooseChannel.value) targetChannel.value = draft.data.channel;
 				withHashtags.value = draft.data.withHashtags;
 				hashtags.value = draft.data.hashtags;
@@ -1952,6 +1987,7 @@ onMounted(() => {
 			}
 			quoteId.value = renoteTargetNote.value?.id ?? init.renoteId ?? null;
 			reactionAcceptance.value = init.reactionAcceptance;
+			commentRules.value = commentSettings(init);
 		}
 	}).then(() => {
 		if (disposed || !props.timelineComposer || props.mock) return;

@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed } from 'vue';
 import * as os from '@/os.js';
 import MkEChart from '@/components/MkEChart.vue';
-import { chartColors, chartGrid } from '@/utility/echarts.js';
+import { chartGrid, useChartColors } from '@/utility/echarts.js';
 import type { ECElementEvent } from '@/utility/echarts.js';
 import number from '@/filters/number.js';
 import { i18n } from '@/i18n.js';
@@ -32,6 +32,7 @@ const props = defineProps<{
 	plainCanvas?: boolean;
 }>();
 
+const chartColors = useChartColors();
 const summary = computed(() => props.items.map(item => `${item.host} ${number(item.value)}`).join('，'));
 
 const option = computed(() => {

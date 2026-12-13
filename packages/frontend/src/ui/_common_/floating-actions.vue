@@ -48,8 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div v-else-if="preview.key === 'qr'" :class="$style.codes" role="region" :aria-label="i18n.ts.qr">
 			<figure v-for="code in qrCodes" :key="code.label"><img :src="code.src" :alt="code.label"/><figcaption>{{ code.label }}</figcaption></figure>
-			<MkLoading v-if="qrLoading" mini/>
-			<span v-else-if="qrCodes.length === 0">{{ i18n.ts._share.qrCodeFailed }}</span>
+			<span v-if="!qrLoading && qrCodes.length === 0">{{ i18n.ts._share.qrCodeFailed }}</span>
 		</div>
 	</div>
 	</Transition>
@@ -204,13 +203,10 @@ watch(() => preview.value?.key === 'qr', async (show, _, onCleanup) => {
 		const { qrcode } = await import('etiket/qr');
 		if (!current) return;
 		const currentUrl = new URL(mainRouter.getCurrentFullPath(), siteUrl).href;
-		const home = new URL('/', siteUrl).href;
-		const targets = [{ value: currentUrl, label: t.currentPage }];
-		if (currentUrl !== home) targets.push({ value: home, label: t.siteHome });
-		qrCodes.value = targets.map(({ value, label }) => ({
-			src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qrcode(value, { size: 144, margin: 4 })),
-			label,
-		}));
+		qrCodes.value = [{
+			src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qrcode(currentUrl, { size: 144, margin: 4 })),
+			label: t.currentPage,
+		}];
 	} catch {
 		// 二维码生成失败时由面板显示错误。
 	} finally {
@@ -646,7 +642,6 @@ button.action::after {
 	max-width: calc(100vw - var(--rail-width) - 8px);
 	min-height: 137px;
 
-	&:has(figure + figure) { width: 400px; }
 	> * { box-shadow: 0 2px 6px rgb(from var(--MI_THEME-shadow) r g b / min(calc(alpha * .5), .08)); }
 	figure { display: grid; gap: 6px; margin: 0; padding: 8px; border: var(--MI-divider); border-radius: 4px; background: var(--MI_THEME-panel); color: var(--MI_THEME-fg); text-align: center; }
 	img { display: block; width: 98px; height: 98px; background: #fff; }

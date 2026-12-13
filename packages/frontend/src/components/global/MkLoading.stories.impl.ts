@@ -42,9 +42,9 @@ export const Inline = {
 		inline: true,
 	},
 } satisfies StoryObj<typeof MkLoading>;
-export const Spinner = {
+export const Static = {
 	...Default,
-	args: { ...Default.args, variant: 'spinner' },
+	args: { ...Default.args, static: true },
 } satisfies StoryObj<typeof MkLoading>;
 export const Colored = {
 	...Default,

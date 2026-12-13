@@ -7,6 +7,7 @@ import brandAssets from '../../../assets/brand-assets.json' with { type: 'json' 
 
 export const DEFAULT_LOGO_URL = brandAssets.logo;
 export const DEFAULT_FAVICON_URL = brandAssets.faviconIco;
+export const DEFAULT_FAVICON_PNG_URL = brandAssets.faviconPng;
 
 export function resolveBrandIcon(iconUrl?: string | null): string {
 	return iconUrl?.trim() || DEFAULT_LOGO_URL;

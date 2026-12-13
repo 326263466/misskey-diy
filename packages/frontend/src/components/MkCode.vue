@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span :class="$style.codeBlockDots" aria-hidden="true"><span></span><span></span><span></span></span>
 		<div :class="$style.codeBlockActions">
 			<span v-if="lang" :class="$style.codeBlockLanguage">{{ lang }}</span>
-			<MkCopyButton v-if="copyButton" :class="$style.codeBlockAction" :text="code"/>
+			<MkCopyButton v-if="copyButton" :class="$style.codeBlockAction" :text="code" textOnly transparent/>
 		</div>
 	</div>
 	<div :class="$style.codeBlockBody">
@@ -119,6 +119,8 @@ const XCode = defineAsyncComponent(() => import('@/components/MkCode.core.vue'))
 }
 
 .codeBlockActions > .codeBlockAction {
+	--MI-dialogInk: currentColor;
+	--MI_THEME-fgHighlighted: currentColor;
 	position: relative;
 	display: flex;
 	align-items: center;
@@ -130,11 +132,6 @@ const XCode = defineAsyncComponent(() => import('@/components/MkCode.core.vue'))
 	font-size: inherit;
 	font-weight: normal;
 	border-radius: 4px;
-	background: color-mix(in srgb, currentColor 12%, transparent);
-
-	&:not(:disabled, [aria-disabled='true']):hover {
-		background: color-mix(in srgb, currentColor 20%, transparent);
-	}
 }
 
 .codeBlockBody {

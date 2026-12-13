@@ -28,6 +28,8 @@ import { MiMeta } from '@/models/Meta.js';
 import { assertArticleTagsAvailable, getArticleTags, withArticleTags } from '@/misc/article-tags.js';
 import { assertContentLength, assertPageTextLength, iteratePageBlocks } from '@/misc/content-limits.js';
 import { isArticle } from '@/misc/article-access.js';
+import { invalidCommentSettingsError, resolveCommentSettings } from '@/misc/comment-policy.js';
+import type { CommentSettings } from '@/misc/comment-policy.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 
 export type PageContentCheckResult = 'ok' | 'invalid' | 'tooManyBlocks';
@@ -58,7 +60,7 @@ function assertValidPageContent(content: unknown[]): void {
 	if (result === 'tooManyBlocks') throw new IdentifiableError('95fdfd37-1495-4d58-818b-eccec274f999');
 }
 
-export interface PageBody {
+export interface PageBody extends Partial<CommentSettings> {
 	title: string;
 	name: string;
 	summary: string | null;
@@ -100,6 +102,8 @@ export class PageService {
 		me: MiUser,
 		body: PageBody,
 	): Promise<MiPage> {
+		const commentSettings = resolveCommentSettings(body);
+		if (!commentSettings) throw new IdentifiableError(invalidCommentSettingsError.id);
 		assertValidPageContent(body.content);
 		assertContentLength(body.title, CONTENT_LIMITS.articleTitle);
 		assertContentLength(body.summary, CONTENT_LIMITS.articleSummary);
@@ -124,6 +128,7 @@ export class PageService {
 				name: body.name,
 				summary: body.summary,
 				articleCategoryId: body.articleCategoryId ?? null,
+				...commentSettings,
 				content,
 				variables: body.variables,
 				script: body.script,
@@ -167,6 +172,8 @@ export class PageService {
 			if (page.userId !== me.id) {
 				throw new IdentifiableError('d0017699-8256-46f1-aed4-bc03bed73616');
 			}
+			const commentSettings = resolveCommentSettings(body, page);
+			if (!commentSettings) throw new IdentifiableError(invalidCommentSettingsError.id);
 			assertContentLength(body.title, CONTENT_LIMITS.articleTitle, page.title);
 			assertContentLength(body.summary, CONTENT_LIMITS.articleSummary, page.summary);
 
@@ -196,6 +203,7 @@ export class PageService {
 				name: body.name,
 				summary: body.summary === undefined ? page.summary : body.summary,
 				articleCategoryId: body.articleCategoryId,
+				...commentSettings,
 				content,
 				variables: body.variables,
 				script: body.script,

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/admin/relays" :label="i18n.ts.relays" :keywords="['relays']" icon="ti ti-planet" style="height: 100%;">
+<SearchMarker path="/admin/relays" :label="i18n.ts._adminMenu.relays" :keywords="['relays']" icon="ti ti-planet" style="height: 100%;">
 	<PageWithHeader contentCard paginationFooter>
 		<template #header-actions>
 			<div class="_adminToolbar _adminHeaderToolbar">
@@ -101,7 +101,7 @@ function refresh() {
 refresh();
 
 definePage(() => ({
-	title: i18n.ts.relays,
+	title: i18n.ts._adminMenu.relays,
 	icon: 'ti ti-planet',
 }));
 </script>

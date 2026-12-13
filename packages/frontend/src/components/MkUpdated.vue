@@ -59,7 +59,6 @@ onMounted(() => {
 
 .root {
 	@include dialog.surface;
-	margin: auto;
 	position: relative;
 	padding: 32px;
 	min-width: 320px;

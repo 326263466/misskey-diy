@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader contentCard>
 	<div v-if="error != null" class="_pageBody">
-		<MkError page @retry="fetchList"/>
+		<MkError @retry="fetchList"/>
 	</div>
 	<div v-else-if="list" class="_pageBody">
 		<div v-if="list" :class="$style.members">
@@ -24,9 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkButton v-if="!list.isLiked" v-tooltip="i18n.ts.like" inline :class="$style.button" asLike @click="like($event)"><i class="ti ti-heart"></i><span v-if="1 > 0" class="count">{{ list.likedCount }}</span></MkButton>
 		<MkButton inline @click="create()"><i class="ti ti-download" :class="$style.import"></i>{{ i18n.ts.import }}</MkButton>
 	</div>
-	<div v-else class="_pageBody">
-		<MkLoading page data-content-loading/>
-	</div>
+	<div v-else class="_pageBody" data-content-loading aria-busy="true"></div>
 </PageWithHeader>
 </template>
 
@@ -39,7 +37,7 @@ import { userPage } from '@@/js/user.js';
 import { i18n } from '@/i18n.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import MkButton from '@/components/MkButton.vue';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 import { likeBurst } from '@/utility/confetti.js';
 
 const props = defineProps<{
@@ -48,7 +46,6 @@ const props = defineProps<{
 
 const list = ref<Misskey.entities.UsersListsShowResponse | null>(null);
 const error = ref<unknown | null>(null);
-usePageResourceError(error, 'NO_SUCH_LIST');
 const membersFailed = ref(false);
 const users = ref<Misskey.entities.UserDetailed[]>([]);
 let requestId = 0;

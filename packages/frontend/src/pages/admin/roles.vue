@@ -20,7 +20,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkAdminTable :columns="tableColumns" :empty="tabRoles.length === 0">
 							<tr v-for="role in items" :key="role.id">
 								<td class="_adminTableMain">
-									<button type="button" class="_button _adminTableIdentity" :class="$style.roleName" :style="{ '--role-color': role.color ?? 'var(--MI_THEME-fgTransparentWeak)' }" @click="os.pageWindow(`/admin/roles/${role.id}`)">
+									<button
+										type="button"
+										class="_button _adminTableIdentity"
+										:class="$style.roleName"
+										:style="{ '--role-color': role.color ?? 'var(--MI_THEME-fgTransparentWeak)' }"
+										@click="iAmAdmin ? openDialog('edit', role, $event) : canEditRoleMembers(role) ? openDialog('members', role, $event) : undefined"
+									>
 										<img v-if="role.iconUrl" :class="$style.roleBadge" :src="role.iconUrl" alt="" loading="lazy" decoding="async"/>
 										<i v-else-if="role.isAdministrator" class="ti ti-crown" aria-hidden="true"></i>
 										<i v-else-if="role.isModerator" class="ti ti-shield" aria-hidden="true"></i>
@@ -55,11 +61,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkModalWindow
 		v-if="baseRoleDialogOpen"
 		ref="baseDialog"
-		closeButtonRight
 		:withCloseButton="!savingBase"
-		:width="640"
-		:height="720"
-		autoHeight
+		:width="720"
 		:closeOnBackdrop="false"
 		headerIcon="ti ti-adjustments"
 		role="dialog"
@@ -70,7 +73,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@closed="onBaseRoleDialogClosed"
 	>
 		<template #header>{{ i18n.ts._role.baseRole }}</template>
-		<div class="_gaps_s" :class="$style.baseRoleDialog" :inert="savingBase">
+		<div class="_gaps_s" :inert="savingBase">
 			<MkInput v-model="baseRoleQ" type="search" :placeholder="i18n.ts.search">
 				<template #prefix><i class="ti ti-search"></i></template>
 			</MkInput>
@@ -213,7 +216,7 @@ const headerTabs = computed(() => [{
 }]);
 
 definePage(() => ({
-	title: i18n.ts.roles,
+	title: i18n.ts._adminMenu.roles,
 	icon: 'ti ti-badges',
 }));
 </script>
@@ -234,7 +237,4 @@ definePage(() => ({
 	flex-shrink: 0;
 }
 
-.baseRoleDialog {
-	padding: var(--MI-cardPadding);
-}
 </style>

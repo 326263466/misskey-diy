@@ -19,8 +19,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			@keydown.shift.f10="showConversationMenu($event, item)"
 		>
 			<img v-if="item.room?.avatarUrl" :class="$style.messageAvatar" :src="item.room.avatarUrl" alt=""/>
-			<MkAvatar v-else-if="item.room" :class="$style.messageAvatar" :user="item.room.owner" :preview="false" :link="false"/>
-			<MkAvatar v-else-if="item.other" :class="$style.messageAvatar" :user="item.other" indicator :preview="false"/>
+			<MkAvatar v-else-if="item.room" :class="$style.messageAvatar" :user="item.room.owner" :preview="false" :link="false" showDecorations/>
+			<MkAvatar v-else-if="item.other" :class="$style.messageAvatar" :user="item.other" indicator :preview="false" showDecorations/>
 			<div :class="$style.messageBody">
 				<header :class="$style.messageHeader">
 					<span v-if="item.room" :class="$style.messageHeaderName"><Mfm :text="item.room.name" :plain="true" :nowrap="true"/></span>

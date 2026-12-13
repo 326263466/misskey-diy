@@ -6,40 +6,35 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModalWindow
 	ref="dialogEl"
-	:width="720"
-	:height="640"
-	autoHeight
-	headerIcon="ti ti-apps"
-	closeButtonRight
+	:width="400"
 	:returnFocusTo="returnFocusTo"
 	:useHistory="useHistory"
-	role="dialog"
-	aria-modal="true"
-	:aria-label="title"
 	@close="close"
 	@esc="close"
 	@closed="emit('closed')"
 >
 	<template #header>{{ title }}</template>
 	<template v-if="flash" #headerActions>
-		<MkButton v-if="isOwner" small transparent :aria-expanded="sourceOpen" aria-haspopup="dialog" @click="openSource"><i class="ti ti-code" aria-hidden="true"></i>{{ i18n.ts.sourceCode }}</MkButton>
-		<MkButton small transparent iconOnly :aria-label="i18n.ts.more" :title="i18n.ts.more" aria-haspopup="menu" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></MkButton>
+		<button type="button" class="_button" :class="$style.headerIconBtn" :disabled="restarting" :aria-label="i18n.ts._play.restart" :title="i18n.ts._play.restart" @click="restart"><i class="ti ti-refresh" :class="{ [$style.spinning]: restarting }" aria-hidden="true"></i></button>
+		<button type="button" class="_button" :class="$style.headerIconBtn" :aria-label="i18n.ts.more" :title="i18n.ts.more" aria-haspopup="menu" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 	</template>
-	<div :class="$style.body">
-		<MkError v-if="error" @retry="fetchFlash"/>
-		<MkLoading v-else-if="loading"/>
-		<MkFlashRunner v-else-if="flash && !closing" ref="runnerEl" :flash="flash"/>
-	</div>
-	<template v-if="flash" #footer>
-		<div class="_buttons" :class="$style.footer">
-			<MkA :to="userPage(flash.user)" :class="$style.author" @click="close"><MkAvatar :user="flash.user" :class="$style.avatar" :link="false"/><MkUserName :user="flash.user" :nowrap="true"/></MkA>
-			<div class="_buttons" :class="$style.actions">
-				<MkButton small transparent @click="runnerEl?.run()"><i class="ti ti-refresh" aria-hidden="true"></i>{{ i18n.ts._play.restart }}</MkButton>
-				<MkButton small transparent :asLike="flash.isLiked" :aria-label="flash.isLiked ? i18n.ts.unlike : i18n.ts.like" :aria-pressed="flash.isLiked ?? false" :disabled="liking" @click="toggleLike"><i :class="flash.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'" aria-hidden="true"></i>{{ flash.likedCount }}</MkButton>
-				<MkButton small transparent iconOnly :aria-label="i18n.ts.share" :title="i18n.ts.share" @click="shareFlash(flash)"><i :class="navigationIcons.share" aria-hidden="true"></i></MkButton>
-			</div>
+	<div :class="$style.content">
+		<div :class="[$style.stage, { [$style.centered]: error || loading }]">
+			<MkError v-if="error" @retry="fetchFlash"/>
+			<MkLoading v-else-if="loading"/>
+			<MkFlashRunner v-else-if="flash" ref="runnerEl" :flash="flash" inlineDialogs/>
 		</div>
-	</template>
+		<div v-if="flash" :class="$style.metaBar">
+			<MkA :to="userPage(flash.user)" :class="$style.author" @click="close">
+				<MkAvatar :user="flash.user" :class="$style.avatar" :link="false"/>
+				<MkUserName :user="flash.user" :class="$style.authorName" :nowrap="true"/>
+			</MkA>
+			<button type="button" class="_button" :class="[$style.likeBtn, { [$style.liked]: flash.isLiked }]" :aria-label="flash.isLiked ? i18n.ts.unlike : i18n.ts.like" :aria-pressed="flash.isLiked ?? false" :disabled="liking" @click="toggleLike">
+				<i :class="flash.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'" aria-hidden="true"></i>
+				<span :class="$style.count">{{ flash.likedCount }}</span>
+			</button>
+		</div>
+	</div>
 </MkModalWindow>
 </template>
 
@@ -47,7 +42,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import type * as Misskey from 'misskey-js';
 import { userPage } from '@@/js/user.js';
-import MkButton from '@/components/MkButton.vue';
 import MkFlashRunner from '@/components/MkFlashRunner.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import { $i } from '@/i.js';
@@ -56,6 +50,7 @@ import { navigationIcons } from '@/navigation-icons.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { getFlashMenu, shareFlash, toggleFlashLike } from '@/utility/flash-actions.js';
+import type { MenuItem } from '@/types/menu.js';
 import { useRouter } from '@/router.js';
 import { useGlobalEvent } from '@/events.js';
 
@@ -70,7 +65,6 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
 	(event: 'closed'): void;
-	(event: 'loadError', error: unknown): void;
 	(event: 'loaded', flash: Misskey.entities.Flash): void;
 }>();
 
@@ -84,11 +78,13 @@ const loading = ref(true);
 const error = ref<unknown>(null);
 const closing = ref(false);
 const liking = ref(false);
+const restarting = ref(false);
 const sourceOpen = ref(false);
 const isOwner = computed(() => $i != null && $i.id === flash.value?.userId);
 let request = 0;
 let controller: AbortController | null = null;
 let sourcePopup: { dispose: () => void } | null = null;
+let restartTimer: number | undefined;
 
 function disposeSource() {
 	sourcePopup?.dispose();
@@ -115,10 +111,25 @@ async function fetchFlash() {
 	} catch (err) {
 		if (!closing.value && sequence === request) {
 			error.value = err;
-			emit('loadError', err);
 		}
 	} finally {
 		if (sequence === request) loading.value = false;
+	}
+}
+
+async function restart() {
+	if (!flash.value || closing.value || restarting.value) return;
+	restarting.value = true;
+	window.clearTimeout(restartTimer);
+	const startedAt = Date.now();
+	try {
+		await runnerEl.value?.run();
+	} finally {
+		const remain = Math.max(0, 320 - (Date.now() - startedAt));
+		restartTimer = window.setTimeout(() => {
+			restarting.value = false;
+			restartTimer = undefined;
+		}, remain);
 	}
 }
 
@@ -127,16 +138,19 @@ function close() {
 	closing.value = true;
 	request++;
 	controller?.abort();
+	window.clearTimeout(restartTimer);
+	restarting.value = false;
+	runnerEl.value?.stop();
 	disposeSource();
 	dialogEl.value?.close();
 }
 
-function openSource(event: MouseEvent) {
+function openSource(returnFocusTo: HTMLElement | null) {
 	if (!flash.value || !isOwner.value || sourceOpen.value || closing.value) return;
 	sourceOpen.value = true;
 	const popup = os.popup(defineAsyncComponent(() => import('@/components/MkFlashSourceDialog.vue')), {
 		flash: flash.value,
-		returnFocusTo: event.currentTarget instanceof HTMLElement ? event.currentTarget : null,
+		returnFocusTo,
 	}, {
 		closed: () => {
 			popup.dispose();
@@ -167,7 +181,22 @@ async function toggleLike(event: MouseEvent) {
 
 function showMenu(event: MouseEvent) {
 	if (!flash.value || closing.value) return;
-	os.popupMenu(getFlashMenu(flash.value, router, { beforeLeave: close, onDeleted: close }), event.currentTarget);
+	const anchor = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+	const currentFlash = flash.value;
+	const items: MenuItem[] = [
+		{
+			icon: navigationIcons.share,
+			text: i18n.ts.share,
+			action: () => shareFlash(currentFlash),
+		},
+		...(isOwner.value ? [{
+			icon: 'ti ti-code',
+			text: i18n.ts.sourceCode,
+			action: () => openSource(anchor),
+		}] : []),
+		...getFlashMenu(currentFlash, router, { beforeLeave: close, onDeleted: close }),
+	];
+	os.popupMenu(items, event.currentTarget, { anchorAlign: 'end' });
 }
 
 watch(() => props.flashId, fetchFlash, { immediate: true });
@@ -177,17 +206,57 @@ onBeforeUnmount(() => {
 	closing.value = true;
 	request++;
 	controller?.abort();
+	window.clearTimeout(restartTimer);
 	disposeSource();
 });
 </script>
 
 <style lang="scss" module>
-.body {
-	padding: var(--MI-cardPadding);
+.headerIconBtn {
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--MI-radius);
+	color: var(--MI_THEME-fgTransparent);
+	font-size: 1rem;
+	transition: background-color .15s ease, color .15s ease;
+
+	&:hover {
+		background: var(--MI_THEME-panelHighlight);
+		color: var(--MI_THEME-fg);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 2px;
+	}
 }
 
-.footer {
+.content {
+	display: flex;
+	flex-direction: column;
+}
+
+.stage {
+	padding: 20px;
+	box-sizing: border-box;
+}
+
+.centered {
+	min-height: 120px;
+	display: grid;
+	place-items: center;
+}
+
+.metaBar {
+	display: flex;
+	align-items: center;
 	justify-content: space-between;
+	gap: 12px;
+	min-width: 0;
+	padding: 10px 20px 14px;
+	border-top: var(--MI-divider);
 }
 
 .author {
@@ -195,18 +264,97 @@ onBeforeUnmount(() => {
 	align-items: center;
 	gap: 6px;
 	min-width: 0;
-	max-width: 100%;
+	flex: 1 1 auto;
 	overflow: hidden;
 	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: .88rem;
+	text-decoration: none;
+	transition: color .15s ease;
+
+	&:hover {
+		color: var(--MI_THEME-fg);
+		text-decoration: none;
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 2px;
+		border-radius: var(--MI-radius);
+	}
+}
+
+.authorName {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .avatar {
 	flex-shrink: 0;
-	width: 22px;
-	height: 22px;
+	width: 20px;
+	height: 20px;
 }
 
-.actions {
-	margin-inline-start: auto;
+.likeBtn {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	height: 28px;
+	padding: 0 8px;
+	border-radius: var(--MI-radius);
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: .88rem;
+	white-space: nowrap;
+	transition: background-color .15s ease, color .15s ease;
+
+	&:not(:disabled):hover {
+		background: var(--MI_THEME-panelHighlight);
+		color: var(--MI_THEME-fg);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 2px;
+	}
+
+	&:disabled {
+		opacity: .65;
+	}
+}
+
+.liked {
+	color: var(--MI_THEME-love);
+
+	&:not(:disabled):hover {
+		color: var(--MI_THEME-love);
+	}
+}
+
+.count {
+	font-variant-numeric: tabular-nums;
+}
+
+.spinning {
+	animation: flash-restart-spin .5s linear infinite;
+}
+
+@keyframes flash-restart-spin {
+	from { transform: rotate(0deg); }
+	to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.headerIconBtn,
+	.author,
+	.likeBtn {
+		transition: none;
+	}
+
+	.spinning {
+		animation: none;
+	}
 }
 </style>

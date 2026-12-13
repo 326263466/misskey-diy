@@ -8,9 +8,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_pageBody _gaps">
 		<MkTip k="antennas">{{ i18n.ts._antennas.tip }}</MkTip>
 		<MkButton type="routerLink" to="/my/antennas/create" primary :class="$style.add"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
-		<MkLoading v-if="fetching && antennas.length === 0" page data-content-loading/>
-		<MkResult v-else-if="!error && antennas.length === 0" type="empty" page/>
-		<MkError v-else-if="error && antennas.length === 0" page @retry="_fetch_"/>
+		<div v-if="fetching && antennas.length === 0" data-content-loading aria-busy="true"></div>
+		<MkResult v-else-if="!error && antennas.length === 0" type="empty"/>
+		<MkError v-else-if="error && antennas.length === 0" @retry="_fetch_"/>
 		<div v-else class="_gaps">
 			<MkError v-if="error" @retry="_fetch_"/>
 

@@ -6,10 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModalWindow
 	ref="uiWindow"
-	:closeOnBackdrop="false"
-	:width="460"
-	:height="720"
-	autoHeight
+	:closeOnBackdrop="!locked"
+	:width="400"
 	:headerIcon="ABUSE_REPORT_ICON"
 	role="dialog"
 	tabindex="-1"
@@ -46,29 +44,29 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</template>
 			</div>
-			<p :class="$style.hint">
-				<i :class="ABUSE_REPORT_ICON" aria-hidden="true"></i>
-				<span>{{ reportTarget.reportType === 'user' ? i18n.ts._abuseUserReport.accountReportHint : i18n.ts._abuseUserReport.contentReportHint }}</span>
-			</p>
+			<p :class="$style.hint">{{ reportTarget.reportType === 'user' ? i18n.ts._abuseUserReport.accountReportHint : i18n.ts._abuseUserReport.contentReportHint }}</p>
 		</section>
 		<section :class="$style.section">
-			<div :class="$style.headingRow">
-				<span :class="$style.headingMark" aria-hidden="true"></span>
-				<h2 :class="$style.heading">{{ i18n.ts._abuseReport.selectReason }}</h2>
-			</div>
-			<fieldset :class="$style.reasons" :aria-label="i18n.ts._abuseReport.selectReason" :disabled="locked">
-				<label v-for="option in reasons" :key="option" :data-reason="option" :class="[$style.reason, { [$style.reasonSelected]: reason === option }]">
-					<input v-model="reason" type="radio" :name="titleId" :value="option" :class="$style.radio">
+			<h2 :class="$style.heading">{{ i18n.ts._abuseReport.selectReason }}</h2>
+			<div :class="$style.reasons" role="group" :aria-label="i18n.ts._abuseReport.selectReason">
+				<button
+					v-for="option in reasons"
+					:key="option"
+					type="button"
+					class="_button"
+					:data-reason="option"
+					:class="[$style.reason, { [$style.reasonSelected]: reason === option }]"
+					:aria-pressed="reason === option"
+					:disabled="locked"
+					@click="toggleReason(option)"
+				>
 					<span :class="$style.reasonIcon" aria-hidden="true"><i :class="reasonIcons[option]"></i></span>
 					<span :class="$style.reasonText">{{ i18n.ts._abuseReport._reasons[option] }}</span>
-				</label>
-			</fieldset>
+				</button>
+			</div>
 		</section>
 		<section :class="$style.section">
-			<div :class="$style.headingRow">
-				<span :class="$style.headingMark" aria-hidden="true"></span>
-				<label :class="$style.heading" :for="detailId">{{ i18n.ts._abuseReport.description }}</label>
-			</div>
+			<label :class="$style.heading" :for="detailId">{{ i18n.ts._abuseReport.description }}</label>
 			<div :class="$style.detailField">
 				<textarea
 					:id="detailId"
@@ -87,7 +85,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #footer>
 		<div class="_dialogActions">
 			<MkButton :disabled="locked" @click="close">{{ i18n.ts.cancel }}</MkButton>
-			<MkButton primary :disabled="!canSubmit" :wait="sending" @click="send">{{ sending ? i18n.ts.processing : i18n.ts._abuseReport.submit }}</MkButton>
+			<MkButton primary :class="$style.submitButton" :disabled="!canSubmit" :wait="sending" @click="send">{{ sending ? i18n.ts.processing : i18n.ts._abuseReport.submit }}</MkButton>
 		</div>
 	</template>
 </MkModalWindow>
@@ -127,23 +125,24 @@ const canSubmit = computed(() => !locked.value && reason.value != null && detail
 let submission: { payload: string; requestId: string } | null = null;
 const reasons = [
 	'spam',
-	'scam',
-	'sexualContent',
 	'harassment',
-	'privacyViolation',
+	'sexualContent',
 	'other',
 ] as const;
 const reasonIcons: Record<(typeof reasons)[number], string> = {
 	spam: 'ti ti-mail-off',
-	scam: 'ti ti-alert-triangle',
-	sexualContent: 'ti ti-eye-off',
 	harassment: 'ti ti-message-off',
-	privacyViolation: 'ti ti-shield-lock',
+	sexualContent: 'ti ti-eye-off',
 	other: 'ti ti-dots',
 };
 
 function close() {
 	if (!locked.value) uiWindow.value?.close();
+}
+
+function toggleReason(option: (typeof reasons)[number]) {
+	if (locked.value) return;
+	reason.value = reason.value === option ? null : option;
 }
 
 async function send() {
@@ -177,34 +176,33 @@ async function send() {
 .body {
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
-	padding: var(--MI-cardPadding);
+	gap: 11px;
+	padding: 12px 16px 4px;
 }
 
 // 把举报对象和存证说明收进一张摘要卡，避免顶部信息散落。
 .summary {
+	position: relative;
+	overflow: clip;
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr);
-	gap: 6px 10px;
+	gap: 7px 10px;
 	min-width: 0;
-	padding: 9px 10px;
-	border: 1px solid color-mix(in srgb, var(--MI_THEME-accent) 12%, transparent);
-	border-radius: var(--MI-radius);
-	background: linear-gradient(135deg,
-		color-mix(in srgb, var(--MI_THEME-accent) 7%, var(--MI_THEME-panel)),
-		var(--MI_THEME-panelHighlight));
-	box-shadow: 0 1px 0 color-mix(in srgb, var(--MI_THEME-fg) 4%, transparent);
+	padding: 10px 11px;
+	border: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent);
+	border-radius: max(11px, var(--MI-radius));
+	background: color-mix(in srgb, var(--MI_THEME-fg) 3.5%, var(--MI_THEME-panel));
 }
 
 .summaryLead {
 	display: grid;
 	place-items: center;
 	align-self: start;
-	width: 30px;
-	height: 30px;
-	border-radius: calc(var(--MI-radius) * .8);
-	background: color-mix(in srgb, var(--MI_THEME-accent) 14%, var(--MI_THEME-panel));
-	color: var(--MI_THEME-accent);
+	width: 32px;
+	height: 32px;
+	border-radius: 9px;
+	background: color-mix(in srgb, var(--MI_THEME-error) 14%, var(--MI_THEME-panel));
+	color: var(--MI_THEME-error);
 	font-size: 16px;
 }
 
@@ -229,26 +227,19 @@ async function send() {
 }
 
 .targetAcct {
-	font-size: 0.9em;
+	font-size: .92rem;
 	line-height: 1.4;
 	color: var(--MI_THEME-fgTransparentWeak);
 }
 
 .hint {
 	grid-column: 1 / -1;
-	display: flex;
-	align-items: flex-start;
-	gap: 5px;
 	margin: 0;
-	margin-top: 2px;
-	font-size: .8em;
+	padding-top: 6px;
+	border-top: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 7%, transparent);
+	font-size: .857rem;
 	line-height: 1.45;
 	color: var(--MI_THEME-fgTransparentWeak);
-
-	> i {
-		flex: none;
-		color: var(--MI_THEME-accent);
-	}
 }
 
 .contextText {
@@ -270,7 +261,7 @@ async function send() {
 }
 
 .contextLink {
-	font-size: .875em;
+	font-size: .9rem;
 	line-height: 1.4;
 	overflow-wrap: anywhere;
 }
@@ -278,122 +269,88 @@ async function send() {
 .section {
 	display: flex;
 	flex-direction: column;
-	gap: 7px;
-	min-width: 0;
-}
-
-.headingRow {
-	display: flex;
-	align-items: center;
 	gap: 6px;
 	min-width: 0;
 }
 
-.headingMark {
-	flex: none;
-	width: 3px;
-	height: 14px;
-	border-radius: 999px;
-	background: linear-gradient(to bottom, var(--MI_THEME-accent), color-mix(in srgb, var(--MI_THEME-accent) 45%, transparent));
-}
-
 .heading {
 	margin: 0;
-	font-size: .92em;
+	color: var(--MI_THEME-fg);
+	font-size: .95rem;
 	font-weight: 700;
 	line-height: 1.4;
 }
 
 .reasons {
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 6px;
 	min-width: 0;
 	margin: 0;
 	padding: 0;
-	border: 0;
-
-	&:disabled .reason {
-		cursor: default;
-		opacity: 0.6;
-	}
 }
 
 .reason {
-	--reason-color: var(--MI_THEME-accent);
-
+	--reason-tone: var(--MI_THEME-accent);
 	position: relative;
 	display: flex;
 	align-items: center;
 	justify-content: flex-start;
-	gap: 7px;
+	gap: 8px;
 	min-width: 0;
-	min-height: 44px;
+	min-height: 40px;
 	box-sizing: border-box;
-	padding: 6px 8px;
-	border: 1px solid color-mix(in srgb, var(--reason-color) 20%, var(--MI_THEME-inputBorder));
-	border-radius: var(--MI-radius);
-	background: color-mix(in srgb, var(--reason-color) 3%, var(--MI_THEME-panel));
+	padding: 6px 9px;
+	border: 1px solid color-mix(in srgb, var(--reason-tone) 18%, var(--MI_THEME-inputBorder));
+	border-radius: max(10px, var(--MI-radius));
+	background: color-mix(in srgb, var(--reason-tone) 4%, var(--MI_THEME-panel));
 	color: var(--MI_THEME-fg);
-	font-size: .95em;
-	line-height: 1.4;
+	font-size: .93rem;
+	font-weight: 500;
+	line-height: 1.35;
 	text-align: left;
 	cursor: pointer;
-	transition: background-color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out;
+	transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease, transform .16s ease;
 
 	@media (prefers-reduced-motion: reduce) {
 		transition: none;
 	}
 
-	&:has(.radio:enabled):hover {
-		border-color: color-mix(in srgb, var(--reason-color) 48%, var(--MI_THEME-inputBorder));
-		background: color-mix(in srgb, var(--reason-color) 7%, var(--MI_THEME-panel));
+	&:enabled:hover {
+		border-color: color-mix(in srgb, var(--reason-tone) 46%, transparent);
+		background: color-mix(in srgb, var(--reason-tone) 8%, var(--MI_THEME-panel));
+		box-shadow: 0 3px 10px color-mix(in srgb, var(--reason-tone) 12%, transparent);
+		transform: translateY(-1px);
 	}
 
-	&:has(.radio:focus-visible) {
+	&:focus-visible {
 		outline: 2px solid var(--MI_THEME-focus);
 		outline-offset: 2px;
 	}
-}
 
-.reason[data-reason='spam'] {
-	--reason-color: var(--MI_THEME-accent);
-}
-
-.reason[data-reason='scam'] {
-	--reason-color: var(--MI_THEME-warn);
-}
-
-.reason[data-reason='sexualContent'] {
-	--reason-color: color-mix(in srgb, var(--MI_THEME-accent) 55%, var(--MI_THEME-success));
-}
-
-.reason[data-reason='harassment'] {
-	--reason-color: var(--MI_THEME-error);
-}
-
-.reason[data-reason='privacyViolation'] {
-	--reason-color: color-mix(in srgb, var(--MI_THEME-accent) 48%, var(--MI_THEME-warn));
-}
-
-.reason[data-reason='other'] {
-	--reason-color: var(--MI_THEME-fgTransparent);
+	&:disabled {
+		cursor: default;
+		opacity: 0.6;
+	}
 }
 
 .reasonSelected {
-	border-color: var(--reason-color);
-	color: var(--MI_THEME-fg);
-	box-shadow:
-		inset 0 0 0 1px color-mix(in srgb, var(--reason-color) 35%, transparent),
-		0 2px 8px color-mix(in srgb, var(--reason-color) 16%, transparent);
+	border-color: var(--reason-tone);
+	color: color-mix(in srgb, var(--reason-tone) 86%, var(--MI_THEME-fg));
+	font-weight: 600;
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--reason-tone) 24%, transparent);
 
-	&, &:has(.radio:enabled):hover {
-		background: color-mix(in srgb, var(--reason-color) 13%, var(--MI_THEME-panel));
-	}
+	&, &:enabled:hover {
+		border-color: var(--reason-tone);
+		background: color-mix(in srgb, var(--reason-tone) 11%, var(--MI_THEME-panel));
+		transform: none;
 
-	.reasonIcon {
-		background: var(--reason-color);
-		color: var(--MI_THEME-fgOnAccent);
+		> .reasonIcon {
+			border-color: transparent;
+			background: var(--reason-tone);
+			color: var(--MI_THEME-fgOnAccent);
+			box-shadow: none;
+		}
 	}
 }
 
@@ -401,13 +358,14 @@ async function send() {
 	flex: none;
 	display: grid;
 	place-items: center;
-	width: 24px;
-	height: 24px;
-	border-radius: 50%;
-	background: color-mix(in srgb, var(--reason-color) 12%, var(--MI_THEME-panel));
-	color: var(--reason-color);
+	width: 26px;
+	height: 26px;
+	border: 1px solid color-mix(in srgb, var(--reason-tone) 22%, transparent);
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--reason-tone) 13%, var(--MI_THEME-panel));
+	color: var(--reason-tone);
 	font-size: 14px;
-	transition: background-color .15s ease-out, color .15s ease-out;
+	transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
 }
 
 .reasonText {
@@ -416,12 +374,8 @@ async function send() {
 	overflow-wrap: anywhere;
 }
 
-.radio {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	margin: 0;
-	opacity: 0;
+.submitButton {
+	box-shadow: 0 4px 14px color-mix(in srgb, var(--MI_THEME-accent) 26%, transparent);
 }
 
 .detailField {
@@ -433,40 +387,39 @@ async function send() {
 	display: block;
 	width: 100%;
 	box-sizing: border-box;
-	min-height: 88px;
-	padding: 8px 10px 24px;
-	border-radius: var(--MI-radius);
+	min-height: 68px;
+	padding: 8px 10px 22px;
+	border-radius: max(10px, var(--MI-radius));
 	font: inherit;
 	color: var(--MI_THEME-fg);
 	resize: none;
+	transition: border-color .16s ease, box-shadow .16s ease;
+
+	&:focus {
+		border-color: var(--MI_THEME-accent);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--MI_THEME-accent) 14%, transparent);
+	}
 }
 @media (max-width: 420px) {
 	.summary {
 		gap: 6px 8px;
-		padding: 8px;
+		padding: 8px 10px;
 	}
 
 	.summaryLead {
 		width: 28px;
 		height: 28px;
-		font-size: 15px;
+		font-size: 14px;
 	}
 
 	.reasons {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 5px;
+		gap: 6px;
 	}
 	.reason {
-		gap: 7px;
+		gap: 6px;
 		padding: 6px 7px;
-	}
-	.reasonIcon {
-		width: 22px;
-		height: 22px;
 	}
 }
 
-@media (prefers-reduced-motion: reduce) {
-	.reasonIcon { transition: none; }
-}
 </style>

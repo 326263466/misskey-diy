@@ -4,44 +4,46 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="el" class="_pageLayout _adminScope _adminTheme" data-admin-presentation :class="[$style.layout, { _pageLayoutWithSidebar: !narrow && !inWindow, [$style.sidebarCollapsed]: sidebarCompact, [$style.drawerOpen]: mobileSidebarOpen, [$style.narrow]: narrow, [$style.inWindow]: inWindow, [$style.noAnimation]: !prefer.s.animation }]">
+<div ref="el" class="_pageLayout _adminScope _adminTheme" data-admin-presentation :class="[$style.layout, { _pageLayoutWithSidebar: !narrow && !inWindow, [$style.medium]: layoutWidth <= 1050, [$style.sidebarCollapsed]: sidebarCompact, [$style.drawerOpen]: mobileSidebarOpen, [$style.narrow]: narrow, [$style.inWindow]: inWindow, [$style.noAnimation]: !prefer.s.animation }]">
 	<nav v-show="!inWindow" :id="navigationId" ref="navigation" class="_pageNavigation _pageNavigationFill" :class="$style.navigation" :aria-label="i18n.ts.controlPanel" :aria-hidden="narrow && !mobileSidebarOpen ? true : undefined" :inert="narrow && !mobileSidebarOpen" @keydown="onNavigationKeydown">
 		<div :class="$style.brand">
-			<MkA to="/admin/overview" :class="$style.brandLink" :aria-label="instance.name ?? i18n.ts.controlPanel">
+			<MkA to="/admin/overview" :class="$style.brandLink" :aria-label="instance.name ? `${instance.name} · ${i18n.ts.controlPanel}` : i18n.ts.controlPanel">
 				<img :src="instanceIconUrl" alt="" loading="eager" fetchpriority="high" data-image-fade="off" :class="$style.brandIcon"/>
-				<span :class="$style.brandTitle">{{ instance.name ?? i18n.ts.controlPanel }}</span>
+				<span :class="$style.brandText">
+					<strong>{{ instance.name || i18n.ts.controlPanel }}</strong>
+					<small v-if="instance.name">{{ i18n.ts.controlPanel }}</small>
+				</span>
 			</MkA>
 			<MkCloseButton v-if="narrow" :class="$style.drawerClose" @click="closeSidebar"/>
 		</div>
 
 		<div :class="$style.navigationBody">
-			<MkSuperMenu :def="menuDef" :searchTo="inWindow ? undefined : `#${menuSearchId}`" :searchPlaceholder="i18n.ts._adminMenu.search" :compact="sidebarCompact" :class="$style.menu"/>
+			<MkSuperMenu :def="menuDef" :compact="sidebarCompact" :class="$style.menu"/>
 		</div>
 	</nav>
 	<button v-show="!inWindow && narrow && mobileSidebarOpen" type="button" class="_button" :class="$style.drawerBackdrop" :aria-label="i18n.ts.close" tabindex="-1" @click="closeSidebar"></button>
 	<header v-if="!inWindow" :class="$style.toolbar" :inert="narrow && mobileSidebarOpen">
 		<button ref="sidebarToggle" type="button" class="_button" :class="$style.hamburger" :aria-label="i18n.ts.menu" :aria-expanded="sidebarOpen" :aria-controls="navigationId" @click="toggleSidebar">
-			<i :class="sidebarOpen ? 'ti ti-chevron-left' : 'ti ti-menu-2'" aria-hidden="true"></i>
+			<i :class="sidebarOpen ? 'ti ti-indent-decrease' : 'ti ti-indent-increase'" aria-hidden="true"></i>
 		</button>
-		<nav :class="$style.breadcrumbs" :aria-label="i18n.ts.navbar">
-			<span v-if="activePage === 'overview'" :class="$style.breadcrumbCurrent" aria-current="page">{{ i18n.ts.dashboard }}</span>
-			<MkA v-else to="/admin/overview" :class="$style.breadcrumbRoot">{{ i18n.ts.dashboard }}</MkA>
+		<p :class="$style.breadcrumbs">
+			<span v-if="!narrow || !activeMenuItem" :class="$style.breadcrumbRoot">{{ i18n.ts.controlPanel }}</span>
 			<template v-if="activeMenuGroup?.title && !narrow">
-				<span :class="[$style.separator, $style.groupSeparator]" aria-hidden="true">{{ ' / ' }}</span>
+				<i class="ti ti-chevron-right" :class="[$style.separator, $style.groupSeparator]" aria-hidden="true"></i>
 				<span :class="$style.breadcrumbGroup">{{ activeMenuGroup.title }}</span>
 			</template>
-			<template v-if="activeMenuItem && activePage !== 'overview'">
-				<span :class="$style.separator" aria-hidden="true">{{ ' / ' }}</span>
-				<span :class="$style.breadcrumbCurrent" aria-current="page">{{ activeMenuItem.text }}</span>
+			<template v-if="activeMenuItem">
+				<i v-if="!narrow" class="ti ti-chevron-right" :class="$style.separator" aria-hidden="true"></i>
+				<span :class="$style.breadcrumbCurrent" aria-current="page">{{ activeMenuItem.breadcrumb }}</span>
 			</template>
-		</nav>
+		</p>
 		<div :class="$style.toolbarActions">
-			<div :id="menuSearchId" :class="$style.menuSearch"></div>
-			<MkA to="/" :class="$style.toolbarHome"><i class="ti ti-home" aria-hidden="true"></i><span>{{ i18n.ts.home }}</span></MkA>
+			<MkA to="/" :class="$style.toolbarHome" :aria-label="i18n.ts.home"><i class="ti ti-smart-home" aria-hidden="true"></i><span>{{ i18n.ts.home }}</span></MkA>
+			<span v-if="$i" :class="$style.toolbarDivider" aria-hidden="true"></span>
 			<button v-if="$i" type="button" class="_button" :class="$style.account" :aria-label="`${i18n.ts.account}: @${$i.username}`" aria-haspopup="menu" :aria-expanded="accountMenuShowing" @click="openAccountMenu">
-				<MkAvatar :user="$i" :class="$style.avatar" imageOnly/>
-				<span :class="$style.accountText"><MkUserName :user="$i" :nowrap="true"/></span>
-				<i :class="accountMenuShowing ? 'ti ti-chevron-up' : 'ti ti-chevron-down'" aria-hidden="true"></i>
+				<MkAvatar :user="$i" :class="$style.avatar" imageOnly title=""/>
+				<span :class="$style.accountText"><MkUserName :user="$i" :nowrap="true" noEmojiTooltip/></span>
+				<i :class="[accountMenuShowing ? 'ti ti-chevron-up' : 'ti ti-chevron-down', $style.accountCaret]" aria-hidden="true"></i>
 			</button>
 		</div>
 	</header>
@@ -54,11 +56,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { onActivated, onDeactivated, onMounted, onUnmounted, inject, provide, watch, ref, shallowRef, computed, nextTick, useId, useTemplateRef } from 'vue';
 import type { Ref } from 'vue';
-import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
+import { locale } from '@@/js/locale.js';
+import { getAdminMenu } from '@/admin/navigation.js';
 import { i18n } from '@/i18n.js';
 import { navigationIcons } from '@/navigation-icons.js';
 import { provideAdminPresentation } from '@/admin/context.js';
-import { $i, iAmAdmin } from '@/i.js';
+import { $i } from '@/i.js';
 import { getAccountMenu } from '@/accounts.js';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
 import MkCloseButton from '@/components/MkCloseButton.vue';
@@ -72,7 +75,6 @@ import { prefer } from '@/preferences.js';
 import { miLocalStorage } from '@/local-storage.js';
 import '@/styles/table.scss';
 import '@/admin/styles/index.scss';
-import { ABUSE_REPORT_ICON } from '@/utility/abuse-report.js';
 
 const router = useRouter();
 const inWindow = inject('inWindow', false);
@@ -89,16 +91,17 @@ const indexInfo = {
 };
 
 provide('shouldOmitHeaderTitle', true);
+provide(DI.adminPageHeading, false);
 provideAdminPresentation(true);
 provide('pagePlainCanvas', true);
 
-const narrow = ref(window.innerWidth < 600);
+const layoutWidth = ref(window.innerWidth);
+const narrow = computed(() => layoutWidth.value <= 760);
 const sidebarCollapsed = ref(readSidebarCollapsed());
 const mobileSidebarOpen = ref(false);
 const sidebarCompact = computed(() => !narrow.value && !inWindow && sidebarCollapsed.value);
 const sidebarOpen = computed(() => narrow.value ? mobileSidebarOpen.value : !sidebarCollapsed.value);
 const navigationId = useId();
-const menuSearchId = `admin-menu-search-${useId()}`;
 const navigation = useTemplateRef('navigation');
 const sidebarToggle = useTemplateRef('sidebarToggle');
 const el = ref<HTMLDivElement | null>(null);
@@ -110,121 +113,17 @@ const currentPage = computed(() => currentRoute.value.child);
 const ownsCurrentRoute = computed(() => router.currentRef.value.route.path === initialRoute.route.path);
 provide(DI.pageActive, computed(() => parentPageActive.value && ownsCurrentRoute.value));
 
-const NARROW_THRESHOLD = 600;
-const ro = new ResizeObserver((entries, observer) => {
+const ro = new ResizeObserver(entries => {
 	const width = entries[0]?.borderBoxSize[0]?.inlineSize;
-	if (width) narrow.value = width < NARROW_THRESHOLD;
+	if (width) layoutWidth.value = width;
 });
 
 const activePage = computed(() => currentPage.value?.route.name);
 
-const menuDef = computed<SuperMenuDef[]>(() => [{
-	items: [
-		{ icon: 'ti ti-dashboard', text: i18n.ts.dashboard, to: '/admin/overview', active: activePage.value === 'overview' },
-		{ icon: 'ti ti-chart-line', text: i18n.ts.charts, to: '/admin/charts', active: activePage.value === 'charts' },
-	],
-}, {
-	title: i18n.ts._menuGroup.userManagement,
-	icon: 'ti ti-users',
-	collapsible: true,
-	items: [
-		{ icon: 'ti ti-users', text: i18n.ts._adminMenu.users, to: '/admin/users', active: activePage.value === 'users' },
-		{ icon: 'ti ti-badges', text: i18n.ts._adminMenu.roles, to: '/admin/roles', active: activePage.value === 'roles' },
-		{ icon: 'ti ti-user-plus', text: i18n.ts.invitationCode, to: '/admin/invites', active: activePage.value === 'invites' },
-		...(instance.disableRegistration ? [{
-			type: 'button' as const,
-			icon: 'ti ti-plus',
-			text: i18n.ts.createInviteCode,
-			action: invite,
-		}] : []),
-	],
-}, {
-	title: i18n.ts._adminMenu._groups.governance,
-	icon: 'ti ti-shield-check',
-	collapsible: true,
-	items: [
-		{ icon: ABUSE_REPORT_ICON, text: i18n.ts.abuseReports, to: '/admin/abuses', active: activePage.value === 'abuses' || activePage.value === 'abuse-report-notification-recipient' },
-		{ icon: 'ti ti-list-search', text: i18n.ts.moderationLogs, to: '/admin/modlog', active: activePage.value === 'modlog' },
-		{ icon: 'ti ti-shield', text: i18n.ts._adminMenu.moderation, to: '/admin/moderation', active: activePage.value === 'moderation' },
-	],
-}, {
-	title: i18n.ts._adminMenu._groups.content,
-	icon: 'ti ti-folders',
-	collapsible: true,
-	items: [
-		{ icon: navigationIcons.drive, text: i18n.ts._adminMenu.files, to: '/admin/files', active: activePage.value === 'files' },
-		...(iAmAdmin ? [
-			{ icon: 'ti ti-category', text: i18n.ts._article.categories, to: '/admin/article-categories', active: activePage.value === 'article-categories' },
-			{ icon: 'ti ti-hash', text: i18n.ts._adminMenu.topics, to: '/admin/article-tags', active: activePage.value === 'article-tags' },
-		] : []),
-		...(iAmAdmin || $i?.policies.canManageCustomEmojis ? [
-			{ icon: 'ti ti-icons', text: i18n.ts._adminMenu.emojis, to: '/admin/emojis', active: activePage.value === 'emojis' },
-		] : []),
-		...(iAmAdmin || $i?.policies.canManageAvatarDecorations ? [
-			{ icon: 'ti ti-sparkles', text: i18n.ts.avatarDecorations, to: '/admin/avatar-decorations', active: activePage.value === 'avatarDecorations' },
-		] : []),
-		...(iAmAdmin || $i?.policies.canManageCustomEmojis ? [
-			{ icon: 'ti ti-icons', text: i18n.ts._adminMenu.emojisBeta, to: '/admin/emojis2', active: activePage.value === 'emojis2' },
-		] : []),
-	],
-}, {
-	title: i18n.ts._adminMenu._groups.operations,
-	icon: 'ti ti-speakerphone',
-	collapsible: true,
-	items: [
-		{ icon: 'ti ti-speakerphone', text: i18n.ts._adminMenu.announcements, to: '/admin/announcements', active: activePage.value === 'announcements' },
-		{ icon: 'ti ti-ad', text: i18n.ts._adminMenu.ads, to: '/admin/ads', active: activePage.value === 'ads' },
-	],
-}, ...(iAmAdmin ? [{
-	title: i18n.ts._adminMenu._groups.commerce,
-	icon: 'ti ti-wallet',
-	collapsible: true,
-	items: [
-		{ icon: 'ti ti-wallet', text: i18n.ts._wallet.adminTitle, to: '/admin/wallet', active: activePage.value === 'wallet' },
-		{ icon: 'ti ti-qrcode', text: i18n.ts._benefits.adminTitle, to: '/admin/benefits', active: activePage.value === 'benefits' },
-		{ icon: 'ti ti-percentage', text: i18n.ts._payments.title, to: '/admin/payments', active: activePage.value === 'payments' },
-	],
-}] : []), {
-	title: i18n.ts._menuGroup.federation,
-	icon: 'ti ti-whirl',
-	collapsible: true,
-	items: [
-		{ icon: 'ti ti-whirl', text: i18n.ts._adminMenu.instances, to: '/admin/federation', active: activePage.value === 'federation' },
-		{ icon: 'ti ti-planet', text: i18n.ts._adminMenu.relays, to: '/admin/relays', active: activePage.value === 'relays' },
-		{ icon: 'ti ti-clock-play', text: i18n.ts._adminMenu.federationJobs, to: '/admin/federation-job-queue', active: activePage.value === 'federationJobQueue' },
-	],
-}, {
-	title: i18n.ts._adminMenu._groups.site,
-	icon: 'ti ti-settings',
-	collapsible: true,
-	items: [
-		{ icon: 'ti ti-settings', text: i18n.ts.general, to: '/admin/settings', active: activePage.value === 'settings' },
-		{ icon: 'ti ti-paint', text: i18n.ts.branding, to: '/admin/branding', active: activePage.value === 'branding' },
-		{ icon: 'ti ti-lock', text: i18n.ts._adminMenu.security, to: '/admin/security', active: activePage.value === 'security' },
-	],
-}, {
-	title: i18n.ts._adminMenu._groups.integrations,
-	icon: 'ti ti-plug-connected',
-	collapsible: true,
-	items: [
-		{ icon: 'ti ti-mail', text: i18n.ts._adminMenu.email, to: '/admin/email-settings', active: activePage.value === 'email-settings' },
-		{ icon: 'ti ti-link', text: i18n.ts.externalServices, to: '/admin/external-services', active: activePage.value === 'external-services' },
-		{ icon: 'ti ti-webhook', text: i18n.ts._adminMenu.systemWebhook, to: '/admin/system-webhook', active: activePage.value === 'system-webhook' },
-	],
-}, {
-	title: i18n.ts._adminMenu._groups.system,
-	icon: 'ti ti-server',
-	collapsible: true,
-	items: [
-		{ icon: 'ti ti-clock-play', text: i18n.ts.jobQueue, to: '/admin/job-queue', active: activePage.value === 'jobQueue' },
-		{ icon: 'ti ti-database', text: i18n.ts.database, to: '/admin/database', active: activePage.value === 'database' },
-		{ icon: 'ti ti-cloud', text: i18n.ts.objectStorage, to: '/admin/object-storage', active: activePage.value === 'object-storage' },
-		{ icon: 'ti ti-bolt', text: i18n.ts._adminMenu.performance, to: '/admin/performance', active: activePage.value === 'performance' },
-	],
-}]);
+const menuDef = computed(() => getAdminMenu(locale, $i, currentPage.value?.route.path));
 
 const activeMenuGroup = computed(() => menuDef.value.find(group => group.items.some(item => item.active)));
-const activeMenuItem = computed(() => currentPage.value?.route.notFound ? { text: i18n.ts.notFound } : activeMenuGroup.value?.items.find(item => item.active));
+const activeMenuItem = computed(() => currentPage.value && router.isNotFoundRoute(currentPage.value) ? { breadcrumb: i18n.ts.notFound } : activeMenuGroup.value?.items.find(item => item.active));
 
 function openDefaultIfNeeded() {
 	if (parentPageActive.value && ownsCurrentRoute.value && currentPage.value?.route.name == null) {
@@ -234,7 +133,7 @@ function openDefaultIfNeeded() {
 
 function measureLayout() {
 	const width = el.value?.offsetWidth;
-	if (width) narrow.value = width < NARROW_THRESHOLD;
+	if (width) layoutWidth.value = width;
 }
 
 onMounted(() => {
@@ -336,19 +235,6 @@ function onNavigationKeydown(event: KeyboardEvent) {
 	}
 }
 
-async function invite() {
-	const { canceled } = await os.confirm({ admin: true, type: 'question', title: i18n.ts.createInviteCode, okText: i18n.ts.create });
-	if (canceled || !parentPageActive.value || !ownsCurrentRoute.value) return;
-	// 生成的邀请码需要用户查看，保留对话框；失败提示由 apiWithDialog 处理
-	os.apiWithDialog('admin/invite/create', {}).then(x => {
-		os.alert({
-			admin: true,
-			type: 'info',
-			text: x[0].code,
-		});
-	}, () => {});
-}
-
 async function openAccountMenu(ev: PointerEvent) {
 	const anchor = ev.currentTarget;
 	if (!(anchor instanceof HTMLElement) || accountMenuBusy) return;
@@ -385,21 +271,25 @@ definePage(indexInfo);
 	--MI-pageTopInset: 0px;
 	--MI-pageScrollReach: 0px;
 	--MI-pageHeaderRadius: var(--MI-cardRadius);
-	--MI-pageHeaderBg: var(--admin-navigationBg);
+	--MI-pageHeaderBg: var(--admin-surface);
+	--MI-pageViewportBg: transparent;
 	--MI-pageHeaderBgOpacity: 1;
 	--MI-pageHeaderBorder: var(--MI-divider);
 	--MI-pageContentPadding: var(--MI-cardPadding);
 	--MI-formLabelFontSize: 1em;
 	--MI-formCaptionFontSize: 0.9em;
-	--MI-pageNavigationWidth: 210px;
+	--MI-pageNavigationWidth: var(--admin-sidebarWidth);
 	--MI-pageScrollbarWidth: thin;
 	--MI-scrollbarSize: 6px;
 	--MI_THEME-scrollbarHandle: color-mix(in srgb, var(--MI_THEME-fgTransparentWeak) 30%, transparent);
 	--MI_THEME-scrollbarHandleHover: color-mix(in srgb, var(--MI_THEME-fgTransparentWeak) 50%, transparent);
-	--admin-toolbarHeight: 56px;
+	--admin-toolbarHeight: 50px;
 	--admin-contentInset: 10px;
-	--admin-itemRadius: 6px;
-	--admin-navigationBg: var(--MI-pageCardBg);
+	--admin-sidebarWidth: 222px;
+	--admin-navInset: 16px;
+	--admin-navRadius: 9px;
+	--admin-indicatorOffset: 3px;
+	--admin-compactWidth: 56px;
 
 	max-width: none;
 	// 后台工具栏和抽屉属于固定工作区，只有正文列负责滚动。
@@ -416,10 +306,17 @@ definePage(indexInfo);
 	}
 }
 
-.layout.sidebarCollapsed {
-	--MI-pageNavigationWidth: 54px;
+.layout.medium {
+	--admin-sidebarWidth: 182px;
+}
 
-	.brandTitle {
+.layout.sidebarCollapsed {
+	--MI-pageNavigationWidth: var(--admin-compactWidth);
+
+	.brand { padding-inline: 0; }
+	.brandLink { padding-inline: 9px; }
+
+	.brandText {
 		opacity: 0;
 		visibility: hidden;
 		transform: translateX(-12px);
@@ -435,7 +332,6 @@ definePage(indexInfo);
 		max-height: 100%;
 		grid-column: 1;
 		grid-row: 1 / -1;
-		border-inline-end: var(--MI-divider);
 	}
 
 	> :global(._pageContent) {
@@ -449,6 +345,18 @@ definePage(indexInfo);
 }
 
 .navigation:global(._pageNavigation) {
+	--MI_THEME-fg: var(--admin-onChrome);
+	--MI_THEME-fgTransparent: var(--admin-chromeMuted);
+	--MI_THEME-fgTransparentWeak: var(--admin-chromeMuted);
+	--MI_THEME-navFg: var(--admin-chromeMuted);
+	--MI_THEME-panelHighlight: var(--admin-chromeSelected);
+	--MI_THEME-accent: var(--admin-onChrome);
+	--MI_THEME-accentedBg: var(--admin-chromeSelected);
+	--MI_THEME-focus: var(--admin-chromeAccent);
+	--MI_THEME-scrollbarHandle: color-mix(in srgb, var(--admin-onChrome) 20%, transparent);
+	--MI_THEME-scrollbarHandleHover: color-mix(in srgb, var(--admin-onChrome) 42%, transparent);
+	--MI-closeButtonColor: var(--admin-onChrome);
+
 	grid-column: 1;
 	grid-row: 2;
 	align-self: stretch;
@@ -459,17 +367,17 @@ definePage(indexInfo);
 	overflow: clip;
 	padding: 0;
 	border-radius: 0;
-	background: var(--admin-navigationBg);
-	color: var(--MI_THEME-fg);
+	background: var(--admin-chrome);
+	color: var(--admin-onChrome);
 }
 
 .brand {
 	position: relative;
 	z-index: 1;
 	display: flex;
-	flex: 0 0 var(--admin-toolbarHeight);
+	flex: none;
 	align-items: center;
-	height: var(--admin-toolbarHeight);
+	padding: 12px var(--admin-navInset) 0;
 	overflow: clip;
 	background: transparent;
 }
@@ -478,13 +386,13 @@ definePage(indexInfo);
 	display: flex;
 	flex: 1;
 	align-items: center;
-	gap: 10px;
+	gap: 11px;
 	min-width: 0;
-	height: var(--admin-toolbarHeight);
-	padding: 8px 12px;
+	min-height: 39px;
+	padding: 0 7px;
 	box-sizing: border-box;
 	overflow: hidden;
-	color: var(--MI_THEME-fgHighlighted);
+	color: var(--admin-onChrome);
 
 	&:hover {
 		text-decoration: none;
@@ -499,34 +407,44 @@ definePage(indexInfo);
 .brandIcon {
 	display: block;
 	flex: 0 0 auto;
-	width: 28px;
-	height: 28px;
+	width: 38px;
+	height: 38px;
+	padding: 5px;
+	box-sizing: border-box;
+	border-radius: 11px;
+	background: var(--admin-brandMark);
 	object-fit: contain;
 }
 
-.brandTitle {
-	flex: 0 0 auto;
+.brandText {
+	display: grid;
+	gap: 2px;
 	min-width: 0;
-	max-width: 146px;
-	color: var(--MI_THEME-fgHighlighted);
-	font-size: .95em;
-	font-weight: 600;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	line-height: 1.25;
 	transition: opacity 0.18s ease, transform 0.22s ease, visibility 0.22s;
+
+	> strong, > small {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	> strong { font-size: 1.1em; }
+	> small { color: var(--admin-chromeSubtle); font-size: .82em; }
 }
 
 .navigationBody {
 	position: relative;
 	flex: 1 1 auto;
 	min-height: 0;
+	margin-block-start: 12px;
 }
 
 // 只调整后台菜单，设置页等共享菜单保留原样。
 .layout .navigation .menu {
 	:global(.expandedTrack) {
-		padding: 8px 10px;
+		width: 100%;
+		padding: 0 var(--admin-navInset) 8px;
 	}
 
 	:global(.group > .title) {
@@ -536,42 +454,83 @@ definePage(indexInfo);
 	}
 
 	:global(.group > .items) {
-		gap: 3px;
-		color: var(--MI_THEME-fg);
+		gap: 4px;
+		color: var(--admin-chromeMuted);
+	}
+
+	:global(.group + .group) {
+		margin-top: 4px;
 	}
 
 	:global(.group > .items > .item),
 	:global(.group.collapsible > .toggle) {
-		min-height: 42px;
-		padding: 9px 12px;
-		border-radius: var(--admin-itemRadius);
+		min-height: 44px;
+		padding: 10px 12px;
+		border-radius: var(--admin-navRadius);
+		color: var(--admin-chromeHeading);
 		font-size: 1rem;
-		line-height: 1.5;
+		font-weight: 500;
+		line-height: 1.35;
 
 		&:focus-visible {
-			outline: 2px solid var(--MI_THEME-accent);
+			outline: 2px solid var(--MI_THEME-focus);
 			outline-offset: -2px;
 		}
 	}
 
 	:global(.group > .items > .item.active),
+	:global(.group.collapsible:has(> .items > .item.active) > .toggle[aria-expanded='false']),
 	:global(.compactTrack > .group > .compactToggle.active) {
-		color: var(--MI_THEME-fgOnAccent);
-		background: var(--MI_THEME-accent);
-		box-shadow: none;
+		color: var(--admin-onChrome);
+		background: var(--admin-chromeSelected);
+		box-shadow: inset var(--admin-indicatorOffset) 0 var(--admin-chromeAccent);
+		font-weight: 570;
 	}
 
 	:global(.group.collapsible > .toggle) {
-		color: var(--MI_THEME-fg);
+		&:hover { color: var(--admin-onChrome); }
+
+		> :global(.icon) { color: var(--admin-chromeMuted); }
+		> :global(.text) { font-weight: 500; }
+		> :global(.arrow) {
+			color: var(--admin-chromeSubtle);
+			font-size: .85em;
+		}
 	}
 
-	:global(.group.collapsible > .items) {
-		margin-top: 3px;
-		padding-left: 12px;
+	:global(.group.collapsible:has(> .items > .item.active) > .toggle[aria-expanded='true']) {
+		color: var(--admin-onChrome);
+
+		> :global(.icon) { color: var(--admin-chromeAccent); }
+	}
+
+	:global(.expandedTrack > .group.collapsible > .items) {
+		margin-top: 2px;
+		margin-bottom: 4px;
+		margin-inline-start: 22px;
+		gap: 2px;
+		padding: 2px 0 2px 10px;
+		border-inline-start: 1px solid color-mix(in srgb, var(--admin-chromeBorder) 65%, transparent);
 		background: transparent;
 
 		> :global(.item) {
-			padding-inline-start: 12px;
+			min-height: 36px;
+			padding: 7px 12px;
+			border-radius: var(--admin-navRadius);
+			color: var(--admin-chromeMuted);
+			font-size: 0.94rem;
+			font-weight: 400;
+
+			&:hover { color: var(--admin-onChrome); }
+
+			&.active {
+				color: var(--admin-onChrome);
+				background: var(--admin-chromeSelected);
+				box-shadow: none;
+				font-weight: 500;
+			}
+
+			> :global(.icon) { display: none; }
 		}
 	}
 
@@ -582,20 +541,20 @@ definePage(indexInfo);
 	:global(.group > .items > .item > .icon),
 	:global(.group.collapsible > .toggle > .icon) {
 		width: 22px;
-		margin-right: 8px;
+		margin-inline-end: 8px;
 	}
 
 	:global(.group > .items > .item > .text) {
 		min-width: 0;
 		padding-right: 0;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 }
 
 .layout .navigation .menu :global(.compactTrack) {
-	padding: 8px 4px;
+	width: var(--admin-compactWidth);
+	padding: 0 6px 8px;
 
 	:global(.group + .group) {
 		margin-top: 3px;
@@ -604,9 +563,9 @@ definePage(indexInfo);
 	:global(.group > .items > .item),
 	:global(.group > .toggle) {
 		justify-content: center;
-		min-height: 36px;
+		min-height: 38px;
 		padding: 0;
-		border-radius: var(--admin-itemRadius);
+		border-radius: var(--admin-navRadius);
 	}
 
 	:global(.group > .items > .item > .icon),
@@ -617,19 +576,20 @@ definePage(indexInfo);
 
 .toolbar {
 	position: relative;
+	container: admin-toolbar / inline-size;
 	z-index: 3;
 	grid-column: 1;
 	grid-row: 1;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 8px;
+	gap: 6px;
 	min-width: 0;
 	min-height: var(--admin-toolbarHeight);
-	padding: 0 var(--admin-contentInset) 0 0;
+	padding: 0 14px;
 	box-sizing: border-box;
 	border-bottom: var(--MI-divider);
-	background: var(--admin-navigationBg);
+	background: var(--admin-surface);
 }
 
 .hamburger {
@@ -637,11 +597,20 @@ definePage(indexInfo);
 	flex: 0 0 auto;
 	align-items: center;
 	justify-content: center;
-	width: 50px;
-	height: var(--admin-toolbarHeight);
+	width: 28px;
+	height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
 	background: transparent;
-	color: var(--MI_THEME-fg);
-	font-size: 1.25em;
+	color: var(--admin-muted);
+	font-size: 1.3em;
+	transition: color 0.15s ease;
+
+	&:hover {
+		background: transparent;
+		color: var(--admin-primary);
+	}
 
 	&:focus-visible {
 		outline: 2px solid var(--MI_THEME-focus);
@@ -651,44 +620,41 @@ definePage(indexInfo);
 
 .drawerClose {
 	width: 36px;
-	height: var(--admin-toolbarHeight);
+	height: 36px;
+	margin-inline-end: 8px;
 	font-size: 1.25em;
 }
 
 .breadcrumbs {
 	flex: 1 1 auto;
+	display: flex;
+	align-items: center;
 	min-width: 0;
-	font-size: 0.9em;
+	margin: 0;
+	color: var(--admin-muted);
+	font-size: 1rem;
 	line-height: 1.5;
 	overflow: hidden;
-	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.breadcrumbRoot {
-	color: var(--MI_THEME-fg);
-
-	&:hover {
-		color: var(--MI_THEME-accent);
-		text-decoration: none;
-	}
-
-	&:focus-visible {
-		outline: 2px solid var(--MI_THEME-accent);
-		outline-offset: 4px;
-	}
+.breadcrumbRoot,
+.breadcrumbGroup,
+.breadcrumbCurrent {
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .separator {
-	color: var(--MI_THEME-fgTransparentWeak);
-}
-
-.breadcrumbGroup {
-	color: var(--MI_THEME-fg);
+	flex: none;
+	margin-inline: 5px;
+	color: var(--admin-separator);
+	font-size: .85em;
 }
 
 .breadcrumbCurrent {
-	color: var(--MI_THEME-fgHighlighted);
+	color: var(--admin-text);
+	font-weight: 600;
 }
 
 .content {
@@ -707,18 +673,29 @@ definePage(indexInfo);
 	display: flex;
 	flex: 0 1 auto;
 	align-items: center;
-	gap: 12px;
+	gap: 8px;
 	min-width: 0;
 	margin-inline-start: auto;
+}
+
+.toolbarDivider {
+	flex: none;
+	width: 1px;
+	height: 16px;
+	background: var(--admin-border);
 }
 
 .account {
 	display: inline-flex;
 	align-items: center;
-	gap: 8px;
+	gap: 7px;
 	min-width: 0;
+	height: 34px;
+	padding: 0 6px;
+	border-radius: var(--MI-radius);
 	color: var(--MI_THEME-fg);
-	font-size: .9em;
+	font-size: 1rem;
+	transition: color 0.15s ease;
 
 	&:hover {
 		color: var(--MI_THEME-accent);
@@ -727,15 +704,12 @@ definePage(indexInfo);
 
 	&:focus-visible {
 		outline: 2px solid var(--MI_THEME-accent);
-		outline-offset: 4px;
+		outline-offset: 2px;
 	}
 }
 
-.menuSearch {
-	--MI-controlHeight: 32px;
-	flex: 0 1 200px;
-	width: 200px;
-	min-width: 120px;
+.accountCaret {
+	color: var(--admin-separator);
 	font-size: .9em;
 }
 
@@ -745,23 +719,29 @@ definePage(indexInfo);
 	align-items: center;
 	justify-content: center;
 	gap: 6px;
-	padding-inline: 8px;
-	height: 32px;
-	border-radius: var(--admin-itemRadius);
-	color: var(--MI_THEME-fg);
-	font-size: .9em;
+	padding-inline: 6px;
+	height: 34px;
+	border-radius: var(--MI-radius);
+	background: transparent;
+	color: var(--admin-muted);
+	font-size: 1rem;
 	white-space: nowrap;
+	transition: color 0.15s ease;
 
-	> i { font-size: 1.15em; }
+	> i { font-size: 1.2em; }
 
-	&:hover { background: var(--MI_THEME-buttonHoverBg); text-decoration: none; }
+	&:hover {
+		color: var(--admin-primary);
+		background: transparent;
+		text-decoration: none;
+	}
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
 }
 
 .avatar {
 	flex: 0 0 auto;
-	width: 32px;
-	height: 32px;
+	width: 28px;
+	height: 28px;
 }
 
 .accountText {
@@ -776,7 +756,7 @@ definePage(indexInfo);
 	flex: 0 0 auto;
 }
 
-@media (max-width: 870px) {
+@container admin-toolbar (max-width: 650px) {
 	.groupSeparator,
 	.breadcrumbGroup {
 		display: none;
@@ -786,9 +766,8 @@ definePage(indexInfo);
 		gap: 8px;
 	}
 
-	.accountText {
-		max-width: 5em;
-	}
+	.accountText,
+	.toolbarHome > span { display: none; }
 }
 
 .drawerBackdrop {
@@ -800,28 +779,27 @@ definePage(indexInfo);
 	backdrop-filter: var(--MI-modalBgFilter);
 }
 
-.layout.inWindow {
-	--admin-contentInset: 0px;
-	grid-template-rows: minmax(0, 1fr);
-
-	.content {
-		grid-row: 1;
-	}
-}
-
 .layout.narrow {
+	--admin-toolbarHeight: 44px;
+	--admin-sidebarWidth: 244px;
+	--admin-navInset: 12px;
+
 	.navigation {
 		position: absolute;
 		grid-row: 1 / -1;
 		inset-block: 0;
 		inset-inline-start: 0;
 		z-index: 5;
-		width: 210px;
+		width: var(--admin-sidebarWidth);
 		max-width: calc(100% - 54px);
-		transform: translateX(-100%);
+		transform: translateX(var(--admin-drawerOffscreen, -100%));
 		visibility: hidden;
 		transition: transform 0.28s ease, visibility 0s linear 0.28s;
 	}
+
+	.brand { padding-top: 8px; }
+	.navigationBody { margin-block-start: 6px; }
+	.toolbar { gap: 6px; }
 
 	&.drawerOpen .navigation {
 		transform: translateX(0);
@@ -832,15 +810,18 @@ definePage(indexInfo);
 	.toolbarActions {
 		gap: 8px;
 	}
+}
 
-	.menuSearch {
-		flex-basis: 140px;
-		width: 140px;
-		min-width: 100px;
-	}
+.layout:dir(rtl) {
+	--admin-indicatorOffset: -3px;
+	--admin-drawerOffscreen: 100%;
+}
 
-	.accountText {
-		display: none;
+.layout.inWindow {
+	grid-template-rows: minmax(0, 1fr);
+
+	.content {
+		grid-row: 1;
 	}
 }
 
@@ -848,7 +829,7 @@ definePage(indexInfo);
 .layout.noAnimation:global(._pageLayoutWithSidebar),
 .layout.noAnimation .navigation,
 .layout.noAnimation.narrow .navigation,
-.layout.noAnimation .brandTitle {
+.layout.noAnimation .brandText {
 	transition: none;
 }
 
@@ -857,7 +838,7 @@ definePage(indexInfo);
 	.layout:global(._pageLayoutWithSidebar),
 	.layout .navigation,
 	.layout.narrow .navigation,
-	.layout .brandTitle {
+	.layout .brandText {
 		transition: none;
 	}
 }

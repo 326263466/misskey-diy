@@ -4,6 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">
   <title>简直了</title>
-  <path d="M16 14h56v16H32v22L16 68V14Z" fill="#246BFD"/>
-  <path d="M80 82H24V66h40V44l16-16v54Z" fill="#27B8DE"/>
+  <polygon points="11,43 43,11 85,11 55,41 30,41 11,60" fill="#1E80FF"/>
+  <polygon points="26,28 43,11 85,11 68,28" fill="#38BDF8"/>
+  <polygon points="85,53 53,85 11,85 41,55 66,55 85,36" fill="#1246D6"/>
+  <polygon points="70,68 53,85 11,85 28,68" fill="#1E80FF"/>
 </svg>

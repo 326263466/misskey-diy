@@ -14,7 +14,7 @@ import type { Packed } from '@/misc/json-schema.js';
 import type { Promiseable } from '@/misc/prelude/await-all.js';
 import { awaitAll } from '@/misc/prelude/await-all.js';
 import { isUserFollowCountVisible } from '@/misc/is-user-follow-count-visible.js';
-import { getUserCustomStatus, getUserOnlineStatus, getUserPublicLastActiveDate } from '@/misc/user-online-status.js';
+import { getUserOnlineStatus, getUserPublicLastActiveDate } from '@/misc/user-online-status.js';
 import type { MiLocalUser, MiPartialLocalUser, MiPartialRemoteUser, MiRemoteUser, MiUser } from '@/models/User.js';
 import {
 	birthdaySchema,
@@ -562,7 +562,7 @@ export class UserEntityService implements OnModuleInit {
 			} : undefined) : undefined,
 			emojis: this.customEmojiService.populateEmojis(user.emojis, user.host),
 			onlineStatus: this.getOnlineStatus(user),
-			customStatus: getUserCustomStatus(user, isDetailed && isMe),
+			customStatus: null,
 			...(isDetailed || opts.includeProfessionalProfile ? {
 				company: professionalProfile?.company ?? null,
 				jobTitle: professionalProfile?.jobTitle ?? null,

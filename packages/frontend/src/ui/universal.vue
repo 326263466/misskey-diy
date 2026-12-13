@@ -24,9 +24,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<!-- 断点只改变布局，路由视图与其 DOM 祖先始终留在原位。 -->
 			<div ref="siteScroll" :class="[$style.viewport, { [$style.siteLayout]: siteLayout }]">
 				<div :class="$style.canvas">
-					<main :class="[$style.body, { [$style.edgeToEdge]: pageEditor || isChat || isAdminPage }]">
+					<main :data-mobile-local-header="isMobile && !hasMobileHeader && !mobileShellHeader && !pageEditor && !isChat && !isAdminPage || undefined" :class="[$style.body, { [$style.edgeToEdge]: pageEditor || isChat || isAdminPage }]">
 						<div :class="[$style.columns, { [$style.wide]: wide, [$style.singleColumn]: singleColumn, [$style.announcementPage]: announcementPage, [$style.navigationLayout]: navigationLayout, [$style.gameLayout]: gameLayout, [$style.marketplace]: marketplace, [$style.admin]: isAdminPage, [$style.pageEditor]: pageEditor, [$style.detailPage]: detailPage, [$style.noteDetail]: noteDetail, [$style.chat]: isChat, [$style.featureNavigation]: featureNavigation, [$style.notificationNavigation]: isNotificationsPage }]">
-							<XDock v-if="!isMobile && !wide && !singleColumn && !detailPage && !isChat && !featureNavigation" ref="desktopDock" :class="$style.dock" :articleCategories="isRoot"/>
+							<XDock v-if="!isMobile && !wide && !singleColumn && !detailPage && !isChat && !featureNavigation" ref="desktopDock" :class="$style.dock" :articleCategories="isRoot" data-page-column/>
 
 							<div ref="mainContent" :class="$style.stream">
 								<div v-if="articleDetail && detailActionsLoading" :class="$style.detailActionsPlaceholder" aria-hidden="true">
@@ -43,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<RouterView v-else :class="$style.content" :scrollContainer="siteLayout ? siteScroll : null"/>
 							</div>
 
-							<div v-if="!isMobile && !wide && !singleColumn && !isChat && !detailPage && !isNotificationsPage" :class="$style.sidebar">
+							<div v-if="!isMobile && !wide && !singleColumn && !isChat && !detailPage && !isNotificationsPage" :class="$style.sidebar" data-page-column>
 								<div ref="pageSidebar" :class="$style.pageSidebar"></div>
 								<XAnnouncementCard v-if="isRoot || isTimeline"/>
 								<XCheckinCard v-if="isRoot || isTimeline"/>
@@ -70,14 +70,12 @@ import { defineAsyncComponent, provide, computed, ref, onMounted, onUnmounted, u
 import { isLink } from '@@/js/is-link.js';
 import XCommon from './_common_/common.vue';
 import XWidgets from './_common_/widgets.vue';
+import RouterView from '@/components/global/RouterView.vue';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import { readAuthorCard } from '@/utility/author-card-cache.js';
 import { ABUSE_REPORT_ICON } from '@/utility/abuse-report.js';
 import type { PageMetadata } from '@/page.js';
 import XMobileFooterMenu from '@/ui/_common_/mobile-footer-menu.vue';
-import XPreferenceRestore from '@/ui/_common_/PreferenceRestore.vue';
-import XReloadSuggestion from '@/ui/_common_/ReloadSuggestion.vue';
-import XThemePreviewing from '@/ui/_common_/ThemePreviewing.vue';
 import XTitlebar from '@/ui/_common_/titlebar.vue';
 import XHeader from '@/ui/_common_/header.vue';
 import XDock from '@/ui/_common_/dock.vue';
@@ -98,7 +96,11 @@ import { prefer } from '@/preferences.js';
 import { shouldSuggestRestoreBackup } from '@/preferences/utility.js';
 import { DI } from '@/di.js';
 import { shouldSuggestReload } from '@/utility/reload-suggest.js';
+import { pageColumnSelector } from '@/composables/use-route-scroll-restoration.js';
 
+const XPreferenceRestore = defineAsyncComponent(() => import('@/ui/_common_/PreferenceRestore.vue'));
+const XReloadSuggestion = defineAsyncComponent(() => import('@/ui/_common_/ReloadSuggestion.vue'));
+const XThemePreviewing = defineAsyncComponent(() => import('@/ui/_common_/ThemePreviewing.vue'));
 const XStatusBars = defineAsyncComponent(() => import('@/ui/_common_/statusbars.vue'));
 const XAnnouncements = defineAsyncComponent(() => import('@/ui/_common_/announcements.vue'));
 const XChatWindow = defineAsyncComponent(() => import('@/ui/_common_/chat-window.vue'));
@@ -119,7 +121,8 @@ watch(desktopDock, (dock, _previous, onCleanup) => {
 	updateVisibility();
 	onCleanup(() => observer.disconnect());
 }, { flush: 'post' });
-const pageEditor = computed(() => ['/articles/new', '/articles/edit/:articleId'].includes(mainRouter.currentRoute.value.path));
+const notFound = computed(() => mainRouter.isNotFoundRoute());
+const pageEditor = computed(() => !notFound.value && ['/articles/new', '/articles/edit/:articleId'].includes(mainRouter.currentRoute.value.path));
 const hasMobileHeader = computed(() => !$i && showMobileFooter.value && mainRouter.currentRoute.value.name !== 'index' && !isAdminPage.value);
 provide(DI.hasGlobalSearch, computed(() => isMobile.value ? hasMobileHeader.value : !pageEditor.value && !isAdminPage.value));
 const chatWindowCreated = ref(false);
@@ -230,7 +233,7 @@ onUnmounted(() => { if (mainRouter.navHook === chatNavHook) mainRouter.navHook =
 
 const isRoot = computed(() => mainRouter.currentRoute.value.name === 'index');
 const isTimeline = computed(() => mainRouter.currentRoute.value.path === '/timeline');
-const isChat = computed(() => mainRouter.currentRoute.value.name === 'chat');
+const isChat = computed(() => !notFound.value && mainRouter.currentRoute.value.name === 'chat');
 const hideFloatingActions = computed(() => {
 	const route = mainRouter.currentRoute.value;
 	const path = route.path;
@@ -240,15 +243,14 @@ const hideFloatingActions = computed(() => {
 		|| path === '/my' || path.startsWith('/my/')
 		|| path === '/settings' || path.startsWith('/settings/');
 });
-const isAdminPage = computed(() => mainRouter.currentRoute.value.path === '/admin' && !mainRouter.currentRoute.value.notFound);
-const notFound = computed(() => mainRouter.currentRoute.value.notFound === true);
+const isAdminPage = computed(() => !notFound.value && mainRouter.currentRoute.value.path === '/admin');
 watch(isChat, value => {
 	if (!value) return;
 	chatWindowCreated.value = false;
 	chatWindowOpen.value = false;
 	chatWindowMinimized.value = false;
 }, { flush: 'sync' });
-const isNotificationsPage = computed(() => /^\/my\/notifications(?:\/|$)/.test(mainRouter.currentRef.value._parsedRoute.fullPath.split(/[?#]/)[0]));
+const isNotificationsPage = computed(() => !notFound.value && /^\/my\/notifications(?:\/|$)/.test(mainRouter.currentRef.value._parsedRoute.fullPath.split(/[?#]/)[0]));
 // 功能内菜单占用 dock 位置；通知页保持双列，时间线仍使用右侧小组件栏。
 const featureNavigation = computed(() => isNotificationsPage.value || isTimeline.value);
 const articleDetail = computed(() => mainRouter.currentRoute.value.name === 'article');
@@ -314,8 +316,8 @@ provide(DI.detailActionsLoading, detailActionsLoading);
 watch(authorPath, () => { detailActionsLoading.value = true; }, { flush: 'sync' });
 // 与文章页左侧操作栏一一对应；举报项的显示条件和举报按钮相同，加载完成时不会多出或少一个。
 const detailActionIcons = computed(() => [
-	'ti ti-heart', 'ti ti-message-circle', 'ti ti-star', navigationIcons.share, 'ti ti-refresh',
-	...($i != null && cachedAuthor.value?.user.id !== $i.id ? [ABUSE_REPORT_ICON] : []),
+	'ti ti-heart', 'ti ti-message-circle', 'ti ti-star', navigationIcons.share,
+	...($i == null || cachedAuthor.value?.user.id !== $i.id ? [ABUSE_REPORT_ICON] : []),
 ]);
 // 编辑页和控制面板提供自己的布局，进入后关闭聊天浮窗。
 watch(() => pageEditor.value || isAdminPage.value, value => { if (value) chatWindowOpen.value = false; });
@@ -367,13 +369,42 @@ const mainContent = useTemplateRef('mainContent');
 const siteScroll = useTemplateRef('siteScroll');
 const siteFooter = useTemplateRef<InstanceType<typeof XSiteFooter>>('siteFooter');
 const siteFooterHeight = ref(0);
-watch(siteFooter, (footer, _, onCleanup) => {
+watch([siteScroll, siteFooter], ([viewport, footer], _, onCleanup) => {
 	const element = footer?.$el as HTMLElement | undefined;
 	siteFooterHeight.value = element?.offsetHeight ?? 0;
-	if (!element) return;
-	const observer = new ResizeObserver(() => { siteFooterHeight.value = element.offsetHeight; });
-	observer.observe(element, { box: 'border-box' });
-	onCleanup(() => observer.disconnect());
+	if (!viewport || !element) return;
+	let previousTop = viewport.scrollTop;
+	let previousOverlap = 0;
+	const updateScroll = () => {
+		const footerTop = element.getBoundingClientRect().top;
+		const overlap = Math.max(0, viewport.getBoundingClientRect().bottom - footerTop);
+		if (overlap !== previousOverlap) {
+			viewport.style.setProperty('--MI-siteFooterOverlap', `${overlap}px`);
+			previousOverlap = overlap;
+		}
+		// 当正文滚到页尾，侧栏末项应出现在页脚之前。
+		if (viewport.scrollTop > previousTop) {
+			for (const column of viewport.querySelectorAll<HTMLElement>(pageColumnSelector)) {
+				if (column.closest('[inert], [data-route-active="false"]') || column.scrollHeight <= column.clientHeight) continue;
+				const tail = column.scrollHeight - (footerTop - column.getBoundingClientRect().top);
+				if (tail > column.scrollTop) column.scrollTop = tail;
+			}
+		}
+		previousTop = viewport.scrollTop;
+	};
+	const measure = () => {
+		siteFooterHeight.value = element.offsetHeight;
+		updateScroll();
+	};
+	const observer = new ResizeObserver(measure);
+	for (const el of [viewport, element, element.parentElement!]) observer.observe(el, { box: 'border-box' });
+	measure();
+	viewport.addEventListener('scroll', updateScroll, { passive: true });
+	onCleanup(() => {
+		observer.disconnect();
+		viewport.removeEventListener('scroll', updateScroll);
+		viewport.style.removeProperty('--MI-siteFooterOverlap');
+	});
 }, { flush: 'post' });
 const siteLayout = computed(() => !isMobile.value && !pageEditor.value && !isAdminPage.value && !isChat.value
 	&& !gameLayout.value && !['/my', '/settings', '/bubble-game', '/reversi', '/clicker'].includes(mainRouter.currentRoute.value.path));
@@ -456,7 +487,6 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 	contain: strict;
 	display: flex;
 	flex-direction: column;
-	background: var(--MI_THEME-bg);
 }
 
 .header {
@@ -473,6 +503,7 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 }
 
 .viewport.siteLayout {
+	--MI-pageColumnEndGap: var(--MI-pageEdgeGap);
 	display: block;
 	flex: 1;
 	min-height: 0;
@@ -489,28 +520,42 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 
 	.body {
 		flex: 1 0 auto;
-		padding-bottom: var(--MI-pageGap);
 	}
 
 	.columns {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		gap: 0;
 		height: auto;
-		align-items: flex-start;
+		align-items: start;
 	}
 
-	.stream { height: auto; }
+	.dock { grid-column: 1; margin-inline-end: var(--MI-columnGap); }
+	.stream {
+		grid-column: 2;
+		height: auto;
+		padding-bottom: var(--MI-pageEdgeGap);
+	}
+	.sidebar { grid-column: 3; margin-inline-start: var(--MI-columnGap); }
+
+	.columns.featureNavigation > .stream {
+		align-self: stretch;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		> .content:global(._routeViewport) {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
 
 	.dock,
 	.sidebar {
 		position: sticky;
 		top: 0;
 		height: auto;
-		max-height: 100cqh;
-	}
-
-	.stackedContent {
-		height: calc(100cqh - var(--MI-pageGap));
-
-		:global(._routeViewport) { overscroll-behavior-y: auto; }
+		padding-bottom: var(--MI-pageEdgeGap);
+		// 百分比让网格按完整列高排版；超出当前视口的部分仍可独立滚动。
+		max-height: min(100%, calc(100cqh - var(--MI-siteFooterOverlap, 0px)));
 	}
 }
 
@@ -555,7 +600,11 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 	margin: 0 auto;
 	box-sizing: border-box;
 	// 页面距 header 的间距由各列滚动区作为顶部内边距承担：静止时位置不变，滚动内容可以一直到达 header。
-	--MI-pageScrollInset: var(--MI-pageGap);
+	--MI-pageScrollInset: var(--MI-pageEdgeGap);
+
+	&:not(.admin, .pageEditor) {
+		--MI-pageStackBodyInset: var(--MI-pageEdgeGap);
+	}
 
 	@container page-layout (max-width: #{$dock-collapse-threshold}) {
 		--MI-articleCategorySelectorDisplay: block;
@@ -571,16 +620,13 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 
 	&.chat {
 		--MI-pageViewportBg: var(--MI_THEME-bg);
-		--MI-pageScrollInset: 0px;
 		// 聊天是持续工作的应用界面，铺满视口，避免外层卡片边界与圆角。
 		max-width: none;
 		padding-inline: 0;
 		gap: 0;
-		border-top: var(--MI-divider);
 	}
 
 	&.admin {
-		--MI-pageViewportBg: var(--MI_THEME-bg);
 		--MI-pageScrollInset: 0px;
 	}
 
@@ -614,7 +660,7 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 	}
 
 	&.marketplace {
-		--MI-pageWidth: var(--MI-threeColumnWidth);
+		--MI-pageWidth: var(--MI-navigationPageWidth);
 		max-width: var(--MI-pageWidth);
 	}
 
@@ -727,14 +773,22 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 	@include layout.routeViewport;
 }
 
-.contents .siteLayout .columns > .stream > .content:global(._routeViewport) {
-	// 本层只提供页面初始留白。吸顶工具栏相对外层滚动区的顶部定位。
-	--MI-pageScrollReach: 0px;
-	padding-top: var(--MI-pageScrollInset);
-	height: auto;
-	contain: none !important;
-	container-type: inline-size;
-	overflow: visible;
+.contents:not(.mobile) .viewport:not(.siteLayout) .columns:not(.admin, .pageEditor) > .stream :global(._routeViewport) {
+	@include layout.pageRouteEdges;
+}
+
+.contents .siteLayout .columns > .stream {
+	> .content:global(._routeViewport),
+	> .stackedContent :global(._routeViewport[data-page-path]) {
+		// 正文列已留出页脚间距，路由内的页面不再重复添加。
+		--MI-pageBottomInset: 0px;
+		--MI-pageScrollReach: 0px;
+		padding-top: var(--MI-pageScrollInset);
+		height: auto;
+		contain: none !important;
+		container-type: inline-size;
+		overflow: visible;
+	}
 }
 
 // 前台内容列隐藏滚动条，控制面板在自己的布局中启用。
@@ -751,14 +805,14 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 }
 
 // 异步文章组件挂载前先显示公开作者缓存，页面内的同宽卡片接管后隐藏。
-.authorSkeleton { height: 196px; overflow: clip; border-radius: var(--MI-cardRadius); background: var(--MI_THEME-panel); }
+.authorSkeleton { height: 186px; overflow: clip; border-radius: var(--MI-cardRadius); background: var(--MI_THEME-panel); }
 .skeletonIdentity {
-	display: flex; align-items: center; gap: 12px; height: 116px; padding: 0 20px; background: var(--MI-userBannerBg);
-	> span { width: 52px; height: 52px; border-radius: 50%; background: var(--MI_THEME-panel); opacity: .35; }
-	> span + span { width: 100px; height: 16px; border-radius: var(--MI-cardRadius); }
+	display: flex; align-items: flex-end; gap: 10px; height: 92px; padding: 0 16px 8px; background: var(--MI-userBannerBg);
+	> span { width: 48px; height: 48px; border-radius: 50%; background: var(--MI_THEME-panel); opacity: .4; }
+	> span + span { width: 108px; height: 26px; border-radius: var(--MI-cardRadius); }
 }
-.skeletonStats { display: flex; justify-content: space-around; align-items: center; height: 80px; }
-.skeletonStats > span { width: 36px; height: 32px; border-radius: var(--MI-cardRadius); background: var(--MI_THEME-panelHighlight); }
+.skeletonStats { display: flex; justify-content: space-around; align-items: center; height: 94px; }
+.skeletonStats > span { width: 36px; height: 28px; border-radius: var(--MI-cardRadius); background: var(--MI_THEME-panelHighlight); }
 
 .sidebar {
 	width: var(--MI-sidebarWidth);
@@ -767,7 +821,7 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 	box-sizing: border-box;
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	padding-bottom: calc(var(--MI-margin) + env(safe-area-inset-bottom, 0px));
+	padding-bottom: calc(var(--MI-pageEdgeGap) + env(safe-area-inset-bottom, 0px));
 
 	// 保留滚动能力，仅隐藏滚动条
 	// (宣言はネストされたルールより前に置く。Dart Sass 1.77+ の mixed-decls 警告対象になる)
@@ -834,6 +888,20 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 				max-width: none;
 				gap: 0;
 				border-top: none;
+
+				&:not(.admin, .pageEditor, .chat) {
+					--MI-pageScrollInset: var(--MI-pageEdgeGap);
+					--MI-pageStackBodyInset: var(--MI-pageEdgeGap);
+
+					> .stream :global(._routeViewport) {
+						@include layout.routeViewport;
+						@include layout.pageRouteEdges;
+						--MI-pageScrollEndReach: calc(var(--MI-mobileFooterTopOffset, env(safe-area-inset-bottom, 0px)) + var(--MI-pageEdgeGap));
+
+						// 发帖栏位于路由末尾；其下到导航栏的距离已经留在滚动区内。
+						:global(._postFooter) { padding-bottom: 0; }
+					}
+				}
 			}
 		}
 
@@ -856,12 +924,16 @@ $dock-collapse-threshold: layout.to-rem($dock-width + $column-gap + $stream-fit-
 	--MI-mobileFooterTopOffset: calc(var(--MI-minBottomSpacingMobile) - var(--MI-mobileFooterInset));
 }
 
-.withMobileFooter :global(._pageScrollable),
-.withMobileFooter :global(._pageNavigationFill) {
-	// 底栏浮在内容上，留白放在滚动末尾，不缩短页面或留下固定灰带。
-	padding-bottom: var(--MI-minBottomSpacingMobile);
-	box-sizing: border-box;
-	scroll-padding-bottom: var(--MI-minBottomSpacingMobile);
+// 无站点顶栏或返回栏时，页面自己的第一个标题靠顶，间距随其下方的内容滚走。
+[data-mobile-local-header] {
+	--MI-mobileLocalHeaderGap: var(--MI-pageEdgeGap);
+
+	[data-page-header-frame] { --MI-pageHeaderGap: 0px; }
+}
+
+.mobile .columns.chat {
+	--MI-mobileChatEdgeGap: var(--MI-pageEdgeGap);
+	--MI-mobileChatListEndGap: calc(var(--MI-mobileFooterTopOffset, env(safe-area-inset-bottom, 0px)) + var(--MI-pageEdgeGap));
 }
 
 .mobilePageHeader {

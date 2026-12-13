@@ -98,7 +98,8 @@ onUnmounted(() => {
 .preview {
 	--MI-urlPreviewMarginBlock: 0px;
 	padding: 0;
-	border-radius: calc(var(--MI-radius) * .75);
+	border-radius: var(--MI-radius);
+	background: var(--MI_THEME-panel);
 	max-height: calc(100vh - 32px);
 	overflow: hidden;
 }

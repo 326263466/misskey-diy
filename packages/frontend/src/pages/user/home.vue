@@ -38,7 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-else-if="$i && $i.id != user.id && user.isFollowed" class="followed">{{ i18n.ts.followsYou }}</span>
 							<div class="actions">
 								<button v-tooltip="i18n.ts.more" class="menu _button" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots"></i></button>
-								<MkFollowButton v-if="$i?.id != user.id" v-model:user="user" large class="koudoku _imageOverlayButton"/>
+								<MkFollowButton v-if="$i?.id != user.id" v-model:user="user" large class="koudoku"/>
 							</div>
 						</div>
 						<MkAvatar class="avatar" :user="user" indicator/>
@@ -105,12 +105,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</dl>
 								<dl :class="$style.field">
 									<dt><i class="ti ti-calendar ti-fw" aria-hidden="true"></i> {{ i18n.ts.registeredDate }}</dt>
-									<dd>{{ dateString(user.createdAt) }} (<MkTime :time="user.createdAt"/>)</dd>
+									<dd>{{ dateString(user.createdAt) }} (<MkTime :time="user.createdAt" mode="relative"/>)</dd>
 								</dl>
 								<!-- 离线时才有值；与在线状态一起实时推送，下线后立即显示，重新上线后立即隐藏。 -->
 								<dl v-if="user.lastActiveAt && user.onlineStatus === 'offline'" :class="$style.field">
 									<dt><i class="ti ti-clock ti-fw" aria-hidden="true"></i> {{ i18n.ts.lastActiveDate }}</dt>
-									<dd><MkTime :time="user.lastActiveAt"/></dd>
+									<dd><MkTime :time="user.lastActiveAt" mode="relative"/></dd>
 								</dl>
 							</div>
 						</section>
@@ -356,8 +356,6 @@ onMounted(() => {
 
 						> .koudoku {
 							margin-left: 4px;
-							--MI-overlayFill: color-mix(in srgb, var(--MI-imageControlFg) 10%, transparent);
-							--MI-overlayHoverFill: color-mix(in srgb, var(--MI-imageControlFg) 16%, transparent);
 						}
 					}
 

@@ -5,45 +5,47 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <component :is="prefer.s.enablePullToRefresh ? MkPullToRefresh : 'div'" :refresher="() => reload()">
-	<MkLoading v-if="paginator.items.value.length === 0 && paginator.fetching.value" :page="pageEmpty" :data-content-loading="pageEmpty ? '' : undefined"/>
+	<template v-if="!(paginator.items.value.length === 0 && paginator.fetching.value)">
+		<MkError v-if="paginator.error.value && !paginator.fetching.value" @retry="paginator.init()"/>
 
-	<MkError v-else-if="paginator.error.value && !paginator.fetching.value" :page="pageEmpty" @retry="paginator.init()"/>
-
-	<div v-else-if="paginator.items.value.length === 0" key="_empty_">
-		<slot name="empty" :fetching="fetching"><MkResult type="empty" :text="i18n.ts.noNotifications" :page="pageEmpty"/></slot>
-		<div :class="$style.loadMore">
-			<template v-if="canFetchMore">
-				<MkLoading v-if="loadingMore" :class="$style.loadMoreStatus" inline/>
-				<MkButton v-else :class="$style.loadMoreStatus" small @click="fetchMore">{{ loadMoreError ? i18n.ts.retry : i18n.ts.loadMore }}</MkButton>
-			</template>
-		</div>
-	</div>
-
-	<div v-else ref="rootEl">
-		<component
-			:is="prefer.s.animation ? TransitionGroup : 'div'" :class="[$style.notifications, { [$style.plain]: plain }]"
-			:enterActiveClass="$style.transition_x_enterActive"
-			:leaveActiveClass="$style.transition_x_leaveActive"
-			:enterFromClass="$style.transition_x_enterFrom"
-			:leaveToClass="$style.transition_x_leaveTo"
-			:moveClass="$style.transition_x_move"
-			tag="div"
-		>
-			<div v-for="(notification, i) in paginator.items.value" :key="notification.id" :data-scroll-anchor="notification.id" :class="[$style.item, { [$style.groupStart]: isGroupStart(i), [$style.groupEnd]: isGroupEnd(i) }]">
-				<h3 v-if="isGroupStart(i)" :class="$style.date"><time :datetime="notification.createdAt">{{ getDateLabel(notification.createdAt) }}</time></h3>
-				<XNotification :class="$style.content" :notification="notification" :withTime="true" :full="true" :plain="plain"/>
-			</div>
-		</component>
-		<div :class="$style.loadMore">
-			<template v-if="canFetchMore">
-				<MkLoading v-if="loadingMore" :class="$style.loadMoreStatus" inline/>
-				<template v-else>
-					<div v-if="liveActive && !fetching && !loadMoreError && !paginator.manualContinuation.value" v-appear.scroll="fetchMore" :class="$style.sentinel" aria-hidden="true"></div>
-					<MkButton :class="$style.loadMoreStatus" small :disabled="!liveActive || fetching" @click="fetchMore">{{ loadMoreError ? i18n.ts.retry : i18n.ts.loadMore }}</MkButton>
+		<div v-else-if="paginator.items.value.length === 0" key="_empty_">
+			<slot name="empty" :fetching="fetching"><MkResult type="empty" :text="i18n.ts.noNotifications"/></slot>
+			<div :class="$style.loadMore">
+				<template v-if="canFetchMore">
+					<MkLoading v-if="loadingMore" :class="$style.loadMoreStatus" inline/>
+					<MkButton v-else :class="$style.loadMoreStatus" small @click="fetchMore">{{ loadMoreError ? i18n.ts.retry : i18n.ts.loadMore }}</MkButton>
 				</template>
-			</template>
+			</div>
 		</div>
-	</div>
+
+		<div v-else ref="rootEl">
+			<component
+				:is="prefer.s.animation ? TransitionGroup : 'div'" :class="[$style.notifications, { [$style.plain]: plain }]"
+				:enterActiveClass="$style.transition_x_enterActive"
+				:leaveActiveClass="$style.transition_x_leaveActive"
+				:enterFromClass="$style.transition_x_enterFrom"
+				:leaveToClass="$style.transition_x_leaveTo"
+				:moveClass="$style.transition_x_move"
+				tag="div"
+			>
+				<div v-for="(notification, i) in paginator.items.value" :key="notification.id" :data-scroll-anchor="notification.id" :class="[$style.item, { [$style.groupStart]: isGroupStart(i), [$style.groupEnd]: isGroupEnd(i) }]">
+					<h3 v-if="isGroupStart(i)" :class="$style.date"><time :datetime="notification.createdAt">{{ getDateLabel(notification.createdAt) }}</time></h3>
+					<XNotification :class="$style.content" :notification="notification" :withTime="true" :full="true" :plain="plain"/>
+				</div>
+			</component>
+			<div :class="$style.loadMore">
+				<template v-if="canFetchMore">
+					<MkLoading v-if="loadingMore" :class="$style.loadMoreStatus" inline/>
+					<template v-else>
+						<div v-if="liveActive && !fetching && !loadMoreError && !paginator.manualContinuation.value" v-appear.scroll="fetchMore" :class="$style.sentinel" aria-hidden="true"></div>
+						<MkButton :class="$style.loadMoreStatus" small :disabled="!liveActive || fetching" @click="fetchMore">{{ loadMoreError ? i18n.ts.retry : i18n.ts.loadMore }}</MkButton>
+					</template>
+				</template>
+			</div>
+		</div>
+	</template>
+	<!-- 保留加载动画，直到本次内容挂载结束。 -->
+	<MkLoading v-if="paginator.items.value.length === 0 && paginator.fetching.value" :page="pageEmpty" :data-content-loading="pageEmpty ? '' : undefined"/>
 </component>
 </template>
 

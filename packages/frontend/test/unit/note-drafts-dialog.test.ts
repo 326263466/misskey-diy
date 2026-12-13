@@ -34,13 +34,13 @@ function renderDialog(scheduled = false) {
 	});
 }
 
-test.each([false, true])('waits for the requested list before opening (scheduled: %s)', async scheduled => {
+test.each([false, true])('opens immediately and fills the requested list once (scheduled: %s)', async scheduled => {
 	let finish!: (value: { items: []; total: number; page: number; pageSize: number }) => void;
 	mocks.api.mockImplementation((endpoint: string) => endpoint === 'notes/drafts/count'
 		? Promise.resolve(0)
 		: new Promise(resolve => { finish = resolve; }));
 	const view = renderDialog(scheduled);
-	expect(view.container.querySelector('header')).toBeNull();
+	expect(view.container.querySelector('header')?.textContent?.trim()).toBe(scheduled ? i18n.ts.scheduled : i18n.ts.drafts);
 	expect(view.queryByTestId('empty-result')).toBeNull();
 	expect(mocks.api).toHaveBeenCalledWith('notes/drafts/list', expect.objectContaining({ scheduled, page: 1, pageSize: 20 }), undefined, expect.any(AbortSignal));
 	expect(mocks.api.mock.calls.filter(([endpoint]) => endpoint === 'notes/drafts/list')).toHaveLength(1);

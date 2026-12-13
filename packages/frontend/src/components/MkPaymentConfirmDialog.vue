@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="modal" :width="420" :height="640" autoHeight closeButtonRight :closeButtonDisabled="settled" zPriority="high" :returnFocusTo="returnFocusTo" :ariaDescribedby="amountId" @close="finish(false)" @opened="cancelButton?.focus()" @closed="closed">
+<MkModalWindow ref="modal" :width="420" :closeButtonDisabled="settled" zPriority="high" :returnFocusTo="returnFocusTo" :ariaDescribedby="amountId" @close="finish(false)" @opened="cancelButton?.focus()" @closed="closed">
 	<template #header>{{ i18n.ts._paymentConfirm.title }}</template>
 	<div :class="$style.content">
 		<dl :class="$style.details">

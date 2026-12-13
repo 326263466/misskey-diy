@@ -25,13 +25,14 @@ void main() {
 	v_rotation = a_rotation.x + (u_time * u_spin_factor) * a_rotation.y;
 
 	vec3 pos = a_position.xyz;
+	float fallScale = clamp((100.0 - a_position.z) / 60.0, 0.08, 1.0);
 
 	pos.x = mod(pos.x + u_time + u_wind * a_speed.x, u_worldSize.x * 2.0) - u_worldSize.x;
-	pos.y = mod(pos.y - u_time * a_speed.y * u_gravity, u_worldSize.y * 2.0) - u_worldSize.y;
+	pos.y = mod(pos.y - u_time * a_speed.y * u_gravity * fallScale, u_worldSize.y * 2.0) - u_worldSize.y;
 
 	pos.x += sin(u_time * a_speed.z * u_turbulence) * a_rotation.z;
 	pos.z += cos(u_time * a_speed.z * u_turbulence) * a_rotation.z;
 
 	gl_Position = u_projection * vec4(pos.xyz, a_position.w);
-	gl_PointSize = (a_size / gl_Position.w) * 100.0;
+	gl_PointSize = (a_size / (gl_Position.w + 12.0)) * 100.0;
 }

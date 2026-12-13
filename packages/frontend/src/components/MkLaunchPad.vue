@@ -81,7 +81,6 @@ function close() {
 .szkkfdyq {
 	max-height: min(560px, calc(100dvh - var(--MI-pageGap) * 2));
 	width: min(230px, calc(100vw - 32px));
-	margin: auto;
 	padding: 8px;
 	box-sizing: border-box;
 	overflow: auto;

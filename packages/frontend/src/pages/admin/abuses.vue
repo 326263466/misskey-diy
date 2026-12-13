@@ -5,15 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader contentCard paginationFooter>
-	<template #header-actions>
-		<div class="_adminToolbar _adminHeaderToolbar">
-			<div class="_adminToolbarActions">
-				<MkButton small type="routerLink" to="/admin/abuse-report-notification-recipient">{{ i18n.ts.abuseReportNotificationSettings }}</MkButton>
-			</div>
-		</div>
-	</template>
 	<div class="_pageBody">
-		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
+		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.abuseReports">
 			<MkSelect v-model="state" :items="stateDef" class="_adminToolbarField" style="--admin-fieldWidth: 120px;">
 				<template #label>{{ i18n.ts.state }}</template>
 			</MkSelect>
@@ -23,6 +16,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkSelect v-model="reporterOrigin" :items="reporterOriginDef" class="_adminToolbarField" style="--admin-fieldWidth: 120px;">
 				<template #label>{{ i18n.ts.reporterOrigin }}</template>
 			</MkSelect>
+			<div class="_adminToolbarActions">
+				<MkButton small @click="notificationSettingsOpen = true">{{ i18n.ts.abuseReportNotificationSettings }}</MkButton>
+			</div>
 		</div>
 		<div :class="$style.root" class="_gaps">
 			<MkTip k="abuses">
@@ -51,12 +47,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</div>
 </PageWithHeader>
+<Teleport to="#misskey-popups" defer>
+	<MkModalWindow
+		v-if="notificationSettingsOpen"
+		ref="notificationSettingsWindow"
+		:width="720"
+		:aria-label="i18n.ts.abuseReportNotificationSettings"
+		@close="notificationSettingsWindow?.close()"
+		@esc="notificationSettingsWindow?.close()"
+		@closed="notificationSettingsOpen = false"
+	>
+		<template #header>{{ i18n.ts.abuseReportNotificationSettings }}</template>
+		<XNotificationRecipient inModal/>
+	</MkModalWindow>
+</Teleport>
 </template>
 
 <script lang="ts" setup>
 import MkAdminTable from '@/components/MkAdminTable.vue';
-import { computed, markRaw } from 'vue';
+import { computed, defineAsyncComponent, markRaw, ref, useTemplateRef } from 'vue';
 import MkSelect from '@/components/MkSelect.vue';
+import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import XAbuseReport from '@/components/MkAbuseReport.vue';
 import { i18n } from '@/i18n.js';
@@ -65,6 +76,10 @@ import { useMkSelect } from '@/composables/use-mkselect.js';
 import MkButton from '@/components/MkButton.vue';
 import { PagedPaginator } from '@/utility/paged-paginator.js';
 import { ABUSE_REPORT_ICON } from '@/utility/abuse-report.js';
+
+const XNotificationRecipient = defineAsyncComponent(() => import('./abuse-report/notification-recipient.vue'));
+const notificationSettingsOpen = ref(false);
+const notificationSettingsWindow = useTemplateRef('notificationSettingsWindow');
 
 const tableColumns = [
 	{ label: i18n.ts._abuseUserReport.reportedUser },

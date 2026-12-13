@@ -57,6 +57,8 @@ export class PostScheduledNoteProcessorService {
 				renoteId: draft.renoteId,
 				localOnly: draft.localOnly,
 				reactionAcceptance: draft.reactionAcceptance,
+				commentPolicy: draft.commentPolicy,
+				commentMinFollowDays: draft.commentMinFollowDays,
 				visibility: draft.visibility,
 				visibleUserIds: draft.visibleUserIds,
 				channelId: draft.channelId,

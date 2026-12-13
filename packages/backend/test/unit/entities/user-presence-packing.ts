@@ -251,16 +251,16 @@ describe('user presence packing', () => {
 		expect(packed).not.toHaveProperty('hideOnlineStatus');
 	});
 
-	test('shows visible custom status on lightweight users', async () => {
+	test('omits legacy custom status on lightweight users', async () => {
 		const { user, service } = createFixture();
 		user.hideOnlineStatus = false;
-		expect(await service.pack(user)).toMatchObject({ onlineStatus: 'online', customStatus: user.customStatus });
+		expect(await service.pack(user)).toMatchObject({ onlineStatus: 'online', customStatus: null });
 	});
 
-	test('keeps saved custom status in a detailed self response for editing', async () => {
+	test('omits saved custom status while preserving standard status and automatic replies in self responses', async () => {
 		const { user, service, options } = createFixture();
 		expect(await service.pack(user, user, { ...options, schema: 'MeDetailed' })).toMatchObject({
-			onlineStatus: null, hideOnlineStatus: true, onlineStatusOverride: 'online', customStatus: user.customStatus,
+			onlineStatus: null, hideOnlineStatus: true, onlineStatusOverride: 'online', customStatus: null,
 			onlineStatusAutoReplies: user.onlineStatusAutoReplies,
 		});
 	});

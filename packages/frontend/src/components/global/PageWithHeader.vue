@@ -5,9 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div ref="rootEl" data-popup-boundary :class="[$style.root, { [$style.contentCard]: contentCard, [$style.fillHeight]: contentCard && fillHeight, [$style.reachTop]: reachTop && reach > 0, [$style.pageScroll]: pageScroll }, reversed ? '_pageScrollableReversed' : '_pageScrollable']" :style="reachTop ? { scrollPaddingTop: 'var(--MI-pageScrollReach, 0px)' } : undefined" :data-sticky-container-header-height="reachTop && reach > 0 ? reach : undefined">
-	<MkStickyContainer :class="contentCard && !fillHeight ? $style.cardShell : undefined" :stickyFooter="!paginationFooter">
+	<MkStickyContainer :data-page-header-frame="pageScroll || undefined" :class="contentCard && !fillHeight ? $style.cardShell : undefined" :stickyFooter="!paginationFooter">
 		<template v-if="!hideHeader || $slots.header || $slots['header-after']" #header>
 			<slot v-if="!hideHeader || $slots.header" name="header">
+				<h1 v-if="adminHeading" :class="$style.adminHeading">{{ adminHeading }}</h1>
 				<MkPageHeader v-if="prefer.s.showPageTabBarBottom && !tabsInline && (props.tabs?.length ?? 0) > 0" v-bind="pageHeaderPropsWithoutTabs" :class="{ [$style.stackedHeader]: $slots['header-after'] }">
 					<template v-if="$slots['header-actions']" #actions><slot name="header-actions"></slot></template>
 				</MkPageHeader>
@@ -72,6 +73,10 @@ const props = withDefaults(defineProps<PageHeaderProps & {
 });
 
 const inModal = inject(DI.inModal, false);
+const showAdminHeading = inject(DI.adminPageHeading, false);
+const pageMetadata = inject(DI.pageMetadata, null);
+const adminHeading = computed(() => showAdminHeading && !props.hideTitle ? (props.overridePageMetadata ?? pageMetadata?.value)?.title : undefined);
+provide(DI.adminPageHeading, false);
 const parentStickyTop = inject(DI.currentStickyTop, ref(0));
 const pageScroll = computed(() => props.pageScroll ?? !(inModal || props.fillHeight || props.reversed));
 
@@ -218,6 +223,18 @@ defineExpose({
 	--MI-pageHeaderGap: 0px;
 }
 
+.adminHeading {
+	margin: 0;
+	padding: 16px var(--MI-pageContentPadding, var(--MI-cardPadding)) 14px;
+	border-bottom: var(--MI-divider);
+	background: var(--MI-pageCardBg, var(--MI_THEME-panel));
+	color: var(--MI_THEME-fgHighlighted);
+	font-size: 1.08rem;
+	font-weight: 600;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
 // contentCard 的视觉卡片壳：包住粘性页头、正文和页脚，高度跟随内容。
 // overflow 用 clip 而不是 hidden，不会产生滚动容器，页头页脚的 sticky 仍相对外层滚动容器定位。
 .cardShell {
@@ -233,7 +250,7 @@ defineExpose({
 .paginationFooter {
 	&:has(> .paginationTarget > :global(._pagination)) {
 		border-top: var(--MI-divider);
-		padding: var(--MI-cardPadding);
+		padding: 14px var(--MI-cardPadding);
 	}
 
 	// 空列表没有分页时，不留下空页脚或分割线。

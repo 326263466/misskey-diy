@@ -284,8 +284,8 @@ describe('帖子详情不可用状态', () => {
 					MkNoteRecommendations: { template: '<section data-testid="recommendations"/>' },
 					MkNoteDetailed: { props: ['note'], template: '<article data-testid="note-detail">{{ note.text }}</article>' },
 					MkResult: {
-						props: { type: String, text: String, page: Boolean },
-						template: '<div role="status" :data-type="type" :data-page="page">{{ text }}</div>',
+						props: { type: String, text: String },
+						template: '<div role="status" :data-type="type">{{ text }}</div>',
 					},
 					MkError: { emits: ['retry'], template: '<div role="alert"><button type="button" @click="$emit(\'retry\')">重试</button></div>' },
 				},

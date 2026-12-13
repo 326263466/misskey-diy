@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<component :is="pageMode ? 'div' : MkModalWindow" ref="dialog" v-bind="pageMode ? {} : { width: 440, autoHeight: true, closeOnBackdrop: !canEdit }" @close="close" @closed="emit('closed')">
+<component :is="pageMode ? 'div' : MkModalWindow" ref="dialog" v-bind="pageMode ? {} : { width: 440, closeOnBackdrop: !canEdit }" @close="close" @closed="emit('closed')">
 	<template v-if="!pageMode" #header>{{ i18n.ts._chat.announcement }}</template>
 	<div class="_spacer _spacerCard _gaps">
 		<template v-if="canEdit">

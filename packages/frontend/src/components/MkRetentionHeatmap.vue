@@ -17,12 +17,13 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef } fro
 import { dateOnlyFormat } from '@@/js/intl-const.js';
 import MkEChart from '@/components/MkEChart.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { chartColors } from '@/utility/echarts.js';
+import { useChartColors } from '@/utility/echarts.js';
 import { i18n } from '@/i18n.js';
 
 type Row = { date: number; users: number; retained: { date: number; day: number; count: number }[] };
 
 const rootEl = useTemplateRef('rootEl');
+const chartColors = useChartColors();
 const rows = shallowRef<Row[] | null>(null);
 const maxDays = ref(7);
 let disposed = false;

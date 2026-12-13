@@ -17,7 +17,7 @@
 		hashtag: '@accent',
 		badge: '@accent',
 		chartAccent: '@accent',
-		bg: '#eff1f3',
+		bg: '#F2F3F5',
 		fg: '#252933',
 		fgHighlighted: '#1d2129',
 		fgTransparent: '#515767',

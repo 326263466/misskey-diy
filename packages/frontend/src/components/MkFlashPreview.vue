@@ -5,19 +5,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <article :class="[$style.root, { [$style.compact]: compact, [$style.list]: list, [$style.plain]: plain, [$style.directory]: directory }]">
-	<button v-if="directory && !list" type="button" class="_button" :class="$style.visual" :aria-label="flash.title" @click="openFlash">
-		<span :class="$style.glyph" aria-hidden="true"><i class="ti ti-apps"></i></span>
-		<span v-if="flash.visibility === 'private'" :class="[$style.chip, $style.visualChip]"><i class="ti ti-link" aria-hidden="true"></i>{{ i18n.ts._play.unlisted }}</span>
-	</button>
 	<button type="button" class="_button" :class="$style.content" :aria-label="flash.title" @click="openFlash">
 		<div :class="$style.head">
-			<div v-if="!directory || list" :class="$style.thumb" aria-hidden="true"><i class="ti ti-apps"></i></div>
+			<div :class="$style.thumb" aria-hidden="true"><i class="ti ti-apps"></i></div>
 			<div :class="$style.nameGroup">
-				<div :class="$style.name"><Mfm :text="flash.title" :plain="true" :nowrap="false"/></div>
-				<span v-if="flash.visibility === 'private' && (!directory || list)" :class="$style.chip"><i class="ti ti-link" aria-hidden="true"></i>{{ i18n.ts._play.unlisted }}</span>
+				<div :class="$style.name" :title="flash.title"><Mfm :text="flash.title" :plain="true" :nowrap="false"/></div>
+				<span v-if="flash.visibility === 'private'" :class="$style.chip"><i class="ti ti-link" aria-hidden="true"></i>{{ i18n.ts._play.unlisted }}</span>
 			</div>
 		</div>
-		<p :class="$style.summary" :title="flash.summary"><Mfm v-if="flash.summary.trim()" :text="flash.summary" :plain="true" :nowrap="false"/><span v-else>{{ i18n.ts._play.noSummary }}</span></p>
+		<p :class="$style.summary" :title="normalizedSummary || i18n.ts._play.noSummary"><Mfm v-if="normalizedSummary" :text="normalizedSummary" :plain="true" :nowrap="false"/><span v-else>{{ i18n.ts._play.noSummary }}</span></p>
 	</button>
 	<footer :class="$style.meta">
 		<MkA v-if="!compact" :to="userPage(flash.user)" :class="$style.author"><img :class="$style.avatar" :src="avatarUrl" alt=""/><MkUserName :class="$style.authorName" :user="flash.user" :nowrap="true"/></MkA>
@@ -56,6 +52,7 @@ const emit = defineEmits<{
 }>();
 
 const avatarUrl = computed(() => getUserAvatar(props.flash.user).avatarUrl);
+const normalizedSummary = computed(() => props.flash.summary.replace(/\s+/g, ' ').trim());
 
 function openFlash(event: MouseEvent) {
 	const returnFocusTo = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
@@ -70,7 +67,6 @@ useGlobalEvent('flashDeleted', id => {
 <style lang="scss" module>
 .root {
 	--app-text-secondary: color-mix(in srgb, var(--MI_THEME-fg) 80%, var(--MI_THEME-panel));
-	--app-border: color-mix(in srgb, var(--MI_THEME-fg) 8%, var(--MI_THEME-panel));
 	--app-icon-size: 48px;
 	--app-head-gap: 12px;
 	display: flex;
@@ -82,16 +78,14 @@ useGlobalEvent('flashDeleted', id => {
 	min-height: 200px;
 	padding: var(--MI-cardPadding);
 	box-sizing: border-box;
-	border: 1px solid var(--app-border);
 	border-radius: var(--MI-cardRadius);
 	background: var(--MI_THEME-panel);
 	color: var(--MI_THEME-fg);
-	box-shadow: 0 1px 3px color-mix(in srgb, var(--MI_THEME-shadow) 25%, transparent);
-	transition: border-color .18s ease, box-shadow .18s ease;
+	box-shadow: none;
+	transition: box-shadow .18s ease;
 
 	&:hover, &:focus-within {
-		border-color: color-mix(in srgb, var(--MI_THEME-accent) 32%, var(--MI_THEME-panel));
-		box-shadow: 0 5px 16px color-mix(in srgb, var(--MI_THEME-shadow) 55%, transparent);
+		box-shadow: 0 0 12px var(--MI_THEME-shadow);
 	}
 }
 
@@ -140,8 +134,10 @@ useGlobalEvent('flashDeleted', id => {
 .name {
 	display: -webkit-box;
 	overflow: hidden;
+	text-overflow: ellipsis;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
+	line-clamp: 2;
 	color: var(--MI_THEME-fgHighlighted);
 	font-size: 1.14rem;
 	font-weight: 600;
@@ -167,8 +163,10 @@ useGlobalEvent('flashDeleted', id => {
 	min-height: 3.2em;
 	margin: 0;
 	overflow: hidden;
+	text-overflow: ellipsis;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
+	line-clamp: 2;
 	color: var(--app-text-secondary);
 	font-size: 1rem;
 	line-height: 1.6;
@@ -202,7 +200,7 @@ useGlobalEvent('flashDeleted', id => {
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: 2px; }
 }
 
-.authorName { overflow: hidden; text-overflow: ellipsis; }
+.authorName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .avatar {
 	flex-shrink: 0;
@@ -282,60 +280,41 @@ useGlobalEvent('flashDeleted', id => {
 }
 
 .root.directory {
+	--app-icon-size: 40px;
+	--app-head-gap: 10px;
 	min-height: 0;
-	border: 0;
 	box-shadow: none;
-	transition: none;
+	transition: box-shadow .18s ease;
 
 	&:hover,
 	&:focus-within {
-		box-shadow: none;
+		box-shadow: 0 0 12px var(--MI_THEME-shadow);
 	}
 }
 
 .directory:not(.list) {
-	gap: 0;
-	padding: 0;
+	gap: 10px;
+	padding: 12px;
 	overflow: hidden;
 
-	.content { gap: 5px; padding: var(--MI-cardPadding); }
-	.name { font-size: 1em; }
-	.summary { min-height: 0; font-size: .85em; }
-	.meta { margin-top: auto; padding: 0 var(--MI-cardPadding) var(--MI-cardPadding); border-top: 0; }
-	.author { font-size: .85em; }
-	.statistics { font-size: .85em; }
-	.content:focus-visible { outline-offset: -3px; }
-}
-
-.visual {
-	position: relative;
-	display: grid;
-	place-items: center;
-	aspect-ratio: 16 / 9;
-	background: radial-gradient(circle at 20% 20%, var(--MI_THEME-accentedBg), transparent 70%), linear-gradient(135deg, var(--MI_THEME-panelHighlight), var(--MI_THEME-panel));
-	width: 100%;
-
-	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -3px; }
-}
-
-.glyph {
-	display: grid;
-	place-items: center;
-	color: var(--MI_THEME-accent);
-	font-size: 40px;
-}
-
-.visualChip {
-	position: absolute;
-	inset: 8px auto auto 8px;
-	background: color-mix(in srgb, var(--MI_THEME-panel) 82%, transparent);
+	.thumb { border-radius: var(--MI-radius); box-shadow: none; font-size: 20px; }
+	.content { gap: 8px; }
+	.name { font-size: 1.05rem; line-height: 1.4; }
+	.chip { font-size: .86rem; }
+	.summary { min-height: 0; font-size: .92rem; line-height: 1.5; color: var(--MI_THEME-fgTransparent); }
+	.meta { gap: 4px; margin-top: auto; padding-top: 4px; border-top: 0; font-size: .86rem; }
+	.author { font-size: .88rem; }
+	.statistics { font-size: .86rem; }
 }
 
 .directory.list {
 	gap: 12px;
 	padding: var(--MI-cardPadding);
-	.name { font-size: 1em; }
-	.summary { font-size: .85em; }
+	.thumb { border-radius: var(--MI-radius); box-shadow: none; font-size: 20px; }
+	.name { font-size: 1.05rem; }
+	.summary { font-size: .92rem; }
+	.meta, .statistics { font-size: .86rem; }
+	.author { font-size: .88rem; }
 }
 
 @container (max-width: 600px) {
@@ -343,22 +322,6 @@ useGlobalEvent('flashDeleted', id => {
 	.list .meta { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-top: 10px; border-top: var(--MI-divider); }
 	.list .author { flex: 1 1 100px; }
 	.list .statistics { flex: 1 1 150px; }
-}
-
-@container flash-directory (max-width: 520px) {
-	.directory:not(.list) {
-		display: grid;
-		grid-template-columns: 112px minmax(0, 1fr);
-		grid-template-rows: minmax(0, 1fr) auto;
-		.visual { grid-column: 1; grid-row: 1 / 3; aspect-ratio: auto; }
-		.content { grid-column: 2; }
-		.meta { grid-column: 2; }
-		.glyph { font-size: 32px; }
-	}
-}
-
-@container flash-directory (max-width: 360px) {
-	.directory:not(.list) { grid-template-columns: 92px minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {

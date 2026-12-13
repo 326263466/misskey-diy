@@ -4,32 +4,15 @@
  */
 
 import { reactive } from 'vue';
-import * as Misskey from 'misskey-js';
+import type * as Misskey from 'misskey-js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { $i } from '@/i.js';
 import { globalEvents } from '@/events.js';
 
-// TODO: 他のタブと永続化されたstateを同期
-
-//#region loader
-const providedMetaEl = window.document.getElementById('misskey_meta');
-
-let cachedMeta = miLocalStorage.getItem('instance') ? JSON.parse(miLocalStorage.getItem('instance')!) : null;
-let cachedAt = miLocalStorage.getItem('instanceCachedAt') ? parseInt(miLocalStorage.getItem('instanceCachedAt')!) : 0;
-const providedMeta = providedMetaEl && providedMetaEl.textContent ? JSON.parse(providedMetaEl.textContent) : null;
-const providedAt = providedMetaEl && providedMetaEl.dataset.generatedAt ? parseInt(providedMetaEl.dataset.generatedAt) : 0;
-if (providedAt > cachedAt) {
-	miLocalStorage.setItem('instance', JSON.stringify(providedMeta));
-	miLocalStorage.setItem('instanceCachedAt', providedAt.toString());
-	cachedMeta = providedMeta;
-	cachedAt = providedAt;
-}
-//#endregion
-
-// TODO: instanceをリアクティブにするかは再考の余地あり
-
-export const instance: Misskey.entities.MetaDetailed = reactive(cachedMeta ?? {});
+const metaJson = window.document.getElementById('misskey_meta')?.textContent;
+export const instance: Misskey.entities.MetaDetailed = reactive(metaJson ? JSON.parse(metaJson) : {});
+if (metaJson) miLocalStorage.setItem('instance', metaJson);
 
 let accessReloading = false;
 globalEvents.on('siteLoginRequired', () => {
@@ -59,25 +42,15 @@ export function initializeSiteAccessUpdates(): void {
 }
 
 export async function fetchInstance(force = false): Promise<Misskey.entities.MetaDetailed> {
-	if (!force) {
-		const cachedAt = miLocalStorage.getItem('instanceCachedAt') ? parseInt(miLocalStorage.getItem('instanceCachedAt')!) : 0;
-
-		if (Date.now() - cachedAt < 1000 * 60 * 60) {
-			return instance;
-		}
-	}
+	if (!force && typeof instance.loginRequired === 'boolean') return instance;
 
 	// 登录凭据失效时仍需读取站点的访问设置。
 	const meta = await misskeyApi('meta', {
 		detail: true,
 	}, null);
 
-	for (const [k, v] of Object.entries(meta)) {
-		(instance[k as keyof typeof meta] as any) = v;
-	}
-
-	miLocalStorage.setItem('instance', JSON.stringify(instance));
-	miLocalStorage.setItem('instanceCachedAt', Date.now().toString());
+	Object.assign(instance, meta);
+	miLocalStorage.setItemAsJson('instance', instance);
 
 	return instance;
 }

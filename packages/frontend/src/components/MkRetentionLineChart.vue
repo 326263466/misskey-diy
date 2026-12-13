@@ -5,8 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="$style.root">
-	<MkLoading v-if="cohorts == null"/>
-	<MkEChart v-else :option="option" :ariaLabel="i18n.ts._dashboard.retentionRate"/>
+	<MkEChart v-if="cohorts != null" :option="option" :ariaLabel="i18n.ts._dashboard.retentionRate"/>
 </div>
 </template>
 
@@ -15,12 +14,13 @@ import { computed, onMounted, onUnmounted, shallowRef } from 'vue';
 import { dateOnlyFormat } from '@@/js/intl-const.js';
 import MkEChart from '@/components/MkEChart.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { chartColors, chartGrid } from '@/utility/echarts.js';
+import { chartGrid, useChartColors } from '@/utility/echarts.js';
 import { i18n } from '@/i18n.js';
 
 type Cohort = { date: number; label: string; rates: (number | null)[] };
 
 const cohorts = shallowRef<Cohort[] | null>(null);
+const chartColors = useChartColors();
 let disposed = false;
 const dateFormat = new Intl.DateTimeFormat(dateOnlyFormat.resolvedOptions().locale, { year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'UTC' });
 

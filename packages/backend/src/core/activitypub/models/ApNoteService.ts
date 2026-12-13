@@ -25,6 +25,7 @@ import { UtilityService } from '@/core/UtilityService.js';
 import { bindThis } from '@/decorators.js';
 import { checkHttps } from '@/misc/check-https.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
+import { commentNotAllowedError } from '@/misc/comment-policy.js';
 import { getOneApId, getApId, getOneApHrefNullable, validPost, isEmoji, getApType } from '../type.js';
 import { ApLoggerService } from '../ApLoggerService.js';
 import { ApMfmService } from '../ApMfmService.js';
@@ -348,6 +349,12 @@ export class ApNoteService {
 				url: url,
 			}, silent);
 		} catch (err: any) {
+			if (err instanceof IdentifiableError) {
+				if (err.id === commentNotAllowedError.id) throw new StatusError(commentNotAllowedError.message, 403);
+				if (err.id === '60142edb-1519-408e-926d-4f108d27bee0' || err.id === '11cd37b3-a411-4f77-8633-c580ce6a8dce') {
+					throw new StatusError('inReplyTo not found', 404);
+				}
+			}
 			if (err.name !== 'duplicated') {
 				throw err;
 			}

@@ -75,7 +75,7 @@ describe('shared follow count visibility', () => {
 });
 
 describe('users/show-partial-bulk', () => {
-	test.each([false, true])('only reveals hidden custom status to its owner, including for moderators (%s)', async moderator => {
+	test.each([false, true])('omits legacy custom statuses for all users, including owners and moderators (%s)', async moderator => {
 		const fixture = createFixture({ moderator });
 		for (const id of ['viewer', 'hidden', 'online', 'away']) fixture.addUser(id);
 		const customStatus = { icon: 'music', text: 'Listening' } as const;
@@ -84,7 +84,7 @@ describe('users/show-partial-bulk', () => {
 		fixture.users[1].hideOnlineStatus = true;
 		fixture.users[3].onlineStatusOverride = 'away';
 		const result = await fixture.exec(fixture.users.map(user => user.id));
-		expect(result.map((user: { customStatus: unknown }) => user.customStatus)).toEqual([customStatus, null, customStatus, null]);
+		expect(result.map((user: { customStatus: unknown }) => user.customStatus)).toEqual([null, null, null, null]);
 		expect((await fixture.exec(['hidden'], null))[0]).toMatchObject({ onlineStatus: null, customStatus: null });
 	});
 

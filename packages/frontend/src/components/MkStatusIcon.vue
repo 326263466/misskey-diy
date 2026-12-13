@@ -4,20 +4,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkCustomStatusIcon v-if="status === 'custom'" :icon="icon"/>
-<span v-else :class="[$style.root, $style[status], { [$style.plain]: plain }]" aria-hidden="true">
+<span :class="[$style.root, $style[status], { [$style.plain]: plain }]" aria-hidden="true">
 	<i :class="[glyph, $style.glyph]"></i>
 </span>
 </template>
 
 <script lang="ts" setup>
 import { computed } from 'vue';
-import MkCustomStatusIcon from '@/components/MkCustomStatusIcon.vue';
-import type { CustomStatusIcon, StatusIconStatus } from '@/utility/status-icons.js';
+import type { StatusIconStatus } from '@/utility/status-icons.js';
 
 const props = defineProps<{
 	status: StatusIconStatus;
-	icon?: CustomStatusIcon | null;
 	plain?: boolean;
 }>();
 

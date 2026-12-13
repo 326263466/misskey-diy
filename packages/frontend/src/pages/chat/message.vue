@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader contentCard>
 	<div class="_pageBody">
 		<div v-if="initializing" aria-busy="true"></div>
-		<MkError v-else-if="error" page @retry="initialize"/>
+		<MkError v-else-if="error" @retry="initialize"/>
 		<div v-else-if="message">
 			<XMessage :message="message" :isSearchResult="true"/>
 		</div>
@@ -21,7 +21,7 @@ import * as Misskey from 'misskey-js';
 import XMessage from './XMessage.vue';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 
 const props = defineProps<{
 	messageId: string;
@@ -30,7 +30,6 @@ const props = defineProps<{
 const initializing = ref(true);
 const message = ref<Misskey.entities.ChatMessage | null>();
 const error = ref<unknown>(null);
-usePageResourceError(error, 'NO_SUCH_MESSAGE');
 
 async function initialize() {
 	initializing.value = true;

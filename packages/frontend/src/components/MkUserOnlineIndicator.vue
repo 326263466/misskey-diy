@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@auxclick.stop.prevent
 	@pointerdown.stop
 >
-	<MkStatusIcon :class="$style.icon" :status="display.status" :icon="display.icon" plain/>
+	<MkStatusIcon :class="$style.icon" :status="display.status" plain/>
 </div>
 </template>
 

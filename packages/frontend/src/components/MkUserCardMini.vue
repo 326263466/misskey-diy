@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div :class="$style.authorBody">
 			<div :class="$style.authorIdentity">
-				<MkAvatar :class="$style.authorAvatar" :user="user" indicator/>
+				<MkAvatar :class="$style.authorAvatar" :user="user" imageOnly/>
 				<div :class="$style.authorTitle">
 					<div :class="$style.authorNameRow">
 						<MkUserNameGroup :user="user">
@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</MkUserNameGroup>
 						<MkUserRoles :user="user" compact/>
 					</div>
-					<span ref="descriptionEl" :class="$style.authorDescription" :title="descriptionClipped ? authorDescription || i18n.ts.noAccountDescription : undefined"><Mfm v-if="authorDescription" :text="authorDescription" :plain="true" :author="user"/><template v-else>{{ i18n.ts.noAccountDescription }}</template></span>
+					<span ref="descriptionEl" :class="$style.authorDescription" :title="descriptionClipped ? authorDescription || `@${acct(user)}` : undefined"><Mfm v-if="authorDescription" :text="authorDescription" :plain="true" :nowrap="true" :author="user"/><template v-else>@{{ acct(user) }}</template></span>
 				</div>
 			</div>
 			<div :class="$style.statistics">
@@ -47,7 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</template>
 	<template v-else>
-		<MkAvatar :class="$style.avatar" :user="user" indicator title=""/>
+		<MkAvatar :class="$style.avatar" :user="user" title=""/>
 		<div :class="$style.body">
 			<div :class="$style.nameRow">
 				<MkUserNameGroup :user="user">
@@ -113,7 +113,7 @@ const descriptionEl = useTemplateRef('descriptionEl');
 const descriptionClipped = ref(false);
 watch([descriptionEl, authorDescription], ([element], _, onCleanup) => {
 	if (!element) return;
-	const measure = () => { descriptionClipped.value = element.scrollHeight > element.clientHeight; };
+	const measure = () => { descriptionClipped.value = element.scrollWidth > element.clientWidth; };
 	const observer = new ResizeObserver(measure);
 	observer.observe(element);
 	measure();
@@ -255,7 +255,7 @@ $bodyInfoHieght: 16px;
 
 .authorHeader {
 	position: relative;
-	height: 84px;
+	height: 54px;
 	background: var(--MI-userBannerBg);
 }
 
@@ -267,68 +267,75 @@ $bodyInfoHieght: 16px;
 	object-fit: cover;
 }
 
+.authorBody {
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	gap: 11px;
+	padding: 0 16px 14px;
+}
+
 .authorIdentity {
 	position: relative;
 	display: flex;
-	flex-direction: column;
 	align-items: flex-start;
 	gap: 10px;
 	min-width: 0;
 	width: 100%;
-	margin-top: -32px;
 }
 
 .authorAvatar {
 	flex-shrink: 0;
-	width: 64px;
-	height: 64px;
-	box-shadow: 0 0 0 3px var(--MI_THEME-panel);
+	width: 48px;
+	height: 48px;
+	margin-top: -18px;
+	box-shadow: 0 0 0 3px var(--MI_THEME-panel), 0 4px 12px color-mix(in srgb, var(--MI_THEME-shadow) 14%, transparent);
 }
 
 .authorTitle {
-	display: grid;
-	grid-template-rows: minmax(22px, auto) auto;
-	gap: 4px;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
 	min-width: 0;
-	width: 100%;
+	padding-top: 7px;
 }
 
 .authorName {
 	flex: 0 1 auto;
 	min-width: 0;
-	font-size: 1.05em;
+	font-size: 1.05rem;
 	font-weight: 700;
-	line-height: 22px;
+	letter-spacing: -0.01em;
+	line-height: 1.3;
 	color: var(--MI_THEME-fg);
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	transition: color .15s ease;
+
+	&:hover {
+		color: var(--MI_THEME-accent);
+		text-decoration: none;
+	}
+}
+
+.authorDescription {
+	display: block;
+	font-size: .9rem;
+	line-height: 1.35;
+	color: var(--MI_THEME-fgTransparentWeak);
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
 
-.authorDescription {
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	line-clamp: 2;
-	font-size: 0.9em;
-	line-height: 1.4;
-	color: var(--MI_THEME-fgTransparentWeak);
-	overflow: hidden;
-	overflow-wrap: anywhere;
-}
-
-.authorBody {
-	display: flex;
-	flex-direction: column;
-	box-sizing: border-box;
-	gap: 14px;
-	padding: 0 var(--MI-cardPadding) var(--MI-cardPadding);
-}
-
 .statistics {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 8px;
+	gap: 4px;
+	padding-top: 9px;
+	border-top: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 6%, transparent);
 }
 
 .statistic {
@@ -339,15 +346,30 @@ $bodyInfoHieght: 16px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 2px;
+	gap: 1px;
+	padding: 2px;
+	border-radius: 8px;
+	text-decoration: none;
+	transition: color .15s ease, background-color .15s ease;
+
+	&:is(a, button):hover {
+		background: color-mix(in srgb, var(--MI_THEME-fg) 4%, transparent);
+		color: var(--MI_THEME-accent);
+		text-decoration: none;
+	}
+
+	&:is(a, button):focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: -2px;
+	}
 }
 
 .statisticValue {
 	max-width: 100%;
-	height: 24px;
-	line-height: 24px;
-	font-size: 1.2em;
+	line-height: 1.25;
+	font-size: 1.15rem;
 	font-weight: 700;
+	letter-spacing: -0.02em;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 	overflow: hidden;
@@ -355,9 +377,8 @@ $bodyInfoHieght: 16px;
 }
 
 .statisticLabel {
-	height: 20px;
-	line-height: 20px;
-	font-size: 1em;
+	line-height: 1.3;
+	font-size: .9rem;
 	white-space: nowrap;
 	color: var(--MI_THEME-fgTransparentWeak);
 }
@@ -366,9 +387,8 @@ $bodyInfoHieght: 16px;
 	position: relative;
 	display: flex;
 	gap: 8px;
-	height: 36px;
+	height: 34px;
 	flex-shrink: 0;
-	margin-top: auto;
 }
 
 // 叠加类名提高优先级，覆盖 MkFollowButton 的默认尺寸；关注按钮的状态配色由其统一提供。
@@ -379,12 +399,13 @@ $bodyInfoHieght: 16px;
 	justify-content: center;
 	min-width: 0;
 	width: auto;
-	height: 36px;
+	height: 34px;
 	padding: 0 12px;
 	box-sizing: border-box;
 	border: 1px solid transparent;
 	border-radius: 999px;
-	font-size: 1em;
+	font-size: .95rem;
+	font-weight: 600;
 	text-decoration: none;
 	-webkit-backdrop-filter: none;
 	backdrop-filter: none;
@@ -395,11 +416,11 @@ $bodyInfoHieght: 16px;
 	&:disabled { cursor: progress; opacity: .7; }
 }
 
-// 私信：主题色描边，悬停填充浅主题色。
+// 私信：胶囊描边按钮，悬停轻柔填充主题浅底。
 .actions > .messageAction.messageAction {
 	color: var(--MI_THEME-accent);
 	background: transparent;
-	border-color: color-mix(in srgb, var(--MI_THEME-accent) 45%, transparent);
+	border-color: color-mix(in srgb, var(--MI_THEME-accent) 36%, transparent);
 
 	&:hover {
 		background: var(--MI_THEME-accentedBg);

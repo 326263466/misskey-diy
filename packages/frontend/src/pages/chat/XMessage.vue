@@ -31,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</span>
 	</template>
 	<template v-else>
-	<MkAvatar :class="$style.avatar" :user="message.fromUser!" :link="!isMe" :preview="false" @contextmenu.prevent.stop="onAvatarContextmenu"/>
+	<MkAvatar :class="$style.avatar" :user="message.fromUser!" :link="!isMe" :preview="false" showDecorations @contextmenu.prevent.stop="onAvatarContextmenu"/>
 	<div :class="[$style.body, { [$style.withMedia]: message.file != null }]">
 		<div :class="$style.header">
 			<span v-if="prefer.s['chat.showSenderName'] && message.fromUser != null" :class="$style.sender">

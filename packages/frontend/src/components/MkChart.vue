@@ -54,10 +54,12 @@ import { dateOnlyFormat } from '@@/js/intl-const.js';
 import MkButton from '@/components/MkButton.vue';
 import MkEChart from '@/components/MkEChart.vue';
 import { misskeyApiGet } from '@/utility/misskey-api.js';
-import { areaGradient, chartColors, chartGrid, echarts } from '@/utility/echarts.js';
+import { areaGradient, chartGrid, echarts, useChartColors } from '@/utility/echarts.js';
 import bytes from '@/filters/bytes.js';
 import number from '@/filters/number.js';
 import { i18n } from '@/i18n.js';
+
+const chartColors = useChartColors();
 
 const props = withDefaults(defineProps<{
 	src: ChartSrc;

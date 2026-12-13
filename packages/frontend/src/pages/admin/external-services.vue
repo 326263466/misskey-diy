@@ -4,50 +4,44 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard>
+<PageWithHeader v-model:tab="tab" :tabs="tabs" contentCard>
 	<div class="_pageBody">
-		<SearchMarker path="/admin/external-services" :label="i18n.ts.externalServices" :keywords="['external', 'services', 'thirdparty']" icon="ti ti-link">
-			<div class="_gaps_m">
-				<SearchMarker v-slot="slotProps">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #label><SearchLabel>Google Analytics</SearchLabel><span class="_beta">{{ i18n.ts.beta }}</span></template>
+		<SearchMarker path="/admin/external-services" :label="i18n.ts._adminMenu.externalServices" :keywords="['external', 'services', 'thirdparty']" icon="ti ti-link">
+			<SearchMarker v-if="tab === 'googleAnalytics'">
+				<section :class="$style.section">
+					<div class="_gaps">
+						<SearchMarker>
+							<MkInput v-model="googleAnalyticsMeasurementId">
+								<template #prefix><i class="ti ti-key"></i></template>
+								<template #label><SearchLabel>{{ i18n.ts._externalServices.measurementId }}</SearchLabel><span class="_beta">{{ i18n.ts.beta }}</span></template>
+							</MkInput>
+						</SearchMarker>
 
-						<div class="_gaps_m">
-							<SearchMarker>
-								<MkInput v-model="googleAnalyticsMeasurementId">
-									<template #prefix><i class="ti ti-key"></i></template>
-									<template #label><SearchLabel>{{ i18n.ts._externalServices.measurementId }}</SearchLabel></template>
-								</MkInput>
-							</SearchMarker>
+						<div><MkButton small primary @click="save_googleAnalytics">{{ i18n.ts.save }}</MkButton></div>
+					</div>
+				</section>
+			</SearchMarker>
 
-							<div class="_formActions"><MkButton primary @click="save_googleAnalytics">{{ i18n.ts.save }}</MkButton></div>
-						</div>
-					</MkFolder>
-				</SearchMarker>
+			<SearchMarker v-else>
+				<section :class="$style.section">
+					<div class="_gaps">
+						<SearchMarker>
+							<MkInput v-model="deeplAuthKey">
+								<template #prefix><i class="ti ti-key"></i></template>
+								<template #label><SearchLabel>{{ i18n.ts._externalServices.authKey }}</SearchLabel></template>
+							</MkInput>
+						</SearchMarker>
 
-				<SearchMarker v-slot="slotProps">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #label><SearchLabel>DeepL Translation</SearchLabel></template>
+						<SearchMarker>
+							<MkSwitch v-model="deeplIsPro">
+								<template #label><SearchLabel>{{ i18n.ts._externalServices.proAccount }}</SearchLabel></template>
+							</MkSwitch>
+						</SearchMarker>
 
-						<div class="_gaps_m">
-							<SearchMarker>
-								<MkInput v-model="deeplAuthKey">
-									<template #prefix><i class="ti ti-key"></i></template>
-									<template #label><SearchLabel>{{ i18n.ts._externalServices.authKey }}</SearchLabel></template>
-								</MkInput>
-							</SearchMarker>
-
-							<SearchMarker>
-								<MkSwitch v-model="deeplIsPro">
-									<template #label><SearchLabel>{{ i18n.ts._externalServices.proAccount }}</SearchLabel></template>
-								</MkSwitch>
-							</SearchMarker>
-
-							<div class="_formActions"><MkButton primary @click="save_deepl">{{ i18n.ts.save }}</MkButton></div>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-			</div>
+						<div><MkButton small primary @click="save_deepl">{{ i18n.ts.save }}</MkButton></div>
+					</div>
+				</section>
+			</SearchMarker>
 		</SearchMarker>
 	</div>
 </PageWithHeader>
@@ -63,7 +57,12 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { fetchInstance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import MkFolder from '@/components/MkFolder.vue';
+
+const tab = ref<'googleAnalytics' | 'deepl'>('googleAnalytics');
+const tabs = [
+	{ key: 'googleAnalytics', title: 'Google Analytics' },
+	{ key: 'deepl', title: 'DeepL Translation' },
+];
 
 const meta = await misskeyApi('admin/meta');
 
@@ -91,7 +90,13 @@ function save_googleAnalytics() {
 }
 
 definePage(() => ({
-	title: i18n.ts.externalServices,
+	title: i18n.ts._adminMenu.externalServices,
 	icon: 'ti ti-link',
 }));
 </script>
+
+<style lang="scss" module>
+.section {
+	max-width: 760px;
+}
+</style>

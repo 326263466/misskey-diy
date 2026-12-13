@@ -64,6 +64,33 @@ test.describe('Router transition', () => {
 		await closeUserSetupDialogIfVisible(page);
 	});
 
+	test('scrolls the settings menu up to the header and down to its last item independently', async ({ page }) => {
+		await page.setViewportSize({ width: 1360, height: 700 });
+		await page.goto('/settings/profile');
+		const menu = page.locator('._pageNavigationViewport > nav');
+		await expect(menu).toBeVisible();
+		const measure = () => menu.evaluate(nav => {
+			const route = nav.closest<HTMLElement>('._routeViewport')!;
+			const view = route.getBoundingClientRect();
+			const card = nav.getBoundingClientRect();
+			return {
+				x: card.left + card.width / 2, top: card.top, bottom: card.bottom, viewportTop: view.top, viewportBottom: view.bottom,
+				contentAtTop: nav.contains(document.elementFromPoint(card.left + card.width / 2, view.top + 2)),
+				pageScroll: route.scrollTop,
+			};
+		});
+		const start = await measure();
+		const headerBottom = await page.getByRole('banner').evaluate(header => header.getBoundingClientRect().bottom);
+		expect(start.top - headerBottom).toBeCloseTo(16, 0);
+		await page.mouse.move(start.x, start.top + 50);
+		await page.mouse.wheel(0, 240);
+		await expect.poll(measure).toMatchObject({ contentAtTop: true, pageScroll: start.pageScroll });
+		await page.mouse.wheel(0, 10000);
+		await expect.poll(async () => start.viewportBottom - (await measure()).bottom).toBeCloseTo(16, 0);
+		await page.mouse.wheel(0, -10000);
+		await expect.poll(measure).toMatchObject({ top: start.top, pageScroll: start.pageScroll });
+	});
+
 	test.describe('Redirect', () => {
 		test('redirect to user profile', async ({ page }) => {
 			await page.goto(`${BASE_URL}/redirect-test`);

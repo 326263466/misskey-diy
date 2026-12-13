@@ -7,14 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkModalWindow
 	ref="dialogEl"
 	:width="900"
-	:height="680"
-	autoHeight
 	headerIcon="ti ti-code"
-	closeButtonRight
 	:returnFocusTo="returnFocusTo"
-	role="dialog"
-	aria-modal="true"
-	:aria-label="i18n.ts.sourceCode"
 	@close="close"
 	@esc="close"
 	@closed="emit('closed')"

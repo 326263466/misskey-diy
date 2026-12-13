@@ -56,7 +56,7 @@ import MkTextarea from '@/components/MkTextarea.vue';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { navigationIcons } from '@/navigation-icons.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { useRouter } from '@/router.js';
@@ -77,8 +77,6 @@ const storageKey = `product-publish:${account.id}` as const;
 const loading = ref(false);
 const saving = ref(false);
 const loadError = ref('');
-const productRouteError = ref<unknown>(null);
-usePageResourceError(productRouteError, 'NO_SUCH_MARKETPLACE_PRODUCT');
 const saveError = ref('');
 const storageError = ref(false);
 const conflict = ref(false);
@@ -240,7 +238,6 @@ async function load() {
 	if (!active || !pageActive.value || !props.productId || loading.value || saving.value) return;
 	loading.value = true;
 	loadError.value = '';
-	productRouteError.value = null;
 	try {
 		const product = await misskeyApi('products/show', { productId: props.productId });
 		if (disposed || !active || !pageActive.value) return;
@@ -252,7 +249,6 @@ async function load() {
 		saveError.value = '';
 	} catch (error) {
 		if (!disposed && active && pageActive.value) {
-			productRouteError.value = error;
 			loadError.value = (error as { code?: string } | null)?.code === 'NO_SUCH_MARKETPLACE_PRODUCT' ? i18n.ts._marketplace.productNotEditable : i18n.ts._marketplace.myProductsLoadFailed;
 		}
 	} finally { loading.value = false; }

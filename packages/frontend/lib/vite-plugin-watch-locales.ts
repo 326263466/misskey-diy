@@ -17,27 +17,19 @@ export default function pluginWatchLocales(): Plugin {
 	return {
 		name: 'watch-locales',
 
-		configureServer(server) {
-			const localeJsonPaths = new Map(languages.map(lang => [path.join(localesDir, `${lang}.${meta.version}.json`), lang]));
-
-			// 等生成的 JSON（含补充翻译）就绪后再重新加载
-			server.watcher.add([...localeJsonPaths.keys()]);
-
-			const onLocaleUpdated = (filePath: string) => {
-				const lang = localeJsonPaths.get(path.resolve(filePath));
-				if (lang != null) {
-					server.ws.send({
-						type: 'custom',
-						event: 'locale-update',
-						data: lang,
-					});
-				}
+		configureServer({ watcher, ws, httpServer }) {
+			const files = new Map(languages.map(lang => [path.join(localesDir, `${lang}.${meta.version}.json`), lang]));
+			const onPublished = (file: string) => {
+				const lang = files.get(path.resolve(file));
+				if (lang) ws.send({ type: 'custom', event: 'locale-update', data: lang });
 			};
-			server.watcher.on('add', onLocaleUpdated);
-			server.watcher.on('change', onLocaleUpdated);
-			server.httpServer?.once('close', () => {
-				server.watcher.off('add', onLocaleUpdated);
-				server.watcher.off('change', onLocaleUpdated);
+
+			watcher.add([...files.keys()]);
+			watcher.on('add', onPublished);
+			watcher.on('change', onPublished);
+			httpServer?.once('close', () => {
+				watcher.off('add', onPublished);
+				watcher.off('change', onPublished);
 			});
 		},
 	};

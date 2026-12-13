@@ -17,12 +17,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<component :is="mobileLayout && prefer.s.enablePullToRefresh ? MkPullToRefresh : 'div'" :refresher="refreshArticle" class="_pageBody" :class="[$style.reader, { [$style.inWindow]: inWindow }]" :aria-busy="loading && !article">
 		<div :class="$style.layout">
 			<aside v-if="!mobileLayout" :class="$style.sideActions" :aria-label="i18n.ts._article.article" :data-detail-actions="active && pageActive ? 'true' : undefined">
-				<button v-tooltip.icon="article?.isLiked ? i18n.ts.unlike : i18n.ts.like" type="button" class="_button" :class="[$style.sideAction, { [$style.liked]: article?.isLiked }]" :aria-label="article?.isLiked ? i18n.ts.unlike : i18n.ts.like" :aria-pressed="article?.isLiked ?? false" :disabled="liking" @click="toggleLike"><i :class="article?.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'" aria-hidden="true"></i><span :class="$style.count" aria-hidden="true">{{ article?.likedCount ?? 0 }}</span></button>
-				<button v-tooltip.icon="i18n.ts._article.comment" type="button" class="_button" :class="$style.sideAction" :aria-label="i18n.ts._article.comment" @click="comments?.focus()"><i class="ti ti-message-circle" aria-hidden="true"></i><span :class="$style.count" aria-hidden="true">{{ commentsCount }}</span></button>
-				<button v-tooltip.icon="isFavorited ? i18n.ts.unfavorite : i18n.ts.favorite" type="button" class="_button" :class="[$style.sideAction, { [$style.favorited]: isFavorited }]" :aria-label="isFavorited ? i18n.ts.unfavorite : i18n.ts.favorite" :aria-pressed="isFavorited" :disabled="favoriting" @click="toggleFavorite"><i :class="isFavorited ? 'ti ti-star-filled' : 'ti ti-star'" aria-hidden="true"></i></button>
-				<button v-tooltip.icon="i18n.ts.share" type="button" class="_button" :class="$style.sideAction" :aria-label="i18n.ts.share" @click="share"><i :class="navigationIcons.share" aria-hidden="true"></i></button>
-				<button v-tooltip.icon="i18n.ts.reload" type="button" class="_button" :class="$style.sideAction" :aria-label="i18n.ts.reload" :disabled="loading" :aria-busy="loading || undefined" @click="fetchArticle"><MkLoading v-if="loading" em/><i v-else class="ti ti-refresh" aria-hidden="true"></i></button>
-				<MkAbuseReportButton :target="article ? { type: 'article', article } : null" :authorId="authorUser?.id" iconOnly :class="$style.sideAction"/>
+				<button type="button" class="_button" :class="[$style.sideAction, { [$style.liked]: article?.isLiked }]" :aria-label="article?.isLiked ? i18n.ts.unlike : i18n.ts.like" :aria-pressed="article?.isLiked ?? false" :disabled="liking" @click="toggleLike"><i :class="article?.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'" aria-hidden="true"></i><span :class="$style.count" aria-hidden="true">{{ article?.likedCount ?? 0 }}</span></button>
+				<button type="button" class="_button" :class="$style.sideAction" :aria-label="i18n.ts._article.comment" @click="comments?.focus()"><i class="ti ti-message-circle" aria-hidden="true"></i><span :class="$style.count" aria-hidden="true">{{ commentsCount }}</span></button>
+				<button type="button" class="_button" :class="[$style.sideAction, { [$style.favorited]: isFavorited }]" :aria-label="isFavorited ? i18n.ts.unfavorite : i18n.ts.favorite" :aria-pressed="isFavorited" :disabled="favoriting" @click="toggleFavorite"><i :class="isFavorited ? 'ti ti-star-filled' : 'ti ti-star'" aria-hidden="true"></i></button>
+				<button type="button" class="_button" :class="$style.sideAction" :aria-label="i18n.ts.share" @click="share"><i :class="navigationIcons.share" aria-hidden="true"></i></button>
+				<MkAbuseReportButton :target="article ? { type: 'article', article } : null" :authorId="authorUser?.id" iconOnly showToGuests :class="$style.sideAction"/>
 			</aside>
 			<div v-if="article" class="_gaps_m _cardStack" :class="$style.content">
 				<article class="_panel _panelPadding" :class="[$style.article, { [$style.withFloatingToc]: mobileLayout && headings.length > 0 }]" @contextmenu.stop="onContextmenu">
@@ -36,6 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span :class="$style.views" :title="i18n.ts.viewsCount"><i class="ti ti-eye" role="img" :aria-label="i18n.ts.viewsCount"></i>{{ (article.articleViews ?? 0).toLocaleString() }}</span>
 							<span v-if="article.updatedAt !== article.createdAt" :class="$style.updatedAt">{{ i18n.ts.updatedAt }}<MkTime :time="article.updatedAt" mode="absolute" precision="minute"/></span>
 							<MkA v-if="article.userId === $i?.id" :to="`/articles/edit/${article.id}`" :class="$style.edit">{{ i18n.ts.edit }}</MkA>
+							<button v-if="article.userId === $i?.id" type="button" class="_textButton" :class="$style.edit" @click="editCommentRules">{{ i18n.ts._commentPolicy.title }}</button>
 						</div>
 						<div v-if="!mobileLayout" class="_buttons" :class="$style.inlineActions">
 							<MkButton small :primary="article.isLiked" :disabled="liking" :aria-label="article.isLiked ? i18n.ts.unlike : i18n.ts.like" :aria-pressed="article.isLiked" @click="toggleLike"><i class="ti ti-heart" aria-hidden="true"></i> {{ article.likedCount }}</MkButton>
@@ -46,18 +46,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkButton small :wait="loading" @click="fetchArticle"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.reload }}</MkButton>
 						</div>
 					</header>
-					<div class="_gaps_m" :class="[$style.body, { [$style.bodyRefreshing]: loading }]" :aria-busy="loading">
+					<div class="_gaps_m" :aria-busy="loading" :inert="loading">
 						<div ref="articleBodyEl">
 							<MkMarkdown :previewId="previewId" :text="articleBody(article)" @catalog="headings = $event"/>
 						</div>
 						<MkTipSection :key="article.id" :class="$style.tipSection" :recipient="article.user" targetType="page" :targetId="article.id"/>
-						<div v-if="loading" :class="$style.bodyLoading"><MkLoading/></div>
 					</div>
 					<div v-if="article.articleTags?.length" :class="$style.tags"><MkA v-for="tag in article.articleTags" :key="tag" :to="`/articles/tag/${encodeURIComponent(tag)}`">#{{ tag }}</MkA></div>
 				</article>
-				<MkComments ref="comments" :source="{ type: 'article', articleId: article.id, authorId: article.userId, count: commentsCount }" :panel="!mobileLayout" :composerDocked="mobileLayout && active && pageActive" @countChange="updateCommentsCount"/>
+				<MkComments ref="comments" :source="{ type: 'article', articleId: article.id, authorId: article.userId, count: commentsCount, commentPolicy: article.commentPolicy, commentMinFollowDays: article.commentMinFollowDays, canComment }" :panel="!mobileLayout" :composerDocked="mobileLayout && active && pageActive" @countChange="updateCommentsCount" @accessDenied="refreshCommentAccess"/>
 			</div>
-			<MkError v-else-if="failed" page @retry="fetchArticle"/>
+			<MkError v-else-if="failed" @retry="fetchArticle"/>
 			<div v-else :class="$style.content" data-content-loading>
 				<MkLoading/>
 			</div>
@@ -67,12 +66,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<!-- 缓存和正式数据共用一个卡片实例，文章加载完成时不重建，头像和横幅不重新淡入。 -->
 				<MkUserCardMini v-if="authorUser" :user="authorUser" :withChart="false" :cachePath="authorPath" author/>
 				<div v-else :class="$style.authorSkeleton" aria-busy="true">
-						<div :class="$style.skeletonBanner" aria-hidden="true"></div>
+					<div :class="$style.skeletonBanner" aria-hidden="true"></div>
 					<div :class="$style.skeletonIdentity" aria-hidden="true"><span></span><span></span></div>
 					<div :class="$style.skeletonStats" aria-hidden="true"><span v-for="index in 3" :key="index"></span></div>
-						<div :class="$style.skeletonAction" aria-hidden="true"></div>
+					<div :class="$style.skeletonAction" aria-hidden="true"></div>
 				</div>
-				<div v-if="article" :class="$style.sidebarSticky" @wheel="onSidebarWheel">
+				<div v-if="article" data-page-column :class="$style.sidebarSticky" @wheel="onSidebarWheel">
 					<XArticleToc v-if="headings.length > 0" :headings="headings" :previewId="previewId" :compact="false"/>
 					<MkDetailRecommendations :excludeId="article.id"/>
 				</div>
@@ -103,7 +102,10 @@ import { $i } from '@/i.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { i18n } from '@/i18n.js';
 import { navigationIcons } from '@/navigation-icons.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { commentSettings } from '@/types/comments.js';
+import { chooseCommentPolicy } from '@/utility/comment-policy.js';
+import { useGlobalEvent } from '@/events.js';
+import { definePage } from '@/page.js';
 import { prefer } from '@/preferences.js';
 import { articleBody, isArticle, takePublishedArticle } from '@/utility/article.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -127,11 +129,11 @@ const router = useRouter();
 const mobileLayout = inject<Readonly<Ref<boolean>>>('mobileLayout', computed(() => deviceKind === 'smartphone' || window.innerWidth <= 500));
 const article = ref<entities.Page | null>(null);
 const failed = ref<unknown>(null);
-usePageResourceError(() => article.value == null ? failed.value : null, 'NO_SUCH_ARTICLE');
 const loading = ref(true);
 const liking = ref(false);
 const favoriting = ref(false);
 const isFavorited = ref(false);
+const canComment = ref(false);
 const commentsCount = ref(0);
 let commentsRevision = 0;
 
@@ -148,7 +150,11 @@ const pageActive = inject(DI.pageActive, ref(true));
 const articleBodyEl = useTemplateRef('articleBodyEl');
 useArticleCapture(() => article.value, {
 	active: () => active.value && pageActive.value && !loading.value,
-	updated: value => { article.value = value; },
+	updated: value => {
+		const changed = article.value && (article.value.commentPolicy !== value.commentPolicy || article.value.commentMinFollowDays !== value.commentMinFollowDays);
+		article.value = value;
+		if (changed) refreshCommentAccess();
+	},
 	unavailable: () => { article.value = null; failed.value = { code: 'NO_SUCH_ARTICLE' }; headings.value = []; },
 });
 useArticleReading(
@@ -204,6 +210,7 @@ function restorePublishedArticle() {
 	}
 	request++;
 	article.value = published.article;
+	canComment.value = published.canComment;
 	commentsCount.value = published.commentsCount;
 	isFavorited.value = published.isFavorited;
 	headings.value = [];
@@ -216,9 +223,29 @@ function restorePublishedArticle() {
 watch(() => active.value && pageActive.value, visible => {
 	if (visible) restorePublishedArticle();
 });
+useGlobalEvent('userRelationshipChanged', id => {
+	const current = article.value;
+	if (active.value && pageActive.value && current?.userId === id && (current.commentPolicy === 'followers' || current.commentPolicy === 'mutuals')) void fetchArticle();
+});
 
 async function refreshArticle() {
 	if (!loading.value) await Promise.all([fetchArticle(), comments.value?.reload()]);
+}
+
+function refreshCommentAccess() {
+	canComment.value = false;
+	void fetchArticle();
+}
+
+async function editCommentRules() {
+	const current = article.value;
+	if (!current || current.userId !== $i?.id) return;
+	const choice = await chooseCommentPolicy(commentSettings(current));
+	if (!choice || article.value?.id !== current.id || (choice.commentPolicy === current.commentPolicy && choice.commentMinFollowDays === current.commentMinFollowDays)) return;
+	try {
+		await os.apiWithDialog('pages/update', { pageId: current.id, ...choice });
+		if (article.value?.id === current.id) refreshCommentAccess();
+	} catch { /* The API dialog displays the error. */ }
 }
 
 async function fetchArticle() {
@@ -231,6 +258,7 @@ async function fetchArticle() {
 		if (sequence !== request) return;
 		if (!isArticle(result.article)) throw new Error('Not an article');
 		article.value = result.article;
+		canComment.value = result.canComment;
 		if (currentComments === commentsRevision) commentsCount.value = result.commentsCount;
 		isFavorited.value = result.isFavorited;
 	} catch (error) {
@@ -335,7 +363,7 @@ definePage(() => ({ title: article.value?.title || i18n.ts._article.article, doc
 
 	.reader {
 		grid-template-columns: minmax(0, 1fr);
-		padding: 0 env(safe-area-inset-right, 0px) calc(16px + env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px);
+		padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 	}
 	.layout { display: block; }
 	.content { gap: 0; }
@@ -405,16 +433,24 @@ definePage(() => ({ title: article.value?.title || i18n.ts._article.article, doc
 
 	> * { flex-shrink: 0; }
 }
-.authorSkeleton { overflow: clip; border-radius: var(--MI-cardRadius); background: var(--MI_THEME-panel); }
-.skeletonBanner { height: 84px; background: var(--MI-userBannerBg); }
-.skeletonIdentity {
-	position: relative; display: flex; flex-direction: column; gap: 10px; margin-top: -32px; padding: 0 16px;
-	> span { width: 64px; height: 64px; border-radius: 50%; background: var(--MI_THEME-panelHighlight); box-shadow: 0 0 0 3px var(--MI_THEME-panel); }
-	> span + span { width: 100px; height: 44px; border-radius: var(--MI-cardRadius); box-shadow: none; }
+.authorSkeleton {
+	display: flex;
+	flex-direction: column;
+	gap: 11px;
+	padding-bottom: 14px;
+	overflow: clip;
+	border-radius: var(--MI-cardRadius);
+	background: var(--MI_THEME-panel);
 }
-.skeletonStats { display: flex; justify-content: space-around; align-items: center; height: 46px; margin: 14px 16px; }
-.skeletonStats > span { width: 36px; height: 32px; border-radius: var(--MI-cardRadius); background: var(--MI_THEME-panelHighlight); }
-.skeletonAction { height: 36px; margin: 0 16px 14px; border-radius: 999px; background: var(--MI_THEME-panelHighlight); }
+.skeletonBanner { height: 54px; background: var(--MI-userBannerBg); }
+.skeletonIdentity {
+	position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 0 16px;
+	> span { width: 48px; height: 48px; margin-top: -29px; flex-shrink: 0; border-radius: 50%; background: var(--MI_THEME-panelHighlight); box-shadow: 0 0 0 3px var(--MI_THEME-panel); }
+	> span + span { width: 112px; height: 32px; margin-top: 2px; border-radius: var(--MI-cardRadius); box-shadow: none; }
+}
+.skeletonStats { display: flex; justify-content: space-around; align-items: center; height: 38px; margin-inline: 16px; padding-top: 9px; border-top: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 6%, transparent); }
+.skeletonStats > span { width: 36px; height: 28px; border-radius: var(--MI-cardRadius); background: var(--MI_THEME-panelHighlight); }
+.skeletonAction { height: 32px; margin-inline: 16px; border-radius: 999px; background: var(--MI_THEME-panelHighlight); }
 .article { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .articleHeader { padding-block-end: 4px; border-bottom: var(--MI-divider); }
 .content { min-width: 0; }
@@ -432,11 +468,6 @@ definePage(() => ({ title: article.value?.title || i18n.ts._article.article, doc
 .tags > a { padding: 5px 10px; border-radius: 4px; color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); font-size: .9em; }
 // _gaps_m 提供 21px 间距，与打赏组件的留白合计 60px。
 .tipSection { margin-top: calc(60px - 21px); }
-.body { position: relative; }
-.bodyRefreshing > :not(.bodyLoading) { opacity: .4; pointer-events: none; transition: opacity .2s; }
-// 正文可能很长，转圈吸附在可视区域内
-.bodyLoading { position: absolute; inset: 0; display: flex; justify-content: center; align-items: flex-start; }
-.bodyLoading > * { position: sticky; top: calc(var(--MI-stickyTop, 0px) + 120px); }
 .sideActions { display: none; }
 .sideAction { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--MI_THEME-panel); color: var(--MI_THEME-fgTransparentWeak); font-size: 20px; line-height: 1; transition: color .15s ease; }
 // 悬停和已操作统一用主题色，图标与角标同步变色。

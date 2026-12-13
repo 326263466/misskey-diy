@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :closeOnBackdrop="false" :width="380" :height="620" autoHeight @close="close" @esc="close" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :closeOnBackdrop="false" :width="380" @close="close" @esc="close" @closed="emit('closed')">
 	<template #header>
 		<span :class="$style.status">
 			<MkStatusIcon :status="status" :class="$style.statusIcon" plain/>

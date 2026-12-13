@@ -35,22 +35,30 @@ const draftFields = new Set<string>([
 	'totalCoins', 'count', 'message', 'requestId',
 ] satisfies (keyof RedPacketDraft)[]);
 
+export type RedPacketValidationErrors = Partial<Record<'recipientIds' | 'count' | 'totalCoins' | 'password' | 'message' | 'form', string>>;
+
+export function redPacketValidationErrors(draft: RedPacketDraft): RedPacketValidationErrors {
+	const errors: RedPacketValidationErrors = {};
+	if (Object.keys(draft).some(key => !draftFields.has(key))) errors.form = i18n.ts._redPacket.invalidDraft;
+	if (!['direct', 'group'].includes(draft.kind) || !Array.isArray(draft.recipientIds) || draft.recipientIds.some(id => typeof id !== 'string' || !id)) return { form: i18n.ts._redPacket.invalidDraft };
+	if (!['public', 'recipients', 'room'].includes(draft.audience) || (draft.audience === 'public' && (draft.kind !== 'group' || draft.recipientIds.length > 0))) errors.form = i18n.ts._redPacket.invalidDraft;
+	if ((draft.audience === 'recipients' && draft.recipientIds.length === 0) || (draft.kind === 'direct' && draft.recipientIds.length !== 1)) errors.recipientIds = i18n.ts._redPacket.selectRecipient;
+	if ((draft.audience === 'room' && (!draft.roomId || (draft.kind === 'group' ? draft.recipientIds.length > 0 : draft.password != null))) || (draft.audience !== 'room' && draft.roomId != null)) errors.form = i18n.ts._redPacket.invalidDraft;
+	if (draft.kind !== 'group' && (draft.count !== 1 || (draft.password == null && draft.mode !== 'equal'))) errors.form = i18n.ts._redPacket.invalidDraft;
+	if (draft.password != null && (typeof draft.password !== 'string' || draft.password.trim().length === 0 || Array.from(draft.password.trim()).length > CONTENT_LIMITS.redPacketPassword || draft.audience === 'public' || draft.mode !== 'random' || (draft.audience === 'recipients' && draft.recipientIds.length !== 1))) errors.password = i18n.ts._redPacket.passwordInvalid;
+	if (!Number.isSafeInteger(draft.count) || draft.count < 1 || draft.count > 100) errors.count = i18n.ts._redPacket.invalidCount;
+	else if (draft.audience === 'recipients' && draft.count > new Set(draft.recipientIds).size) errors.count = i18n.ts._redPacket.tooManyRecipients;
+	if (!isCoinAmount(draft.totalCoins) || draft.totalCoins < 1 || draft.totalCoins > 1000 || toCoinUnits(draft.totalCoins) < draft.count) errors.totalCoins = i18n.ts._redPacket.invalidCoins;
+	else if (!errors.count && draft.mode === 'equal' && toCoinUnits(draft.totalCoins) % draft.count !== 0) errors.totalCoins = i18n.ts._redPacket.equalNotDivisible;
+	if (draft.mode !== 'equal' && draft.mode !== 'random') errors.form = i18n.ts._redPacket.invalidDraft;
+	if (typeof draft.message !== 'string' || Array.from(draft.message).length > RED_PACKET_MESSAGE_MAX_LENGTH) errors.message = i18n.ts._redPacket.invalidDraft;
+	if (!['classic', 'lucky', 'sunset'].includes(draft.coverId)) errors.form = i18n.ts._redPacket.invalidDraft;
+	if (typeof draft.requestId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(draft.requestId)) errors.form = i18n.ts._redPacket.invalidDraft;
+	return errors;
+}
+
 export function redPacketValidation(draft: RedPacketDraft): string | null {
-	if (Object.keys(draft).some(key => !draftFields.has(key))) return i18n.ts._redPacket.invalidDraft;
-	if (!['direct', 'group'].includes(draft.kind) || !Array.isArray(draft.recipientIds) || draft.recipientIds.some(id => typeof id !== 'string' || !id)) return i18n.ts._redPacket.invalidDraft;
-	if (!['public', 'recipients', 'room'].includes(draft.audience) || (draft.audience === 'recipients' && draft.recipientIds.length === 0) || (draft.audience === 'public' && (draft.kind !== 'group' || draft.recipientIds.length > 0))) return i18n.ts._redPacket.invalidDraft;
-	if ((draft.audience === 'room' && (!draft.roomId || (draft.kind === 'group' ? draft.recipientIds.length > 0 : draft.recipientIds.length !== 1 || draft.password != null))) || (draft.audience !== 'room' && draft.roomId != null)) return i18n.ts._redPacket.invalidDraft;
-	if (draft.kind !== 'group' && (draft.recipientIds.length !== 1 || draft.count !== 1 || (draft.password == null && draft.mode !== 'equal'))) return i18n.ts._redPacket.invalidDraft;
-	if (draft.password != null && (typeof draft.password !== 'string' || draft.password.trim().length === 0 || Array.from(draft.password.trim()).length > CONTENT_LIMITS.redPacketPassword || draft.audience === 'public' || draft.mode !== 'random' || (draft.audience === 'recipients' && draft.recipientIds.length !== 1))) return i18n.ts._redPacket.passwordInvalid;
-	if (!Number.isSafeInteger(draft.count) || draft.count < 1 || draft.count > 100) return i18n.ts._redPacket.invalidCount;
-	if (draft.audience === 'recipients' && draft.count > new Set(draft.recipientIds).size) return i18n.ts._redPacket.tooManyRecipients;
-	if (!isCoinAmount(draft.totalCoins) || draft.totalCoins < 1 || draft.totalCoins > 1000 || toCoinUnits(draft.totalCoins) < draft.count) return i18n.ts._redPacket.invalidCoins;
-	if (draft.mode === 'equal' && toCoinUnits(draft.totalCoins) % draft.count !== 0) return i18n.ts._redPacket.equalNotDivisible;
-	if (draft.mode !== 'equal' && draft.mode !== 'random') return i18n.ts._redPacket.invalidDraft;
-	if (typeof draft.message !== 'string' || Array.from(draft.message).length > RED_PACKET_MESSAGE_MAX_LENGTH) return i18n.ts._redPacket.invalidDraft;
-	if (!['classic', 'lucky', 'sunset'].includes(draft.coverId)) return i18n.ts._redPacket.invalidDraft;
-	if (typeof draft.requestId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(draft.requestId)) return i18n.ts._redPacket.invalidDraft;
-	return null;
+	return Object.values(redPacketValidationErrors(draft))[0] ?? null;
 }
 
 /** 红包/钱包错误转提示文案；未识别的错误码用 fallback，供消息发送等场景传入各自的兜底文案。 */

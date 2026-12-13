@@ -4,24 +4,28 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<Transition :name="prefer.s.animation && !page && !static ? '_transition_zoom' : ''" :css="!static" :appear="!page && !static">
-	<div v-if="inWidget && type === 'empty' && !loading" class="_cardEmpty">
+<div v-if="type !== 'empty'" :class="$style.root" class="_gaps">
+	<img v-if="type === 'notFound' && instance.notFoundImageUrl" :src="instance.notFoundImageUrl" alt="" draggable="false" :class="$style.img"/>
+	<MkSystemIcon v-else-if="type === 'notFound'" type="question" :class="$style.icon"/>
+	<img v-if="type === 'error' && instance.serverErrorImageUrl" :src="instance.serverErrorImageUrl" draggable="false" :class="$style.img"/>
+	<MkSystemIcon v-else-if="type === 'error'" type="error" :class="$style.icon"/>
+	<div style="opacity: 0.7;">{{ props.text ?? (type === 'notFound' ? i18n.ts.notFound : i18n.ts.somethingHappened) }}</div>
+	<slot></slot>
+</div>
+<Transition v-else :name="prefer.s.animation && !static ? '_transition_zoom' : ''" :css="!static" :appear="!static">
+	<div v-if="inWidget && !loading" class="_cardEmpty">
 		<span v-if="text">{{ text }}</span>
 		<slot></slot>
 	</div>
-	<div v-else :class="[$style.root, { [$style.page]: page, [$style.loading]: type === 'empty' && loading, [$style.static]: static }]" :aria-busy="loading || undefined">
-		<div v-if="type === 'empty' && loading" :class="[$style.loadingIcon, { [$style.imagePlaceholder]: !!instance.infoImageUrl }]">
+	<div v-else :class="[$style.root, $style.empty, { [$style.static]: static }]" :aria-busy="loading || undefined">
+		<div v-if="loading" :class="[$style.loadingIcon, { [$style.imagePlaceholder]: !!instance.infoImageUrl }]">
 			<MkLoading em colored :class="$style.spinner"/>
 		</div>
-		<img v-else-if="type === 'empty' && instance.infoImageUrl" :src="instance.infoImageUrl" draggable="false" :class="$style.img"/>
-		<MkSystemIcon v-else-if="type === 'empty'" type="info" :class="$style.icon" style="color: var(--MI_THEME-fgTransparentWeak);"/>
-		<img v-if="type === 'notFound' && instance.notFoundImageUrl" :src="instance.notFoundImageUrl" alt="" draggable="false" :class="$style.img"/>
-		<MkSystemIcon v-else-if="type === 'notFound'" type="question" :class="$style.icon"/>
-		<img v-if="type === 'error' && instance.serverErrorImageUrl" :src="instance.serverErrorImageUrl" draggable="false" :class="$style.img"/>
-		<MkSystemIcon v-else-if="type === 'error'" type="error" :class="$style.icon"/>
+		<img v-else-if="instance.infoImageUrl" :src="instance.infoImageUrl" draggable="false" :class="$style.emptyImg"/>
+		<MkSystemIcon v-else type="info" :class="$style.emptyIcon" style="color: var(--MI_THEME-fgTransparentWeak);"/>
 
-		<template v-if="type !== 'empty' || !loading">
-			<div v-if="text" :class="[$style.message, { _emptyStateText: type === 'empty' }]">{{ text }}</div>
+		<template v-if="!loading">
+			<div v-if="text" :class="$style.message" class="_emptyStateText">{{ text }}</div>
 			<slot></slot>
 		</template>
 	</div>
@@ -38,47 +42,46 @@ import { prefer } from '@/preferences.js';
 const props = defineProps<{
 	type: 'empty' | 'notFound' | 'error';
 	text?: string;
-	page?: boolean;
 	loading?: boolean;
 	static?: boolean;
 }>();
 
 const inWidget = inject(DI.inWidget, false);
-const text = computed(() => props.text ?? (props.type === 'empty' ? i18n.ts.nothing : props.type === 'notFound' ? i18n.ts.notFoundDescription : props.type === 'error' ? i18n.ts.somethingHappened : null));
+const text = computed(() => props.text ?? i18n.ts.nothing);
 </script>
 
 <style lang="scss" module>
-@use "../../styles/page-state.scss";
-
 .root {
 	position: relative;
+	text-align: center;
+	padding: 32px;
+}
+
+.img {
+	vertical-align: bottom;
+	height: 128px;
+	margin: auto auto 16px;
+	border-radius: 16px;
+}
+
+.icon {
+	width: 65px;
+	height: 65px;
+	margin: 0 auto;
+
+	:is(path, circle) {
+		animation: none;
+		stroke-dashoffset: 0;
+		opacity: 1;
+	}
+}
+
+.empty {
 	display: flex;
 	flex-direction: column;
 	justify-content: center;
 	gap: 12px;
 	box-sizing: border-box;
-	text-align: center;
-	padding: 32px;
-}
-
-.page {
-	@include page-state.surface;
-
-	.icon,
-	.loadingIcon {
-		width: clamp(40px, 12%, 72px);
-	}
-
-	.img,
-	.loadingIcon.imagePlaceholder {
-		width: clamp(72px, 28%, 128px);
-		max-height: 128px;
-	}
-
-	&.loading {
-		background: transparent;
-		border-radius: 0;
-	}
 }
 
 .message {
@@ -86,7 +89,7 @@ const text = computed(() => props.text ?? (props.type === 'empty' ? i18n.ts.noth
 	line-height: 1.6;
 }
 
-.img {
+.emptyImg {
 	display: block;
 	width: clamp(56px, 28%, 96px);
 	height: auto;
@@ -98,9 +101,9 @@ const text = computed(() => props.text ?? (props.type === 'empty' ? i18n.ts.noth
 }
 
 // 局部静态占位在自定义图片加载前后保留同一个图示区域。
-.static .img { aspect-ratio: 1; }
+.static .emptyImg { aspect-ratio: 1; }
 
-.icon,
+.emptyIcon,
 .loadingIcon {
 	width: clamp(32px, 12%, 52px);
 	max-width: 100%;

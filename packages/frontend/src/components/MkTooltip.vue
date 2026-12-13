@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	name="_popupMotion" appear :css="prefer.s.animation"
 	@afterLeave="emit('closed')"
 >
-	<div v-show="showing" ref="el" v-bind="$attrs" role="tooltip" :data-admin-presentation="adminPresentation || undefined" :class="[$style.root, { _adminTheme: adminPresentation }]" :style="{ zIndex, position: fullscreenTarget != null ? 'fixed' : undefined, maxWidth: maxWidth + 'px', visibility: positioned ? undefined : 'hidden' }">
+	<div v-show="showing" ref="el" v-bind="$attrs" role="tooltip" :class="$style.root" :style="{ zIndex, position: fullscreenTarget != null ? 'fixed' : undefined, maxWidth: maxWidth + 'px', visibility: positioned ? undefined : 'hidden' }">
 		<div :class="$style.surface">
 			<slot>
 				<template v-if="text">
@@ -25,7 +25,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { useAdminPresentation } from '@/admin/context.js';
 import { nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import * as os from '@/os.js';
 import { calcPopupPosition } from '@/utility/popup-position.js';
@@ -54,7 +53,6 @@ const props = withDefaults(defineProps<{
 	innerMargin: 12,
 });
 
-const adminPresentation = useAdminPresentation();
 const emit = defineEmits<{
 	(ev: 'closed'): void;
 }>();

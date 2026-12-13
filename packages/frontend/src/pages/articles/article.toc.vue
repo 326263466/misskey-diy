@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <button v-if="floating" type="button" class="_button _shadow" :class="$style.floatingButton" :aria-label="i18n.ts._article.tableOfContents" aria-haspopup="menu" :aria-expanded="menuOpen" @click="showFloatingContents"><i class="ti ti-list-details" aria-hidden="true"></i></button>
-<section v-else class="_panel" :class="[$style.root, { [$style.compact]: compact, [$style.expanded]: expanded }]">
+<section v-else class="_panel _card" :class="[$style.root, { [$style.compact]: compact, [$style.expanded]: expanded }]">
 	<button type="button" class="_button" :class="$style.summary" :aria-expanded="expanded" :aria-controls="contentsId" @click="expanded = !expanded">
 		<span :class="$style.title">{{ i18n.ts._article.tableOfContents }}</span>
 		<i class="ti ti-chevron-down" :class="$style.chevron" aria-hidden="true"></i>
@@ -15,18 +15,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<nav ref="contentsEl" :aria-label="i18n.ts._article.tableOfContents" :class="$style.contents">
 				<div :class="$style.track">
 					<ol :class="$style.list">
-						<li v-for="heading in headings" :key="heading.id">
+						<li v-for="(heading, index) in headings" :key="heading.id">
 							<a
 								:ref="el => setLinkEl(heading.id, el)"
 								:href="`#${encodeURIComponent(heading.id)}`"
-								:class="[$style.link, { [$style.active]: activeId === heading.id, [$style.sub]: heading.level > firstLevel }]"
-								:style="{
-									'--toc-selection-start': `${TEXT_INSET + (heading.level - firstLevel) * INDENT - SELECTION_INSET}px`,
-									paddingInlineStart: `${TEXT_INSET + (heading.level - firstLevel) * INDENT}px`,
-								}"
-								:aria-current="activeId === heading.id ? 'location' : undefined"
+								:class="[$style.link, {
+									[$style.active]: index === activeIndex,
+									[$style.passed]: index < activeIndex,
+									[$style.sub]: heading.level > firstLevel,
+								}]"
+								:title="heading.text"
+								:aria-current="index === activeIndex ? 'location' : undefined"
 								@click.prevent="scrollToHeading(heading.id)"
-							><span>{{ heading.text }}</span></a>
+							>
+								<span :class="$style.nodeSlot" aria-hidden="true">
+									<span :class="$style.node"></span>
+								</span>
+								<span :class="$style.linkText" :style="{ paddingInlineStart: `${headingDepth(heading) * INDENT}px` }">{{ heading.text }}</span>
+							</a>
 						</li>
 					</ol>
 				</div>
@@ -52,18 +58,24 @@ const expanded = ref(!props.compact);
 const menuOpen = ref(false);
 const activeId = ref<string | undefined>(props.headings[0]?.id);
 const firstLevel = computed(() => Math.min(...props.headings.map(heading => heading.level)));
+const activeIndex = computed(() => {
+	if (props.headings.length === 0) return -1;
+	const index = activeId.value ? props.headings.findIndex(heading => heading.id === activeId.value) : 0;
+	return index >= 0 ? index : 0;
+});
 const contentsEl = useTemplateRef('contentsEl');
 const linkEls = new Map<string, HTMLElement>();
 const pageActive = inject(DI.pageActive, ref(true));
 let unmounted = false;
 
-// 子标题仅保留缩进层级，不再绘制左侧连接线。
-const TEXT_INSET = 14;
-const INDENT = 14;
-// 选中底色向左多出的距离，用来放定位标记。
-const SELECTION_INSET = 14;
+// 子目录在节点轴线右侧的清晰层级缩进。
+const INDENT = 12;
 // 点击跳转的平滑滚动期间暂停滚动监听，避免高亮在途经标题间来回跳动。
 let lockedUntil = 0;
+
+function headingDepth(heading: MarkdownHeading): number {
+	return Math.min(3, Math.max(0, heading.level - firstLevel.value));
+}
 
 watch(() => props.compact, compact => { expanded.value = !compact; });
 
@@ -201,14 +213,13 @@ watch([() => props.headings, () => props.previewId], async (_value, _previous, o
 .compact { background: var(--MI_THEME-bg); }
 
 .summary {
-	@include card-header.row;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--MI-marginHalf);
 	width: 100%;
 	box-sizing: border-box;
-	padding-inline: var(--MI-cardPadding);
+	padding: 13px 16px 10px;
 	text-align: start;
 
 	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
@@ -216,11 +227,17 @@ watch([() => props.headings, () => props.previewId], async (_value, _previous, o
 
 .title {
 	@include card-header.label;
+	color: var(--MI_THEME-fg);
 }
 
 .chevron {
-	width: 16px;
-	height: 16px;
+	color: var(--MI_THEME-fgTransparentWeak);
+	width: 14px;
+	height: 14px;
+	font-size: 14px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 
 	&::before {
 		transform: rotate(0deg);
@@ -250,67 +267,118 @@ watch([() => props.headings, () => props.previewId], async (_value, _previous, o
 	overflow-y: auto;
 	// 目录到达边界后继续滚动同列侧栏，列间隔离由外层滚动容器负责。
 	overscroll-behavior: auto;
-	scrollbar-gutter: stable;
-	padding: 0 var(--MI-cardPadding);
+	scrollbar-width: thin;
+	padding: 2px 16px 14px;
 }
 
-// 底部间距放在滚动内容里，收起时随内容一起隐藏。
 .track {
-	margin-bottom: var(--MI-marginHalf);
+	position: relative;
+	margin: 0;
 }
 
 .list {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
+
+	&::before {
+		content: '';
+		position: absolute;
+		inset-block: 14px;
+		inset-inline-start: 5.5px;
+		width: 1px;
+		background: color-mix(in srgb, var(--MI_THEME-fg) 10%, transparent);
+	}
 }
 
 .link {
 	position: relative;
-	isolation: isolate;
-	display: block;
-	padding-block: 6px;
-	padding-inline-end: 4px;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding-block: 5px;
+	padding-inline-end: 2px;
 	color: var(--MI_THEME-fg);
+	font-size: 1rem;
+	font-weight: 500;
 	line-height: 1.5;
-	overflow-wrap: anywhere;
+	text-decoration: none;
 	transition: color .15s ease;
 
-	// 当前项从层级缩进处开始，向右铺满可用宽度。
-	&:hover, &.active { text-decoration: none; color: var(--MI_THEME-accent); }
-	&::before, &::after {
-		content: '';
-		position: absolute;
-		z-index: -1;
-		opacity: 0;
-		transition: opacity .15s ease, transform .2s ease;
+	&:hover {
+		text-decoration: none;
+		color: var(--MI_THEME-fg);
+
+		.node {
+			border-color: color-mix(in srgb, var(--MI_THEME-fg) 42%, transparent);
+		}
 	}
-	&::before {
-		inset-block: 3px;
-		inset-inline-start: var(--toc-selection-start);
-		inset-inline-end: 0;
-		border-radius: 8px;
-		background: color-mix(in srgb, var(--MI_THEME-accent) 10%, transparent);
+
+	&.passed .node {
+		background: color-mix(in srgb, var(--MI_THEME-accent) 28%, var(--MI_THEME-panel));
+		border-color: color-mix(in srgb, var(--MI_THEME-accent) 55%, transparent);
 	}
-	&::after {
-		inset-block: 0;
-		inset-inline-start: calc(var(--toc-selection-start) + 5px);
-		width: 3px;
-		height: 14px;
-		margin-block: auto;
-		border-radius: 999px;
-		background: var(--MI_THEME-accent);
-		transform: scaleY(0.3);
+
+	&.active {
+		color: var(--MI_THEME-accent);
+		font-weight: 600;
+
+		.node {
+			background: var(--MI_THEME-accent);
+			border-color: var(--MI_THEME-accent);
+			box-shadow: 0 0 0 4px color-mix(in srgb, var(--MI_THEME-accent) 18%, transparent);
+		}
 	}
-	&:hover:not(.active)::before { opacity: 1; background: color-mix(in srgb, var(--MI_THEME-fg) 5%, transparent); }
-	&.active::before, &.active::after { opacity: 1; }
-	&.active::after { transform: scaleY(1); }
-	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; border-radius: var(--MI-radius); }
+
+	&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; border-radius: 4px; }
 }
 
-.sub:not(:hover, .active) { color: var(--MI_THEME-fgTransparentWeak); }
+.nodeSlot {
+	position: relative;
+	z-index: 1;
+	display: grid;
+	place-items: center;
+	flex: 0 0 12px;
+	width: 12px;
+	height: 12px;
+}
+
+.node {
+	display: block;
+	width: 9px;
+	height: 9px;
+	box-sizing: border-box;
+	border-radius: 50%;
+	background: var(--MI_THEME-panel);
+	border: 1.5px solid color-mix(in srgb, var(--MI_THEME-fg) 22%, transparent);
+	transition: background-color .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+
+.linkText {
+	display: block;
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.sub {
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: .93rem;
+	font-weight: 400;
+
+	.node {
+		width: 6px;
+		height: 6px;
+	}
+}
 
 @media (prefers-reduced-motion: reduce) {
-	.chevron::before, .collapse, .link, .link::before, .link::after { transition: none; }
+	.chevron::before, .collapse, .link, .node { transition: none; }
 }
 </style>

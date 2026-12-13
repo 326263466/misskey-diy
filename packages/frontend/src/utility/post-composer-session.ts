@@ -7,8 +7,9 @@ import { shallowRef } from 'vue';
 import type { entities } from 'misskey-js';
 import type { PostFormProps } from '@/types/post-form.js';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
+import type { CommentSettings } from '@/types/comments.js';
 
-export type PostComposerDraft = {
+export type PostComposerDraft = Partial<CommentSettings> & {
 	text: string;
 	hashtags: string;
 	withHashtags: boolean;

@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_pageBackdrop" :class="$style.root">
-	<RouterView/>
+	<XStandaloneRoute minimum/>
 
 	<XCommon/>
 </div>
@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { provide, ref } from 'vue';
 import XCommon from './_common_/common.vue';
+import XStandaloneRoute from './_common_/standalone-route.vue';
 import type { PageMetadata } from '@/page.js';
 import { provideDocumentMetadata } from '@/page.js';
 import { mainRouter } from '@/router.js';

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="modal" preferType="dialog" :closeOnBackdrop="false" @esc="onClose" @closed="emit('closed')">
+<MkModal ref="modal" preferType="dialog" instant :closeOnBackdrop="false" @esc="onClose" @closed="emit('closed')">
 	<section class="_dialogSurface" :class="$style.root" role="dialog" aria-modal="true" :aria-labelledby="titleId" :aria-describedby="descriptionText ? descriptionId : undefined" data-testid="auth-dialog">
 		<header :class="$style.header">
 			<h2 :id="titleId" ref="title" :class="$style.title" tabindex="-1">{{ titleText }}</h2>
@@ -30,16 +30,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import type * as Misskey from 'misskey-js';
-import { computed, nextTick, ref, useId, useTemplateRef } from 'vue';
+import { computed, ref, useId, useTemplateRef, watch } from 'vue';
 import type { OpenOnRemoteOptions } from '@/utility/please-login.js';
+import { defineAsyncSigninForm } from '@/utility/async-signin-form.js';
 import MkSignin from '@/components/MkSignin.vue';
-import XSignup from '@/components/MkSignupDialog.form.vue';
 import MkModal from '@/components/MkModal.vue';
 import MkCloseButton from '@/components/MkCloseButton.vue';
-import MkPasswordRecoveryForm from '@/components/MkPasswordRecoveryForm.vue';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import * as os from '@/os.js';
+
+const XSignup = defineAsyncSigninForm(() => import('@/components/MkSignupDialog.form.vue'));
+const MkPasswordRecoveryForm = defineAsyncSigninForm(() => import('@/components/MkPasswordRecoveryForm.vue'));
 
 const props = withDefaults(defineProps<{
 	initialMode?: 'signin' | 'signup' | 'forgot-password';
@@ -79,16 +81,23 @@ const descriptionText = computed(() => {
 	return mode.value === 'signin' ? i18n.ts._authPage.signinDescription : i18n.ts._authPage.signupDescription;
 });
 const busy = computed<boolean>(() => !!(signin.value?.waiting || signup.value?.submitting || recovery.value?.processing));
+let focusBeforeForm = window.document.activeElement;
 
-async function switchMode(nextMode: typeof mode.value) {
+function switchMode(nextMode: typeof mode.value) {
 	if (busy.value) return;
 	if (nextMode === 'forgot-password' && mode.value !== 'forgot-password') recoveryReturnMode.value = mode.value;
+	focusBeforeForm = window.document.activeElement;
 	mode.value = nextMode;
-	await nextTick();
+}
+
+watch(() => signin.value ?? signup.value ?? recovery.value, form => {
+	if (!form) return;
+	const focused = window.document.activeElement;
+	if (focused !== focusBeforeForm && focused instanceof HTMLElement && focused.tabIndex >= 0) return;
 	content.value?.scrollTo(0, 0);
 	const input = content.value?.querySelector<HTMLInputElement>('input:not([type="hidden"]):not([disabled])');
 	(input ?? title.value)?.focus({ preventScroll: true });
-}
+}, { flush: 'post' });
 
 function onClose() {
 	if (busy.value) return;
@@ -124,17 +133,16 @@ function onRecoveryDone() {
 .root {
 	@include dialog.surface;
 	@include dialog.authColors;
-	--MI-controlHeight: 42px;
+	--MI-controlHeight: 38px;
 	--MI-inputFill: color-mix(in srgb, var(--MI_THEME-fg) 5%, var(--MI_THEME-panel));
-	--MI-formLabelFontSize: #{layout.to-rem(13px)};
+	--MI-formLabelFontSize: #{layout.to-rem(12.5px)};
 	--MI-formCaptionFontSize: #{layout.to-rem(12px)};
 	border-radius: 8px;
 	color: var(--MI_THEME-fg);
 	display: flex;
 	flex-direction: column;
-	width: min(400px, 100%);
+	width: min(372px, 100%);
 	max-height: 100%;
-	margin: auto;
 	flex: none;
 	pointer-events: auto;
 	box-sizing: border-box;
@@ -143,7 +151,7 @@ function onRecoveryDone() {
 	font-size: 1rem;
 	line-height: 1.4;
 
-	:global(form) { row-gap: 16px; }
+	:global(form) { row-gap: 12px; }
 
 	:global(input:not([type='checkbox'])) {
 		border-radius: 6px;
@@ -159,8 +167,8 @@ function onRecoveryDone() {
 .header {
 	position: relative;
 	flex: none;
-	padding: 28px 28px 20px;
-	@media (max-width: 500px) { padding: 24px 24px 18px; }
+	padding: 20px 22px 14px;
+	@media (max-width: 500px) { padding: 18px 18px 12px; }
 }
 
 .title {
@@ -168,17 +176,17 @@ function onRecoveryDone() {
 	margin: 0;
 	padding-inline-end: 28px;
 	color: var(--MI_THEME-fg);
-	font-size: layout.to-rem(22px);
+	font-size: layout.to-rem(19px);
 	font-weight: 600;
-	line-height: 1.35;
+	line-height: 1.3;
 	overflow-wrap: anywhere;
 }
 
 .description {
-	margin: 8px 0 0;
+	margin: 4px 0 0;
 	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: layout.to-rem(14px);
-	line-height: 1.7;
+	font-size: layout.to-rem(12.5px);
+	line-height: 1.5;
 	text-wrap: pretty;
 	overflow-wrap: anywhere;
 }
@@ -190,24 +198,24 @@ function onRecoveryDone() {
 
 .close {
 	position: absolute;
-	inset-block-start: 16px;
-	inset-inline-end: 16px;
+	inset-block-start: 12px;
+	inset-inline-end: 12px;
 }
 
 .content {
 	min-height: 0;
-	padding: 0 28px 24px;
+	padding: 0 22px 18px;
 	overflow-x: hidden;
 	overflow-y: auto;
 	overscroll-behavior: contain;
 
-	@media (max-width: 500px) { padding: 0 24px 24px; }
+	@media (max-width: 500px) { padding: 0 18px 18px; }
 }
 
 .navigation {
 	@include dialog.authNavigation;
-	margin-top: 12px;
-	padding-top: 14px;
+	margin-top: 10px;
+	padding-top: 12px;
 	border-top: var(--MI-divider);
 	font-size: layout.to-rem(12px);
 }

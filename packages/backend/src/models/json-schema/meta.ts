@@ -292,6 +292,14 @@ export const packedMetaLiteSchema = {
 			type: 'string',
 			optional: false, nullable: true,
 		},
+		appDownloadUrl: {
+			type: 'string',
+			optional: false, nullable: true,
+		},
+		communityGroupChatRoomId: {
+			type: 'string',
+			optional: false, nullable: true,
+		},
 		serverRules: {
 			type: 'array',
 			optional: false, nullable: false,

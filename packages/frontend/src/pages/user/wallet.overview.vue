@@ -7,7 +7,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader contentCard>
 	<template #header-actions><MkButton small :disabled="loading" :wait="loading" @click="refresh">{{ i18n.ts.reload }}</MkButton></template>
 	<div class="_gaps_m" :class="$style.root" :aria-busy="loading">
-		<MkLoading v-if="loading && !wallet"/>
 		<MkButton v-if="loadError" small :disabled="loading" @click="refresh">{{ i18n.ts.retry }}</MkButton>
 		<dl v-if="wallet" :class="$style.balances">
 			<div><dt>{{ i18n.ts._wallet.balance }}</dt><dd>{{ wallet.balance.toLocaleString() }}</dd></div>
@@ -20,9 +19,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-for="days in ranges" :key="days" type="button" class="_button _tabUnderline" :class="[$style.tab, { [$style.selected]: range === days, _tabUnderlineAnimated: prefer.s.animation }]" :aria-pressed="range === days" @click="range = days">{{ i18n.ts._wallet._ranges[days] }}</button>
 			</div>
 			<XCharts v-if="stats" :stats="stats"/>
-			<div v-else :class="$style.chartsPlaceholder">
-				<MkLoading v-if="loading"/>
-				<template v-else-if="statsError"><p :class="$style.caption">{{ i18n.ts._wallet.statsFailed }}</p><MkButton small @click="refresh">{{ i18n.ts.retry }}</MkButton></template>
+			<div v-else-if="!loading && statsError" :class="$style.chartsPlaceholder">
+				<p :class="$style.caption">{{ i18n.ts._wallet.statsFailed }}</p><MkButton small @click="refresh">{{ i18n.ts.retry }}</MkButton>
 			</div>
 		</section>
 		<section class="_gaps" :class="$style.activity">

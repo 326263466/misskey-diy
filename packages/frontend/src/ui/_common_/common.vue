@@ -115,7 +115,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { swInject } from './sw-inject.js';
-import XNotification from './notification.vue';
 import { isSafeMode } from '@@/js/config.js';
 import { PopupPresentation } from '@/admin/context.js';
 import '@/admin/styles/theme.scss';
@@ -134,6 +133,7 @@ import { mainRouter } from '@/router.js';
 import XNavbar from '@/ui/_common_/navbar.vue';
 import MkCloseButton from '@/components/MkCloseButton.vue';
 
+const XNotification = defineAsyncComponent(() => import('./notification.vue'));
 const XStreamIndicator = defineAsyncComponent(() => import('./stream-indicator.vue'));
 const XWidgets = defineAsyncComponent(() => import('./widgets.vue'));
 

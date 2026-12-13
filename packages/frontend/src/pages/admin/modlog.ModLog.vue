@@ -149,9 +149,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <Teleport to="#misskey-popups" defer>
 	<MkModalWindow
 		v-if="detailsOpen"
-		:width="680"
-		:height="700"
-		autoHeight
+		:width="720"
 		headerIcon="ti ti-list-search"
 		role="dialog"
 		tabindex="-1"
@@ -317,7 +315,6 @@ onDeactivated(() => {
 }
 
 .details {
-	padding: 20px;
 	display: flex;
 	flex-direction: column;
 	gap: 12px;

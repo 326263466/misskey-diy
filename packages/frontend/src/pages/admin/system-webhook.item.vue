@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		{{ entity.latestStatus ?? '-' }}
 	</td>
 	<td>
-		<MkTime v-if="entity.latestSentAt" :time="entity.latestSentAt"/>
+		<MkTime v-if="entity.latestSentAt" :time="entity.latestSentAt" mode="relative"/>
 		<span v-else>-</span>
 	</td>
 	<td class="_adminTableActions">

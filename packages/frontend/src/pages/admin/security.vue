@@ -4,105 +4,91 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard>
+<PageWithHeader v-model:tab="tab" :tabs="tabs" contentCard>
 	<div class="_pageBody">
-		<SearchMarker path="/admin/security" :label="i18n.ts.security" :keywords="['security']" icon="ti ti-lock" :inlining="['botProtection']">
-			<div class="_gaps_m">
-				<XBotProtection/>
+		<SearchMarker path="/admin/security" :label="i18n.ts._adminMenu.security" :keywords="['security']" icon="ti ti-lock" :inlining="['botProtection']">
+			<XBotProtection v-if="tab === 'botProtection'"/>
 
-				<SearchMarker v-slot="slotProps" :keywords="['sensitive', 'media', 'detection']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #icon><SearchIcon><i class="ti ti-eye-off"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts.sensitiveMediaDetection }}</SearchLabel></template>
-						<template v-if="sensitiveMediaDetectionForm.savedState.sensitiveMediaDetection === 'all'" #suffix>{{ i18n.ts.all }}</template>
-						<template v-else-if="sensitiveMediaDetectionForm.savedState.sensitiveMediaDetection === 'local'" #suffix>{{ i18n.ts.localOnly }}</template>
-						<template v-else-if="sensitiveMediaDetectionForm.savedState.sensitiveMediaDetection === 'remote'" #suffix>{{ i18n.ts.remoteOnly }}</template>
-						<template v-else #suffix>{{ i18n.ts.none }}</template>
-						<template v-if="sensitiveMediaDetectionForm.modified.value" #footer>
-							<MkFormFooter :form="sensitiveMediaDetectionForm"/>
-						</template>
+			<SearchMarker v-else-if="tab === 'sensitiveMedia'" :keywords="['sensitive', 'media', 'detection']">
+				<section :class="$style.section">
+					<div class="_gaps_m">
+						<div :class="$style.description"><SearchText>{{ i18n.ts._sensitiveMediaDetection.description }}</SearchText></div>
 
+						<MkInfo warn><SearchText>{{ i18n.ts._sensitiveMediaDetection.externalServiceInfo }}</SearchText></MkInfo>
+
+						<MkRadios
+							v-model="sensitiveMediaDetectionForm.state.sensitiveMediaDetection"
+							:options="[
+								{ value: 'none', label: i18n.ts.none },
+								{ value: 'all', label: i18n.ts.all },
+								{ value: 'local', label: i18n.ts.localOnly },
+								{ value: 'remote', label: i18n.ts.remoteOnly },
+							]"
+						>
+						</MkRadios>
+
+						<SearchMarker :keywords="['api', 'url', 'endpoint', 'sensitive']">
+							<MkInput v-model="sensitiveMediaDetectionForm.state.sensitiveMediaDetectionApiUrl" type="url">
+								<template #label><SearchLabel>{{ i18n.ts._sensitiveMediaDetection.apiUrl }}</SearchLabel></template>
+								<template #caption><SearchText>{{ i18n.ts._sensitiveMediaDetection.apiUrlDescription }}</SearchText></template>
+							</MkInput>
+						</SearchMarker>
+
+						<SearchMarker :keywords="['api', 'key', 'token', 'sensitive']">
+							<MkInput v-model="sensitiveMediaDetectionForm.state.sensitiveMediaDetectionApiKey" type="password" autocomplete="new-password">
+								<template #prefix><i class="ti ti-key"></i></template>
+								<template #label><SearchLabel>{{ i18n.ts._sensitiveMediaDetection.apiKey }}</SearchLabel></template>
+								<template #caption><SearchText>{{ i18n.ts._sensitiveMediaDetection.apiKeyDescription }}</SearchText></template>
+							</MkInput>
+						</SearchMarker>
+
+						<SearchMarker :keywords="['timeout', 'sensitive']">
+							<MkInput v-model="sensitiveMediaDetectionForm.state.sensitiveMediaDetectionTimeout" type="number" :min="1">
+								<template #label><SearchLabel>{{ i18n.ts._sensitiveMediaDetection.timeout }}</SearchLabel></template>
+								<template #caption><SearchText>{{ i18n.ts._sensitiveMediaDetection.timeoutDescription }}</SearchText></template>
+							</MkInput>
+						</SearchMarker>
+
+						<SearchMarker :keywords="['max', 'images', 'chunk', 'sensitive']">
+							<MkInput v-model="sensitiveMediaDetectionForm.state.sensitiveMediaDetectionMaxImagesPerRequest" type="number" :min="1">
+								<template #label><SearchLabel>{{ i18n.ts._sensitiveMediaDetection.maxImagesPerRequest }}</SearchLabel></template>
+								<template #caption><SearchText>{{ i18n.ts._sensitiveMediaDetection.maxImagesPerRequestDescription }}</SearchText></template>
+							</MkInput>
+						</SearchMarker>
+
+						<SearchMarker :keywords="['sensitivity']">
+							<MkRange v-model="sensitiveMediaDetectionForm.state.sensitiveMediaDetectionSensitivity" :min="0" :max="4" :step="1" :textConverter="(v) => `${v + 1}`">
+								<template #label><SearchLabel>{{ i18n.ts._sensitiveMediaDetection.sensitivity }}</SearchLabel></template>
+								<template #caption><SearchText>{{ i18n.ts._sensitiveMediaDetection.sensitivityDescription }}</SearchText></template>
+							</MkRange>
+						</SearchMarker>
+
+						<SearchMarker :keywords="['video', 'analyze']">
+							<MkSwitch v-model="sensitiveMediaDetectionForm.state.enableSensitiveMediaDetectionForVideos">
+								<template #label><SearchLabel>{{ i18n.ts._sensitiveMediaDetection.analyzeVideos }}</SearchLabel><span class="_beta">{{ i18n.ts.beta }}</span></template>
+								<template #caption><SearchText>{{ i18n.ts._sensitiveMediaDetection.analyzeVideosDescription }}</SearchText></template>
+							</MkSwitch>
+						</SearchMarker>
+
+						<SearchMarker :keywords="['flag', 'automatically']">
+							<MkSwitch v-model="sensitiveMediaDetectionForm.state.setSensitiveFlagAutomatically">
+								<template #label><SearchLabel>{{ i18n.ts._sensitiveMediaDetection.setSensitiveFlagAutomatically }}</SearchLabel> ({{ i18n.ts.notRecommended }})</template>
+								<template #caption><SearchText>{{ i18n.ts._sensitiveMediaDetection.setSensitiveFlagAutomaticallyDescription }}</SearchText></template>
+							</MkSwitch>
+						</SearchMarker>
+					</div>
+					<div v-if="sensitiveMediaDetectionForm.modified.value" :class="$style.footer">
+						<MkFormFooter :form="sensitiveMediaDetectionForm"/>
+					</div>
+				</section>
+			</SearchMarker>
+
+			<div v-else-if="tab === 'email'" class="_gaps_m">
+				<SearchMarker :keywords="['email', 'validation']">
+					<section :class="$style.section">
+						<h3 :class="$style.sectionTitle"><SearchLabel>{{ i18n.ts._serverSettings.activeEmailValidation }}</SearchLabel></h3>
 						<div class="_gaps_m">
-							<div style="color: var(--MI_THEME-fgTransparentWeak);"><SearchText>{{ i18n.ts._sensitiveMediaDetection.description }}</SearchText></div>
-
-							<MkInfo warn><SearchText>{{ i18n.ts._sensitiveMediaDetection.externalServiceInfo }}</SearchText></MkInfo>
-
-							<MkRadios
-								v-model="sensitiveMediaDetectionForm.state.sensitiveMediaDetection"
-								:options="[
-									{ value: 'none', label: i18n.ts.none },
-									{ value: 'all', label: i18n.ts.all },
-									{ value: 'local', label: i18n.ts.localOnly },
-									{ value: 'remote', label: i18n.ts.remoteOnly },
-								]"
-							>
-							</MkRadios>
-
-							<SearchMarker :keywords="['api', 'url', 'endpoint', 'sensitive']">
-								<MkInput v-model="sensitiveMediaDetectionForm.state.sensitiveMediaDetectionApiUrl" type="url">
-									<template #label><SearchLabel>{{ i18n.ts._sensitiveMediaDetection.apiUrl }}</SearchLabel></template>
-									<template #caption><SearchText>{{ i18n.ts._sensitiveMediaDetection.apiUrlDescription }}</SearchText></template>
-								</MkInput>
-							</SearchMarker>
-
-							<SearchMarker :keywords="['api', 'key', 'token', 'sensitive']">
-								<MkInput v-model="sensitiveMediaDetectionForm.state.sensitiveMediaDetectionApiKey" type="password" autocomplete="new-password">
-									<template #prefix><i class="ti ti-key"></i></template>
-									<template #label><SearchLabel>{{ i18n.ts._sensitiveMediaDetection.apiKey }}</SearchLabel></template>
-									<template #caption><SearchText>{{ i18n.ts._sensitiveMediaDetection.apiKeyDescription }}</SearchText></template>
-								</MkInput>
-							</SearchMarker>
-
-							<SearchMarker :keywords="['timeout', 'sensitive']">
-								<MkInput v-model="sensitiveMediaDetectionForm.state.sensitiveMediaDetectionTimeout" type="number" :min="1">
-									<template #label><SearchLabel>{{ i18n.ts._sensitiveMediaDetection.timeout }}</SearchLabel></template>
-									<template #caption><SearchText>{{ i18n.ts._sensitiveMediaDetection.timeoutDescription }}</SearchText></template>
-								</MkInput>
-							</SearchMarker>
-
-							<SearchMarker :keywords="['max', 'images', 'chunk', 'sensitive']">
-								<MkInput v-model="sensitiveMediaDetectionForm.state.sensitiveMediaDetectionMaxImagesPerRequest" type="number" :min="1">
-									<template #label><SearchLabel>{{ i18n.ts._sensitiveMediaDetection.maxImagesPerRequest }}</SearchLabel></template>
-									<template #caption><SearchText>{{ i18n.ts._sensitiveMediaDetection.maxImagesPerRequestDescription }}</SearchText></template>
-								</MkInput>
-							</SearchMarker>
-
-							<SearchMarker :keywords="['sensitivity']">
-								<MkRange v-model="sensitiveMediaDetectionForm.state.sensitiveMediaDetectionSensitivity" :min="0" :max="4" :step="1" :textConverter="(v) => `${v + 1}`">
-									<template #label><SearchLabel>{{ i18n.ts._sensitiveMediaDetection.sensitivity }}</SearchLabel></template>
-									<template #caption><SearchText>{{ i18n.ts._sensitiveMediaDetection.sensitivityDescription }}</SearchText></template>
-								</MkRange>
-							</SearchMarker>
-
-							<SearchMarker :keywords="['video', 'analyze']">
-								<MkSwitch v-model="sensitiveMediaDetectionForm.state.enableSensitiveMediaDetectionForVideos">
-									<template #label><SearchLabel>{{ i18n.ts._sensitiveMediaDetection.analyzeVideos }}</SearchLabel><span class="_beta">{{ i18n.ts.beta }}</span></template>
-									<template #caption><SearchText>{{ i18n.ts._sensitiveMediaDetection.analyzeVideosDescription }}</SearchText></template>
-								</MkSwitch>
-							</SearchMarker>
-
-							<SearchMarker :keywords="['flag', 'automatically']">
-								<MkSwitch v-model="sensitiveMediaDetectionForm.state.setSensitiveFlagAutomatically">
-									<template #label><SearchLabel>{{ i18n.ts._sensitiveMediaDetection.setSensitiveFlagAutomatically }}</SearchLabel> ({{ i18n.ts.notRecommended }})</template>
-									<template #caption><SearchText>{{ i18n.ts._sensitiveMediaDetection.setSensitiveFlagAutomaticallyDescription }}</SearchText></template>
-								</MkSwitch>
-							</SearchMarker>
-
-						</div>
-					</MkFolder>
-				</SearchMarker>
-
-				<SearchMarker v-slot="slotProps" :keywords="['email', 'validation']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #label><SearchLabel>{{ i18n.ts._serverSettings.activeEmailValidation }}</SearchLabel></template>
-						<template v-if="emailValidationForm.savedState.enableActiveEmailValidation" #suffix>{{ i18n.ts.enabled }}</template>
-						<template v-else #suffix>{{ i18n.ts.disabled }}</template>
-						<template v-if="emailValidationForm.modified.value" #footer>
-							<MkFormFooter :form="emailValidationForm"/>
-						</template>
-
-						<div class="_gaps_m">
-							<div style="color: var(--MI_THEME-fgTransparentWeak);"><SearchText>{{ i18n.ts.activeEmailValidationDescription }}</SearchText></div>
+							<div :class="$style.description"><SearchText>{{ i18n.ts.activeEmailValidationDescription }}</SearchText></div>
 
 							<SearchMarker>
 								<MkSwitch v-model="emailValidationForm.state.enableActiveEmailValidation">
@@ -143,16 +129,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkInput>
 							</SearchMarker>
 						</div>
-					</MkFolder>
+						<div v-if="emailValidationForm.modified.value" :class="$style.footer">
+							<MkFormFooter :form="emailValidationForm"/>
+						</div>
+					</section>
 				</SearchMarker>
 
-				<SearchMarker v-slot="slotProps" :keywords="['banned', 'email', 'domains', 'blacklist']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #label><SearchLabel>{{ i18n.ts._serverSettings.bannedEmailDomains }}</SearchLabel></template>
-						<template v-if="bannedEmailDomainsForm.modified.value" #footer>
-							<MkFormFooter :form="bannedEmailDomainsForm"/>
-						</template>
-
+				<SearchMarker :keywords="['banned', 'email', 'domains', 'blacklist']">
+					<section :class="$style.section">
+						<h3 :class="$style.sectionTitle"><SearchLabel>{{ i18n.ts._serverSettings.bannedEmailDomains }}</SearchLabel></h3>
 						<div class="_gaps_m">
 							<SearchMarker>
 								<MkTextarea v-model="bannedEmailDomainsForm.state.bannedEmailDomains">
@@ -160,28 +145,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkTextarea>
 							</SearchMarker>
 						</div>
-					</MkFolder>
-				</SearchMarker>
-
-				<SearchMarker v-slot="slotProps" :keywords="['log', 'ipAddress']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #label><SearchLabel>{{ i18n.ts._serverSettings.logIpAddress }}</SearchLabel></template>
-						<template v-if="ipLoggingForm.savedState.enableIpLogging" #suffix>{{ i18n.ts.enabled }}</template>
-						<template v-else #suffix>{{ i18n.ts.disabled }}</template>
-						<template v-if="ipLoggingForm.modified.value" #footer>
-							<MkFormFooter :form="ipLoggingForm"/>
-						</template>
-
-						<div class="_gaps_m">
-							<SearchMarker>
-								<MkSwitch v-model="ipLoggingForm.state.enableIpLogging">
-									<template #label><SearchLabel>{{ i18n.ts.enable }}</SearchLabel></template>
-								</MkSwitch>
-							</SearchMarker>
+						<div v-if="bannedEmailDomainsForm.modified.value" :class="$style.footer">
+							<MkFormFooter :form="bannedEmailDomainsForm"/>
 						</div>
-					</MkFolder>
+					</section>
 				</SearchMarker>
 			</div>
+
+			<SearchMarker v-else :keywords="['log', 'ipAddress']">
+				<section :class="$style.section">
+					<div class="_gaps_m">
+						<SearchMarker>
+							<MkSwitch v-model="ipLoggingForm.state.enableIpLogging">
+								<template #label><SearchLabel>{{ i18n.ts._serverSettings.logIpAddress }}</SearchLabel></template>
+							</MkSwitch>
+						</SearchMarker>
+					</div>
+					<div v-if="ipLoggingForm.modified.value" :class="$style.footer">
+						<MkFormFooter :form="ipLoggingForm"/>
+					</div>
+				</section>
+			</SearchMarker>
 		</SearchMarker>
 	</div>
 </PageWithHeader>
@@ -190,7 +174,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { ref } from 'vue';
 import XBotProtection from './bot-protection.vue';
-import MkFolder from '@/components/MkFolder.vue';
 import MkRadios from '@/components/MkRadios.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkRange from '@/components/MkRange.vue';
@@ -204,6 +187,14 @@ import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { useForm } from '@/composables/use-form.js';
 import MkFormFooter from '@/components/MkFormFooter.vue';
+
+const tab = ref<'botProtection' | 'sensitiveMedia' | 'email' | 'ipLogging'>('botProtection');
+const tabs = [
+	{ key: 'botProtection', title: i18n.ts.botProtection },
+	{ key: 'sensitiveMedia', title: i18n.ts.sensitiveMediaDetection },
+	{ key: 'email', title: i18n.ts._serverSettings.activeEmailValidation },
+	{ key: 'ipLogging', title: i18n.ts._serverSettings.logIpAddress },
+];
 
 const meta = await misskeyApi('admin/meta');
 
@@ -278,7 +269,35 @@ const bannedEmailDomainsForm = useForm({
 });
 
 definePage(() => ({
-	title: i18n.ts.security,
+	title: i18n.ts._adminMenu.security,
 	icon: 'ti ti-lock',
 }));
 </script>
+
+<style lang="scss" module>
+.section {
+	max-width: 760px;
+}
+
+.section + .section {
+	padding-top: var(--MI-margin);
+	border-top: var(--MI-divider);
+}
+
+.sectionTitle {
+	margin: 0 0 12px;
+	font-size: 0.95em;
+	font-weight: 600;
+	color: var(--MI_THEME-fg);
+}
+
+.description {
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.footer {
+	margin-top: 16px;
+	padding-top: 12px;
+	border-top: var(--MI-divider);
+}
+</style>

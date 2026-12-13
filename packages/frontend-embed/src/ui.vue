@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<Suspense :timeout="0">
 			<EmbedContent/>
 			<template #fallback>
-				<EmLoading/>
+				<MkLoading/>
 			</template>
 		</Suspense>
 	</div>
@@ -34,7 +34,6 @@ import { postMessageToParentWindow } from '@/post-message.js';
 import { DI } from '@/di.js';
 import { defaultEmbedParams } from '@@/js/embed-page.js';
 import { fetchCustomEmojis } from '@/custom-emojis.js';
-import EmLoading from '@/components/EmLoading.vue';
 
 const EmbedContent = defineAsyncComponent(async () => {
 	const [content] = await Promise.all([

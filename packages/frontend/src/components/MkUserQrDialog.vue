@@ -7,8 +7,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkModalWindow
 	ref="dialog"
 	:width="340"
-	:height="430"
-	autoHeight
 	:withOkButton="false"
 	@close="dialog?.close()"
 	@closed="emit('closed')"

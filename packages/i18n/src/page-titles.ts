@@ -145,54 +145,56 @@ const titles: Record<string, Title> = {
 	'/settings/connect': l => l._settings.serviceConnection,
 	'/settings/apps': l => l.installedApps,
 	'/settings/webhook/new': l => l._webhookSettings.createWebhook,
-	'/settings/deck': l => l.deck,
+	'/settings/deck': l => l.switchUi,
 	'/settings/custom-css': l => l.customCss,
 	'/settings/profiles': l => l._preferencesProfile.manageProfiles,
 	'/settings/accounts': l => l.manageAccounts,
 	'/settings/registry': l => l.registry,
 	'/settings/other': l => l.otherSettings,
-	'/admin': l => l.dashboard,
-	'/admin/overview': l => l.dashboard,
-	'/admin/charts': l => l.charts,
-	'/admin/users': l => l.userList,
-	'/admin/files': l => l.files,
+	'/admin': l => l._adminMenu._groups.dashboard,
+	'/admin/overview': l => l._adminMenu._groups.dashboard,
+	'/admin/charts': l => l._adminMenu.charts,
+	'/admin/users': l => l._adminMenu.users,
+	'/admin/registration': l => l._adminMenu.registration,
+	'/admin/files': l => l._adminMenu.files,
 	'/admin/wallet': l => l._wallet.adminTitle,
 	'/admin/benefits': l => l._benefits.adminTitle,
-	'/admin/emojis': l => l.customEmojis,
-	'/admin/emojis2': l => l.customEmojisBeta,
+	'/admin/emojis': l => l._adminMenu.emojis,
+	'/admin/emojis2': l => l._adminMenu.emojis,
 	'/admin/avatar-decorations': l => l.avatarDecorations,
-	'/admin/federation-job-queue': l => l.federationJobs,
-	'/admin/job-queue': l => l.jobQueue,
-	'/admin/federation': l => l.federation,
-	'/admin/announcements': l => l.announcements,
-	'/admin/ads': l => l.ads,
-	'/admin/roles': l => l.roles,
+	'/admin/federation-job-queue': l => l._adminMenu.federationJobs,
+	'/admin/job-queue': l => l._adminMenu.jobs,
+	'/admin/federation': l => l._adminMenu.instances,
+	'/admin/federation-settings': l => l._adminMenu.federationSettings,
+	'/admin/announcements': l => l._adminMenu.announcements,
+	'/admin/ads': l => l._adminMenu.ads,
+	'/admin/roles': l => l._adminMenu.roles,
 	'/admin/roles/new': l => l._role.new,
-	'/admin/database': l => l.database,
+	'/admin/database': l => l._adminMenu.database,
 	'/admin/abuses': l => l.abuseReports,
-	'/admin/modlog': l => l.moderationLogs,
+	'/admin/modlog': l => l._adminMenu.logs,
 	'/admin/settings': l => l.general,
-	'/admin/article-categories': l => l._article.categories,
-	'/admin/article-tags': l => l._article.tags,
+	'/admin/article-categories': l => l._adminMenu.articleTaxonomy,
+	'/admin/article-tags': l => l._adminMenu.articleTaxonomy,
 	'/admin/payments': l => l._payments.title,
-	'/admin/branding': l => l.branding,
+	'/admin/branding': l => l._adminMenu.branding,
 	'/admin/moderation': l => l._adminMenu.moderation,
-	'/admin/email-settings': l => l.emailServer,
+	'/admin/email-settings': l => l._adminMenu.email,
 	'/admin/object-storage': l => l.objectStorage,
-	'/admin/security': l => l.security,
-	'/admin/relays': l => l.relays,
-	'/admin/external-services': l => l.externalServices,
-	'/admin/performance': l => l.performance,
+	'/admin/security': l => l._adminMenu.security,
+	'/admin/relays': l => l._adminMenu.relays,
+	'/admin/external-services': l => l._adminMenu.externalServices,
+	'/admin/performance': l => l._adminMenu.performance,
 	'/admin/invites': l => l.invitationCode,
 	'/admin/abuse-report-notification-recipient': l => l.abuseReportNotificationSettings,
-	'/admin/system-webhook': l => l.systemWebhook,
+	'/admin/system-webhook': l => l._adminMenu.systemWebhook,
 };
 
 const detailTitles: [RegExp, Title][] = [
 	[/^\/@[^/]+\/pages\/.+$/, () => ''],
 	[/^\/@[^/]+(?:\/(?!raw$)[^/]+)?$/, () => ''],
 	[/^\/users\/[^/]+$/, () => ''],
-	[/^\/notes\/[^/]+$/, l => l.noteDetails],
+	[/^\/notes\/[^/]+$/, () => ''],
 	[/^\/articles\/category\/([^/]+)$/, (l, id, categories) => categories.find(category => category.id === id)?.name ?? l._article.category],
 	[/^\/articles\/tag\/([^/]+)$/, (_, tag) => `#${tag}`],
 	[/^\/articles\/edit\/[^/]+$/, l => l._article.edit],
@@ -235,13 +237,24 @@ const detailTitles: [RegExp, Title][] = [
 	[/^\/reversi\/g\/[^/]+$/, l => l._reversi.reversi],
 ];
 
+const adminOnlyPages = new Set([
+	'/admin/registration', '/admin/moderation', '/admin/article-categories', '/admin/article-tags', '/admin/wallet',
+	'/admin/benefits', '/admin/payments', '/admin/federation-settings', '/admin/settings', '/admin/branding',
+	'/admin/security', '/admin/email-settings', '/admin/external-services', '/admin/database', '/admin/object-storage',
+	'/admin/performance', '/admin/roles/new',
+]);
+
+export function isAdminOnlyPage(path: string): boolean {
+	return adminOnlyPages.has(path) || /^\/admin\/roles\/[^/]+\/edit$/.test(path);
+}
+
 // Only page labels depend on this hint. The router and APIs still enforce access themselves.
 type PageTitleAudience = 'member' | 'moderator' | 'admin' | 'emojis' | 'decorations' | 'chat';
 
 export function getPageTitleAudience(path: string): PageTitleAudience | undefined {
 	if (/^\/(?:admin\/)?avatar-decorations$/.test(path)) return 'decorations';
 	if (/^\/(?:custom-emojis-manager|admin\/emojis2?)$/.test(path)) return 'emojis';
-	if (/^\/admin\/(?:wallet|benefits|roles\/(?:new|[^/]+\/edit))$/.test(path)) return 'admin';
+	if (isAdminOnlyPage(path)) return 'admin';
 	if (/^\/admin(?:\/|$)/.test(path)) return 'moderator';
 	if (/^\/chat(?:\/|$)/.test(path)) return 'chat';
 	if (/^\/(?:my|settings)(?:\/|$)/.test(path)) return 'member';
@@ -267,16 +280,4 @@ export function getPageTitle(fullPath: string, locale: Locale, categories: reado
 		return title(locale, decodeParameter(match[1] ?? ''), categories);
 	}
 	return undefined;
-}
-
-export function getPageStatusMessage(status: number, locale: Locale): { title: string; description: string } {
-	if (status === 404) return locale._notFoundPage;
-	if (status === 401 || status === 403) return { title: locale.permissionDeniedError, description: locale.permissionDeniedErrorDescription };
-	if (status === 400) return { title: locale.invalidParamError, description: locale.invalidParamErrorDescription };
-	if (status >= 500) return { title: locale.internalServerError, description: locale.internalServerErrorDescription };
-	return { title: locale.pageLoadError, description: status === 429 ? locale.rateLimitExceeded : locale.pageLoadErrorDescription };
-}
-
-export function isRetryablePageStatus(status: number): boolean {
-	return status === 429 || status >= 500;
 }

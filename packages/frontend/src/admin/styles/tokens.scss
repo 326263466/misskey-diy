@@ -3,39 +3,76 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// 后台自己的配色。只有明暗模式跟随客户端，颜色值不读取客户端主题。
 @mixin light {
-	--admin-canvas: #f4f6f9;
-	--admin-surface: #ffffff;
-	--admin-surfaceRaised: #ffffff;
-	--admin-surfaceMuted: #f7f8fa;
-	--admin-text: #303133;
-	--admin-muted: #606266;
-	--admin-subtle: #73767d;
-	--admin-border: #dcdfe6;
-	--admin-primary: #2563eb;
+	--admin-chrome: #0c172a;
+	--admin-chromeSubmenu: #07101f;
+	--admin-chromeMuted: #bfcae0;
+	--admin-chromeSubtle: #a5b3cb;
+	--admin-chromeSelected: #233451;
+	--admin-chromeAccent: #8394ff;
+	--admin-chromeBorder: #29364f;
+	--admin-chromeNote: #c2cde2;
+	--admin-chromeHeading: #eef2ff;
+	--admin-brandMark: #ffffff;
+	--admin-heroStart: #142644;
+	--admin-heroMid: #253c76;
+	--admin-heroEnd: #384ca0;
+	--admin-heroText: #e0e7fb;
+	--admin-canvas: #f2f4f8;
+	--admin-text: #142138;
+	--admin-muted: #54647e;
+	--admin-separator: #929db2;
+	--admin-border: #ebeef5;
+	--admin-controlBorder: #dcdfe6;
+	--admin-controlText: #233451;
+	--admin-primary: #4359d9;
+	--admin-primarySoft: #eef0ff;
+	--admin-chartPrimary: #4d63e6;
+	--admin-chartSecondary: #137762;
+	--admin-surface: #fff;
+	--admin-surfaceRaised: #fff;
+	--admin-surfaceSubtle: #fafafa;
+	--admin-surfaceMuted: #f0f2f5;
+	--admin-subtle: var(--admin-muted);
+	--admin-onChrome: #fff;
 	--admin-onPrimary: #ffffff;
-	--admin-success: #16834a;
+	--admin-success: #137762;
 	--admin-warning: #996500;
-	--admin-danger: #ce304a;
+	--admin-danger: #b63151;
+	--admin-cardShadow: none;
 	--admin-shadow: rgb(15 23 42 / 16%);
 	--admin-scrim: rgb(15 23 42 / 42%);
 }
 
 @mixin dark {
-	--admin-canvas: #151922;
-	--admin-surface: #202630;
-	--admin-surfaceRaised: #29313e;
-	--admin-surfaceMuted: #252d39;
-	--admin-text: #e5e9f0;
-	--admin-muted: #b2bdcb;
-	--admin-subtle: #95a3b8;
-	--admin-border: #414c5c;
-	--admin-primary: #7aa7ff;
+	--admin-chrome: color-mix(in srgb, #0c172a 90%, var(--MI_THEME-accent));
+	--admin-chromeSubmenu: color-mix(in srgb, var(--admin-chrome) 76%, #000);
+	--admin-chromeSelected: color-mix(in srgb, var(--admin-chrome) 78%, var(--admin-primary));
+	--admin-chromeAccent: var(--admin-primary);
+	--admin-chromeBorder: color-mix(in srgb, var(--admin-chrome) 82%, var(--admin-chromeNote));
+	--admin-brandMark: rgba(255, 255, 255, 0.94);
+	--admin-heroStart: color-mix(in srgb, var(--admin-chrome) 94%, var(--admin-primary));
+	--admin-heroMid: color-mix(in srgb, var(--admin-chrome) 82%, var(--admin-primary));
+	--admin-heroEnd: color-mix(in srgb, var(--admin-chrome) 65%, var(--admin-primary));
+	--admin-surface: var(--MI_THEME-panel);
+	--admin-surfaceRaised: var(--MI_THEME-popup);
+	--admin-surfaceSubtle: color-mix(in srgb, var(--admin-surface) 92%, var(--admin-text));
+	--admin-text: var(--MI_THEME-fgHighlighted);
+	--admin-muted: color-mix(in srgb, var(--admin-text) 74%, var(--admin-surface));
+	--admin-separator: var(--admin-muted);
+	--admin-border: color-mix(in srgb, var(--admin-text) 16%, var(--admin-surface));
+	--admin-controlBorder: var(--admin-border);
+	--admin-controlText: var(--admin-text);
+	--admin-primary: color-mix(in srgb, var(--MI_THEME-accent) 55%, #fff);
+	--admin-primarySoft: color-mix(in srgb, var(--admin-primary) 13%, var(--admin-surface));
+	--admin-chartPrimary: var(--admin-primary);
+	--admin-chartSecondary: #74ceb7;
+	--admin-surfaceMuted: color-mix(in srgb, var(--admin-surface) 84%, var(--admin-text));
 	--admin-onPrimary: #12223f;
 	--admin-success: #6ad39a;
 	--admin-warning: #e8be68;
 	--admin-danger: #ff8fa0;
+	--admin-cardShadow: none;
 	--admin-shadow: rgb(0 0 0 / 40%);
 	--admin-scrim: rgb(0 0 0 / 56%);
 }
@@ -44,7 +81,7 @@
 	--admin-font: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
 	--admin-fontSize: 14px;
 	--admin-radius: 4px;
-	--admin-cardRadius: 6px;
+	--admin-cardRadius: 4px;
 	--admin-space: 16px;
-	--admin-controlHeight: 36px;
+	--admin-controlHeight: 32px;
 }

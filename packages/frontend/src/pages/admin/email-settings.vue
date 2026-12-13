@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader contentCard>
 	<div class="_pageBody">
-		<SearchMarker path="/admin/email-settings" :label="i18n.ts.emailServer" :keywords="['email']" icon="ti ti-mail">
+		<SearchMarker path="/admin/email-settings" :label="i18n.ts._adminMenu.email" :keywords="['email']" icon="ti ti-mail">
 			<div class="_gaps_m">
 				<SearchMarker>
 					<MkSwitch v-model="enableEmail">
@@ -162,7 +162,7 @@ function save() {
 }
 
 definePage(() => ({
-	title: i18n.ts.emailServer,
+	title: i18n.ts._adminMenu.email,
 	icon: 'ti ti-mail',
 }));
 </script>

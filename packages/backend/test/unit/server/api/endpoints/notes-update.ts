@@ -34,6 +34,8 @@ function createEndpoint(overrides: Partial<MiNote> = {}) {
 		mentionedRemoteUsers: '[]',
 		localOnly: true,
 		reactionAcceptance: null,
+		commentPolicy: 'everyone',
+		commentMinFollowDays: 0,
 		channelId: null,
 		hasPoll: false,
 		...overrides,
@@ -55,7 +57,8 @@ function createEndpoint(overrides: Partial<MiNote> = {}) {
 	};
 	const transaction = {
 		query: vi.fn().mockResolvedValue([]),
-		findOneBy: vi.fn().mockResolvedValue({ id: 'destination', isArchived: false }),
+		findBy: vi.fn(async (_entity: unknown, { id }: { id: { value: string[] } }) =>
+			id.value.map(channelId => ({ id: channelId, listingType: 'free', isArchived: channelId === 'archived' }))),
 		getRepository: vi.fn(() => repository),
 		update: vi.fn().mockResolvedValue({ affected: 1 }),
 	};
@@ -64,7 +67,7 @@ function createEndpoint(overrides: Partial<MiNote> = {}) {
 	const usersRepository = { findBy: vi.fn().mockResolvedValue([]) };
 	const getter = { getNote: vi.fn().mockResolvedValue(note) };
 	const contentValidator = { checkProhibitedWordsContain: vi.fn(() => false), updateMediaTimelines: vi.fn().mockResolvedValue(undefined), updateChannelTimelines: vi.fn().mockResolvedValue(undefined) };
-	const packer = { pack: vi.fn(async (value: MiNote) => value) };
+	const packer = { pack: vi.fn(async (value: MiNote) => value), canReadChannel: vi.fn().mockResolvedValue(true) };
 	const events = { publishNoteStream: vi.fn() };
 	const hashtags = { updateHashtags: vi.fn().mockResolvedValue(undefined) };
 	const render = {
@@ -231,6 +234,39 @@ describe('notes/update endpoint', () => {
 		expect(getter.getNote).not.toHaveBeenCalled();
 	});
 
+	test('changes comment settings on a historical post without rechecking or distributing its text', async () => {
+		const { exec, note, query, events, pollRepository, contentValidator, hashtags, render } = createEndpoint({
+			replyId: null, renoteId: null, hasPoll: true, localOnly: false, channelId: 'former-channel',
+			commentPolicy: 'followers', commentMinFollowDays: 180,
+		});
+		contentValidator.checkProhibitedWordsContain.mockReturnValue(true);
+		const result = await exec({ text: undefined, commentPolicy: 'closed' });
+		expect(result).toMatchObject({ text: note.text, commentPolicy: 'closed', commentMinFollowDays: 0 });
+		expect(query.set).toHaveBeenCalledExactlyOnceWith({ commentPolicy: 'closed', commentMinFollowDays: 0 });
+		expect(query.andWhere).toHaveBeenCalledWith(expect.stringContaining('"commentPolicy" = :previousPolicy'), { previousPolicy: 'followers', previousDays: 180 });
+		expect(events.publishNoteStream).toHaveBeenCalledWith(result, 'updated', expect.objectContaining({ commentPolicy: 'closed', commentMinFollowDays: 0 }));
+		expect(contentValidator.checkProhibitedWordsContain).not.toHaveBeenCalled();
+		expect(pollRepository.findOneByOrFail).not.toHaveBeenCalled();
+		expect(hashtags.updateHashtags).not.toHaveBeenCalled();
+		expect(render.renderNote).not.toHaveBeenCalled();
+	});
+
+	test('can edit text and rules together, rejecting snapshots with stale rules', async () => {
+		const { exec, note } = createEndpoint({ replyId: null, renoteId: null });
+		const expected = { text: note.text, fileIds: note.fileIds, commentPolicy: 'everyone', commentMinFollowDays: 0 };
+		await expect(exec({ expected: { ...expected, commentPolicy: 'closed' }, commentPolicy: 'followers' })).rejects.toMatchObject({ code: 'EDIT_CONFLICT' });
+		await expect(exec({ expected, commentPolicy: 'followers', commentMinFollowDays: 30 })).resolves.toMatchObject({
+			text: 'New text #NewTag :newemoji:', commentPolicy: 'followers', commentMinFollowDays: 30,
+		});
+	});
+
+	test('rejects settings supplied for a reply or minimum follow duration for an open post', async () => {
+		const reply = createEndpoint();
+		await expect(reply.exec({ commentPolicy: 'closed' })).rejects.toMatchObject({ code: 'INVALID_COMMENT_SETTINGS' });
+		const original = createEndpoint({ replyId: null, renoteId: null });
+		await expect(original.exec({ commentMinFollowDays: 30 })).rejects.toMatchObject({ code: 'INVALID_COMMENT_SETTINGS' });
+	});
+
 	test.each(['missing', 'foreign'])('rejects a new %s attachment before saving', async kind => {
 		const { exec, filesRepository, repository, events } = createEndpoint();
 		filesRepository.findBy.mockResolvedValue(kind === 'foreign' ? [{ id: 'foreign', userId: 'other', type: 'image/png' }] : []);
@@ -364,16 +400,15 @@ describe('notes/update endpoint', () => {
 	});
 
 	test('does not require an active channel when its membership is unchanged', async () => {
-		const { exec, transaction, contentValidator } = createEndpoint({ channelId: 'archived' });
+		const { exec, contentValidator } = createEndpoint({ channelId: 'archived' });
 		await expect(exec({ channelId: 'archived' })).resolves.toMatchObject({ channelId: 'archived' });
-		expect(transaction.findOneBy).not.toHaveBeenCalled();
 		expect(contentValidator.updateChannelTimelines).not.toHaveBeenCalled();
 	});
 
-	test('rejects a missing or archived destination inside the transaction', async () => {
+	test.each(['missing', 'archived'])('rejects a %s destination inside the transaction', async channelId => {
 		const { exec, transaction, query } = createEndpoint({ replyId: null, renoteId: null });
-		transaction.findOneBy.mockResolvedValue(null);
-		await expect(exec({ channelId: 'destination' })).rejects.toMatchObject({ code: 'NO_SUCH_CHANNEL' });
+		if (channelId === 'missing') transaction.findBy.mockResolvedValue([]);
+		await expect(exec({ channelId })).rejects.toMatchObject({ code: 'NO_SUCH_CHANNEL' });
 		expect(query.execute).not.toHaveBeenCalled();
 	});
 

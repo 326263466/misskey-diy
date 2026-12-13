@@ -27,8 +27,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkUserName v-else :user="note.user"/>
 				</span>{{ ' ' }}{{ i18n.ts.renoted }}
 			</span>
-			<div v-if="note.visibility !== 'public'" :class="$style.renoteInfo">
-				<span style="margin-left: 0.5em;" :title="i18n.ts._visibility[note.visibility]">
+			<div :class="$style.renoteInfo">
+				<button ref="renoteTime" type="button" class="_button" :class="$style.renoteTime" :aria-label="i18n.ts.renoteDetails" aria-haspopup="menu" :aria-expanded="isPopupMenuOpen(renoteTime)" @click.stop="showRenoteMenu()">
+					<i class="ti ti-dots" aria-hidden="true"></i><MkTime :time="note.createdAt"/>
+				</button>
+				<span v-if="note.visibility !== 'public'" style="margin-left: 0.5em;" :title="i18n.ts._visibility[note.visibility]">
 					<i v-if="note.visibility === 'home'" class="ti ti-home"></i>
 					<i v-else-if="note.visibility === 'followers'" class="ti ti-lock"></i>
 					<i v-else-if="note.visibility === 'specified'" ref="specified" class="ti ti-mail"></i>
@@ -44,7 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<article v-else ref="viewEl" :class="$style.note" @contextmenu.stop="onContextmenu">
 			<div :class="$style.noteHeader">
-				<MkAvatar :class="$style.noteHeaderAvatar" :user="appearNote.user" indicator link preview/>
+				<MkAvatar :class="$style.noteHeaderAvatar" :user="appearNote.user" link preview/>
 				<div :class="$style.noteHeaderBody">
 					<MkNoteHeader :note="appearNote" :viewsCount="$appearNote.viewsCount" detailLayout/>
 					<MkInstanceTicker v-if="showTicker" :host="appearNote.user.host" :instance="appearNote.user.instance"/>
@@ -54,7 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i v-else-if="appearNote.visibility === 'followers'" class="ti ti-lock"></i>
 					<i v-else-if="appearNote.visibility === 'specified'" class="ti ti-mail"></i>
 				</div>
-				<button ref="menuButton" type="button" class="_button" :class="$style.noteHeaderMenuButton" :aria-label="i18n.ts.more" aria-haspopup="menu" :aria-expanded="isPopupMenuOpen(menuButton)" @click.stop="showDetailMenu">
+				<button ref="menuButton" type="button" class="_button" :class="$style.noteHeaderMenuButton" :aria-label="i18n.ts.more" aria-haspopup="menu" :aria-expanded="isPopupMenuOpen(menuButton)" @click.stop="showMenu()">
 					<i class="ti ti-dots" aria-hidden="true"></i>
 				</button>
 			</div>
@@ -127,7 +130,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<!-- 详情页的评论单独成卡，带“评论 N”标题，不再分转发和回应标签。 -->
 	<div v-if="standalone && !isRenoteTargetDeleted" ref="activityEl">
-		<MkComments ref="commentForm" :source="{ type: 'note', note: appearNote, threadAuthor }"/>
+		<MkComments ref="commentForm" :source="{ type: 'note', note: appearNote, threadAuthor }" :detailPath="`/notes/${note.id}`"/>
 	</div>
 	<div v-else-if="!isRenoteTargetDeleted" ref="activityEl">
 		<div class="_tabList" :class="$style.tabs">
@@ -151,7 +154,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkPagination>
 			</div>
 			<div v-else-if="tab === 'reactions'">
-				<MkResult v-if="Object.keys(emojiReactions).length === 0" type="empty" page/>
+				<MkResult v-if="Object.keys(emojiReactions).length === 0" type="empty"/>
 				<div v-else :class="$style.tab_reactions">
 					<div class="_tabList" :class="$style.reactionTabs">
 						<button v-for="reaction in Object.keys(emojiReactions)" :key="reaction" :class="[$style.reactionTab, { [$style.reactionTabActive]: reactionTabType === reaction, _tabUnderlineAnimated: prefer.s.animation }]" class="_button _tabUnderline" @click="reactionTabType = reaction">
@@ -247,6 +250,7 @@ const inChannel = inject(DI.inChannel, null);
 const rootEl = useTemplateRef('rootEl');
 const viewEl = useTemplateRef('viewEl');
 const menuButton = useTemplateRef('menuButton');
+const renoteTime = useTemplateRef('renoteTime');
 const galleryEl = useTemplateRef('galleryEl');
 const activityEl = useTemplateRef('activityEl');
 const reactionsEl = useTemplateRef('reactionsEl');
@@ -276,7 +280,7 @@ const {
 
 	// 関数群
 	renote,
-	toggleRenote,
+	showRenoteMenu,
 	deleteRenote,
 	react,
 	reactViaMfmEmoji,
@@ -290,11 +294,14 @@ const {
 	rootEl,
 	viewEl,
 	menuButton,
+	renoteTime,
 	renoteButton: menuButton,
 	reactButton: menuButton,
 	clipButton: menuButton,
 }, {
 	inChannel,
+	withShareFallback: true,
+	additionalMenuItems: getDetailMenuItems,
 });
 
 const router = useRouter();
@@ -302,10 +309,13 @@ const pageActive = inject(DI.pageActive, ref(true));
 const restoringScroll = inject(DI.routeScrollPending, ref(false));
 const hasScrollSnapshot = inject(DI.routeScrollHasSnapshot, ref(false));
 // 慢请求完成后仍能定位回应；前进后退优先恢复用户原来的阅读位置。
-watch([reactionsEl, pageActive, restoringScroll, () => props.standalone ? router.currentRef.value._parsedRoute.fullPath : ''], () => {
-	if (!props.standalone || !pageActive.value || restoringScroll.value || hasScrollSnapshot.value) return;
+const reactionsRequested = computed(() => {
+	if (!props.standalone) return false;
 	const route = router.currentRef.value._parsedRoute;
-	if (route.fullPath.split(/[?#]/)[0] !== `/notes/${props.note.id}` || route.hash !== `reactions-${appearNote.id}`) return;
+	return route.fullPath.split(/[?#]/)[0].replace(/\/$/, '') === `/notes/${props.note.id}` && route.hash === `reactions-${appearNote.id}`;
+});
+watch([reactionsEl, pageActive, restoringScroll, reactionsRequested], () => {
+	if (!reactionsRequested.value || !pageActive.value || restoringScroll.value || hasScrollSnapshot.value) return;
 	reactionsEl.value?.scrollIntoView({ behavior: 'instant', block: 'start' });
 	reactionsEl.value?.focus({ preventScroll: true });
 }, { flush: 'post' });
@@ -321,19 +331,20 @@ watch(() => props.initialTab, value => {
 const reactionTabType = ref<string | null>(null);
 const commentForm = useTemplateRef('commentForm');
 
-function showDetailMenu(): void {
+function getDetailMenuItems(): MenuItem[] {
 	const actions: MenuItem[] = [{
 		icon: $appearNote.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart',
 		text: $appearNote.isLiked ? i18n.ts.unlike : i18n.ts.like,
 		action: toggleLike,
 	}];
-	if (canRenote || isRenote) actions.push({ icon: 'ti ti-repeat', text: isRenote ? i18n.ts.more : i18n.ts.renote, action: toggleRenote });
+	if (canRenote) actions.push({ icon: 'ti ti-repeat', text: i18n.ts.renote, action: renote });
+	if (isRenote) actions.push({ icon: 'ti ti-dots', text: i18n.ts.renoteDetails, action: showRenoteMenu });
 	actions.push({
 		icon: 'ti ti-mood-happy',
 		text: appearNote.reactionAcceptance === 'likeOnly' && myEmojiReaction.value ? i18n.ts.cancelReaction : i18n.ts._chat.addReaction,
 		action: () => toggleReact(),
 	}, { type: 'divider' });
-	showMenu(actions);
+	return actions;
 }
 
 async function showReplies() {
@@ -409,7 +420,7 @@ const keymap = {
 	'r': () => showReplies(),
 	'e|a|plus': () => react(),
 	'q': () => renote(),
-	'm': showDetailMenu,
+	'm': () => showMenu(),
 	'c': () => {
 		if (!prefer.s.showClipButtonInNoteFooter) return;
 		clip();
@@ -552,8 +563,15 @@ const myEmojiReaction = computed(() => myEmojiReactions.value.at(-1) ?? null);
 }
 
 .renoteInfo {
-	margin-left: auto;
+	margin-inline-start: auto;
 	font-size: calc(1em - 1px);
+}
+
+.renoteTime {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: inherit;
 }
 
 .renote + .note {

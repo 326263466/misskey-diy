@@ -6,8 +6,10 @@
 import { defineAsyncComponent } from 'vue';
 import * as os from '@/os.js';
 
+const MkShareDialog = defineAsyncComponent(() => import('@/components/MkShareDialog.vue'));
+
 export function openShareDialog(data: { title: string; text?: string; url: string; restricted?: boolean }, actions: { shareWithNote?: () => void; embed?: () => void } = {}): void {
-	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkShareDialog.vue')), {
+	const { dispose } = os.popup(MkShareDialog, {
 		...data,
 		canShareWithNote: actions.shareWithNote != null,
 		canEmbed: actions.embed != null,

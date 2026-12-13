@@ -12,7 +12,6 @@ import type { MenuItem } from '@/types/menu.js';
 import { genId } from '@/utility/id.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { i18n } from '@/i18n.js';
-import * as os from '@/os.js';
 import { deepEqual } from '@/utility/deep-equal.js';
 import { deepClone } from '@/utility/clone.js';
 
@@ -503,7 +502,8 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			} catch (_) {
 				// nop
 			}
-			const { canceled, result: choice } = await os.select({
+			const { select } = await import('@/os.js');
+			const { canceled, result: choice } = await select({
 				title: i18n.ts.preferenceSyncConflictTitle,
 				text: i18n.ts.preferenceSyncConflictText,
 				items: [...(mergedValue !== undefined ? [{

@@ -14,10 +14,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkRemoteCaution v-if="appearNote!.user.host != null" :href="appearNote!.url ?? appearNote!.uri"/>
 				<MkNoteDetailed :key="note.id" :note="note" standalone/>
 			</template>
-			<MkError v-else-if="error" page @retry="fetchNote"/>
+			<MkError v-else-if="error" @retry="fetchNote"/>
 			<MkLoading v-else page fillHeight data-content-loading/>
 		</div>
-		<aside v-if="!inWindow" ref="sidebarEl" :class="$style.sidebar">
+		<aside v-if="!inWindow" ref="sidebarEl" data-page-column :class="$style.sidebar">
 			<template v-if="sidebarVisible && active && pageActive">
 				<MkUserCardMini v-if="appearNote" :user="appearNote.user" :withChart="false" :cachePath="`/notes/${appearNote.id}`" author/>
 				<MkNoteRecommendations v-if="note || error" :excludeId="appearNote?.id"/>
@@ -36,7 +36,7 @@ import MkRemoteCaution from '@/components/MkRemoteCaution.vue';
 import MkNoteRecommendations from '@/components/MkNoteRecommendations.vue';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { definePage, notFoundPageMetadata, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { dateString } from '@/filters/date.js';
 import { pleaseLogin } from '@/utility/please-login.js';
@@ -61,10 +61,8 @@ const active = ref(true);
 const note = ref<Misskey.entities.Note | null>(null);
 const appearNote = computed(() => note.value == null ? null : getAppearNote(note.value) ?? note.value);
 const error = ref<unknown>(null);
-// 不存在、已删除和因拉黑不可见的帖子都由 notes/show 返回 NO_SUCH_NOTE。
 const unavailable = computed(() => (error.value as { code?: string } | null)?.code === NOTE_UNAVAILABLE_ERROR);
 const signinRequired = computed(() => SIGNIN_REQUIRED_ERRORS.includes((error.value as { id?: string } | null)?.id ?? ''));
-usePageResourceError(() => signinRequired.value ? null : error.value, NOTE_UNAVAILABLE_ERROR);
 let request = 0;
 
 async function fetchNote(): Promise<void> {
@@ -120,8 +118,13 @@ watch(sidebarEl, (element, _previous, onCleanup) => {
 	onCleanup(() => observer.disconnect());
 }, { flush: 'post' });
 
-definePage(() => unavailable.value ? notFoundPageMetadata : {
+definePage(() => unavailable.value ? {
+	title: i18n.ts.notFound,
+	documentTitle: i18n.ts.notFound,
+	icon: 'ti ti-alert-triangle',
+} : {
 	title: i18n.ts.noteDetails,
+	documentTitle: note.value ? i18n.ts.noteDetails : null,
 	...note.value ? {
 		subtitle: dateString(note.value.createdAt),
 		avatar: note.value.user,

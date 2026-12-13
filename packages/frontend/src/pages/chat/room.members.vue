@@ -4,10 +4,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="$style.root">
-	<MkLoading v-if="loading"/>
-	<button v-else-if="failed" type="button" class="_textButton" :disabled="answeringId != null" @click="load">{{ i18n.ts.retry }}</button>
-	<section v-else-if="canManage" :aria-label="i18n.ts._chat.joinRequests" :class="$style.requests">
+<div :class="$style.root" :aria-busy="loading || loadingMore">
+	<button v-if="!loading && failed" type="button" class="_textButton" :disabled="answeringId != null" @click="load">{{ i18n.ts.retry }}</button>
+	<section v-else-if="!loading && canManage" :aria-label="i18n.ts._chat.joinRequests" :class="$style.requests">
 		<p v-if="room.joinQuestion" :class="$style.question">{{ room.joinQuestion }}</p>
 		<MkResult v-if="requests.length === 0" type="empty" :text="i18n.ts._chat.noJoinRequests"/>
 		<div v-for="request in requests" :key="request.id" :class="$style.request" role="group" :aria-label="request.user.name || request.user.username">
@@ -27,8 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<p v-if="request.requestMessage" :class="$style.requestMessage">{{ request.requestMessage }}</p>
 		</div>
 		<div v-if="pageActive && requestsMore && !loading && !loadingMore && !failed && !failedMore && answeringId == null" v-appear.scroll="loadMoreRequests" :class="$style.sentinel" aria-hidden="true"></div>
-		<MkLoading v-if="loadingMore"/>
-		<MkButton v-else-if="requestsMore" small :disabled="!pageActive || answeringId != null" @click="loadMoreRequests">{{ failedMore ? i18n.ts.retry : i18n.ts.loadMore }}</MkButton>
+		<MkButton v-if="requestsMore" small :disabled="!pageActive || loadingMore || answeringId != null" @click="loadMoreRequests">{{ failedMore ? i18n.ts.retry : i18n.ts.loadMore }}</MkButton>
 	</section>
 </div>
 </template>

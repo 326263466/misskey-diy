@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.root">
 	<MkPagination :paginator="paginator" withControl pageEmpty>
-		<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts._chat.noInvitations" :loading="fetching" page/></template>
+		<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts._chat.noInvitations" :loading="fetching"/></template>
 		<template #default="{ items: invitations }">
 			<div :class="$style.list">
 				<article v-for="invitation in invitations" :key="invitation.id" class="_panel" :class="$style.invitationCard">
@@ -163,8 +163,6 @@ async function ignore(invitation: Misskey.entities.ChatRoomInvitation) {
 	place-items: center;
 	width: 42px;
 	height: 42px;
-	border-radius: var(--MI-radius);
-	background: var(--MI_THEME-accentedBg);
 	color: var(--MI_THEME-accent);
 	font-size: 20px;
 }

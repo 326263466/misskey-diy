@@ -22,13 +22,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 				<div :class="$style.user">
-					<MkAvatar :user="clip.user" :class="$style.avatar" indicator link preview/> <MkUserName :user="clip.user" :nowrap="false"/>
+					<MkAvatar :user="clip.user" :class="$style.avatar" link preview/> <MkUserName :user="clip.user" :nowrap="false"/>
 				</div>
 			</div>
 
 			<MkNotesTimeline :paginator="paginator" :detail="true" :withControl="false" pageEmpty/>
 		</div>
-		<MkError v-else-if="error" page @retry="reload++"/>
+		<MkError v-else-if="error" @retry="reload++"/>
 	</div>
 </PageWithHeader>
 </template>
@@ -45,7 +45,7 @@ import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { navigationIcons } from '@/navigation-icons.js';
 import * as os from '@/os.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import MkButton from '@/components/MkButton.vue';
 import { clipsCache, favoritedClipsCache } from '@/cache.js';
@@ -68,7 +68,6 @@ const props = defineProps<{
 const clip = ref<Misskey.entities.Clip | null>(CTX_CLIP);
 const error = ref<unknown>(null);
 const reload = ref(0);
-usePageResourceError(error, 'NO_SUCH_CLIP');
 const favorited = ref(false);
 const favoritePending = ref(false);
 const editing = ref(false);

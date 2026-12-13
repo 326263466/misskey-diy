@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button v-if="showDeckNav" class="_buttonPrimary" :class="$style.deckNav" @click="goToDeck">{{ i18n.ts.goToDeck }}</button>
 
 		<div style="flex: 1; min-height: 0;">
-			<RouterView/>
+			<XStandaloneRoute/>
 		</div>
 	</div>
 
@@ -21,6 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { provide, ref } from 'vue';
 import { ui } from '@@/js/config.js';
 import XCommon from './_common_/common.vue';
+import XStandaloneRoute from './_common_/standalone-route.vue';
 import type { PageMetadata } from '@/page.js';
 import { provideDocumentMetadata } from '@/page.js';
 import { i18n } from '@/i18n.js';

@@ -47,7 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</MkFolder>
 		</div>
-		<MkError v-else-if="error" page @retry="fetchList"/>
+		<MkError v-else-if="error" @retry="fetchList"/>
 	</div>
 </PageWithHeader>
 </template>
@@ -59,7 +59,7 @@ import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { isAccountSessionErrorHandled } from '@/utility/account-session-error.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { userPage } from '@@/js/user.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
@@ -83,7 +83,6 @@ const props = defineProps<{
 
 const list = ref<Misskey.entities.UserList | null>(null);
 const error = ref<unknown>(null);
-usePageResourceError(error, 'NO_SUCH_LIST');
 const isPublic = ref(false);
 const name = ref('');
 const settingsPending = ref(false);

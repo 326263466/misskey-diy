@@ -9,18 +9,15 @@ import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { isLink } from '@@/js/is-link.js';
 import { host } from '@@/js/config.js';
-import { getLinkMenu } from '@/components/global/MkA.vue';
-import { useRouter } from '@/router.js';
+import { notePage } from '@@/js/note.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import type { OpenOnRemoteOptions } from '@/utility/please-login.js';
-import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { checkWordMute } from '@/utility/check-word-mute.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import * as sound from '@/utility/sound.js';
 import * as os from '@/os.js';
 import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
-import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getCopyNoteLinkMenu } from '@/utility/get-note-menu.js';
-import type { NoteMenuOptions } from '@/utility/get-note-menu.js';
+import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getAbuseNoteMenu } from '@/utility/get-note-menu.js';
 import { getMyRenoteId, noteEvents, unregisterMyRenote, useNoteCapture, useNoteCaptureVisibility } from '@/composables/use-note-capture.js';
 import { deepClone } from '@/utility/clone.js';
 import { claimAchievement } from '@/utility/achievements.js';
@@ -40,6 +37,7 @@ import type { ExtractInjectedType } from '@/types/misc.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { WordMuteResult } from '@/utility/check-word-mute.js';
 import { useNoteContent } from '@/composables/use-note-content.js';
+import { commentRestriction } from '@/utility/comment-policy.js';
 import { useLike } from '@/composables/use-like.js';
 import { useNoteViews } from '@/composables/use-note-views.js';
 import { shareNote } from '@/utility/share-note.js';
@@ -58,6 +56,7 @@ export interface UseNoteElements {
 	viewEl?: Readonly<Ref<HTMLElement | null>>;
 	menuButton?: Ref<HTMLElement | null>;
 	renoteButton?: Ref<HTMLElement | null>;
+	renoteTime?: Ref<HTMLElement | null>;
 	reactButton?: Ref<HTMLElement | null>;
 	clipButton?: Ref<HTMLElement | null>;
 }
@@ -68,7 +67,8 @@ export interface UseNoteOptions {
 	inChannel?: ExtractInjectedType<typeof DIType['inChannel']>;
 	currentClip?: Ref<Misskey.entities.Clip | null> | null;
 	currentAntenna?: Ref<Misskey.entities.Antenna | null> | null;
-	moreMenuOptions?: () => NoteMenuOptions;
+	withShareFallback?: boolean;
+	additionalMenuItems?: () => MenuItem[];
 }
 
 export function checkNoteWordMute(
@@ -107,7 +107,6 @@ export function useNote(
 	els: UseNoteElements = {},
 	options: UseNoteOptions = {},
 ) {
-	const router = useRouter();
 	const inTimeline = options.inTimeline ?? false;
 	const tl_withSensitive = options.tl_withSensitive ?? ref(true);
 	const inChannel = options.inChannel ?? null;
@@ -212,7 +211,7 @@ export function useNote(
 
 	// 共通アクション関数群
 	async function renote() {
-		if (props.mock) return;
+		if (props.mock || !canRenote) return;
 		const isLoggedIn = await pleaseLogin({ openOnRemote: pleaseLoginContext });
 		if (!isLoggedIn) return;
 		showMovedDialog();
@@ -224,14 +223,6 @@ export function useNote(
 		});
 		os.popupMenu(menu, els.renoteButton.value);
 		subscribeManuallyToNoteCapture();
-	}
-
-	async function toggleRenote() {
-		if (isRenote) {
-			await showRenoteMenu();
-		} else {
-			await renote();
-		}
 	}
 
 	let deletingRenote = false;
@@ -267,10 +258,14 @@ export function useNote(
 		if (props.mock) return;
 		const isLoggedIn = await pleaseLogin({ openOnRemote: pleaseLoginContext });
 		if (!isLoggedIn) return;
-		os.post({
-			reply: appearNote,
-			channel: appearNote.channel,
-		});
+		try {
+			const latest = await misskeyApi('notes/show', { noteId: appearNote.id });
+			const restriction = commentRestriction(latest, true);
+			if (restriction) { os.toast(restriction, 'info'); return; }
+			if (!latest.isHidden && !latest.isDeleted) os.post({ reply: latest, channel: latest.channel });
+		} catch (err) {
+			if (!isAccountSessionErrorHandled(err)) os.toast(i18n.ts.somethingHappened, 'error');
+		}
 	}
 
 	const pendingReactions = new Set<string>();
@@ -358,43 +353,34 @@ export function useNote(
 		}
 	}
 
-	function onContextmenu(ev: PointerEvent): void {
-		if (props.mock || window.getSelection()?.toString()) return;
-		if (prefer.s.contextMenu === 'native' || (prefer.s.contextMenu === 'appWithShift' && !ev.shiftKey)) return;
-		if (ev.target && isLink(ev.target as HTMLElement)) {
-			const anchor = (ev.target as HTMLElement).closest?.('a');
-			if (anchor == null || !anchor.hasAttribute('href')) return;
-			os.contextMenu([{
-				type: 'label',
-				text: anchor.href,
-			}, {
-				icon: 'ti ti-external-link',
-				text: i18n.ts.openInNewTab,
-				action: () => {
-					window.open(anchor.href, '_blank', 'noopener');
-				},
-			}, {
-				icon: 'ti ti-link',
-				text: i18n.ts.copyLink,
-				action: () => {
-					copyToClipboard(anchor.href);
-				},
-			}], ev).then(focus);
-			return;
-		}
-		os.contextMenu(getLinkMenu(`/notes/${appearNote.id}`, router), ev).then(focus);
-	}
-
-	function showMenu(additionalItems: MenuItem[] = []): void {
-		if (props.mock || els.menuButton == null) return;
+	function buildNoteMenu() {
 		const { menu, cleanup } = getNoteMenu({
 			note: isRenote ? { ...rawNote, renote: appearNote } : appearNote,
 			translating,
 			translation,
 			currentClip: currentClip?.value,
 			currentAntenna: currentAntenna?.value ?? undefined,
-		}, options.moreMenuOptions?.());
-		os.popupMenu([...additionalItems, ...menu], els.menuButton.value).finally(cleanup);
+			withShareFallback: options.withShareFallback,
+		});
+		return { menu: options.additionalMenuItems ? [...options.additionalMenuItems(), ...menu] : menu, cleanup };
+	}
+
+	function onContextmenu(ev: PointerEvent): void {
+		if (props.mock || ev.defaultPrevented || (ev.target && isLink(ev.target as HTMLElement)) || window.getSelection()?.toString()) return;
+		if (prefer.s.contextMenu === 'native' || (prefer.s.contextMenu === 'appWithShift' && !ev.shiftKey)) return;
+		if (prefer.s.useReactionPickerForContextMenu) {
+			ev.preventDefault();
+			void react();
+			return;
+		}
+		const { menu, cleanup } = buildNoteMenu();
+		os.contextMenu(menu, ev).finally(cleanup);
+	}
+
+	function showMenu(): void {
+		if (props.mock || els.menuButton == null) return;
+		const { menu, cleanup } = buildNoteMenu();
+		os.popupMenu(menu, els.menuButton.value).finally(cleanup);
 	}
 
 	async function clip(): Promise<void> {
@@ -422,7 +408,12 @@ export function useNote(
 			action: () => deleteRenote(explicitRenoteNoteId),
 		});
 
-		const menuItems: MenuItem[] = [];
+		const menuItems: MenuItem[] = [{
+			type: 'link',
+			text: i18n.ts.renoteDetails,
+			icon: 'ti ti-info-circle',
+			to: notePage(rawNote),
+		}];
 
 		if (props.note.channelId != null && (inChannel == null || props.note.channelId !== inChannel.value)) {
 			menuItems.push({
@@ -433,16 +424,16 @@ export function useNote(
 			});
 		}
 
-		menuItems.push(getCopyNoteLinkMenu(rawNote, i18n.ts.copyLinkRenote));
+		menuItems.push({ type: 'divider' });
 
-		// 纯转发没有自己的内容，举报原帖或转发者即可，这里不单独提供举报。
 		if (isMyRenote) {
-			menuItems.push({ type: 'divider' }, getUnrenote());
-		} else if ($i?.isModerator || $i?.isAdmin) {
-			menuItems.push({ type: 'divider' }, getUnrenote(rawNote.id));
+			menuItems.push(getUnrenote());
+		} else {
+			menuItems.push(getAbuseNoteMenu(rawNote, i18n.ts.reportAbuseRenote));
+			if ($i?.isModerator || $i?.isAdmin) menuItems.push(getUnrenote(rawNote.id));
 		}
 
-		os.popupMenu(menuItems, els.renoteButton?.value);
+		os.popupMenu(menuItems, els.renoteTime?.value);
 	}
 
 	// フォーカス制御
@@ -486,7 +477,6 @@ export function useNote(
 
 		// アクション関数
 		renote,
-		toggleRenote,
 		deleteRenote,
 		reply,
 		react,

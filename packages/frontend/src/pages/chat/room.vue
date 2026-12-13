@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.chatHeader">
 				<button v-if="compactHeader" type="button" class="_button" :class="$style.mobileHeaderButton" :aria-label="i18n.ts.goBack" @click="router.push('/chat')"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 				<span v-if="titleUser" :class="$style.titleAvatar">
-					<MkAvatar :class="$style.avatarImage" :user="titleUser" :link="false" :preview="false" indicator/>
+					<MkAvatar :class="$style.avatarImage" :user="titleUser" :link="false" :preview="false" indicator showDecorations/>
 				</span>
 				<button type="button" class="_button" :class="$style.chatTitle" :aria-busy="!titleText" :aria-label="room ? `${titleText} (${room.memberCount})` : titleText || i18n.ts.chat" @click="scrollToLatest()">
 					<span :class="[$style.titleTexts, { [$style.groupTitleTexts]: room != null }]">
@@ -118,7 +118,7 @@ import * as sound from '@/utility/sound.js';
 import { i18n } from '@/i18n.js';
 import { ensureSignin } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 import { prefer } from '@/preferences.js';
 import { useRouter } from '@/router.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
@@ -182,8 +182,6 @@ const initializing = ref(false);
 const initialPositionReady = ref(false);
 const initialized = ref(false);
 const fetchError = ref<'notFound' | 'error' | null>(null);
-const primaryError = ref<unknown>(null);
-usePageResourceError(primaryError, ['NO_SUCH_ROOM', 'NO_SUCH_USER']);
 const moreFetching = ref(false);
 const historyLoadFailed = ref(false);
 let oldestLoadedId: string | null = null;
@@ -830,7 +828,6 @@ async function initialize() {
 	initializing.value = true;
 	initialPositionReady.value = false;
 	fetchError.value = null;
-	primaryError.value = null;
 	historyLoadFailed.value = false;
 	oldestLoadedId = null;
 	const version = ++timelineVersion;
@@ -853,16 +850,11 @@ async function initialize() {
 	attentionRefreshNeeded = false;
 	refreshingAttention.value = false;
 
-	function failPrimary(error: unknown): never {
-		if (!disposed && version === timelineVersion) primaryError.value = error;
-		throw error;
-	}
-
 	try {
 		const settingsReady = loadChatConversationSettings().catch(() => {});
 		if (props.userId) {
 			const [u, unread] = await Promise.all([
-				misskeyApi('users/show', { userId: props.userId }).catch(failPrimary),
+				misskeyApi('users/show', { userId: props.userId }),
 				readUnread(version),
 			]);
 			if (disposed || version !== timelineVersion) return;
@@ -880,7 +872,7 @@ async function initialize() {
 			connection.value.on('unreadCount', syncUnreadCount);
 			await loadInitialTimeline(unread?.firstMessageId, version);
 		} else if (props.roomId) {
-			const r = await misskeyApi('chat/rooms/show', { roomId: props.roomId }).catch(failPrimary);
+			const r = await misskeyApi('chat/rooms/show', { roomId: props.roomId });
 			if (disposed || version !== timelineVersion) return;
 
 			room.value = r;
@@ -1462,7 +1454,7 @@ onBeforeUnmount(() => inviteSelectionController?.abort());
 onDeactivated(() => inviteSelectionController?.abort());
 
 function requestInvite() {
-	if (invitingUsers.value || !initialized.value) { os.toast(i18n.ts.loading); return; }
+	if (invitingUsers.value || !initialized.value) return;
 	if (!canInvite.value) {
 		showInviteUnavailable();
 		return;
@@ -2105,7 +2097,7 @@ definePage(computed(() => ({
 	overflow-anchor: none;
 	overscroll-behavior: contain;
 	scroll-behavior: auto;
-	scroll-padding-block: 16px;
+	scroll-padding-block: var(--MI-mobileChatEdgeGap, 16px);
 	// 始终预留槽位，避免消息宽度随滚动条出现而变化。
 	scrollbar-gutter: stable;
 	background-color: var(--MI-chatBackground);
@@ -2170,7 +2162,7 @@ definePage(computed(() => ({
 @container chatRoom (max-width: 600px) {
 	.conversation {
 		--MI-chatGutter: 14px;
-		padding-block: 16px;
+		padding-block: var(--MI-mobileChatEdgeGap, 16px);
 	}
 
 	.timelineItem {

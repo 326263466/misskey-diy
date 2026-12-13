@@ -5,7 +5,6 @@
 
 import { createVisibilityAwareInterval } from '@@/js/interval.js';
 import type { StorageProvider } from '@/preferences/manager.js';
-import { cloudBackup } from '@/preferences/utility.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { isSameScope, PreferencesManager } from '@/preferences/manager.js';
 import { store } from '@/store.js';
@@ -144,6 +143,10 @@ preferencesChannel.addEventListener('message', (ev) => {
 
 //#region 定期クラウドバックアップ
 let latestBackupAt = 0;
+
+function cloudBackup() {
+	return import('@/preferences/utility.js').then(module => module.cloudBackup());
+}
 
 // documentが非表示の間は実行されない (同期されていない古い値がバックアップされるのを防ぐ意味もある)
 createVisibilityAwareInterval(() => {

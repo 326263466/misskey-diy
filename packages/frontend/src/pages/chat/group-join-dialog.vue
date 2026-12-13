@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="480" :height="560" autoHeight :closeOnBackdrop="joiningId == null" @close="close" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :width="480" :closeOnBackdrop="joiningId == null" @close="close" @closed="emit('closed')">
 	<template #header>{{ i18n.ts._chat.searchRooms }}</template>
 	<div :class="$style.body">
 		<form role="search" :class="$style.search" @submit.prevent="submitSearch">
@@ -12,10 +12,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
 			</MkInput>
 		</form>
-		<section :aria-label="i18n.ts.searchResult" :class="$style.results">
-			<MkLoading v-if="fetching"/>
-			<MkError v-else-if="failed" @retry="search"/>
-			<MkResult v-else-if="rooms.length === 0" type="empty" :text="i18n.ts._chat.noRooms" :class="$style.empty"/>
+		<section :aria-label="i18n.ts.searchResult" :class="$style.results" :aria-busy="fetching || fetchingMore">
+			<MkError v-if="!fetching && failed" @retry="search"/>
+			<MkResult v-else-if="!fetching && rooms.length === 0" type="empty" :text="i18n.ts._chat.noRooms" :class="$style.empty"/>
 			<article v-for="room in rooms" :key="room.id" class="_panel _card" :class="$style.room">
 				<img v-if="room.avatarUrl" :src="room.avatarUrl" alt="" :class="$style.avatar"/>
 				<MkAvatar v-else :user="room.owner" :link="false" :preview="false" :class="$style.avatar"/>
@@ -30,8 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkButton small primary :disabled="joiningId != null || (!room.isMember && (room.joinPolicy === 'closed' || (!room.invitationExists && ((room.joinPolicy === 'approval' && room.joinRequestPending) || room.joinPolicy === 'invitation'))))" @click="select(room)">{{ joinLabel(room) }}</MkButton>
 			</article>
 			<div v-if="canFetchMore && !fetching && !fetchingMore && !failedMore && joiningId == null" v-appear.scroll="fetchMore" :class="$style.sentinel" aria-hidden="true"></div>
-			<MkLoading v-if="fetchingMore"/>
-			<MkButton v-else-if="canFetchMore" :disabled="joiningId != null || fetching" full @click="fetchMore">{{ failedMore ? i18n.ts.retry : i18n.ts.loadMore }}</MkButton>
+			<MkButton v-if="canFetchMore" :disabled="joiningId != null || fetching || fetchingMore" full @click="fetchMore">{{ failedMore ? i18n.ts.retry : i18n.ts.loadMore }}</MkButton>
 		</section>
 	</div>
 </MkModalWindow>

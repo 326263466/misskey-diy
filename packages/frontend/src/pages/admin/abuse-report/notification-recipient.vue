@@ -4,28 +4,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard paginationFooter>
-	<template #header-actions>
-		<div class="_adminToolbar _adminHeaderToolbar">
-			<div class="_adminToolbarActions">
-				<MkButton primary @click="onAddButtonClicked">
-					<span class="ti ti-plus" aria-hidden="true"></span> {{ i18n.ts._abuseReport._notificationRecipient.createRecipient }}
-				</MkButton>
-			</div>
-		</div>
-	</template>
+<component :is="inModal ? 'div' : PageWithHeader" v-bind="inModal ? undefined : { contentCard: true, paginationFooter: true }">
 	<div class="_pageBody">
-		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
+		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.abuseReportNotificationSettings">
 			<MkSelect v-model="filterMethod" :items="filterMethodDef" class="_adminToolbarField">
 				<template #label>{{ i18n.ts._abuseReport._notificationRecipient.recipientType }}</template>
 			</MkSelect>
 			<MkInput v-model="filterText" type="search" class="_adminToolbarField">
 				<template #label>{{ i18n.ts._abuseReport._notificationRecipient.keywords }}</template>
 			</MkInput>
+			<div class="_adminToolbarActions">
+				<MkButton small primary @click="onAddButtonClicked">
+					<span class="ti ti-plus" aria-hidden="true"></span> {{ i18n.ts._abuseReport._notificationRecipient.createRecipient }}
+				</MkButton>
+			</div>
 		</div>
 		<div :class="$style.root" class="_gaps_m">
 			<div class="_adminPanel">
-				<MkPaginationBar v-slot="{ items }" v-model:page="page" :items="filteredRecipients" inPageFooter>
+				<MkPaginationBar v-slot="{ items }" v-model:page="page" :items="filteredRecipients" :inPageFooter="!inModal">
 					<MkAdminTable :columns="tableColumns" :empty="filteredRecipients.length === 0">
 						<XRecipient
 							v-for="r in items"
@@ -39,11 +35,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 	</div>
-</PageWithHeader>
+</component>
 </template>
 
 <script setup lang="ts">
 import MkAdminTable from '@/components/MkAdminTable.vue';
+import PageWithHeader from '@/components/global/PageWithHeader.vue';
 import { entities } from 'misskey-js';
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
 import XRecipient from './notification-recipient.item.vue';
@@ -56,6 +53,12 @@ import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
+
+const props = withDefaults(defineProps<{
+	inModal?: boolean;
+}>(), {
+	inModal: false,
+});
 
 const tableColumns = [
 	{ label: i18n.ts.name },
@@ -154,10 +157,12 @@ onMounted(async () => {
 	await fetchRecipients();
 });
 
-definePage(() => ({
-	title: i18n.ts.abuseReportNotificationSettings,
-	icon: 'ti ti-bell',
-}));
+if (!props.inModal) {
+	definePage(() => ({
+		title: i18n.ts.abuseReportNotificationSettings,
+		icon: 'ti ti-bell',
+	}));
+}
 </script>
 
 <style module lang="scss">

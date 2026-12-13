@@ -8,9 +8,11 @@ import type { I18n } from './i18n.js';
 
 type Tsx = I18n<Locale>['tsx'];
 
+/** Auto mode shows a calendar date when the timestamp is at least seven days away. */
+export const AUTO_TIME_DATE_THRESHOLD_SECONDS = 7 * 24 * 60 * 60;
+
 /**
  * {@link formatRelativeTime} で使う翻訳文字列
- * locale-inliner でビルド時に埋め込まれるよう、呼び出し側で `i18n.tsx._ago` などを渡す
  */
 export type RelativeTimeLocale = {
 	ago: Tsx['_ago'];

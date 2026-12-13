@@ -10,9 +10,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #n><b style="color: #41b781;">{{ number(onlineUsersCount) }}</b></template>
 		</I18n>
 	</span>
-	<MkLoading v-else-if="fetching" mini/>
-	<MkError v-else-if="loadFailed" @retry="tick"/>
-	<MkResult v-else type="empty"/>
+	<MkError v-else-if="!fetching && loadFailed" @retry="tick"/>
+	<MkResult v-else-if="!fetching" type="empty"/>
 </div>
 </template>
 

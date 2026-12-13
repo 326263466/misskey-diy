@@ -8,7 +8,6 @@
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import locales from 'i18n';
-import { getDocumentTheme } from '../backend/src/server/web/document-theme.ts';
 import meta from '../../package.json' with { type: 'json' };
 
 const watch = process.argv[2]?.includes('watch');
@@ -23,11 +22,8 @@ const buildOptions = {
 	bundle: true,
 	define: {
 		_DEV_: JSON.stringify(process.env.NODE_ENV !== 'production'),
-		_DOCUMENT_THEME_: JSON.stringify(getDocumentTheme(`${__dirname}/../..`)),
 		_ENV_: JSON.stringify(process.env.NODE_ENV ?? ''), // `NODE_ENV`が`undefined`なとき`JSON.stringify`が`undefined`を返してエラーになってしまうので`??`を使っている
-		_OFFLINE_MESSAGES_: JSON.stringify(Object.fromEntries(Object.entries(locales).map(([lang, locale]) => [
-			lang, { ...locale._offlineScreen, retry: locale.retry },
-		]))),
+		_LANGS_: JSON.stringify(Object.entries(locales).map(([k, v]) => [k, v._lang_])),
 		_PERF_PREFIX_: JSON.stringify('Misskey:'),
 		_VERSION_: JSON.stringify(meta.version),
 	},
@@ -35,8 +31,6 @@ const buildOptions = {
 	format: 'esm',
 	loader: {
 		'.ts': 'ts',
-		'.svg': 'text',
-		'.webp': 'dataurl',
 	},
 	minify: process.env.NODE_ENV === 'production',
 	outbase: `${__dirname}/src`,

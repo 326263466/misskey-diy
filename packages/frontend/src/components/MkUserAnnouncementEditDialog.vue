@@ -9,8 +9,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	admin
 	:closeOnBackdrop="false"
 	:width="400"
-	autoHeight
-	closeButtonRight
 	role="dialog"
 	aria-modal="true"
 	:aria-label="dialogTitle"

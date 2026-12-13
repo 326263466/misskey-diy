@@ -5,20 +5,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader contentCard paginationFooter>
-	<template #header-actions>
-		<div class="_adminToolbar _adminHeaderToolbar" :class="$style.heading">
-			<h2 ref="listHeading" tabindex="-1">{{ i18n.ts._benefits.codeList }}</h2>
-			<div class="_adminToolbarActions" :class="$style.toolbar"><MkButton v-if="!editorOpen" :disabled="saving || deletingId != null" @click="openCreate"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts._benefits.createCode }}</MkButton><MkButton small :disabled="loading" @click="loadCodes">{{ i18n.ts.reload }}</MkButton></div>
-		</div>
-	</template>
 	<div class="_pageBody _gaps_m">
+		<div ref="listActions" class="_adminToolbarActions" role="group" :aria-label="i18n.ts.operations">
+			<MkButton v-if="!editorOpen" small primary :disabled="saving || deletingId != null" @click="openCreate"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts._benefits.createCode }}</MkButton>
+			<MkButton small :disabled="loading" @click="loadCodes">{{ i18n.ts.reload }}</MkButton>
+		</div>
 		<div v-if="createdCode" ref="createdResult" class="_gaps_s" :class="$style.created" role="status" tabindex="-1">
 			<strong><i class="ti ti-circle-check" aria-hidden="true"></i> {{ i18n.ts._benefits.codeCreated }}</strong>
 			<span><Mfm :text="createdCode.name" :plain="true"/> · {{ benefitRewardLabel(createdCode.rewardType, createdCode.amount) }}</span>
 			<div :class="$style.toolbar"><code class="_selectable" :class="$style.code">{{ createdCode.code }}</code><MkCopyButton small :text="createdCode.code" :errorText="i18n.ts._benefits.copyFailed"/></div>
 			<p :class="$style.description">{{ i18n.ts._benefits.redemptionDescription }}</p>
 		</div>
-		<section class="_adminPanel" :class="$style.listSection" :aria-label="i18n.ts._benefits.codeList">
+		<section ref="listSection" class="_adminPanel" :class="$style.listSection" :aria-label="i18n.ts._benefits.codeList" tabindex="-1">
 			<MkPagination :paginator="codesList" :disabled="saving || deletingId != null" inPageFooter>
 				<template #error><div class="_gaps_s" role="alert"><MkInfo warn>{{ i18n.ts._benefits.codeLoadFailed }}</MkInfo><MkButton @click="codesList.reload">{{ i18n.ts.retry }}</MkButton></div></template>
 				<template #empty><MkResult type="empty" :text="i18n.ts._benefits.codeListEmpty"/></template>
@@ -59,10 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<Teleport to="#misskey-popups" defer>
 			<MkModalWindow
 				v-if="editorOpen"
-				:width="640"
-				:height="600"
-				autoHeight
-				closeButtonRight
+				:width="720"
 				:closeOnBackdrop="false"
 				:withCloseButton="!saving"
 				headerIcon="ti ti-qrcode"
@@ -91,9 +86,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkModalWindow>
 			<MkModalWindow
 				v-if="selectedCode"
-				:width="640"
-				:height="600"
-				autoHeight
+				:width="720"
 				headerIcon="ti ti-users"
 				role="dialog"
 				tabindex="-1"
@@ -166,7 +159,8 @@ const editorOpen = ref(false);
 const editorFormId = useId();
 const editorForm = useTemplateRef('editorForm');
 const createdResult = useTemplateRef('createdResult');
-const listHeading = useTemplateRef('listHeading');
+const listActions = useTemplateRef('listActions');
+const listSection = useTemplateRef('listSection');
 let editorTrigger: HTMLElement | null = null;
 let claimsTrigger: HTMLElement | null = null;
 const editingCode = ref<RedemptionCode | null>(null);
@@ -290,7 +284,7 @@ async function closeEditor() {
 	await nextTick();
 	if (!active || !pageActive.value) return;
 	if (editorTrigger?.isConnected) editorTrigger.focus();
-	else listHeading.value?.parentElement?.querySelector('button')?.focus();
+	else (listActions.value?.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? listSection.value)?.focus();
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -380,7 +374,7 @@ async function closeClaims() {
 	await nextTick();
 	if (!active || !pageActive.value) return;
 	if (claimsTrigger?.isConnected) claimsTrigger.focus();
-	else listHeading.value?.focus();
+	else listSection.value?.focus();
 }
 
 watch(rewardType, () => {
@@ -398,12 +392,10 @@ definePage(() => ({ title: i18n.ts._benefits.adminTitle, icon: 'ti ti-qrcode' })
 </script>
 
 <style lang="scss" module>
-.section { min-width: 0; padding: var(--MI-cardPadding); }
+.section { min-width: 0; }
 .empty { padding: 0; }
 .listSection { min-width: 0; }
-.section h2, .heading h2 { margin: 0; font-size: 1.05em; overflow-wrap: anywhere; }
-.heading, .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--MI-marginHalf); }
-.heading { justify-content: space-between; }
+.toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--MI-marginHalf); }
 .formFields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--MI-margin); }
 .formFields > * { min-width: 0; }
 .formFields > :first-child { grid-column: 1 / -1; }

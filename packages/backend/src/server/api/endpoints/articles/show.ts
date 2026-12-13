@@ -16,6 +16,7 @@ export const meta = {
 		properties: {
 			article: { type: 'object', ref: 'Page', optional: false, nullable: false },
 			commentsCount: { type: 'integer', optional: false, nullable: false },
+			canComment: { type: 'boolean', optional: false, nullable: false },
 			isFavorited: { type: 'boolean', optional: false, nullable: false },
 		},
 	},

@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 										</template>
 										{{ webhook.name || webhook.url }}
 										<template #suffix>
-											<MkTime v-if="webhook.latestSentAt" :time="webhook.latestSentAt"></MkTime>
+											<MkTime v-if="webhook.latestSentAt" :time="webhook.latestSentAt" mode="relative"></MkTime>
 										</template>
 									</FormLink>
 								</div>

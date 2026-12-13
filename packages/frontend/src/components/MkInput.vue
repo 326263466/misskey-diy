@@ -22,8 +22,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:aria-haspopup="pickerType ? 'dialog' : undefined"
 			:placeholder="placeholder"
 			:aria-labelledby="$slots.label ? `${id}-label` : undefined"
-			:aria-describedby="`${id}-caption${counterLimit != null ? ` ${id}-counter` : ''}`"
-			:aria-invalid="overLimit || undefined"
+			:aria-describedby="`${id}-caption${counterLimit != null ? ` ${id}-counter` : ''}${error ? ` ${id}-error` : ''}`"
+			:aria-invalid="!!error || overLimit || undefined"
 			:maxlength="maxLength"
 			:pattern="pattern"
 			:autocomplete="autocomplete"
@@ -55,6 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkModal>
 	</Teleport>
 	<div :id="`${id}-caption`" :class="$style.caption"><slot name="caption"></slot></div>
+	<div v-if="error" :id="`${id}-error`" :class="[$style.caption, $style.error]" role="alert">{{ error }}</div>
 
 	<MkButton v-if="manualSave && changed" primary :class="$style.save" :disabled="overLimit" @click="updated"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
 </div>
@@ -93,6 +94,7 @@ const props = defineProps<{
 	pattern?: string;
 	placeholder?: string;
 	ariaLabel?: string;
+	error?: string | null;
 	autofocus?: boolean;
 	autocomplete?: string;
 	mfmAutocomplete?: boolean | SuggestionType[],
@@ -342,6 +344,10 @@ defineExpose({
 	&:empty {
 		display: none;
 	}
+}
+
+.error {
+	color: var(--MI_THEME-error);
 }
 
 .input {

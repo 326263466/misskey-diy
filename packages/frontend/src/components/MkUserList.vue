@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkPagination :paginator="paginator" :pageEmpty="pageEmpty" :showPagination="showPagination">
-	<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts.noUsers" :page="pageEmpty" :loading="fetching"/></template>
+	<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts.noUsers" :loading="fetching"/></template>
 
 	<template #default="{ items }">
 		<div :class="$style.root">

@@ -39,11 +39,7 @@
 
 	async function importAppScript() {
 		const splashTemplate = document.getElementById('splash-template');
-		if (window.history?.state?.misskeyOfflineRecovery) {
-			const state = { ...window.history.state };
-			delete state.misskeyOfflineRecovery;
-			window.history.replaceState(state, '');
-		} else if (splashTemplate && !/^[45]\d\d$/.test(document.title) && window.performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+		if (splashTemplate && window.performance.getEntriesByType('navigation')[0]?.type === 'reload') {
 			const splash = splashTemplate.content.firstElementChild;
 			splashTemplate.replaceWith(splash);
 			window.addEventListener('pagehide', () => splash.remove(), { once: true });
@@ -148,7 +144,7 @@
 		if (!messages) messages = {};
 
 		messages = Object.assign({
-			title: 'Failed to initialize',
+			title: 'Failed to initialize Misskey',
 			solution: 'The following actions may solve the problem.',
 			solution1: 'Update your os and browser',
 			solution2: 'Disable an adblocker',
@@ -158,10 +154,11 @@
 			otherOption1: 'Clear preferences and cache',
 			otherOption2: 'Start the simple client',
 			otherOption3: 'Start the repair tool',
-			otherOption4: 'Start in safe mode',
+			otherOption4: 'Start Misskey in safe mode',
 			reload: 'Reload',
 		}, messages);
 
+		document.title = document.querySelector('title')?.dataset.bootErrorTitle ?? messages.title;
 		const safeModeUrl = new URL(window.location.href);
 		safeModeUrl.searchParams.set('safemode', 'true');
 
@@ -183,7 +180,7 @@
 			<p>${messages.solution2}</p>
 			<p>${messages.solution3}</p>
 			<p>${messages.solution4}</p>
-			<details style="color: #dfddcc;">
+			<details style="color: #86b300;">
 				<summary>${messages.otherOption}</summary>
 				<a href="${safeModeUrl}">
 					<button class="button-small">
@@ -235,22 +232,12 @@
 
 		body,
 		html {
-			box-sizing: border-box;
-			width: 100%;
-			height: auto;
-			min-height: 100%;
-			overflow: visible;
-			scrollbar-width: none;
 			background-color: #222;
 			color: #dfddcc;
-			margin: 0;
+			justify-content: center;
+			margin: auto;
 			padding: 10px;
 			text-align: center;
-		}
-
-		body::-webkit-scrollbar,
-		html::-webkit-scrollbar {
-			display: none;
 		}
 
 		button {
@@ -263,8 +250,7 @@
 
 		.button-big {
 			background: linear-gradient(90deg, rgb(134, 179, 0), rgb(74, 179, 0));
-			padding: 8px 24px;
-			line-height: 1.4;
+			line-height: 50px;
 		}
 
 		.button-big:hover {
@@ -284,7 +270,7 @@
 			color: #222;
 			font-weight: bold;
 			font-size: 1.2em;
-			padding: 0;
+			padding: 12px;
 		}
 
 		.button-label-small {
@@ -326,10 +312,6 @@
 			border-radius: 10px;
 			justify-content: center;
 			margin: auto;
-		}
-
-		summary {
-			cursor: pointer;
 		}
 
 		#errorInfo summary {

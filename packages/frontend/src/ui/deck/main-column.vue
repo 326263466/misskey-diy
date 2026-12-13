@@ -18,8 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 
 	<div ref="rootEl" style="height: 100%;">
-		<StackingRouterView v-if="prefer.s['experimental.stackingRouterView']" @contextmenu.stop="onContextmenu"/>
-		<RouterView v-else @contextmenu.stop="onContextmenu"/>
+		<XStandaloneRoute :stacked="prefer.s['experimental.stackingRouterView']" @contextmenu.stop="onContextmenu"/>
 	</div>
 </XColumn>
 </template>
@@ -29,6 +28,7 @@ import { provide, useTemplateRef, ref } from 'vue';
 import { isLink } from '@@/js/is-link.js';
 import { getScrollContainer } from '@@/js/scroll.js';
 import XColumn from './column.vue';
+import XStandaloneRoute from '../_common_/standalone-route.vue';
 import type { Column } from '@/deck.js';
 import type { PageMetadata } from '@/page.js';
 import * as os from '@/os.js';

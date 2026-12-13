@@ -5,21 +5,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader contentCard paginationFooter>
-	<template #header-actions>
-		<div class="_adminToolbar _adminHeaderToolbar">
-			<div class="_adminToolbarActions">
-				<MkButton small primary :disabled="generating || createDialogOpen" @click="openCreateDialog($event)"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.createInviteCode }}</MkButton>
-			</div>
-		</div>
-	</template>
 	<div class="_pageBody">
-		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.filter">
+		<div class="_adminToolbar _adminListFilters" role="group" :aria-label="i18n.ts.invitationCode">
 			<MkSelect v-model="type" :items="typeDef" class="_adminToolbarField">
 				<template #label>{{ i18n.ts.state }}</template>
 			</MkSelect>
 			<MkSelect v-model="sort" :items="sortDef" class="_adminToolbarField" style="--admin-fieldWidth: 200px;">
 				<template #label>{{ i18n.ts.sort }}</template>
 			</MkSelect>
+			<div class="_adminToolbarActions">
+				<MkButton small primary :disabled="generating || createDialogOpen" @click="openCreateDialog($event)"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.createInviteCode }}</MkButton>
+			</div>
 		</div>
 		<div class="_gaps_m">
 			<div class="_adminPanel">
@@ -38,10 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkModalWindow
 		v-if="createDialogOpen"
 		ref="createWindow"
-		:width="480"
-		:height="520"
-		autoHeight
-		closeButtonRight
+		:width="520"
 		:withCloseButton="!generating"
 		:closeOnBackdrop="false"
 		headerIcon="ti ti-user-plus"
@@ -53,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@closed="onCreateDialogClosed"
 	>
 		<template #header>{{ i18n.ts.createInviteCode }}</template>
-		<div class="_gaps_m" :class="$style.createDialog">
+		<div class="_gaps_m">
 			<MkSwitch v-model="noExpirationDate" :disabled="generating">
 				<template #label>{{ i18n.ts.noExpirationDate }}</template>
 			</MkSwitch>
@@ -220,7 +213,4 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
-.createDialog {
-	padding: var(--MI-cardPadding);
-}
 </style>

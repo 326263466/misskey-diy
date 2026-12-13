@@ -39,8 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkFoldableSection v-if="shouldShowFederation" class="item">
 		<template #header>{{ i18n.ts.federation }}</template>
 		<div :class="$style.federation">
-			<MkLoading v-if="fedStats == null"/>
-			<div v-else class="pies">
+			<div v-if="fedStats != null" class="pies">
 				<div class="sub">
 					<div class="title">{{ i18n.ts.subscribing }}</div>
 					<MkInstanceRanking :items="fedStats.topSubInstances.map(x => ({ host: x.host, value: x.followersCount }))" :other="fedStats.otherFollowersCount" :label="i18n.ts.subscribing"/>

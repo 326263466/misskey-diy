@@ -128,6 +128,8 @@ export class PageEntityService {
 			summary: page.summary,
 			articleCategoryId: page.articleCategoryId,
 			articleTags: getArticleTags(page.content),
+			commentPolicy: page.commentPolicy,
+			commentMinFollowDays: page.commentMinFollowDays,
 			hideTitleWhenPinned: page.hideTitleWhenPinned,
 			alignCenter: page.alignCenter,
 			font: page.font,

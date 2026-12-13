@@ -9,8 +9,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	headerIcon="ti ti-sparkles"
 	:closeOnBackdrop="false"
 	:width="1000"
-	:height="600"
-	:scroll="false"
 	:withOkButton="true"
 	@close="cancel()"
 	@ok="save()"
@@ -18,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
 	<template #header>{{ i18n.ts._imageEffector.title }}</template>
 
-	<MkPreviewWithControls>
+	<MkPreviewWithControls :class="$style.previewWorkspace">
 		<template #preview>
 			<canvas ref="canvasEl" :class="$style.previewCanvas" @pointerdown.prevent.stop="onImagePointerdown"></canvas>
 			<div :class="$style.previewContainer">
@@ -367,6 +365,10 @@ function onImagePointerdown(ev: PointerEvent) {
 </script>
 
 <style module>
+div.previewWorkspace {
+	height: min(554px, calc(85dvh - 96px));
+}
+
 .previewContainer {
 	display: flex;
 	flex-direction: column;

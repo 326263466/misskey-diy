@@ -5,17 +5,19 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
+import { nextTick, ref } from 'vue';
 import { getEmojiName } from '@@/js/emojilist.js';
-import { preferState } from '../setup.unit.js';
+import { preferReactive, preferState } from '../setup.unit.js';
 import MkReactionsViewer from '@/components/MkReactionsViewer.vue';
 import { noteEvents } from '@/composables/use-note-capture.js';
+import { addCustomEmoji, removeCustomEmojis } from '@/custom-emojis.js';
 import { i18n } from '@/i18n.js';
 
 const mocks = vi.hoisted(() => ({ api: vi.fn(), confirm: vi.fn(), popup: vi.fn(), toast: vi.fn() }));
 vi.mock('@/i.js', () => ({ $i: { id: 'me' } }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: mocks.api, misskeyApiGet: vi.fn() }));
 vi.mock('@/os.js', () => ({ confirm: mocks.confirm, popup: mocks.popup, toast: mocks.toast }));
-vi.mock('@/custom-emojis.js', () => ({ customEmojisMap: new Map() }));
+vi.mock('@/utility/idb-proxy.js', () => ({ get: vi.fn(), set: vi.fn() }));
 vi.mock('@/composables/use-tooltip.js', () => ({ useTooltip: vi.fn() }));
 vi.mock('@/composables/use-note-capture.js', async () => {
 	const { EventEmitter } = await import('eventemitter3');
@@ -48,12 +50,14 @@ describe('emoji reactions', () => {
 		mocks.popup.mockReturnValue({ dispose: vi.fn() });
 		preferState.animation = false;
 		preferState.confirmOnReact = false;
+		preferReactive.showAvailableReactionsFirstInNote = ref(false);
 	});
 	afterEach(() => {
 		cleanup();
 		noteEvents.removeAllListeners();
 		delete preferState.animation;
 		delete preferState.confirmOnReact;
+		delete preferReactive.showAvailableReactionsFirstInNote;
 	});
 
 	test('updates the count without replacing the emoji button', async () => {
@@ -78,6 +82,26 @@ describe('emoji reactions', () => {
 		expect(order()).toEqual(['🎉', '😀', '👍']);
 		await view.rerender({ reactions: { '🎉': 5, '😀': 1, '👍': 2, '🔥': 9 } });
 		expect(order()).toEqual(['🎉', '😀', '👍', '🔥']);
+	});
+
+	test('可用回应优先随表情索引和偏好更新，计数变化不打乱初始顺序', async () => {
+		const preference = preferReactive.showAvailableReactionsFirstInNote;
+		preference.value = true;
+		const cat = { name: 'cat', url: '/cat.png', aliases: [], category: null };
+		const view = renderViewer({ ':remote@example.org:': 1, ':cat:': 1, '🎉': 2, '👍': 3 });
+		const order = () => view.getAllByRole('button').map(button => button.getAttribute('data-reaction'));
+		expect(order()).toEqual(['🎉', '👍', ':remote@example.org:', ':cat@.:']);
+		addCustomEmoji(cat);
+		await nextTick();
+		expect(order()).toEqual([':cat@.:', '🎉', '👍', ':remote@example.org:']);
+		await view.rerender({ reactions: { '👍': 4, '🎉': 3, ':cat:': 2, ':remote@example.org:': 1 } });
+		expect(order()).toEqual([':cat@.:', '🎉', '👍', ':remote@example.org:']);
+		preference.value = false;
+		await nextTick();
+		expect(order()).toEqual([':remote@example.org:', ':cat@.:', '🎉', '👍']);
+		removeCustomEmojis([cat]);
+		await nextTick();
+		expect(order()).toEqual([':remote@example.org:', ':cat@.:', '🎉', '👍']);
 	});
 
 	test('displays only emoji reactions and excludes invalid records', () => {

@@ -71,7 +71,7 @@ const headerTabs = computed(() => [{
 }]);
 
 definePage(() => ({
-	title: i18n.ts.federationJobs,
+	title: i18n.ts._adminMenu.federationJobs,
 	icon: 'ti ti-clock-play',
 }));
 </script>

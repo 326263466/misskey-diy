@@ -24,8 +24,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<p v-if="page.summary" :class="$style.summary"><Mfm :text="page.summary" :plain="true"/></p>
 						<div :class="$style.meta">
 							<MkA :to="`/@${username}`" :class="$style.author"><MkAvatar :user="page.user" :class="$style.avatar" :link="false" preview/><MkUserName :user="page.user" :class="$style.authorName"/></MkA>
-							<span :class="$style.createdAt"><i class="ti ti-clock" aria-hidden="true"></i><MkTime :time="page.createdAt"/></span>
-							<span v-if="page.createdAt !== page.updatedAt" :class="$style.updatedAt"><i class="ti ti-clock-edit" aria-hidden="true"></i>{{ i18n.ts.updatedAt }} <MkTime :time="page.updatedAt"/></span>
+							<span :class="$style.createdAt"><i class="ti ti-clock" aria-hidden="true"></i><MkTime :time="page.createdAt" mode="absolute" precision="minute"/></span>
+							<span v-if="page.createdAt !== page.updatedAt" :class="$style.updatedAt"><i class="ti ti-clock-edit" aria-hidden="true"></i>{{ i18n.ts.updatedAt }} <MkTime :time="page.updatedAt" mode="absolute" precision="minute"/></span>
 							<span :title="i18n.ts.viewsCount"><i class="ti ti-eye" aria-hidden="true"></i>{{ (page.articleViews ?? 0).toLocaleString() }}</span>
 							<span :title="i18n.ts.numberOfLikes"><i :class="page.isLiked ? 'ti ti-heart-filled' : 'ti ti-heart'" aria-hidden="true"></i>{{ page.likedCount.toLocaleString() }}</span>
 						</div>
@@ -78,7 +78,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkAd/>
 		</div>
 	</div>
-	<div v-show="!narrow" ref="sidebarEl" :class="$style.sidebar"></div>
+	<div v-show="!narrow" ref="sidebarEl" data-page-column :class="$style.sidebar"></div>
 </div>
 </template>
 
@@ -97,7 +97,7 @@ import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { navigationIcons } from '@/navigation-icons.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 import { deepClone } from '@/utility/clone.js';
 import { $i } from '@/i.js';
 import { openShareDialog } from '@/utility/share-dialog.js';
@@ -121,7 +121,6 @@ const sidebarEl = useTemplateRef('sidebarEl');
 const narrow = usePageNavigationNarrow(layoutEl);
 const page = ref<Misskey.entities.Page | null>(null);
 const error = ref<unknown>(null);
-usePageResourceError(error, 'NO_SUCH_PAGE');
 const pluginFailed = ref(false);
 let request = 0;
 
@@ -355,6 +354,7 @@ definePage(() => ({
 .meta {
 	display: flex;
 	align-items: center;
+	flex-wrap: wrap;
 	gap: var(--MI-userIdentityGap);
 	min-width: 0;
 	white-space: nowrap;
@@ -371,7 +371,9 @@ definePage(() => ({
 .createdAt,
 .updatedAt {
 	min-width: 0;
-	overflow: hidden;
+	max-width: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 .author {

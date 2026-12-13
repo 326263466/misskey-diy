@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<i class="ti ti-chevron-down" aria-hidden="true"></i>
 </button>
 <Teleport to="body">
-	<MkModalWindow v-if="opened" ref="modal" :width="420" :height="480" autoHeight closeButtonRight :returnFocusTo="trigger" :hasInteractionWithOtherFocusTrappedEls="true" zPriority="middle" role="dialog" :aria-label="title ?? i18n.ts._article.category" @opened="focus" @close="close" @closed="opened = false">
+	<MkModalWindow v-if="opened" ref="modal" :width="420" :returnFocusTo="trigger" :hasInteractionWithOtherFocusTrappedEls="true" zPriority="middle" role="dialog" :aria-label="title ?? i18n.ts._article.category" @opened="focus" @close="close" @closed="opened = false">
 		<template #header>{{ title ?? i18n.ts._article.category }}</template>
 		<div ref="optionsEl" :class="$style.options" role="group" :aria-label="title ?? i18n.ts._article.category">
 			<button v-for="category in categories" :key="category.id ?? ''" type="button" class="_button" :class="[$style.option, { [$style.selected]: model === category.id }]" :aria-pressed="model === category.id" :disabled="disabled || category.unavailable" @click="choose(category.id)">
@@ -75,9 +75,9 @@ watch(() => props.disabled, disabled => { if (disabled) close(); });
 	padding: 9px 12px;
 	border: 1px solid var(--MI_THEME-inputBorder);
 	border-radius: 6px;
-	background: var(--MI_THEME-bg);
+	background: transparent;
 	text-align: start;
-	font-size: 13px;
+	font-size: 1rem;
 
 	span { min-width: 0; overflow-wrap: anywhere; }
 	i { flex-shrink: 0; color: var(--MI_THEME-fgTransparentWeak); }

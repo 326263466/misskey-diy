@@ -60,13 +60,15 @@ import type * as Misskey from 'misskey-js';
 
 import { query, extractDomain } from '@@/js/url.js';
 import type { OpenOnRemoteOptions } from '@/utility/please-login.js';
+import { defineAsyncSigninForm } from '@/utility/async-signin-form.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import * as os from '@/os.js';
 
 import MkInput from '@/components/MkInput.vue';
 import MkInfo from '@/components/MkInfo.vue';
-import MkCaptcha from '@/components/MkCaptcha.vue';
+
+const MkCaptcha = defineAsyncSigninForm(() => import('@/components/MkCaptcha.vue'));
 
 const props = withDefaults(defineProps<{
 	message?: string,
@@ -196,7 +198,7 @@ async function specifyHostAndOpenRemote(options: OpenOnRemoteOptions): Promise<v
 @use '@/styles/dialog.scss' as dialog;
 
 .root {
-	gap: 12px;
+	gap: 10px;
 }
 
 .error {

@@ -66,7 +66,7 @@ const bars = computed(() => {
 <style lang="scss" module>
 @use '@/styles/dialog.scss' as dialog;
 
-.receipt { @include dialog.surface; box-sizing: border-box; margin: auto; flex: 0 0 auto; width: min(27.857rem, calc(100vw - 2rem)); max-height: calc(100dvh - 4rem); overflow-y: auto; padding: 1.857rem 2rem 1.571rem; display: flex; flex-direction: column; gap: .85rem; font-size: 1rem; }
+.receipt { @include dialog.surface; box-sizing: border-box; flex: 0 0 auto; width: min(27.857rem, calc(100vw - 2rem)); max-height: calc(100dvh - 4rem); overflow-y: auto; padding: 1.857rem 2rem 1.571rem; display: flex; flex-direction: column; gap: .85rem; font-size: 1rem; }
 .top { text-align: center; display: flex; flex-direction: column; gap: 5px; }
 .bigName { font-size: 1.65rem; font-weight: 700; line-height: 1.25; letter-spacing: .06em; overflow-wrap: anywhere; }
 .topDate { color: var(--MI_THEME-fgTransparentWeak); font-size: .85rem; letter-spacing: .08em; font-variant-numeric: tabular-nums; }

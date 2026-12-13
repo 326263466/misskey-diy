@@ -56,9 +56,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<Teleport v-if="!table || detailsOpen" to="#misskey-popups" defer :disabled="!table">
 		<component
 			:is="table ? MkModalWindow : 'div'"
-			:width="table ? 680 : undefined"
-			:height="table ? 700 : undefined"
-			:autoHeight="table || undefined"
+			:width="table ? 720 : undefined"
 			:closeOnBackdrop="table ? false : undefined"
 			:headerIcon="table ? ABUSE_REPORT_ICON : undefined"
 			:role="table ? 'dialog' : undefined"
@@ -360,8 +358,6 @@ function showMenu(ev: PointerEvent) {
 
 <style lang="scss" module>
 .modalDetails {
-	padding: 20px;
-
 	.heading,
 	.hint,
 	.reason {

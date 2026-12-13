@@ -347,7 +347,7 @@ export type NoteUpdatedEvent = { id: Note['id'] } & ({
 	body: null;
 } | {
 	type: 'updated';
-	body: Pick<Note, 'text'> & Partial<Pick<Note, 'tags' | 'emojis' | 'fileIds' | 'files' | 'reactionAcceptance' | 'channelId' | 'channel' | 'localOnly' | 'visibility'>>;
+	body: Pick<Note, 'text'> & Partial<Pick<Note, 'tags' | 'emojis' | 'fileIds' | 'files' | 'reactionAcceptance' | 'commentPolicy' | 'commentMinFollowDays' | 'channelId' | 'channel' | 'localOnly' | 'visibility'>>;
 } | {
 	type: 'replied' | 'unreplied' | 'renoted' | 'unrenoted';
 	body: {

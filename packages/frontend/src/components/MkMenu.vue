@@ -17,6 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	}"
 	@focusin.passive.stop="() => {}"
 	@keydown.capture="pointerGuarded = false"
+	@contextmenu.stop
 >
 	<div
 		ref="itemsEl"
@@ -26,10 +27,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:class="$style.menu"
 		:style="{
 			width: (width && !asDrawer) ? `${width}px` : '',
+			minWidth: minWidth != null && !asDrawer ? `min(${minWidth}px, calc(100vw - 32px))` : '',
 			maxHeight: maxHeight != null ? `min(${maxHeight}px, calc(100dvh - 32px))` : 'calc(100dvh - 32px)',
 		}"
 		@keydown.stop="() => {}"
-		@contextmenu.self.prevent="() => {}"
 		@mousemove.passive="onMouseMove"
 		@mouseleave.passive="onMouseLeave"
 	>
@@ -40,8 +41,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span>{{ item.text }}</span>
 			</div>
 
-			<span v-else-if="item.type === 'pending'" role="menuitem" tabindex="0" :class="[$style.pending, $style.item]">
-				<span><MkEllipsis/></span>
+			<span v-else-if="item.type === 'pending'" role="menuitem" tabindex="-1" aria-disabled="true" :aria-label="item.failed ? i18n.ts.unavailable : i18n.ts.loading" :class="[$style.pending, $style.item]">
+				<i v-if="item.sizingLabels" class="ti ti-fw" :class="$style.icon" aria-hidden="true"></i>
+				<span :class="$style.item_content">
+					<span :class="[$style.item_content_text, $style.item_content_text_title, $style.measuredTitle]">
+						<span v-if="item.failed">{{ i18n.ts.unavailable }}</span>
+						<MkEllipsis v-else/>
+						<span v-for="label in item.sizingLabels" :key="unref(label)" :data-label="unref(label)" aria-hidden="true"></span>
+					</span>
+				</span>
 			</span>
 
 			<div v-else-if="item.type === 'component'" role="menuitem" tabindex="-1">
@@ -55,12 +63,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 					type="button"
 					role="menuitemradio"
 					:aria-checked="!!unref(option.active)"
+					:title="unref(option.title)"
 					class="_button"
 					:class="[$style.gridItem, { [$style.gridActive]: unref(option.active) }]"
 					@click.prevent="unref(option.active) && !option.actionOnActive ? close(false) : clicked(option.action, $event)"
 					@mouseenter.passive="onItemMouseEnter"
 				>
-					<MkStatusIcon v-if="option.status" :class="$style.statusIcon" :status="option.status" :icon="option.customIcon" plain/>
+					<MkStatusIcon v-if="option.status" :class="$style.statusIcon" :status="option.status" plain/>
 					<span v-else :class="$style.gridIcon" :style="{ background: option.color }" aria-hidden="true"><i v-if="option.icon" :class="option.icon"></i></span>
 					<span :class="$style.gridText">{{ unref(option.text) }}</span>
 				</button>
@@ -173,12 +182,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				tabindex="0"
 				:class="['_button', $style.item, $style.radio, { [$style.active]: unref(item.active) }]"
 				:disabled="unref(item.disabled)"
-				@click.prevent="(item.closeOnSelect || !unref(item.active)) && clicked(item.action, $event, !!item.closeOnSelect)"
+				@click.prevent="unref(item.active) ? (item.closeOnSelect !== false && close(false)) : clicked(item.action, $event, item.closeOnSelect !== false)"
 				@mouseenter.passive="onItemMouseEnter"
 			>
-				<div :class="$style.icon">
-					<span :class="[$style.radioIcon, { [$style.radioChecked]: unref(item.active) }]"></span>
-				</div>
 				<div :class="$style.item_content">
 					<div :class="$style.item_content_text">
 						<div :class="$style.item_content_text_title">{{ item.text }}</div>
@@ -225,7 +231,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkAvatar v-if="item.avatar" :user="item.avatar" :class="$style.avatar"/>
 				<div :class="$style.item_content">
 					<div :class="$style.item_content_text">
-						<div :class="$style.item_content_text_title">{{ item.text }}</div>
+						<div :class="[$style.item_content_text_title, { [$style.measuredTitle]: item.sizingLabels }]">
+							<span>{{ item.text }}</span>
+							<span v-for="label in item.sizingLabels" :key="unref(label)" :data-label="unref(label)" aria-hidden="true"></span>
+						</div>
 						<div v-if="item.caption" :class="$style.item_content_text_caption">{{ item.caption }}</div>
 					</div>
 					<span v-if="item.indicate" :class="$style.indicator" class="_blinkingIndicator"><i class="_indicatorCircle"></i></span>
@@ -273,7 +282,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
 import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, unref, watch, shallowRef, reactive, isRef } from 'vue';
-import type { MenuItem, InnerMenuItem, MenuPending, MenuAction, MenuSwitch, MenuRadio, MenuRadioOption, MenuParent } from '@/types/menu.js';
+import type { MenuItem, InnerMenuItem, MenuAction, MenuSwitch, MenuRadio, MenuRadioOption, MenuParent } from '@/types/menu.js';
 import type { Keymap } from '@/utility/hotkey.js';
 import MkSwitchButton from '@/components/MkSwitch.button.vue';
 import { useAdminPresentation } from '@/admin/context.js';
@@ -283,6 +292,7 @@ import { i18n } from '@/i18n.js';
 import { isTouchUsing, lastPointerType } from '@/utility/touch.js';
 import { isFocusable } from '@/utility/focus.js';
 import { getNodeOrNull } from '@/utility/get-dom-node-or-null.js';
+import { isTopmostPopup } from '@/composables/use-popup-dismissal.js';
 
 const childrenCache = new WeakMap<MenuParent, MenuItem[]>();
 </script>
@@ -296,6 +306,7 @@ const props = withDefaults(defineProps<{
 	asDrawer?: boolean;
 	align?: 'center' | string;
 	width?: number;
+	minWidth?: number;
 	maxHeight?: number;
 	guardInitialPointer?: boolean;
 	focusOnMount?: boolean;
@@ -358,21 +369,20 @@ const childShowingItem = ref<MenuItem | null>();
 
 let preferClick = isTouchUsing || props.asDrawer;
 
-watch(() => props.items, () => {
-	const items = [...props.items].filter(item => item !== undefined) as (NonNullable<MenuItem> | MenuPending)[];
-
-	for (let i = 0; i < items.length; i++) {
-		const item = items[i];
-
-		if ('then' in item) {
-			items[i] = { type: 'pending' };
-			item.then(actualItem => {
-				if (items2.value?.[i]) items2.value[i] = actualItem;
-			});
-		}
-	}
-
-	items2.value = items as InnerMenuItem[];
+watch(() => props.items, (items, _previous, onCleanup) => {
+	let current = true;
+	onCleanup(() => { current = false; });
+	items2.value = items.filter(item => item !== undefined).map((item, index) => {
+		if (!('then' in item) && item.type !== 'async') return item;
+		const sizingLabels = 'then' in item ? undefined : item.sizingLabels;
+		const result = 'then' in item ? item : item.result.then(button => ({ ...button, sizingLabels }));
+		result.then(resolved => {
+			if (current && items2.value) items2.value[index] = resolved;
+		}, () => {
+			if (current && items2.value) items2.value[index] = { type: 'pending', failed: true, sizingLabels };
+		});
+		return { type: 'pending', sizingLabels };
+	});
 }, {
 	immediate: true,
 });
@@ -420,7 +430,7 @@ function cancelHover() {
 }
 
 function openChild(item: MenuParent | MenuRadio, anchorElement: HTMLElement) {
-	if (disposed || unref(item.disabled)) return;
+	if (disposed || unref(item.disabled) || !isTopmostPopup(itemsEl.value)) return;
 	const request = ++childRequest;
 	if (item.type === 'radio') {
 		showRadioOptions(item, anchorElement);
@@ -437,7 +447,7 @@ function openChildImmediately(item: MenuParent | MenuRadio, ev: Event) {
 }
 
 function onParentMouseEnter(item: MenuParent | MenuRadio, ev: MouseEvent) {
-	if (preferClick) return;
+	if (preferClick || !isTopmostPopup(itemsEl.value)) return;
 	if (childShowingItem.value === item) return cancelHover();
 	closeChild();
 	childFocusOnMount.value = false;
@@ -448,14 +458,14 @@ function onParentMouseEnter(item: MenuParent | MenuRadio, ev: MouseEvent) {
 }
 
 function onMenuMouseLeave(ev: MouseEvent) {
-	if (preferClick) return;
+	if (preferClick || !isTopmostPopup(itemsEl.value)) return;
 	const target = getNodeOrNull(ev.relatedTarget);
 	if (childTarget.value?.contains(target) || child.value?.rootElement?.contains(target)) return;
 	closeChild();
 }
 
 function onItemMouseEnter() {
-	if (preferClick) return;
+	if (preferClick || !isTopmostPopup(itemsEl.value)) return;
 	cancelHover();
 	closeChild();
 }
@@ -510,7 +520,7 @@ async function showChildren(item: MenuParent, anchorElement: HTMLElement, reques
 	})();
 
 	childrenCache.set(item, children);
-	if (disposed || request !== childRequest) return;
+	if (disposed || request !== childRequest || !isTopmostPopup(itemsEl.value)) return;
 
 	if (props.asDrawer) {
 		os.popupMenu(children, anchorElement, { onAction: () => emit('actioned'), exclusive: false }).finally(() => {
@@ -592,10 +602,10 @@ function focusDown() {
 }
 
 const onGlobalFocusin = (ev: FocusEvent) => {
-	if (disposed) return;
+	if (disposed || !isTopmostPopup(itemsEl.value)) return;
 	if (itemsEl.value?.parentElement?.contains(getNodeOrNull(ev.target))) return;
 	nextTick(() => {
-		if (itemsEl.value != null && isFocusable(itemsEl.value)) {
+		if (!disposed && itemsEl.value != null && isTopmostPopup(itemsEl.value) && isFocusable(itemsEl.value)) {
 			itemsEl.value.focus({ preventScroll: true });
 			nextTick(() => focusDown());
 		}
@@ -603,7 +613,7 @@ const onGlobalFocusin = (ev: FocusEvent) => {
 };
 
 const onGlobalMousedown = (ev: MouseEvent) => {
-	if (disposed) return;
+	if (disposed || ev.button !== 0 || !isTopmostPopup(itemsEl.value)) return;
 	if (childTarget.value?.contains(getNodeOrNull(ev.target))) return;
 	if (child.value?.checkHit(ev)) return;
 	closeChild();
@@ -634,7 +644,7 @@ onMounted(() => {
 	// 锚定菜单完成定位前不可聚焦，重新定位也不应打断菜单内已有焦点。
 	watch(() => props.focusReady, () => {
 		nextTick(() => {
-			if (disposed || props.focusReady === false || itemsEl.value == null) return;
+			if (disposed || props.focusReady === false || itemsEl.value == null || !isTopmostPopup(itemsEl.value)) return;
 			if (itemsEl.value.parentElement?.contains(window.document.activeElement)) return;
 			if (props.focusOnMount) {
 				const items = getFocusableItems();
@@ -877,6 +887,9 @@ defineExpose({
 .gridText {
 	width: 100%;
 	text-align: center;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .statusIcon {
@@ -1000,13 +1013,36 @@ defineExpose({
 }
 
 .item_content_text_title {
-	white-space: normal;
-	overflow-wrap: anywhere;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.measuredTitle {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: center;
+
+	> * {
+		grid-area: 1 / 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	> [data-label] {
+		visibility: hidden;
+
+		&::before {
+			content: attr(data-label);
+		}
+	}
 }
 
 .item_content_text_caption {
-	text-wrap: auto;
-	overflow-wrap: anywhere;
+	white-space: nowrap;
+	text-wrap: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 	font-size: 85%;
 	line-height: 1.25;
 	color: var(--MI-menuCaptionFg, var(--MI_THEME-fgTransparentWeak));
@@ -1058,44 +1094,17 @@ defineExpose({
 	position: relative;
 	padding: 6px 16px;
 	box-sizing: border-box;
-	white-space: normal;
+	white-space: nowrap;
 	font-size: 0.7em;
 	text-align: left;
-	overflow-wrap: anywhere;
+	overflow: hidden;
+	text-overflow: ellipsis;
 	color: var(--MI_THEME-fgTransparentWeak);
 	pointer-events: none;
 }
 
 .divider {
 	margin: 8px 0;
-}
-
-.radioIcon {
-	display: inline-block;
-	position: relative;
-	width: 1em;
-	height: 1em;
-	vertical-align: -0.125em;
-	border-radius: 50%;
-	border: solid 2px var(--MI_THEME-divider); // divider-exempt: radio control outline
-	background-color: var(--MI_THEME-panel);
-
-	&.radioChecked {
-		border-color: var(--MI_THEME-accent);
-
-		&::after {
-			content: "";
-			display: block;
-			position: absolute;
-			top: 50%;
-			left: 50%;
-			transform: translate(-50%, -50%);
-			width: 50%;
-			height: 50%;
-			border-radius: 50%;
-			background-color: var(--MI_THEME-accent);
-		}
-	}
 }
 
 .guard {

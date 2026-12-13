@@ -9,10 +9,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkLoading v-else-if="raw == null"/>
 	<template v-else>
 		<p v-if="failed" role="alert" :class="$style.error">{{ i18n.ts._dashboard.refreshFailed }}</p>
-		<ul :class="$style.keys" aria-hidden="true">
-			<li><span :class="$style.key" :style="{ background: colors.accent }"></span>{{ i18n.ts._dashboard.read }}</li>
-			<li><span :class="$style.key" :style="{ background: colors.series(5) }"></span>{{ i18n.ts._dashboard.write }}</li>
-		</ul>
+		<div :class="$style.toolbar">
+			<ul :class="$style.keys">
+				<li><span aria-hidden="true" :class="$style.key" :style="{ color: chartColors.accent }"></span>{{ i18n.ts._dashboard.read }}</li>
+				<li><span aria-hidden="true" :class="[$style.key, $style.dashed]" :style="{ color: chartColors.secondary }"></span>{{ i18n.ts._dashboard.write }}</li>
+			</ul>
+			<div :class="$style.ranges" role="group" :aria-label="i18n.ts.filter">
+				<button v-for="days in dayRanges" :key="days" type="button" class="_button" :class="$style.range" :aria-pressed="visibleDays === days" @click="visibleDays = days">{{ i18n.tsx.recentNDays({ n: days }) }}</button>
+			</div>
+		</div>
 		<div :class="$style.chart">
 			<MkEChart :option="option" :ariaLabel="i18n.ts._charts.activeUsers"/>
 		</div>
@@ -24,37 +29,37 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import MkEChart from '@/components/MkEChart.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { chartColors, chartGrid, echarts, recentDays } from '@/utility/echarts.js';
+import { areaGradient, chartGrid, recentDays, useChartColors } from '@/utility/echarts.js';
 import { formatChartDate } from '@/utility/chart-date.js';
 import { i18n } from '@/i18n.js';
 
-// 看近一个月的走势，比只看一周更容易发现变化。
 const chartLimit = 30;
+const dayRanges = [7, chartLimit];
 const props = defineProps<{ refreshKey?: number }>();
-const colors = chartColors;
+const chartColors = useChartColors();
+const visibleDays = defineModel<number>('days', { default: 30 });
 const raw = shallowRef<{ read: number[]; write: number[] } | null>(null);
 const dates = shallowRef<string[]>([]);
 const failed = ref(false);
 let controller: AbortController | null = null;
 
 const option = computed(() => {
-	const c = colors.value;
+	const colors = chartColors.value;
 	// 接口按天倒序返回，图表从早到晚画。
-	const line = (name: string, values: number[], color: string, area: boolean) => ({
-		type: 'line', name, data: values.slice(0, chartLimit).reverse(),
+	const line = (name: string, values: number[], color: string, stroke: 'solid' | 'dashed') => ({
+		type: 'line', name, smooth: 0.3, data: values.slice(0, visibleDays.value).reverse(),
 		showSymbol: false, symbolSize: 6,
-		lineStyle: { width: 2, color }, itemStyle: { color },
-		areaStyle: area ? { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: c.fade(color, 0.25) }, { offset: 1, color: c.fade(color, 0) }]) } : undefined,
+		lineStyle: { width: 2, type: stroke, color }, itemStyle: { color },
+		areaStyle: stroke === 'solid' ? { color: areaGradient(color, 0.2) } : undefined,
 	});
 	return {
 		grid: chartGrid,
 		tooltip: { trigger: 'axis', valueFormatter: (value: unknown) => i18n.tsx._dashboard.peopleCount({ n: Number(value) }) },
-		xAxis: { type: 'category', boundaryGap: false, data: dates.value, axisLabel: { hideOverlap: true } },
-		yAxis: { type: 'value', minInterval: 1 },
+		xAxis: { type: 'category', boundaryGap: false, data: dates.value.slice(-visibleDays.value), axisLabel: { hideOverlap: true } },
+		yAxis: { type: 'value', minInterval: 1, splitNumber: 4, splitLine: { lineStyle: { type: 'solid' } } },
 		series: raw.value == null ? [] : [
-			line(i18n.ts._dashboard.read, raw.value.read, c.accent, true),
-			// 正常统计使用蓝青分类色，避免与异常提示的红色混淆。
-			line(i18n.ts._dashboard.write, raw.value.write, c.series(5), false),
+			line(i18n.ts._dashboard.read, raw.value.read, colors.accent, 'solid'),
+			line(i18n.ts._dashboard.write, raw.value.write, colors.secondary, 'dashed'),
 		],
 	};
 });
@@ -92,10 +97,18 @@ onBeforeUnmount(() => controller?.abort());
 	min-height: 210px;
 }
 
+.toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 16px;
+}
+
 .keys {
 	display: flex;
-	justify-content: flex-end;
-	gap: 16px;
+	flex-wrap: wrap;
+	gap: 6px 16px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -110,16 +123,46 @@ onBeforeUnmount(() => controller?.abort());
 }
 
 .key {
-	width: 10px;
-	height: 10px;
-	border-radius: 2px;
+	width: 18px;
+	border-block-start: 3px solid currentColor;
+
+	&.dashed { border-block-start-style: dashed; }
+}
+
+.ranges {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 2px;
+	max-width: 100%;
+	padding: 2px;
+	border: var(--MI-divider);
+	border-radius: var(--MI-radius);
+	background: var(--MI_THEME-bg);
+}
+
+.range {
+	flex: 1 1 auto;
+	min-height: 30px;
+	padding: 4px 10px;
+	border-radius: max(2px, calc(var(--MI-radius) - 2px));
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: .875em;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+
+	&:hover { color: var(--MI_THEME-fgHighlighted); }
+	&[aria-pressed="true"] {
+		background: var(--MI_THEME-panel);
+		box-shadow: inset 0 0 0 var(--MI-dividerWidth) var(--MI-dividerColor);
+		color: color-mix(in srgb, var(--MI_THEME-accent) 60%, var(--MI_THEME-fgHighlighted));
+	}
+	&:focus-visible { outline: 2px solid var(--MI_THEME-accent); outline-offset: -2px; }
 }
 
 .error { margin: 0; color: var(--MI_THEME-error); font-size: .8em; }
 
 // 高度预先固定，图表绘制前后不改变布局。
 .chart {
-	flex: 1;
-	min-height: 180px;
+	height: 320px;
 }
 </style>

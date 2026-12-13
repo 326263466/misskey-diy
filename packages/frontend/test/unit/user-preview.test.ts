@@ -4,12 +4,19 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { cleanup, render } from '@testing-library/vue';
+import { nextTick } from 'vue';
+import { userDetailed } from '../../.storybook/fakes.js';
+import MkUserPopup from '@/components/MkUserPopup.vue';
 import { UserPreview } from '@/directives/user-preview.js';
+import { i18n } from '@/i18n.js';
 import { claimUserPopup } from '@/utility/user-popup.js';
 
 const mocks = vi.hoisted(() => ({ popup: vi.fn() }));
 
-vi.mock('@/os.js', () => ({ popup: mocks.popup }));
+vi.mock('@/os.js', () => ({ claimZIndex: () => 1, popup: mocks.popup }));
+vi.mock('@/i.js', () => ({ $i: { id: 'alice' } }));
+vi.mock('@/composables/use-user-statistics.js', () => ({ useUserStatistics: vi.fn() }));
 vi.mock('@/utility/touch.js', () => ({ isTouchUsing: false }));
 
 let source: HTMLButtonElement;
@@ -24,11 +31,30 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	cleanup();
 	preview.detach();
 	source.remove();
 	claimUserPopup(() => {})();
 	vi.clearAllTimers();
 	vi.useRealTimers();
+});
+
+test.each(['alice', 'bob'])('shows the profile and appropriate follow control without a More menu for %s', async username => {
+	const user = userDetailed(username, username, null);
+	const view = render(MkUserPopup, {
+		props: { showing: true, q: user, source },
+		shallow: true,
+		global: {
+			stubs: {
+				MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' },
+				MkAcct: true, MkAvatar: true, MkError: true, MkLoading: true, MkUserName: true, Mfm: true,
+			},
+		},
+	});
+	await nextTick();
+	expect(view.container.querySelector(`a[href="/@${username}"]`)).not.toBeNull();
+	expect(view.container.querySelector('mk-follow-button-stub') !== null).toBe(username !== 'alice');
+	expect(view.queryByRole('button', { name: i18n.ts.more })).toBeNull();
 });
 
 describe('user preview ownership', () => {
@@ -56,7 +82,7 @@ describe('user preview ownership', () => {
 		expect(mocks.popup).not.toHaveBeenCalled();
 	});
 
-	test('closes immediately when its popup requests dismissal after a menu action', async () => {
+	test('closes immediately when its popup requests dismissal', async () => {
 		source.dispatchEvent(new MouseEvent('mouseover'));
 		await vi.advanceTimersByTimeAsync(500);
 		const [, props, events] = mocks.popup.mock.calls[0];

@@ -19,11 +19,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</MkInput>
 
 	<section v-if="fetching || searched || failed" :aria-label="i18n.ts.searchResult" :aria-busy="fetching">
-		<MkLoading v-if="fetching"/>
-		<MkError v-else-if="failed" @retry="search"/>
+		<MkError v-if="!fetching && failed" @retry="search"/>
 		<div v-else-if="searchResults.length > 0" :class="$style.results">
 			<button v-for="message in searchResults" :key="message.id" type="button" class="_button" :class="$style.result" @click="emit('select', message.id)">
-				<MkAvatar :user="message.fromUser" :link="false" :preview="false" :class="$style.avatar"/>
+				<MkAvatar :user="message.fromUser" :link="false" :preview="false" :class="$style.avatar" showDecorations/>
 				<span :class="$style.content">
 					<span :class="$style.header">
 						<MkUserName :user="message.fromUser" :class="$style.name"/>
@@ -33,10 +32,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</span>
 			</button>
 		</div>
-		<MkResult v-else type="notFound" :class="$style.empty"/>
+		<MkResult v-else-if="!fetching" type="notFound" :class="$style.empty"/>
 		<div v-if="canFetchMore && !fetching && !fetchingMore && !failedMore" v-appear.scroll="fetchMore" :class="$style.sentinel" aria-hidden="true"></div>
-		<MkLoading v-if="fetchingMore"/>
-		<MkButton v-else-if="canFetchMore && !fetching" full @click="fetchMore">{{ failedMore ? i18n.ts.retry : i18n.ts.loadMore }}</MkButton>
+		<MkButton v-if="canFetchMore && !fetching" full :disabled="fetchingMore" @click="fetchMore">{{ failedMore ? i18n.ts.retry : i18n.ts.loadMore }}</MkButton>
 	</section>
 </div>
 </template>

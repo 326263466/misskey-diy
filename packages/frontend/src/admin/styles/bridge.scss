@@ -41,7 +41,7 @@
 	--MI_THEME-hashtag: var(--admin-primary);
 	--MI_THEME-renote: var(--admin-success);
 	--MI_THEME-buttonBg: var(--admin-surface);
-	--MI_THEME-buttonHoverBg: var(--admin-surfaceMuted);
+	--MI_THEME-buttonHoverBg: var(--admin-primarySoft);
 	--MI_THEME-buttonGradateA: var(--admin-primary);
 	--MI_THEME-buttonGradateB: var(--admin-primary);
 	--MI_THEME-switchOnBg: var(--admin-primary);
@@ -51,7 +51,7 @@
 	--MI_THEME-switchBg: var(--admin-border);
 	--MI_THEME-inputBorder: var(--admin-border);
 	--MI_THEME-inputBorderHover: var(--admin-subtle);
-	--MI_THEME-folderHeaderBg: var(--admin-surface);
+	--MI_THEME-folderHeaderBg: var(--admin-surfaceSubtle);
 	--MI_THEME-folderHeaderHoverBg: var(--admin-surfaceMuted);
 	--MI_THEME-modalBg: var(--admin-scrim);
 	--MI_THEME-infoFg: var(--admin-text);
@@ -65,7 +65,7 @@
 	--MI_THEME-codeBoolean: var(--admin-success);
 	--MI_THEME-codeBlockFg: var(--admin-text);
 	--MI_THEME-codeBlockBg: var(--admin-surfaceMuted);
-	--MI_THEME-accentedBg: color-mix(in srgb, var(--admin-primary) 10%, var(--admin-surface));
+	--MI_THEME-accentedBg: var(--admin-primarySoft);
 	--MI_THEME-accentHover: color-mix(in srgb, var(--admin-primary) 90%, var(--admin-text));
 	--MI_THEME-accentActive: color-mix(in srgb, var(--admin-primary) 82%, var(--admin-text));
 	--MI_THEME-focus: var(--admin-primary);
@@ -91,8 +91,19 @@
 	--MI-pageTabHeight: 44px;
 	--MI-tabHeight: 40px;
 	--MI-headerActionSize: 42px;
-	--MI-inputFill: var(--admin-surfaceMuted);
-	--MI-inputHoverFill: var(--admin-surfaceMuted);
+	--MI-inputFill: var(--admin-surface);
+	--MI-inputHoverFill: var(--admin-surface);
+	--MI-inputBorder: var(--admin-controlBorder);
+	--MI-inputHoverBorder: color-mix(in srgb, var(--admin-text) 32%, var(--admin-surface));
+	--MI-inputFocusBorder: var(--admin-primary);
+	--MI-inputFocusRing: 0 0 0 2px color-mix(in srgb, var(--admin-primary) 16%, transparent);
+	--MI-buttonBorder: var(--admin-controlBorder);
+	--MI-buttonHoverBorder: var(--admin-primary);
+	--MI-buttonHoverFg: var(--admin-primary);
+	--MI-buttonDangerBorder: color-mix(in srgb, var(--admin-danger) 42%, transparent);
+	--MI-buttonPadding: 5px 15px;
+	--MI-buttonSmallPadding: 5px 12px;
+	--MI-formGroupRadius: 0px;
 	--MI-accentBorder: var(--admin-primary);
 	--MI-inputErrorBorder: var(--admin-danger);
 	--MI-inputPlaceholder: var(--admin-subtle);
@@ -111,11 +122,7 @@
 	--MI-blur: none;
 }
 
-// 正文使用中性面板和分隔线，主操作、焦点与状态颜色仍沿用后台主题。
 @mixin content {
-	--MI_THEME-accentedBg: color-mix(in srgb, var(--admin-primary) 6%, var(--admin-surface));
 	--MI_THEME-infoBg: var(--admin-surfaceMuted);
 	--MI_THEME-infoFg: var(--admin-muted);
-	--MI_THEME-divider: color-mix(in srgb, var(--admin-border) 65%, var(--admin-surface));
-	--MI_THEME-shadow: color-mix(in srgb, var(--admin-shadow) 50%, transparent);
 }

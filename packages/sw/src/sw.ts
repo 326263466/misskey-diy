@@ -3,15 +3,18 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { get } from 'idb-keyval';
+import { formatPageTitle } from 'i18n/const';
+import { get, set } from 'idb-keyval';
 import * as Misskey from 'misskey-js';
-import refreshIcon from '@@/icons/refresh.svg';
-import fishingScene from './offline-fishing.webp';
 import { FETCH_TIMEOUT_MS } from '@/const.js';
 import type { PushNotificationDataMap } from '@/types.js';
+import type { I18n } from '@@/js/i18n.js';
+import type { Locale } from 'i18n';
 import { createEmptyNotification, createNotification } from '@/scripts/create-notification.js';
 import { swLang } from '@/scripts/lang.js';
 import * as swos from '@/scripts/operations.js';
+
+let instanceName: string | undefined;
 
 async function respondToNavigation(request: Request): Promise<Response> {
 	const controller = new AbortController();
@@ -22,7 +25,7 @@ async function respondToNavigation(request: Request): Promise<Response> {
 	try {
 		const response = await fetch(request, { signal: controller.signal });
 
-		if (response?.status && (response.status < 500 || response.headers.get('X-Misskey-Error-Page') === '1')) return response;
+		if (response?.status && response.status < 500) return response;
 		if (response?.type === 'opaqueredirect') return response;
 	} catch (error) {
 		if (_DEV_) {
@@ -42,166 +45,26 @@ async function respondToNavigation(request: Request): Promise<Response> {
 	});
 }
 
-async function offlineContentHTML() {
-	const lang = await swLang.lang;
-	const messages = _OFFLINE_MESSAGES_[lang];
-	const offline = globalThis.navigator.onLine === false;
-	const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character => ({
-		'&': '&amp;',
-		'<': '&lt;',
-		'>': '&gt;',
-		'"': '&quot;',
-		"'": '&#39;',
-	}[character] ?? character));
+function escapeHtml(text: string): string {
+	return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
 
-	return `<!DOCTYPE html>
-<html lang="${escapeHtml(lang)}" dir="auto">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title data-offline="${escapeHtml(messages.offlineTab)}" data-unavailable="${escapeHtml(messages.unavailableTab)}">${escapeHtml(offline ? messages.offlineTab : messages.unavailableTab)}</title>
-<style>
-${_DOCUMENT_THEME_.styles}
-* { box-sizing: border-box; }
-body {
-	display: grid;
-	place-items: center;
-	min-height: 100vh;
-	min-height: 100svh;
-	margin: 0;
-	padding: 2.5rem 1.5rem max(2.5rem, 12svh);
-	background: var(--MI_THEME-bg);
-	color: var(--MI_THEME-fg);
-	font: 1rem/1.6 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-}
-main {
-	width: min(100%, 31rem);
-	overflow-wrap: anywhere;
-	text-align: center;
-}
-.pond {
-	position: relative;
-	display: block;
-	width: min(100%, 24rem);
-	margin: 0 auto 1.75rem;
-	padding: 0;
-	border: 0;
-	background: transparent;
-	cursor: pointer;
-	touch-action: manipulation;
-}
-.pond img { display: block; width: 100%; height: auto; }
-.pond svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; forced-color-adjust: none; }
-.fish { opacity: 0; }
-.pond.bite .fish { opacity: 1; }
-@media (prefers-reduced-motion: no-preference) {
-	.float { transform-origin: 248px 27px; animation: bob 2.8s ease-in-out infinite; }
-	.ripple { transform-box: fill-box; transform-origin: center; animation: spread 2.8s ease-out infinite; }
-	.pond.bite .fish { animation: leap 1s ease-in-out both; }
-	.pond.bite .float { animation: tug .5s ease-in-out 2; }
-}
-@keyframes bob { 50% { transform: scaleY(.98); } }
-@keyframes tug { 50% { transform: scaleY(1.035); } }
-@keyframes spread {
-	from { transform: scale(.5); opacity: .85; }
-	to { transform: scale(1.6); opacity: 0; }
-}
-@keyframes leap {
-	0% { transform: translate(15px, 24px) rotate(-20deg); opacity: 0; }
-	18% { opacity: 1; }
-	50% { transform: translate(0, -5px) rotate(-4deg); opacity: 1; }
-	85% { opacity: 1; }
-	100% { transform: translate(-14px, 24px) rotate(20deg); opacity: 0; }
-}
-.fish { transform-box: fill-box; transform-origin: center; }
-h1 { margin: 0 0 1rem; font-size: 2.25rem; font-weight: 650; line-height: 1.25; }
-p { margin: 0; color: var(--MI_THEME-fgTransparent); }
-.recovery { margin-block-start: .25rem; }
-#retry {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: .5rem;
-	max-width: 100%;
-	min-height: 44px;
-	margin-block-start: 1.75rem;
-	padding: .5rem 1.25rem;
-	border: 1px solid transparent;
-	border-radius: 6px;
-	background: var(--MI_THEME-accent);
-	color: var(--MI_THEME-fgOnAccent);
-	font: inherit;
-	font-weight: 600;
-	cursor: pointer;
-}
-#retry:hover { background: var(--MI_THEME-accentHover); }
-#retry:active { box-shadow: inset 0 2px 4px #0002; }
-button:focus-visible { outline: 2px solid var(--MI_THEME-link); outline-offset: 4px; }
-#retry svg { flex: none; width: 1rem; height: 1rem; }
-@media (max-width: 42rem) {
-	main { width: min(100%, 24rem); }
-	.pond { margin-block-end: 1.5rem; }
-	h1 { font-size: 1.875rem; }
-}
-@media (forced-colors: active) {
-	#retry { border-color: ButtonText; }
-}
-</style>
-<script>${_DOCUMENT_THEME_.script}</script>
-</head>
-<body>
-<main aria-labelledby="title">
-	<button id="pond" class="pond" type="button" aria-label="${escapeHtml(messages.playFishing)}" title="${escapeHtml(messages.playFishing)}">
-		<img src="${fishingScene}" width="720" height="480" alt="" draggable="false">
-		<svg viewBox="0 0 300 200" aria-hidden="true" focusable="false">
-			<ellipse class="ripple" cx="244" cy="150" rx="8" ry="2" fill="none" stroke="#caefeb" stroke-width="1"/>
-			<g class="float">
-				<path d="M248 27 Q251 85 244 148" fill="none" stroke="#77887d" stroke-width=".8"/>
-				<path d="M243 143h2v3h1v4h-4v-4h1z" fill="#f6ebcc" stroke="#45554b" stroke-width=".7"/>
-				<path d="M243 143h2v3h-2z" fill="#df7540"/>
-			</g>
-			<g transform="translate(214 131)">
-				<g class="fish" shape-rendering="crispEdges">
-					<path d="M0 4h2V2h4V0h4v2h4v2h2V2h3v8h-3V8h-3v2H8v2H5v-2H2V8H0z" fill="#564630"/>
-					<path d="M1 5h2V3h10v2h3l2-1v4l-3-1h-3v2H4V8H2z" fill="#eaa650"/>
-					<path d="M3 7h7v2H4z" fill="#f9da86"/><path d="M4 4h2v2H4z" fill="#35392f"/>
-				</g>
-			</g>
-		</svg>
-	</button>
-	<div class="message" aria-live="polite">
-		<h1 id="title" data-offline="${escapeHtml(messages.title)}" data-unavailable="${escapeHtml(messages.header)}">${escapeHtml(offline ? messages.title : messages.header)}</h1>
-		<p id="hint" data-offline="${escapeHtml(messages.offlineHint)}" data-unavailable="${escapeHtml(messages.unavailableHint)}">${escapeHtml(offline ? messages.offlineHint : messages.unavailableHint)}</p>
-	</div>
-	<p class="recovery">${escapeHtml(messages.description)}</p>
-	<button id="retry" type="button">${refreshIcon}<span>${escapeHtml(messages.retry)}</span></button>
-</main>
-<script>
-(() => {
-	const retry = document.getElementById('retry');
-	const pond = document.getElementById('pond');
-	pond.addEventListener('click', () => {
-		if (pond.classList.contains('bite')) return;
-		pond.classList.add('bite');
-		setTimeout(() => pond.classList.remove('bite'), 1000);
-	});
-	function updateConnectionMessage() {
-		const key = navigator.onLine === false ? 'offline' : 'unavailable';
-		for (const element of document.querySelectorAll('[data-offline]')) {
-			if (element.textContent !== element.dataset[key]) element.textContent = element.dataset[key];
-		}
+async function offlineContentHTML() {
+	let i18n: Partial<I18n<Locale>>;
+	try {
+		i18n = await (swLang.i18n ?? await swLang.fetchLocale()) as Partial<I18n<Locale>>;
+	} catch {
+		i18n = {};
 	}
-	window.addEventListener('online', updateConnectionMessage);
-	window.addEventListener('offline', updateConnectionMessage);
-	retry.addEventListener('click', () => {
-		location.reload();
-	});
-	window.addEventListener('pageshow', updateConnectionMessage);
-})();
-</script>
-</body>
-</html>`;
+
+	const siteName = instanceName ?? await get<string>('instanceName').catch(() => undefined) ?? globalThis.location.host;
+	const messages = {
+		title: escapeHtml(formatPageTitle(i18n.ts?.offline ?? 'Offline', siteName)),
+		header: escapeHtml(i18n.ts?._offlineScreen.header ?? 'Could not connect to server'),
+		reload: escapeHtml(i18n.ts?.reload ?? 'Reload'),
+	};
+
+	return `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta content="width=device-width,initial-scale=1"name="viewport"><title>${messages.title}</title><style>body{background-color:#0c1210;color:#dee7e4;font-family:Hiragino Maru Gothic Pro,BIZ UDGothic,Roboto,HelveticaNeue,Arial,sans-serif;line-height:1.35;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;box-sizing:border-box}.icon{max-width:120px;width:100%;height:auto;margin-bottom:20px;}.message{text-align:center;font-size:20px;font-weight:700;margin-bottom:20px}.version{text-align:center;font-size:90%;margin-bottom:20px}button{padding:7px 14px;min-width:100px;font-weight:700;font-family:Hiragino Maru Gothic Pro,BIZ UDGothic,Roboto,HelveticaNeue,Arial,sans-serif;line-height:1.35;border-radius:99rem;background-color:#b4e900;color:#192320;border:none;cursor:pointer;-webkit-tap-highlight-color:transparent}button:hover{background-color:#c6ff03}</style></head><body><svg class="icon"fill="none"height="24"stroke="currentColor"stroke-linecap="round"stroke-linejoin="round"stroke-width="2"viewBox="0 0 24 24"width="24"xmlns="http://www.w3.org/2000/svg"><path d="M0 0h24v24H0z"fill="none"stroke="none"/><path d="M9.58 5.548c.24 -.11 .492 -.207 .752 -.286c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.913 0 3.464 1.56 3.464 3.486c0 .957 -.383 1.824 -1.003 2.454m-2.997 1.033h-11.343c-2.572 -.004 -4.657 -2.011 -4.657 -4.487c0 -2.475 2.085 -4.482 4.657 -4.482c.13 -.582 .37 -1.128 .7 -1.62"/><path d="M3 3l18 18"/></svg><div class="message">${messages.header}</div><div class="version">v${_VERSION_}</div><button onclick="reloadPage()">${messages.reload}</button><script>function reloadPage(){location.reload(!0)}</script></body></html>`;
 }
 
 globalThis.addEventListener('install', (ev) => {
@@ -418,6 +281,10 @@ globalThis.addEventListener('message', (ev: ServiceWorkerGlobalScopeEventMap['me
 
 			if (otype === 'object') {
 				if (ev.data.msg === 'initialize') {
+					if (typeof ev.data.instanceName === 'string' && ev.data.instanceName.trim()) {
+						instanceName = ev.data.instanceName;
+						ev.waitUntil(set('instanceName', instanceName).catch(() => {}));
+					}
 					await swLang.setLang(ev.data.lang);
 				}
 			}

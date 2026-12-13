@@ -4,143 +4,60 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard>
+<PageWithHeader v-model:tab="tab" :tabs="tabs" contentCard>
 	<div class="_pageBody">
 		<SearchMarker path="/admin/moderation" :label="i18n.ts._adminMenu.moderation" :keywords="['moderation', 'rules']" icon="ti ti-shield" :inlining="['serverRules']">
-			<div class="_gaps_m">
-				<SearchMarker :keywords="['open', 'registration']">
-					<MkSwitch :modelValue="enableRegistration" :disabled="registrationSaving" @update:modelValue="onChange_enableRegistration">
-						<template #label><SearchLabel>{{ i18n.ts._serverSettings.openRegistration }}</SearchLabel></template>
-					</MkSwitch>
-				</SearchMarker>
+			<XServerRules v-if="tab === 'rules'"/>
 
-				<SearchMarker :keywords="['email', 'required', 'signup']">
-					<MkSwitch v-model="emailRequiredForSignup" @change="onChange_emailRequiredForSignup">
-						<template #label><SearchLabel>{{ i18n.ts.emailRequiredForSignup }}</SearchLabel> ({{ i18n.ts.recommended }})</template>
-					</MkSwitch>
-				</SearchMarker>
+			<SearchMarker v-else-if="tab === 'sensitive'" :keywords="['sensitive', 'words']">
+				<section :class="$style.section">
+					<div class="_gaps">
+						<MkTextarea v-model="sensitiveWords">
+							<template #label><SearchLabel>{{ i18n.ts.sensitiveWords }}</SearchLabel></template>
+							<template #caption>{{ i18n.ts.sensitiveWordsDescription }}<br>{{ i18n.ts.sensitiveWordsDescription2 }}</template>
+						</MkTextarea>
+						<div><MkButton small primary @click="save_sensitiveWords">{{ i18n.ts.save }}</MkButton></div>
+					</div>
+				</section>
+			</SearchMarker>
 
-				<SearchMarker :keywords="['login', 'visibility', 'visitor', 'guest']">
-					<MkSwitch :modelValue="allowGuestBrowsing" :disabled="siteAccessSaving" @update:modelValue="onChange_siteAccess">
-						<template #label><SearchLabel>{{ i18n.ts._serverSettings.publicAccess }}</SearchLabel></template>
-						<template #caption><SearchText>{{ i18n.ts._serverSettings.publicAccessDescription }}</SearchText></template>
-					</MkSwitch>
-				</SearchMarker>
-
-				<XServerRules/>
-
-				<SearchMarker :keywords="['preserved', 'usernames']">
-					<MkFolder>
-						<template #icon><SearchIcon><i class="ti ti-lock-star"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts.preservedUsernames }}</SearchLabel></template>
-
-						<div class="_gaps">
-							<MkTextarea v-model="preservedUsernames">
-								<template #caption>{{ i18n.ts.preservedUsernamesDescription }}</template>
-							</MkTextarea>
-							<MkButton primary @click="save_preservedUsernames">{{ i18n.ts.save }}</MkButton>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-
-				<SearchMarker :keywords="['sensitive', 'words']">
-					<MkFolder>
-						<template #icon><SearchIcon><i class="ti ti-message-exclamation"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts.sensitiveWords }}</SearchLabel></template>
-
-						<div class="_gaps">
-							<MkTextarea v-model="sensitiveWords">
-								<template #caption>{{ i18n.ts.sensitiveWordsDescription }}<br>{{ i18n.ts.sensitiveWordsDescription2 }}</template>
-							</MkTextarea>
-							<MkButton primary @click="save_sensitiveWords">{{ i18n.ts.save }}</MkButton>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-
+			<div v-else-if="tab === 'prohibited'" class="_gaps_m">
 				<SearchMarker :keywords="['prohibited', 'words']">
-					<MkFolder>
-						<template #icon><SearchIcon><i class="ti ti-message-x"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts.prohibitedWords }}</SearchLabel></template>
-
+					<section :class="$style.section">
 						<div class="_gaps">
 							<MkTextarea v-model="prohibitedWords">
+								<template #label><SearchLabel>{{ i18n.ts.prohibitedWords }}</SearchLabel></template>
 								<template #caption>{{ i18n.ts.prohibitedWordsDescription }}<br>{{ i18n.ts.prohibitedWordsDescription2 }}</template>
 							</MkTextarea>
-							<MkButton primary @click="save_prohibitedWords">{{ i18n.ts.save }}</MkButton>
+							<div><MkButton small primary @click="save_prohibitedWords">{{ i18n.ts.save }}</MkButton></div>
 						</div>
-					</MkFolder>
+					</section>
 				</SearchMarker>
 
 				<SearchMarker :keywords="['prohibited', 'name', 'user']">
-					<MkFolder>
-						<template #icon><SearchIcon><i class="ti ti-user-x"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts.prohibitedWordsForNameOfUser }}</SearchLabel></template>
-
+					<section :class="$style.section">
 						<div class="_gaps">
 							<MkTextarea v-model="prohibitedWordsForNameOfUser">
+								<template #label><SearchLabel>{{ i18n.ts.prohibitedWordsForNameOfUser }}</SearchLabel></template>
 								<template #caption>{{ i18n.ts.prohibitedWordsForNameOfUserDescription }}<br>{{ i18n.ts.prohibitedWordsDescription2 }}</template>
 							</MkTextarea>
-							<MkButton primary @click="save_prohibitedWordsForNameOfUser">{{ i18n.ts.save }}</MkButton>
+							<div><MkButton small primary @click="save_prohibitedWordsForNameOfUser">{{ i18n.ts.save }}</MkButton></div>
 						</div>
-					</MkFolder>
-				</SearchMarker>
-
-				<SearchMarker :keywords="['hidden', 'tags', 'hashtags']">
-					<MkFolder>
-						<template #icon><SearchIcon><i class="ti ti-eye-off"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts.hiddenTags }}</SearchLabel></template>
-
-						<div class="_gaps">
-							<MkTextarea v-model="hiddenTags">
-								<template #caption>{{ i18n.ts.hiddenTagsDescription }}</template>
-							</MkTextarea>
-							<MkButton primary @click="save_hiddenTags">{{ i18n.ts.save }}</MkButton>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-
-				<SearchMarker :keywords="['silenced', 'servers', 'hosts']">
-					<MkFolder>
-						<template #icon><SearchIcon><i class="ti ti-eye-off"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts.silencedInstances }}</SearchLabel></template>
-
-						<div class="_gaps">
-							<MkTextarea v-model="silencedHosts">
-								<template #caption>{{ i18n.ts.silencedInstancesDescription }}</template>
-							</MkTextarea>
-							<MkButton primary @click="save_silencedHosts">{{ i18n.ts.save }}</MkButton>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-
-				<SearchMarker :keywords="['media', 'silenced', 'servers', 'hosts']">
-					<MkFolder>
-						<template #icon><SearchIcon><i class="ti ti-eye-off"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts.mediaSilencedInstances }}</SearchLabel></template>
-
-						<div class="_gaps">
-							<MkTextarea v-model="mediaSilencedHosts">
-								<template #caption>{{ i18n.ts.mediaSilencedInstancesDescription }}</template>
-							</MkTextarea>
-							<MkButton primary @click="save_mediaSilencedHosts">{{ i18n.ts.save }}</MkButton>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-
-				<SearchMarker :keywords="['blocked', 'servers', 'hosts']">
-					<MkFolder>
-						<template #icon><SearchIcon><i class="ti ti-ban"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts.blockedInstances }}</SearchLabel></template>
-
-						<div class="_gaps">
-							<MkTextarea v-model="blockedHosts">
-								<template #caption>{{ i18n.ts.blockedInstancesDescription }}</template>
-							</MkTextarea>
-							<MkButton primary @click="save_blockedHosts">{{ i18n.ts.save }}</MkButton>
-						</div>
-					</MkFolder>
+					</section>
 				</SearchMarker>
 			</div>
+
+			<SearchMarker v-else :keywords="['hidden', 'tags', 'hashtags']">
+				<section :class="$style.section">
+					<div class="_gaps">
+						<MkTextarea v-model="hiddenTags">
+							<template #label><SearchLabel>{{ i18n.ts.hiddenTags }}</SearchLabel></template>
+							<template #caption>{{ i18n.ts.hiddenTagsDescription }}</template>
+						</MkTextarea>
+						<div><MkButton small primary @click="save_hiddenTags">{{ i18n.ts.save }}</MkButton></div>
+					</div>
+				</section>
+			</SearchMarker>
 		</SearchMarker>
 	</div>
 </PageWithHeader>
@@ -149,93 +66,28 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { ref } from 'vue';
 import XServerRules from './server-rules.vue';
-import MkSwitch from '@/components/MkSwitch.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { misskeyApiWithToast } from '@/utility/misskey-api-with-toast.js';
 import { fetchInstance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkButton from '@/components/MkButton.vue';
-import MkFolder from '@/components/MkFolder.vue';
+
+const tab = ref<'rules' | 'sensitive' | 'prohibited' | 'tags'>('rules');
+const tabs = [
+	{ key: 'rules', title: i18n.ts.serverRules },
+	{ key: 'sensitive', title: i18n.ts.sensitiveWords },
+	{ key: 'prohibited', title: i18n.ts.prohibitedWords },
+	{ key: 'tags', title: i18n.ts.hiddenTags },
+];
 
 const meta = await misskeyApi('admin/meta');
 
-const enableRegistration = ref(!meta.disableRegistration);
-const registrationSaving = ref(false);
-const emailRequiredForSignup = ref(meta.emailRequiredForSignup);
-const allowGuestBrowsing = ref(!meta.loginRequired);
 const sensitiveWords = ref(meta.sensitiveWords.join('\n'));
 const prohibitedWords = ref(meta.prohibitedWords.join('\n'));
 const prohibitedWordsForNameOfUser = ref(meta.prohibitedWordsForNameOfUser.join('\n'));
 const hiddenTags = ref(meta.hiddenTags.join('\n'));
-const preservedUsernames = ref(meta.preservedUsernames.join('\n'));
-const blockedHosts = ref(meta.blockedHosts.join('\n'));
-const silencedHosts = ref(meta.silencedHosts?.join('\n') ?? '');
-const mediaSilencedHosts = ref(meta.mediaSilencedHosts.join('\n'));
-
-async function onChange_enableRegistration(value: boolean) {
-	if (registrationSaving.value || value === enableRegistration.value) return;
-	const previousValue = enableRegistration.value;
-	registrationSaving.value = true;
-	enableRegistration.value = value;
-	let saved = false;
-
-	try {
-		await misskeyApiWithToast('admin/update-meta', {
-			disableRegistration: !value,
-		}, null);
-		saved = true;
-		const updatedMeta = await fetchInstance(true);
-		enableRegistration.value = !updatedMeta.disableRegistration;
-	} catch {
-		// 保存失败由公共流程提示；刷新失败不反转已保存的新值。
-		if (!saved) enableRegistration.value = previousValue;
-	} finally {
-		registrationSaving.value = false;
-	}
-}
-
-function onChange_emailRequiredForSignup(value: boolean) {
-	// 成功不提示；失败原因由公共流程提示，并还原开关。
-	misskeyApiWithToast('admin/update-meta', {
-		emailRequiredForSignup: value,
-	}, null).then(() => {
-		fetchInstance(true);
-	}, () => {
-		emailRequiredForSignup.value = !value;
-	});
-}
-
-const siteAccessSaving = ref(false);
-
-async function onChange_siteAccess(value: boolean) {
-	if (siteAccessSaving.value || value === allowGuestBrowsing.value) return;
-	const previousValue = allowGuestBrowsing.value;
-	siteAccessSaving.value = true;
-	allowGuestBrowsing.value = value;
-	let saved = false;
-	try {
-		await misskeyApiWithToast('admin/update-meta', { loginRequired: !value }, null);
-		saved = true;
-		await fetchInstance(true);
-	} catch {
-		// 保存失败还原开关；刷新失败保留已保存的新值。
-		if (!saved) allowGuestBrowsing.value = previousValue;
-	} finally {
-		siteAccessSaving.value = false;
-	}
-}
-
-function save_preservedUsernames() {
-	os.apiWithDialog('admin/update-meta', {
-		preservedUsernames: preservedUsernames.value.split('\n'),
-	}).then(() => {
-		fetchInstance(true);
-		os.toast(i18n.ts.saved, 'success');
-	}, () => {}); // 失败提示由 apiWithDialog 处理
-}
 
 function save_sensitiveWords() {
 	os.apiWithDialog('admin/update-meta', {
@@ -273,35 +125,19 @@ function save_hiddenTags() {
 	}, () => {}); // 失败提示由 apiWithDialog 处理
 }
 
-function save_blockedHosts() {
-	os.apiWithDialog('admin/update-meta', {
-		blockedHosts: blockedHosts.value.split('\n') || [],
-	}).then(() => {
-		fetchInstance(true);
-		os.toast(i18n.ts.saved, 'success');
-	}, () => {}); // 失败提示由 apiWithDialog 处理
-}
-
-function save_silencedHosts() {
-	os.apiWithDialog('admin/update-meta', {
-		silencedHosts: silencedHosts.value.split('\n') || [],
-	}).then(() => {
-		fetchInstance(true);
-		os.toast(i18n.ts.saved, 'success');
-	}, () => {}); // 失败提示由 apiWithDialog 处理
-}
-
-function save_mediaSilencedHosts() {
-	os.apiWithDialog('admin/update-meta', {
-		mediaSilencedHosts: mediaSilencedHosts.value.split('\n') || [],
-	}).then(() => {
-		fetchInstance(true);
-		os.toast(i18n.ts.saved, 'success');
-	}, () => {}); // 失败提示由 apiWithDialog 处理
-}
-
 definePage(() => ({
 	title: i18n.ts._adminMenu.moderation,
 	icon: 'ti ti-shield',
 }));
 </script>
+
+<style lang="scss" module>
+.section {
+	max-width: 760px;
+}
+
+.section + .section {
+	padding-top: var(--MI-margin);
+	border-top: var(--MI-divider);
+}
+</style>

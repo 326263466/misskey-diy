@@ -15,14 +15,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, KeepAlive, watch, useTemplateRef, onMounted, onActivated } from 'vue';
+import { computed, defineAsyncComponent, inject, KeepAlive, watch, useTemplateRef, onMounted, onActivated } from 'vue';
 import type { Ref } from 'vue';
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { BasicTimelineType, TimelineTab } from '@/timelines.js';
 import type { PageHeaderItem } from '@/types/page-header.js';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
-import TimelineComposer from './timeline/composer.vue';
 import * as os from '@/os.js';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
@@ -34,6 +33,8 @@ import { prefer } from '@/preferences.js';
 import { useRouter } from '@/router.js';
 import { TabPage } from '@/composables/use-tab-page.js';
 import type { TabPageHandle } from '@/composables/use-tab-page.js';
+
+const TimelineComposer = defineAsyncComponent(() => import('./timeline/composer.vue'));
 
 const props = defineProps<{
 	initialTab?: string;

@@ -30,23 +30,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkLoading v-else-if="!queueInfo"/>
 			<template v-else>
 				<p v-if="queueStatsError" role="alert" :class="$style.error">{{ i18n.ts._queue.queueRefreshFailed }}</p>
-				<MkFolder :defaultOpen="true">
-					<template #label>{{ i18n.tsx._queue.overviewOf({ name: i18n.ts._queue._types[tab] }) }}</template>
-					<template #icon><i class="ti ti-http-que"></i></template>
-					<template #suffix><span :class="$style.queueConnection">#{{ queueInfo.db.processId }}:{{ queueInfo.db.port }} / {{ queueInfo.db.runId }}</span></template>
-					<template #caption>{{ queueInfo.qualifiedName }}</template>
-					<template #footer>
-						<div class="_buttons">
-							<MkButton rounded :disabled="!canOperateQueue" :wait="queueAction === 'promote'" @click="promoteAllJobs"><i class="ti ti-player-track-next"></i> {{ i18n.ts._queue.promoteAllJobs }}</MkButton>
-							<MkButton v-if="queueInfo.isPaused" rounded :disabled="!canOperateQueue" :wait="queueAction === 'resume'" @click="resumeQueue(tab)"><i class="ti ti-player-play"></i> {{ i18n.ts._queue.resumeQueue }}</MkButton>
-							<MkButton v-else rounded danger :disabled="!canOperateQueue" :wait="queueAction === 'pause'" @click="pauseQueue(tab)"><i class="ti ti-player-pause"></i> {{ i18n.ts._queue.pauseQueue }}</MkButton>
-							<MkButton rounded danger :disabled="!canOperateQueue || searchQuery.trim() !== ''" :wait="queueAction === 'clear'" @click="clearQueue"><i class="ti ti-trash"></i> {{ i18n.ts._queue.emptyQueue }}</MkButton>
+				<section :class="$style.overviewPanel" class="_gaps">
+					<div :class="$style.sectionHeader">
+						<div :class="$style.sectionTitleGroup">
+							<h2 :class="$style.sectionTitle">{{ i18n.tsx._queue.overviewOf({ name: i18n.ts._queue._types[tab] }) }}</h2>
+							<span :class="$style.queueMeta">{{ queueInfo.qualifiedName }} · #{{ queueInfo.db.processId }}:{{ queueInfo.db.port }}</span>
 						</div>
-					</template>
+						<div class="_buttons">
+							<MkButton small :disabled="!canOperateQueue" :wait="queueAction === 'promote'" @click="promoteAllJobs"><i class="ti ti-player-track-next" aria-hidden="true"></i> {{ i18n.ts._queue.promoteAllJobs }}</MkButton>
+							<MkButton v-if="queueInfo.isPaused" small :disabled="!canOperateQueue" :wait="queueAction === 'resume'" @click="resumeQueue(tab)"><i class="ti ti-player-play" aria-hidden="true"></i> {{ i18n.ts._queue.resumeQueue }}</MkButton>
+							<MkButton v-else small danger :disabled="!canOperateQueue" :wait="queueAction === 'pause'" @click="pauseQueue(tab)"><i class="ti ti-player-pause" aria-hidden="true"></i> {{ i18n.ts._queue.pauseQueue }}</MkButton>
+							<MkButton small danger :disabled="!canOperateQueue || searchQuery.trim() !== ''" :wait="queueAction === 'clear'" @click="clearQueue"><i class="ti ti-trash" aria-hidden="true"></i> {{ i18n.ts._queue.emptyQueue }}</MkButton>
+						</div>
+					</div>
 
 					<div class="_gaps">
 						<XChart :dataSet="{ completed: queueInfo.metrics.completed.data, failed: queueInfo.metrics.failed.data }" :aspectRatio="5"/>
-						<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 12px;">
+						<div :class="$style.statsGrid">
 							<MkKeyValue>
 								<template #key>{{ i18n.ts._queue.active }}</template>
 								<template #value>{{ kmg(queueInfo.counts.active, 2) }}</template>
@@ -59,9 +59,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<template #key>{{ i18n.ts._queue.waiting }}</template>
 								<template #value>{{ kmg(queueInfo.counts.waiting, 2) }}</template>
 							</MkKeyValue>
-						</div>
-						<hr>
-						<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 12px;">
 							<MkKeyValue>
 								<template #key>{{ i18n.ts._queue.clientsConnected }}</template>
 								<template #value>{{ queueInfo.db.clients.connected }}</template>
@@ -88,121 +85,148 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</MkKeyValue>
 						</div>
 					</div>
-				</MkFolder>
+				</section>
 
-				<MkFolder :defaultOpen="true" :withSpacer="false" @opened="jobsOpened = true" @closed="jobsOpened = false">
-					<template #label>{{ i18n.tsx._queue.jobsOf({ name: i18n.ts._queue._types[tab] }) }}</template>
-					<template #icon><i class="ti ti-list-check"></i></template>
-					<template #suffix>{{ i18n.tsx._queue.counts({ active: kmg(queueInfo.counts.active, 2), delayed: kmg(queueInfo.counts.delayed, 2), waiting: kmg(queueInfo.counts.waiting, 2) }) }}</template>
-					<template #header>
-						<MkTabs
-							v-model:tab="jobState"
-							:tabs="[{
-								key: 'all',
-								title: i18n.ts._queue.all,
-								icon: 'ti ti-code-asterisk',
-							}, {
-								key: 'latest',
-								title: i18n.ts._queue.latest,
-								icon: 'ti ti-logs',
-							}, {
-								key: 'completed',
-								title: i18n.ts._queue.completed,
-								icon: 'ti ti-check',
-							}, {
-								key: 'failed',
-								title: i18n.ts._queue.failed,
-								icon: 'ti ti-circle-x',
-							}, {
-								key: 'active',
-								title: i18n.ts._queue.active,
-								icon: 'ti ti-player-play',
-							}, {
-								key: 'delayed',
-								title: i18n.ts._queue.delayed,
-								icon: 'ti ti-clock',
-							}, {
-								key: 'wait',
-								title: i18n.ts._queue.waiting,
-								icon: 'ti ti-hourglass-high',
-							}]"
-						/>
-					</template>
-					<template #footer>
-						<div class="_buttons">
-							<MkButton rounded :disabled="!canOperateQueue" :wait="jobsFetching" @click="refreshJobs"><i class="ti ti-refresh"></i> {{ i18n.ts._queue.refreshView }}</MkButton>
-							<MkButton rounded danger :disabled="!canDeleteJobs" :wait="queueAction === 'clear'" style="margin-left: auto;" @click="removeJobs"><i class="ti ti-trash"></i> {{ i18n.ts._queue.removeJobs }}</MkButton>
+				<section :class="$style.jobsSection" class="_gaps">
+					<div :class="$style.sectionHeader">
+						<div :class="$style.sectionTitleGroup">
+							<h2 :class="$style.sectionTitle">{{ i18n.tsx._queue.jobsOf({ name: i18n.ts._queue._types[tab] }) }}</h2>
+							<span :class="$style.queueMeta">{{ i18n.tsx._queue.counts({ active: kmg(queueInfo.counts.active, 2), delayed: kmg(queueInfo.counts.delayed, 2), waiting: kmg(queueInfo.counts.waiting, 2) }) }}</span>
 						</div>
-					</template>
+					</div>
 
-					<div class="_spacer _spacerCard">
+					<MkTabs
+						v-model:tab="jobState"
+						:tabs="[{
+							key: 'all',
+							title: i18n.ts._queue.all,
+							icon: 'ti ti-code-asterisk',
+						}, {
+							key: 'latest',
+							title: i18n.ts._queue.latest,
+							icon: 'ti ti-logs',
+						}, {
+							key: 'completed',
+							title: i18n.ts._queue.completed,
+							icon: 'ti ti-check',
+						}, {
+							key: 'failed',
+							title: i18n.ts._queue.failed,
+							icon: 'ti ti-circle-x',
+						}, {
+							key: 'active',
+							title: i18n.ts._queue.active,
+							icon: 'ti ti-player-play',
+						}, {
+							key: 'delayed',
+							title: i18n.ts._queue.delayed,
+							icon: 'ti ti-clock',
+						}, {
+							key: 'wait',
+							title: i18n.ts._queue.waiting,
+							icon: 'ti ti-hourglass-high',
+						}]"
+					/>
+
+					<div class="_adminToolbar _adminListFilters">
 						<MkInput
 							v-model="searchQuery"
 							:placeholder="i18n.ts.search"
 							:aria-label="i18n.ts.search"
 							type="search"
-							style="margin-bottom: 16px;"
+							class="_adminToolbarField"
 							@compositionstart="searchComposing = true"
 							@compositionend="searchComposing = false"
 						>
 							<template #prefix><i class="ti ti-search"></i></template>
 						</MkInput>
-
-						<p v-if="searchQuery.trim() !== ''" role="status">{{ i18n.ts._queue.clearSearchToDelete }}</p>
-						<p v-if="jobsError && jobs.length > 0" role="alert">{{ i18n.ts._queue.jobsRefreshFailed }}</p>
-						<MkLoading v-if="jobsFetching && jobs.length === 0"/>
-						<MkError v-else-if="jobsError && jobs.length === 0" @retry="refreshJobs"/>
-						<MkResult v-else-if="jobs.length === 0" type="empty" :text="i18n.ts.noJobs"/>
-						<MkTl
-							v-else
-							:key="tab"
-							:events="jobs.map((job) => ({
-								id: job.id,
-								timestamp: job.finishedOn ?? job.processedOn ?? job.timestamp,
-								data: job,
-							}))"
-							groupBy="h"
-							class="_monospace"
-						>
-							<template #right="{ event: job }">
-								<XJob
-									:job="job"
-									:queueType="tab"
-									:visible="jobsOpened"
-									:disabled="queueAction != null || jobsFetching || (busyJobs.size > 0 && !busyJobs.has(`${tab}:${job.id}`))"
-									style="margin: 4px 0;"
-									@updated="updateJob"
-									@removed="removeJobFromList"
-									@busyChanged="setJobBusy"
-								/>
-							</template>
-						</MkTl>
+						<div class="_adminToolbarActions">
+							<MkButton small :disabled="!canOperateQueue" :wait="jobsFetching" @click="refreshJobs"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts._queue.refreshView }}</MkButton>
+							<MkButton small danger :disabled="!canDeleteJobs" :wait="queueAction === 'clear'" @click="removeJobs"><i class="ti ti-trash" aria-hidden="true"></i> {{ i18n.ts._queue.removeJobs }}</MkButton>
+						</div>
 					</div>
-				</MkFolder>
+
+					<p v-if="searchQuery.trim() !== ''" role="status" :class="$style.hint">{{ i18n.ts._queue.clearSearchToDelete }}</p>
+					<p v-if="jobsError && jobs.length > 0" role="alert" :class="$style.error">{{ i18n.ts._queue.jobsRefreshFailed }}</p>
+					<MkLoading v-if="jobsFetching && jobs.length === 0"/>
+					<MkError v-else-if="jobsError && jobs.length === 0" @retry="refreshJobs"/>
+					<MkResult v-else-if="jobs.length === 0" type="empty" :text="i18n.ts.noJobs"/>
+					<div v-else class="_adminPanel">
+						<MkAdminTable :columns="jobTableColumns">
+							<tr v-for="job in jobs" :key="job.id" :class="$style.jobRow" @click="openJobFromRow(job, $event)">
+								<td class="_monospace">
+									<span v-if="job.opts.repeat != null">{{ i18n.ts._queue.repeat }}</span>
+									<span v-else>#{{ job.id }}</span>
+								</td>
+								<td class="_adminTableMain"><span class="_adminTableText _monospace">{{ job.name }}</span></td>
+								<td>
+									<span class="_adminTableStatus" :style="{ '--admin-statusColor': getJobStatus(job).color }">
+										{{ getJobStatus(job).label }}
+									</span>
+								</td>
+								<td class="_adminTableNumber">
+									<span v-if="typeof job.progress === 'number' && job.progress > 0">{{ Math.floor(job.progress) }}%</span>
+									<span v-else-if="job.opts.attempts != null && job.opts.attempts > 0 && job.attempts > 1" :class="$style.warning">{{ job.attempts }}/{{ job.opts.attempts }}</span>
+									<span v-else>-</span>
+								</td>
+								<td class="_adminTableDate"><MkTime :time="job.finishedOn ?? job.processedOn ?? job.timestamp" mode="absolute"/></td>
+								<td class="_adminTableActions">
+									<button type="button" class="_button _textButton" @click="selectedJob = job">{{ i18n.ts.details }}</button>
+								</td>
+							</tr>
+						</MkAdminTable>
+					</div>
+				</section>
 			</template>
 		</div>
 	</div>
 </PageWithHeader>
+<Teleport to="#misskey-popups" defer>
+	<MkModalWindow
+		v-if="selectedJob && tab !== '-'"
+		ref="jobDialog"
+		:width="720"
+		headerIcon="ti ti-list-check"
+		role="dialog"
+		tabindex="-1"
+		aria-modal="true"
+		:aria-label="`${selectedJob.name} #${selectedJob.id}`"
+		@close="jobDialog?.close()"
+		@esc="jobDialog?.close()"
+		@closed="selectedJob = null"
+	>
+		<template #header>{{ selectedJob.name }} · #{{ selectedJob.id }}</template>
+		<XJobDetails
+			:job="selectedJob"
+			:queueType="tab"
+			:visible="true"
+			:inModal="true"
+			:disabled="queueAction != null || jobsFetching || (busyJobs.size > 0 && !busyJobs.has(`${tab}:${selectedJob.id}`))"
+			@updated="updateJob"
+			@removed="removeJobFromList"
+			@busyChanged="setJobBusy"
+		/>
+	</MkModalWindow>
+</Teleport>
 </template>
 
 <script lang="ts" setup>
 import MkAdminTable from '@/components/MkAdminTable.vue';
-import { ref, computed, watch, inject, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, inject, onActivated, onDeactivated, onBeforeUnmount, useTemplateRef } from 'vue';
 import { queueTypes } from 'misskey-js';
 import type * as Misskey from 'misskey-js';
 import { REMOTE_SEARCH_DELAY } from '@/composables/use-search-query.js';
 import { useInterval } from '@@/js/use-interval.js';
 import XChart from './job-queue.chart.vue';
-import XJob from './job-queue.job.vue';
+import XJobDetails from './job-queue.job-details.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkButton from '@/components/MkButton.vue';
+import MkModalWindow from '@/components/MkModalWindow.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import MkTabs from '@/components/MkTabs.vue';
-import MkFolder from '@/components/MkFolder.vue';
 import MkKeyValue from '@/components/MkKeyValue.vue';
-import MkTl from '@/components/MkTl.vue';
 import kmg from '@/filters/kmg.js';
 import number from '@/filters/number.js';
 import MkInput from '@/components/MkInput.vue';
@@ -218,6 +242,15 @@ const tableColumns = [
 	{ label: i18n.ts._queue.active, labelClassName: '_adminTableNumber' },
 	{ label: i18n.ts._queue.waiting, labelClassName: '_adminTableNumber' },
 	{ label: i18n.ts._queue.delayed, labelClassName: '_adminTableNumber' },
+	{ label: i18n.ts.operations, labelClassName: '_adminTableActions' },
+];
+
+const jobTableColumns = [
+	{ label: 'ID' },
+	{ label: i18n.ts.name },
+	{ label: i18n.ts.state },
+	{ label: i18n.ts._queue.progress, labelClassName: '_adminTableNumber' },
+	{ label: i18n.ts.dateAndTime, labelClassName: '_adminTableDate' },
 	{ label: i18n.ts.operations, labelClassName: '_adminTableActions' },
 ];
 
@@ -251,9 +284,10 @@ function backToList() {
 
 const jobState = ref<Misskey.entities.AdminQueueJobsRequest['state'][number] | 'all' | 'latest'>('all');
 const jobs = ref<Misskey.entities.QueueJob[]>([]);
+const selectedJob = ref<Misskey.entities.QueueJob | null>(null);
+const jobDialog = useTemplateRef('jobDialog');
 const jobsFetching = ref(true);
 const jobsError = ref(false);
-const jobsOpened = ref(true);
 const queueInfos = ref<Misskey.entities.AdminQueueQueuesResponse>([]);
 const queuesFetching = ref(true);
 const queuesError = ref(false);
@@ -371,7 +405,7 @@ watch(tab, () => {
 	invalidateRequests();
 	queueInfo.value = null;
 	jobs.value = [];
-	jobsOpened.value = true;
+	selectedJob.value = null;
 	refreshView();
 }, { immediate: true, flush: 'sync' });
 
@@ -500,6 +534,7 @@ function updateJob(queue: QueueType, job: Misskey.entities.QueueJob) {
 	if (tab.value !== queue) return;
 	const index = jobs.value.findIndex(item => item.id === job.id);
 	if (index !== -1) jobs.value[index] = job;
+	if (selectedJob.value?.id === job.id) selectedJob.value = job;
 	void fetchCurrentQueue();
 	// 重试可能改变任务所属状态，重新按当前筛选读取列表。
 	void fetchJobs();
@@ -510,7 +545,29 @@ function removeJobFromList(queue: QueueType, jobId: string) {
 	jobsRequest++;
 	jobsFetching.value = false;
 	jobs.value = jobs.value.filter(job => job.id !== jobId);
+	if (selectedJob.value?.id === jobId) jobDialog.value?.close();
 	void fetchCurrentQueue();
+}
+
+function openJobFromRow(job: Misskey.entities.QueueJob, event: MouseEvent) {
+	if (!(event.target instanceof Element) || event.target.closest('a, button') || window.getSelection()?.isCollapsed === false) return;
+	selectedJob.value = job;
+}
+
+function getJobStatus(job: Misskey.entities.QueueJob) {
+	if (job.finishedOn != null && job.isFailed) {
+		return { label: i18n.ts._queue.failed, color: 'var(--MI_THEME-error)' };
+	}
+	if (job.finishedOn != null) {
+		return { label: i18n.ts._queue.completed, color: 'var(--MI_THEME-success)' };
+	}
+	if (job.delay > 0) {
+		return { label: i18n.ts._queue.delayed, color: 'var(--MI_THEME-warn)' };
+	}
+	if (job.processedOn != null) {
+		return { label: i18n.ts._queue.active, color: 'var(--MI_THEME-accent)' };
+	}
+	return { label: i18n.ts._queue.waiting, color: 'var(--MI_THEME-fgTransparentWeak)' };
 }
 
 const headerTabs = computed<{
@@ -519,7 +576,7 @@ const headerTabs = computed<{
 	icon?: string;
 }[]>(() => [{
 	key: '-',
-	title: i18n.ts.jobQueue,
+	title: i18n.ts._adminMenu.jobs,
 	icon: 'ti ti-list-check',
 }, ...queueInfos.value.map(({ name: q }) => ({
 	key: q,
@@ -527,7 +584,7 @@ const headerTabs = computed<{
 }))]);
 
 definePage(() => ({
-	title: i18n.ts.jobQueue,
+	title: i18n.ts._adminMenu.jobs,
 	icon: 'ti ti-clock-play',
 	needWideArea: true,
 }));
@@ -535,18 +592,60 @@ definePage(() => ({
 
 <style lang="scss" module>
 .content {
-	// Let the tab strip scroll instead of widening the folder's grid track.
-	:global([role="group"] [aria-hidden] > div > div) {
-		min-width: 0;
-	}
+	min-width: 0;
 }
 
-.queueConnection {
-	display: block;
-	max-width: min(35vw, 30em);
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
+.overviewPanel,
+.jobsSection {
+	min-width: 0;
+}
+
+.jobsSection {
+	padding-top: var(--MI-margin);
+	border-top: var(--MI-divider);
+}
+
+.sectionHeader {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.sectionTitleGroup {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 8px 12px;
+	min-width: 0;
+}
+
+.sectionTitle {
+	margin: 0;
+	font-size: 1em;
+	font-weight: 600;
+}
+
+.queueMeta {
+	font-size: 0.85em;
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.statsGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
+	gap: 12px;
+}
+
+.hint {
+	margin: 0;
+	font-size: 0.9em;
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.jobRow {
+	cursor: pointer;
 }
 
 .error {

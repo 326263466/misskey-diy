@@ -12,7 +12,7 @@ import MkMenu from '@/components/MkMenu.vue';
 import MkPopupMenu from '@/components/MkPopupMenu.vue';
 import { hotkeyDirective } from '@/directives/hotkey.js';
 import * as os from '@/os.js';
-import type { MenuGrid, MenuItem, MenuParent } from '@/types/menu.js';
+import type { MenuButton, MenuGrid, MenuItem, MenuParent } from '@/types/menu.js';
 import { openInstanceMenu, openToolsMenu } from '@/ui/_common_/common.js';
 import { i18n } from '@/i18n.js';
 
@@ -55,6 +55,51 @@ afterEach(() => {
 	access.user = null;
 });
 
+describe('content-sized menus', () => {
+	function renderAsyncMenu(options: { asDrawer?: boolean; width?: number } = {}) {
+		const state = Promise.withResolvers<MenuButton>();
+		const item: MenuItem = { type: 'async', sizingLabels: ['Mute thread', 'Unmute thread'], result: state.promise };
+		const view = render(MkMenu, {
+			props: { items: [item], ...options },
+			global: { stubs: { MkEllipsis: true }, directives: { hotkey: hotkeyDirective } },
+		});
+		const sizingLabels = () => Array.from(view.container.querySelectorAll<HTMLElement>('[aria-hidden="true"][data-label]'), hint => hint.dataset.label);
+		return { view, state, sizingLabels };
+	}
+
+	test('reserves both possible labels before loading without adding accessible actions', async () => {
+		const { view, state, sizingLabels } = renderAsyncMenu();
+		expect(sizingLabels()).toEqual(['Mute thread', 'Unmute thread']);
+		const pending = view.getByRole('menuitem', { name: i18n.ts.loading });
+		expect(pending.getAttribute('aria-disabled')).toBe('true');
+		expect(pending.querySelector('.ti')).not.toBeNull();
+		expect(view.getAllByRole('menuitem')).toHaveLength(1);
+		state.resolve({ text: 'Mute thread', icon: 'ti ti-message-off', action: vi.fn() });
+		await view.findByRole('menuitem', { name: 'Mute thread' });
+		expect(sizingLabels()).toEqual(['Mute thread', 'Unmute thread']);
+		expect(view.getAllByRole('menuitem')).toHaveLength(1);
+	});
+
+	test.each([{ asDrawer: true }, { width: 120 }])('reserves labels inside each constrained row: %o', options => {
+		const { view } = renderAsyncMenu(options);
+		const row = view.getByRole('menuitem', { name: i18n.ts.loading });
+		expect(row.querySelectorAll('[aria-hidden="true"][data-label]')).toHaveLength(2);
+	});
+
+	test('short and empty menus do not keep the size hints or results of an earlier menu', async () => {
+		const { view, state, sizingLabels } = renderAsyncMenu();
+		await view.rerender({ items: [{ text: 'OK', action: vi.fn() }] });
+		expect(sizingLabels()).toEqual([]);
+		state.resolve({ text: 'Mute thread', action: vi.fn() });
+		await state.promise;
+		await nextTick();
+		expect(view.getByRole('menuitem', { name: 'OK' })).toBeTruthy();
+		await view.rerender({ items: [] });
+		expect(sizingLabels()).toEqual([]);
+		expect(view.queryAllByRole('menuitem')).toHaveLength(0);
+	});
+});
+
 describe('popup menu anchors', () => {
 	function renderTrigger() {
 		const view = render(MkComment, {
@@ -64,9 +109,9 @@ describe('popup menu anchors', () => {
 		return view.getByRole('button', { name: i18n.ts.more });
 	}
 
-	function renderPopup(anchorElement?: HTMLElement | null) {
+	function renderPopup(anchorElement?: HTMLElement | null, options: { matchAnchorWidth?: boolean; width?: number } = {}) {
 		return render(MkPopupMenu, {
-			props: { items: [{ text: 'Action', action: vi.fn() }], anchorElement },
+			props: { items: [{ text: 'Action', action: vi.fn() }], anchorElement, ...options },
 			global: {
 				directives: { hotkey: hotkeyDirective },
 				stubs: {
@@ -81,6 +126,20 @@ describe('popup menu anchors', () => {
 			},
 		});
 	}
+
+	test('uses a select anchor as the minimum width without fixing the menu width', () => {
+		const view = renderPopup(null, { matchAnchorWidth: true, width: 84 });
+		const menu = view.getByRole('menu').firstElementChild as HTMLElement;
+		expect(menu.style.width).toBe('');
+		expect(menu.style.minWidth).toBe('min(84px, calc(100vw - 32px))');
+	});
+
+	test('retains an explicit width for menus that do not match an anchor', () => {
+		const view = renderPopup(null, { width: 240 });
+		const menu = view.getByRole('menu').firstElementChild as HTMLElement;
+		expect(menu.style.width).toBe('240px');
+		expect(menu.style.minWidth).toBe('');
+	});
 
 	test('keeps the comment trigger expanded after focus leaves and through the closing animation', async () => {
 		const anchor = renderTrigger();
@@ -134,8 +193,8 @@ describe('management tool access', () => {
 	test.each(roles)('direct routes enforce permissions for $name', async ({ user, emojis, decorations }) => {
 		access.user = user;
 		vi.resetModules();
-		const { ROUTE_DEF } = await import('@/router.definition.js');
-		const routes = ROUTE_DEF as readonly { path: string; notFound?: boolean; loginRequired?: boolean; children?: readonly { path: string; notFound?: boolean }[] }[];
+		const { NotFoundPage, ROUTE_DEF } = await import('@/router.definition.js');
+		const routes = ROUTE_DEF as readonly { path: string; component?: unknown; notFound?: boolean; loginRequired?: boolean; children?: readonly { path: string; component?: unknown; notFound?: boolean }[] }[];
 		const apiConsole = routes.find(item => item.path === '/api-console')!;
 		expect(apiConsole.notFound).not.toBe(true);
 		expect(apiConsole.loginRequired).toBe(true);
@@ -145,12 +204,16 @@ describe('management tool access', () => {
 		for (const [path, allowed] of [['/custom-emojis-manager', emojis], ['/avatar-decorations', decorations]] as const) {
 			const route = routes.find(item => item.path === path)!;
 			expect(route.loginRequired).toBe(true);
-			expect(route.notFound).toBe(!allowed);
+			expect(route.notFound).not.toBe(true);
+			expect(route.component === NotFoundPage).toBe(!allowed);
 		}
 		const admin = routes.find(item => item.path === '/admin')!;
-		expect(admin.notFound).toBe(!user?.isAdmin && !user?.isModerator);
+		expect(admin.notFound).not.toBe(true);
+		expect(admin.component === NotFoundPage).toBe(!user?.isAdmin && !user?.isModerator);
 		for (const [path, allowed] of [['/emojis', emojis], ['/emojis2', emojis], ['/avatar-decorations', decorations]] as const) {
-			expect(admin.children?.find(item => item.path === path)?.notFound).toBe(!allowed);
+			const child = admin.children?.find(item => item.path === path);
+			expect(child?.notFound).not.toBe(true);
+			expect(child?.component === NotFoundPage).toBe(!allowed);
 		}
 	});
 });

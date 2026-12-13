@@ -24,6 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkInput>
 			</template>
 			<div class="_adminToolbarActions">
+				<MkA to="/admin/emojis2" class="_textButton">{{ i18n.ts._adminMenu.tryEmojiBeta }}</MkA>
 				<MkButton small primary @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.addEmoji }}</MkButton>
 				<MkButton small @click="menu"><i class="ti ti-dots" aria-hidden="true"></i> {{ i18n.ts.more }}</MkButton>
 			</div>
@@ -50,7 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkButton inline danger @click="delBulk">{{ i18n.ts.delete }}</MkButton>
 				</div>
 				<MkPagination ref="emojisPaginationComponent" :paginator="paginator" pageEmpty inPageFooter>
-					<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts.noCustomEmojis" page :loading="fetching"/></template>
+					<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts.noCustomEmojis" :loading="fetching"/></template>
 					<template #default="{items}">
 						<div class="ldhfsamy">
 							<button v-for="emoji in items" :key="emoji.id" type="button" class="emoji _panel _button" :class="{ selected: selectedEmojis.includes(emoji.id) }" :aria-pressed="selectMode ? selectedEmojis.includes(emoji.id) : undefined" @click="selectMode ? toggleSelect(emoji) : edit(emoji)">
@@ -84,7 +85,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkInput>
 				</FormSplit>
 				<MkPagination :paginator="remotePaginator" pageEmpty inPageFooter>
-					<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts.noCustomEmojis" page :loading="fetching"/></template>
+					<template #empty="{ fetching }"><MkResult type="empty" :text="i18n.ts.noCustomEmojis" :loading="fetching"/></template>
 					<template #default="{items}">
 						<div class="ldhfsamy">
 							<div v-for="emoji in items" :key="emoji.id" class="emoji _panel">
@@ -365,7 +366,7 @@ const headerTabs = computed(() => [{
 }]);
 
 definePage(() => ({
-	title: i18n.ts.customEmojis,
+	title: adminTableMode.value ? i18n.ts._adminMenu.emojis : i18n.ts.customEmojis,
 	icon: 'ti ti-icons',
 }));
 </script>

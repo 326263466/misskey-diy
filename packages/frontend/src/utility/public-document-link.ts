@@ -15,3 +15,12 @@ export function isPublicDocumentLink(href: string): boolean {
 		(destination.origin === window.location.origin || destination.origin === instanceOrigin) &&
 		isPublicDocumentPath(destination.pathname);
 }
+
+export function getPublishedDocumentUrl(configured: string | null | undefined, defaultPath: '/privacy-policy' | '/terms-of-service'): string | null {
+	const reference = configured?.trim();
+	if (!reference) return null;
+	const destination = tryParseUrl(reference, instanceOrigin);
+	if (!destination || !['https:', 'http:'].includes(destination.protocol)) return null;
+	if ((destination.origin === instanceOrigin || destination.origin === window.location.origin) && destination.pathname.replace(/\/+$/, '') === defaultPath) return null;
+	return destination.href;
+}

@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template v-if="pageMetadata">
 				<button v-if="!hideTitle" type="button" class="_button" :class="[$style.titleContainer, { [$style.titleContainerWithBackButton]: displayBackButton_ }]" @click="top">
 					<span v-if="pageMetadata.avatar" :class="$style.titleAvatarContainer">
-						<MkAvatar :class="$style.titleAvatar" :user="pageMetadata.avatar" indicator/>
+						<MkAvatar :class="$style.titleAvatar" :user="pageMetadata.avatar"/>
 					</span>
 					<i v-else-if="pageMetadata.icon" :class="[$style.titleIcon, pageMetadata.icon]"></i>
 

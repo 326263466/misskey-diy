@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkPagination :paginator="paginator" :direction="direction" :autoLoad="autoLoad" :pullToRefresh="pullToRefresh" :withControl="withControl" :controlTarget="controlTarget" :showReload="showReload" :pageEmpty="pageEmpty">
-	<template #empty="{ fetching }"><slot name="empty" :fetching="fetching"><MkResult type="empty" :text="i18n.ts.noNotes" :page="pageEmpty" :loading="fetching"/></slot></template>
+	<template #empty="{ fetching }"><slot name="empty" :fetching="fetching"><MkResult type="empty" :text="i18n.ts.noNotes" :loading="fetching"/></slot></template>
 	<template v-if="$slots.loading" #loading><slot name="loading"></slot></template>
 
 	<template #default="{ items: notes }">

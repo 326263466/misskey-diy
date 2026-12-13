@@ -6,7 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader v-model:tab="headerTab" contentCard :tabs="headerTabs">
 	<template #header-actions>
-		<div :id="toolbarId" class="_adminToolbar _adminHeaderToolbar"></div>
+		<div :id="toolbarId" class="_adminToolbar _adminHeaderToolbar">
+			<MkA v-if="adminPresentation" to="/admin/emojis" class="_textButton">{{ i18n.ts._adminMenu.backToStandardEmojis }}</MkA>
+		</div>
 	</template>
 	<XGridLocalComponent v-if="headerTab === 'local'"/>
 	<XGridRemoteComponent v-else-if="headerTab === 'remote'"/>
@@ -16,6 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script setup lang="ts">
 import { computed, provide, ref, useId } from 'vue';
+import { useAdminPresentation } from '@/admin/context.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import XGridLocalComponent from '@/pages/admin/custom-emojis-manager.local.list.vue';
@@ -24,6 +27,7 @@ import XRegisterComponent from '@/pages/admin/custom-emojis-manager.register.vue
 
 type PageMode = 'local' | 'remote' | 'register';
 
+const adminPresentation = useAdminPresentation();
 const headerTab = ref<PageMode>('local');
 const toolbarId = `admin-emojis-toolbar-${useId()}`;
 
@@ -42,7 +46,7 @@ const headerTabs = computed(() => [{
 }]);
 
 definePage(computed(() => ({
-	title: i18n.ts.customEmojisBeta,
+	title: adminPresentation.value ? i18n.ts._adminMenu.emojis : i18n.ts.customEmojisBeta,
 	icon: 'ti ti-icons',
 	needWideArea: true,
 })));

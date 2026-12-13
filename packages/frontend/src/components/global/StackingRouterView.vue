@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="rootEl" :class="$style.tabs" :data-current-page="currentPagePath">
+<div ref="rootEl" :class="[$style.tabs, { [$style.siteFlow]: scrollContainer }]" :data-current-page="currentPagePath">
 <Transition
 	v-for="tab in cachedTabs" :key="tab.id"
 	:enterActiveClass="prefer.s.animation ? $style.transition_x_enterActive : ''"
@@ -26,7 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button :class="$style.tabMenuButton" class="_button _iconButton" :aria-label="i18n.ts.goBack" @click.stop="back"><i class="ti ti-x"></i></button>
 			</div>
 			<div v-if="tabIndex(tab) > 0" :class="$style.tabBorder"></div>
-			<div :class="$style.tabContent" class="_pageContainer _routeViewport" :data-page-path="tab.fullPath" @click.stop="">
+			<div :class="[$style.tabContent, viewportClass?.(tab.resolved.route)]" class="_pageContainer _routeViewport" :data-page-path="isCurrent(tab) ? currentPagePath : tab.fullPath" @click.stop="">
 				<PageActivity :active="isCurrent(tab)">
 					<Suspense>
 						<RoutePage :router="router" :resolved="tab.resolved" :component="tab.component" :viewKey="tab.viewKey" :depth="currentDepth"/>
@@ -50,7 +50,7 @@ import { prefer } from '@/preferences.js';
 import MkLoadingPage from '@/pages/_loading_.vue';
 import { DI } from '@/di.js';
 import { getRouteViewKey } from '@/lib/nirax.js';
-import type { PathResolvedResult } from '@/lib/nirax.js';
+import type { PathResolvedResult, RouteDef } from '@/lib/nirax.js';
 import { RoutePage } from '@/composables/use-route-page.js';
 import { useRouteScrollRestoration } from '@/composables/use-route-scroll-restoration.js';
 import { i18n } from '@/i18n.js';
@@ -64,6 +64,7 @@ const PageActivity = defineComponent((props: { active: boolean }, { slots }) => 
 const props = defineProps<{
 	router?: Router;
 	scrollContainer?: HTMLElement | null;
+	viewportClass?: (route: RouteDef) => string | undefined;
 }>();
 
 const providedRouter = props.router ?? inject(DI.router);
@@ -190,8 +191,8 @@ router.useListener('change', ({ resolved, navigation }) => {
 	&:not(.firstTab) {
 		// 堆叠的后续页面保持不透明，避免透出后面的正文。
 		--MI-pageViewportBg: var(--MI_THEME-bg);
-		// 后续页保留堆叠窗口的标题区域，不再叠加外壳留白。
-		--MI-pageScrollInset: 0px;
+		// 堆叠窗口在自己的标题栏下留白。
+		--MI-pageScrollInset: var(--MI-pageStackBodyInset, 0px);
 		position: absolute;
 		top: 0;
 		left: 0;
@@ -230,6 +231,34 @@ router.useListener('change', ({ resolved, navigation }) => {
 	width: 100%;
 	height: 100%;
 	background: var(--MI-pageViewportBg, var(--MI_THEME-bg));
+}
+
+// 使用站点滚动区时，只有当前页撑开正文与页脚；其余页仍留在堆叠背景中。
+.siteFlow {
+	height: auto;
+	margin-top: 0;
+
+	.tab[data-route-active="false"] {
+		position: absolute;
+		top: 0;
+		height: 100%;
+	}
+
+	.tab[data-route-active="true"] {
+		position: relative;
+		top: 0;
+		height: auto;
+		overflow: visible;
+
+		&:not(.firstTab) {
+			padding-top: calc(10px + (20px * var(--i)) + var(--MI-pageEdgeGap));
+		}
+
+		> .tabFg {
+			position: relative;
+			height: auto;
+		}
+	}
 }
 
 .tabMenu {

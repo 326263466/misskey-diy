@@ -4,94 +4,104 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader contentCard>
+<PageWithHeader v-model:tab="tab" :tabs="tabs" contentCard>
 	<div class="_pageBody">
-		<SearchMarker path="/admin/branding" :label="i18n.ts.branding" :keywords="['branding']" icon="ti ti-paint">
-			<div class="_gaps_m">
-				<SearchMarker :keywords="['logo', 'icon', 'image']">
-					<MkInput v-model="iconUrl" type="url">
-						<template #prefix><i class="ti ti-link"></i></template>
-						<template #label><SearchLabel>{{ i18n.ts._brandingImages.icon }}</SearchLabel></template>
-						<template #suffix><button type="button" class="_button _textButton" :class="$style.imageButton" :aria-label="`${i18n.ts._brandingImages.chooseImage}: ${i18n.ts._brandingImages.icon}`" aria-haspopup="menu" @click="chooseImage($event, 'iconUrl')"><i class="ti ti-upload" aria-hidden="true"></i>{{ i18n.ts._brandingImages.chooseImage }}</button></template>
-						<template #caption>{{ i18n.ts._brandingImages.imageInputHint }} {{ i18n.ts._brandingImages.iconDescription }}</template>
-					</MkInput>
-				</SearchMarker>
+		<SearchMarker path="/admin/branding" :label="i18n.ts._adminMenu.branding" :keywords="['branding']" icon="ti ti-paint">
+			<div v-if="tab === 'images'" class="_gaps_m">
+				<FormSplit :minWidth="320">
+					<SearchMarker :keywords="['logo', 'icon', 'image']">
+						<MkInput v-model="iconUrl" type="url">
+							<template #prefix><i class="ti ti-link"></i></template>
+							<template #label><SearchLabel>{{ i18n.ts._brandingImages.icon }}</SearchLabel></template>
+							<template #suffix><button type="button" class="_button _textButton" :class="$style.imageButton" :aria-label="`${i18n.ts._brandingImages.chooseImage}: ${i18n.ts._brandingImages.icon}`" aria-haspopup="menu" @click="chooseImage($event, 'iconUrl')"><i class="ti ti-upload" aria-hidden="true"></i>{{ i18n.ts._brandingImages.chooseImage }}</button></template>
+							<template #caption>{{ i18n.ts._brandingImages.imageInputHint }} {{ i18n.ts._brandingImages.iconDescription }}</template>
+						</MkInput>
+					</SearchMarker>
 
-				<SearchMarker :keywords="['icon', 'image']">
-					<MkInput v-model="app192IconUrl" type="url">
-						<template #prefix><i class="ti ti-link"></i></template>
-						<template #label><SearchLabel>{{ i18n.ts._brandingImages.appIconSmall }}</SearchLabel></template>
-						<template #suffix><button type="button" class="_button _textButton" :class="$style.imageButton" :aria-label="`${i18n.ts._brandingImages.chooseImage}: ${i18n.ts._brandingImages.appIconSmall}`" aria-haspopup="menu" @click="chooseImage($event, 'app192IconUrl')"><i class="ti ti-upload" aria-hidden="true"></i>{{ i18n.ts._brandingImages.chooseImage }}</button></template>
-						<template #caption>
-							<div>{{ i18n.ts._brandingImages.imageInputHint }}</div>
-							<div>{{ i18n.tsx._serverSettings.appIconDescription({ host: instance.name ?? host }) }}</div>
-							<div>({{ i18n.ts._serverSettings.appIconUsageExample }})</div>
-							<div>{{ i18n.ts._serverSettings.appIconStyleRecommendation }}</div>
-							<div><strong>{{ i18n.tsx._serverSettings.appIconResolutionMustBe({ resolution: '192 × 192 px' }) }}</strong></div>
-						</template>
-					</MkInput>
-				</SearchMarker>
+					<SearchMarker :keywords="['banner', 'image']">
+						<MkInput v-model="bannerUrl" type="url">
+							<template #prefix><i class="ti ti-link"></i></template>
+							<template #label><SearchLabel>{{ i18n.ts._brandingImages.banner }}</SearchLabel></template>
+							<template #suffix><button type="button" class="_button _textButton" :class="$style.imageButton" :aria-label="`${i18n.ts._brandingImages.chooseImage}: ${i18n.ts._brandingImages.banner}`" aria-haspopup="menu" @click="chooseImage($event, 'bannerUrl')"><i class="ti ti-upload" aria-hidden="true"></i>{{ i18n.ts._brandingImages.chooseImage }}</button></template>
+							<template #caption>{{ i18n.ts._brandingImages.imageInputHint }} {{ i18n.ts._brandingImages.bannerDescription }}</template>
+						</MkInput>
+					</SearchMarker>
+				</FormSplit>
 
-				<SearchMarker :keywords="['icon', 'image']">
-					<MkInput v-model="app512IconUrl" type="url">
-						<template #prefix><i class="ti ti-link"></i></template>
-						<template #label><SearchLabel>{{ i18n.ts._brandingImages.appIconLarge }}</SearchLabel></template>
-						<template #suffix><button type="button" class="_button _textButton" :class="$style.imageButton" :aria-label="`${i18n.ts._brandingImages.chooseImage}: ${i18n.ts._brandingImages.appIconLarge}`" aria-haspopup="menu" @click="chooseImage($event, 'app512IconUrl')"><i class="ti ti-upload" aria-hidden="true"></i>{{ i18n.ts._brandingImages.chooseImage }}</button></template>
-						<template #caption>
-							<div>{{ i18n.ts._brandingImages.imageInputHint }}</div>
-							<div>{{ i18n.tsx._serverSettings.appIconDescription({ host: instance.name ?? host }) }}</div>
-							<div>({{ i18n.ts._serverSettings.appIconUsageExample }})</div>
-							<div>{{ i18n.ts._serverSettings.appIconStyleRecommendation }}</div>
-							<div><strong>{{ i18n.tsx._serverSettings.appIconResolutionMustBe({ resolution: '512 × 512 px' }) }}</strong></div>
-						</template>
-					</MkInput>
-				</SearchMarker>
+				<FormSplit :minWidth="320">
+					<SearchMarker :keywords="['icon', 'image']">
+						<MkInput v-model="app192IconUrl" type="url">
+							<template #prefix><i class="ti ti-link"></i></template>
+							<template #label><SearchLabel>{{ i18n.ts._brandingImages.appIconSmall }}</SearchLabel></template>
+							<template #suffix><button type="button" class="_button _textButton" :class="$style.imageButton" :aria-label="`${i18n.ts._brandingImages.chooseImage}: ${i18n.ts._brandingImages.appIconSmall}`" aria-haspopup="menu" @click="chooseImage($event, 'app192IconUrl')"><i class="ti ti-upload" aria-hidden="true"></i>{{ i18n.ts._brandingImages.chooseImage }}</button></template>
+							<template #caption>
+								<div>{{ i18n.ts._brandingImages.imageInputHint }}</div>
+								<div>{{ i18n.tsx._serverSettings.appIconDescription({ host: instance.name ?? host }) }}</div>
+								<div>({{ i18n.ts._serverSettings.appIconUsageExample }})</div>
+								<div>{{ i18n.ts._serverSettings.appIconStyleRecommendation }}</div>
+								<div><strong>{{ i18n.tsx._serverSettings.appIconResolutionMustBe({ resolution: '192 × 192 px' }) }}</strong></div>
+							</template>
+						</MkInput>
+					</SearchMarker>
 
-				<SearchMarker :keywords="['banner', 'image']">
-					<MkInput v-model="bannerUrl" type="url">
-						<template #prefix><i class="ti ti-link"></i></template>
-						<template #label><SearchLabel>{{ i18n.ts._brandingImages.banner }}</SearchLabel></template>
-						<template #suffix><button type="button" class="_button _textButton" :class="$style.imageButton" :aria-label="`${i18n.ts._brandingImages.chooseImage}: ${i18n.ts._brandingImages.banner}`" aria-haspopup="menu" @click="chooseImage($event, 'bannerUrl')"><i class="ti ti-upload" aria-hidden="true"></i>{{ i18n.ts._brandingImages.chooseImage }}</button></template>
-						<template #caption>{{ i18n.ts._brandingImages.imageInputHint }} {{ i18n.ts._brandingImages.bannerDescription }}</template>
-					</MkInput>
-				</SearchMarker>
+					<SearchMarker :keywords="['icon', 'image']">
+						<MkInput v-model="app512IconUrl" type="url">
+							<template #prefix><i class="ti ti-link"></i></template>
+							<template #label><SearchLabel>{{ i18n.ts._brandingImages.appIconLarge }}</SearchLabel></template>
+							<template #suffix><button type="button" class="_button _textButton" :class="$style.imageButton" :aria-label="`${i18n.ts._brandingImages.chooseImage}: ${i18n.ts._brandingImages.appIconLarge}`" aria-haspopup="menu" @click="chooseImage($event, 'app512IconUrl')"><i class="ti ti-upload" aria-hidden="true"></i>{{ i18n.ts._brandingImages.chooseImage }}</button></template>
+							<template #caption>
+								<div>{{ i18n.ts._brandingImages.imageInputHint }}</div>
+								<div>{{ i18n.tsx._serverSettings.appIconDescription({ host: instance.name ?? host }) }}</div>
+								<div>({{ i18n.ts._serverSettings.appIconUsageExample }})</div>
+								<div>{{ i18n.ts._serverSettings.appIconStyleRecommendation }}</div>
+								<div><strong>{{ i18n.tsx._serverSettings.appIconResolutionMustBe({ resolution: '512 × 512 px' }) }}</strong></div>
+							</template>
+						</MkInput>
+					</SearchMarker>
+				</FormSplit>
 
-				<SearchMarker :keywords="['image']">
-					<MkInput v-model="backgroundImageUrl" type="url">
-						<template #prefix><i class="ti ti-link"></i></template>
-						<template #label><SearchLabel>{{ i18n.ts._brandingImages.background }}</SearchLabel></template>
-						<template #suffix><button type="button" class="_button _textButton" :class="$style.imageButton" :aria-label="`${i18n.ts._brandingImages.chooseImage}: ${i18n.ts._brandingImages.background}`" aria-haspopup="menu" @click="chooseImage($event, 'backgroundImageUrl')"><i class="ti ti-upload" aria-hidden="true"></i>{{ i18n.ts._brandingImages.chooseImage }}</button></template>
-						<template #caption>{{ i18n.ts._brandingImages.imageInputHint }} {{ i18n.ts._brandingImages.backgroundDescription }}</template>
-					</MkInput>
-				</SearchMarker>
+				<FormSplit :minWidth="320">
+					<SearchMarker :keywords="['image']">
+						<MkInput v-model="backgroundImageUrl" type="url">
+							<template #prefix><i class="ti ti-link"></i></template>
+							<template #label><SearchLabel>{{ i18n.ts._brandingImages.background }}</SearchLabel></template>
+							<template #suffix><button type="button" class="_button _textButton" :class="$style.imageButton" :aria-label="`${i18n.ts._brandingImages.chooseImage}: ${i18n.ts._brandingImages.background}`" aria-haspopup="menu" @click="chooseImage($event, 'backgroundImageUrl')"><i class="ti ti-upload" aria-hidden="true"></i>{{ i18n.ts._brandingImages.chooseImage }}</button></template>
+							<template #caption>{{ i18n.ts._brandingImages.imageInputHint }} {{ i18n.ts._brandingImages.backgroundDescription }}</template>
+						</MkInput>
+					</SearchMarker>
 
-				<SearchMarker :keywords="['image']">
-					<MkInput v-model="notFoundImageUrl" type="url">
-						<template #prefix><i class="ti ti-link"></i></template>
-						<template #label><SearchLabel>{{ i18n.ts._brandingImages.notFound }}</SearchLabel></template>
-						<template #suffix><button type="button" class="_button _textButton" :class="$style.imageButton" :aria-label="`${i18n.ts._brandingImages.chooseImage}: ${i18n.ts._brandingImages.notFound}`" aria-haspopup="menu" @click="chooseImage($event, 'notFoundImageUrl')"><i class="ti ti-upload" aria-hidden="true"></i>{{ i18n.ts._brandingImages.chooseImage }}</button></template>
-						<template #caption>{{ i18n.ts._brandingImages.imageInputHint }} {{ i18n.ts._brandingImages.notFoundDescription }}</template>
-					</MkInput>
-				</SearchMarker>
+					<SearchMarker :keywords="['image']">
+						<MkInput v-model="notFoundImageUrl" type="url">
+							<template #prefix><i class="ti ti-link"></i></template>
+							<template #label><SearchLabel>{{ i18n.ts._brandingImages.notFound }}</SearchLabel></template>
+							<template #suffix><button type="button" class="_button _textButton" :class="$style.imageButton" :aria-label="`${i18n.ts._brandingImages.chooseImage}: ${i18n.ts._brandingImages.notFound}`" aria-haspopup="menu" @click="chooseImage($event, 'notFoundImageUrl')"><i class="ti ti-upload" aria-hidden="true"></i>{{ i18n.ts._brandingImages.chooseImage }}</button></template>
+							<template #caption>{{ i18n.ts._brandingImages.imageInputHint }} {{ i18n.ts._brandingImages.notFoundDescription }}</template>
+						</MkInput>
+					</SearchMarker>
+				</FormSplit>
 
-				<SearchMarker :keywords="['image']">
-					<MkInput v-model="infoImageUrl" type="url">
-						<template #prefix><i class="ti ti-link"></i></template>
-						<template #label><SearchLabel>{{ i18n.ts._brandingImages.empty }}</SearchLabel></template>
-						<template #suffix><button type="button" class="_button _textButton" :class="$style.imageButton" :aria-label="`${i18n.ts._brandingImages.chooseImage}: ${i18n.ts._brandingImages.empty}`" aria-haspopup="menu" @click="chooseImage($event, 'infoImageUrl')"><i class="ti ti-upload" aria-hidden="true"></i>{{ i18n.ts._brandingImages.chooseImage }}</button></template>
-						<template #caption>{{ i18n.ts._brandingImages.imageInputHint }} {{ i18n.ts._brandingImages.emptyDescription }}</template>
-					</MkInput>
-				</SearchMarker>
+				<FormSplit :minWidth="320">
+					<SearchMarker :keywords="['image']">
+						<MkInput v-model="infoImageUrl" type="url">
+							<template #prefix><i class="ti ti-link"></i></template>
+							<template #label><SearchLabel>{{ i18n.ts._brandingImages.empty }}</SearchLabel></template>
+							<template #suffix><button type="button" class="_button _textButton" :class="$style.imageButton" :aria-label="`${i18n.ts._brandingImages.chooseImage}: ${i18n.ts._brandingImages.empty}`" aria-haspopup="menu" @click="chooseImage($event, 'infoImageUrl')"><i class="ti ti-upload" aria-hidden="true"></i>{{ i18n.ts._brandingImages.chooseImage }}</button></template>
+							<template #caption>{{ i18n.ts._brandingImages.imageInputHint }} {{ i18n.ts._brandingImages.emptyDescription }}</template>
+						</MkInput>
+					</SearchMarker>
 
-				<SearchMarker :keywords="['image']">
-					<MkInput v-model="serverErrorImageUrl" type="url">
-						<template #prefix><i class="ti ti-link"></i></template>
-						<template #label><SearchLabel>{{ i18n.ts._brandingImages.error }}</SearchLabel></template>
-						<template #suffix><button type="button" class="_button _textButton" :class="$style.imageButton" :aria-label="`${i18n.ts._brandingImages.chooseImage}: ${i18n.ts._brandingImages.error}`" aria-haspopup="menu" @click="chooseImage($event, 'serverErrorImageUrl')"><i class="ti ti-upload" aria-hidden="true"></i>{{ i18n.ts._brandingImages.chooseImage }}</button></template>
-						<template #caption>{{ i18n.ts._brandingImages.imageInputHint }} {{ i18n.ts._brandingImages.errorDescription }}</template>
-					</MkInput>
-				</SearchMarker>
+					<SearchMarker :keywords="['image']">
+						<MkInput v-model="serverErrorImageUrl" type="url">
+							<template #prefix><i class="ti ti-link"></i></template>
+							<template #label><SearchLabel>{{ i18n.ts._brandingImages.error }}</SearchLabel></template>
+							<template #suffix><button type="button" class="_button _textButton" :class="$style.imageButton" :aria-label="`${i18n.ts._brandingImages.chooseImage}: ${i18n.ts._brandingImages.error}`" aria-haspopup="menu" @click="chooseImage($event, 'serverErrorImageUrl')"><i class="ti ti-upload" aria-hidden="true"></i>{{ i18n.ts._brandingImages.chooseImage }}</button></template>
+							<template #caption>{{ i18n.ts._brandingImages.imageInputHint }} {{ i18n.ts._brandingImages.errorDescription }}</template>
+						</MkInput>
+					</SearchMarker>
+				</FormSplit>
+			</div>
 
+			<section v-else-if="tab === 'theme'" :class="$style.section" class="_gaps_m">
 				<SearchMarker :keywords="['theme', 'color']">
 					<MkColorInput v-model="themeColor">
 						<template #label><SearchLabel>{{ i18n.ts.themeColor }}</SearchLabel></template>
@@ -111,7 +121,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #caption>{{ i18n.ts.instanceDefaultThemeDescription }}</template>
 					</MkTextarea>
 				</SearchMarker>
+			</section>
 
+			<section v-else :class="$style.section" class="_gaps_m">
 				<SearchMarker>
 					<MkInput v-model="repositoryUrl" type="url">
 						<template #prefix><i class="ti ti-link"></i></template>
@@ -132,7 +144,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #label><SearchLabel>{{ i18n.ts._serverSettings.manifestJsonOverride }}</SearchLabel></template>
 					</MkTextarea>
 				</SearchMarker>
-			</div>
+			</section>
 		</SearchMarker>
 	</div>
 	<template #footer>
@@ -164,6 +176,14 @@ import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkButton from '@/components/MkButton.vue';
 import MkColorInput from '@/components/MkColorInput.vue';
+import FormSplit from '@/components/form/split.vue';
+
+const tab = ref<'images' | 'theme' | 'other'>('images');
+const tabs = [
+	{ key: 'images', title: i18n.ts.images },
+	{ key: 'theme', title: i18n.ts.theme },
+	{ key: 'other', title: i18n.ts.other },
+];
 
 const meta = await misskeyApi('admin/meta');
 
@@ -273,12 +293,16 @@ async function save() {
 }
 
 definePage(() => ({
-	title: i18n.ts.branding,
+	title: i18n.ts._adminMenu.branding,
 	icon: 'ti ti-paint',
 }));
 </script>
 
 <style lang="scss" module>
+.section {
+	max-width: 840px;
+}
+
 .imageButton {
 	display: inline-flex;
 	align-items: center;

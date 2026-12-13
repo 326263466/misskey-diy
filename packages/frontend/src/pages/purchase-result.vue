@@ -33,7 +33,7 @@ import XOrder from './order.vue';
 import MkButton from '@/components/MkButton.vue';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
 const props = defineProps<{ orderId: string }>();
@@ -41,7 +41,6 @@ const account = ensureSignin();
 const order = ref<entities.OrdersShowResponse | null>(null);
 const loading = ref(false);
 const loadError = ref<unknown>(null);
-usePageResourceError(loadError, 'NO_SUCH_MARKETPLACE_ORDER');
 let disposed = false;
 
 async function load() {

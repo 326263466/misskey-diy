@@ -60,7 +60,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkAd/>
 		</div>
 	</div>
-	<div v-show="!narrow" ref="sidebarEl" :class="$style.sidebar"></div>
+	<div v-show="!narrow" ref="sidebarEl" data-page-column :class="$style.sidebar"></div>
 </div>
 </template>
 
@@ -77,7 +77,7 @@ import MkPagination from '@/components/MkPagination.vue';
 import MkGalleryPostPreview from '@/components/MkGalleryPostPreview.vue';
 import { i18n } from '@/i18n.js';
 import { navigationIcons } from '@/navigation-icons.js';
-import { definePage, usePageResourceError } from '@/page.js';
+import { definePage } from '@/page.js';
 import { $i } from '@/i.js';
 import { openShareDialog } from '@/utility/share-dialog.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
@@ -98,7 +98,6 @@ const sidebarEl = useTemplateRef('sidebarEl');
 const narrow = usePageNavigationNarrow(layoutEl);
 const post = ref<Misskey.entities.GalleryPost | null>(null);
 const error = ref<any>(null);
-usePageResourceError(error, 'NO_SUCH_POST');
 const isOwner = computed(() => $i != null && post.value != null && $i.id === post.value.userId);
 const otherPostsPaginator = markRaw(new PagedPaginator('users/gallery/posts', {
 	computedParams: computed(() => post.value ? { userId: post.value.user.id } : undefined),

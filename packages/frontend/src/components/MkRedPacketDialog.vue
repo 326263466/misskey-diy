@@ -4,29 +4,29 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModalWindow ref="dialogEl" :width="360" :height="640" autoHeight :closeButtonRight="true" :headerIcon="navigationIcons.redPacket" @close="dismiss" @closed="emit('closed')">
+<MkModalWindow ref="dialogEl" :width="360" :headerIcon="navigationIcons.redPacket" @close="dismiss" @closed="emit('closed')">
 	<template #header>{{ i18n.ts._redPacket.title }}</template>
 	<div :class="$style.coverStage">
 		<MkRedPacketCover :class="$style.preview" :imageUrl="draft.coverUrl" :message="draft.message">
 			<span :class="$style.total">{{ Number.isFinite(draft.totalCoins) ? draft.totalCoins.toFixed(2) : '0.00' }} <small>{{ i18n.ts._transfer.coinUnit }}</small></span>
 		</MkRedPacketCover>
-		<button type="button" class="_button _redPacketCoverButton" :class="$style.coverHint" :disabled="creating || pending || closing || uploading" @click="editorEl?.chooseCover()"><i class="ti ti-upload" aria-hidden="true"></i> {{ i18n.ts._redPacket.uploadCover }}</button>
-		<button v-if="draft.coverFileId" type="button" class="_button _redPacketCoverButton" :class="$style.resetCover" :disabled="creating || pending || closing || uploading" :aria-label="i18n.ts._redPacket.resetCover" @click="editorEl?.resetCover()"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></button>
+		<button type="button" class="_button" :class="$style.coverHint" :disabled="creating || pending || closing || uploading" @click="editorEl?.chooseCover()"><i class="ti ti-upload" aria-hidden="true"></i> {{ i18n.ts._redPacket.uploadCover }}</button>
+		<button v-if="draft.coverFileId" type="button" class="_button" :class="$style.resetCover" :disabled="creating || pending || closing || uploading" :aria-label="i18n.ts._redPacket.resetCover" @click="editorEl?.resetCover()"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></button>
 	</div>
-	<div :class="$style.body">
+	<form :id="formId" :class="$style.body" novalidate @submit.prevent="create">
 		<MkRedPacketEditor ref="editorEl" v-model="draft" simple :allowPassword="chat" :allowExclusive="chat && roomId != null" :roomId="roomId" :memberCount="memberCount" :removable="false" :disabled="creating || pending || closing || selectingRecipient" :balance="balance" :fixedAudience="(props.recipientIds != null || props.roomId != null)" :recipientUsers="recipientUsers" @uploading="uploading = $event" @selectRecipient="selectRecipient"/>
 		<div v-if="pending && !creating" :class="$style.notice"><MkInfo>{{ i18n.ts._redPacket.pendingLocked }}</MkInfo></div>
-	</div>
+	</form>
 	<template #footer>
 		<div :class="$style.actions">
-			<MkButton primary rounded large :aria-label="pending && !creating ? i18n.ts.retry : i18n.ts._redPacket.create" :disabled="creating || closing || uploading || selectingRecipient || (!pending && invalid != null)" :wait="creating || closing || uploading || selectingRecipient" @click="create">{{ pending && !creating ? i18n.ts.retry : i18n.ts._redPacket.placeCoins }}</MkButton>
+			<MkButton type="submit" :form="formId" primary rounded large :aria-label="pending && !creating ? i18n.ts.retry : i18n.ts._redPacket.create" :disabled="creating || closing || uploading || selectingRecipient" :wait="creating || closing || uploading || selectingRecipient">{{ pending && !creating ? i18n.ts.retry : i18n.ts._redPacket.placeCoins }}</MkButton>
 		</div>
 	</template>
 </MkModalWindow>
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, useTemplateRef, watch, onBeforeUnmount } from 'vue';
+import { computed, ref, useTemplateRef, useId, watch, onBeforeUnmount } from 'vue';
 import type { entities } from 'misskey-js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkRedPacketEditor from '@/components/MkRedPacketEditor.vue';
@@ -47,6 +47,7 @@ const props = withDefaults(defineProps<{ kind?: 'direct' | 'group'; recipientIds
 const emit = defineEmits<{ (event: 'created', packet: entities.RedPacketsCreateResponse): void; (event: 'closed'): void }>();
 const dialogEl = useTemplateRef('dialogEl');
 const editorEl = useTemplateRef('editorEl');
+const formId = useId();
 const { id, username, token } = ensureSignin();
 const account = { id, username, token };
 
@@ -176,8 +177,8 @@ async function selectRecipient() {
 	}
 }
 
-// 已创建的红包只查询原记录；金额已经扣除，恢复时不能再按当前余额拦截。
-const invalid = computed(() => createdPacketId.value ? null : redPacketValidation(draft.value));
+// 待确认或已创建的红包沿用原请求，不能用当前表单校验阻断结果恢复。
+const invalid = computed(() => pending.value || createdPacketId.value ? null : redPacketValidation(draft.value));
 
 function persist() {
 	miLocalStorage.setItem(storageKey, JSON.stringify({ draft: draft.value, pending: pending.value, createdPacketId: createdPacketId.value }));
@@ -226,12 +227,13 @@ async function loadBalance() {
 
 async function create() {
 	if (!ownerActive.value || creating.value || closing.value || uploading.value || selectingRecipient.value) return;
-	if (!navigator.locks) {
-		os.toast(i18n.ts._marketplace.securePurchaseUnavailable, 'error');
-		return;
-	}
+	if (!pending.value && !createdPacketId.value && editorEl.value?.validate() === false) return;
 	if (invalid.value) {
 		os.toast(invalid.value, 'error');
+		return;
+	}
+	if (!navigator.locks) {
+		os.toast(i18n.ts._marketplace.securePurchaseUnavailable, 'error');
 		return;
 	}
 	const expectedRequestId = draft.value.requestId;
@@ -360,9 +362,10 @@ void loadBalance();
 <style lang="scss" module>
 .body { padding: 14px 14px 0; }
 .coverStage { position: relative; }
+.coverStage > button:disabled { opacity: .65; }
 .preview { min-height: 84px; padding: 14px 24px; border-radius: 0 0 28px 28px; }
-.coverStage > .coverHint { position: absolute; right: 18px; bottom: 10px; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 12px; font-size: 12px; }
-.resetCover { position: absolute; right: 12px; top: 10px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; }
+.coverStage > .coverHint { position: absolute; right: 18px; bottom: 10px; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 12px; font-size: 12px; color: var(--MI-redPacketGold); background: color-mix(in srgb, var(--MI-redPacketEnd) 85%, transparent); }
+.resetCover { position: absolute; right: 12px; top: 10px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--MI-redPacketGold); background: var(--MI-redPacketEnd); }
 .notice { margin-top: 12px; }
 .actions { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .actions > button {

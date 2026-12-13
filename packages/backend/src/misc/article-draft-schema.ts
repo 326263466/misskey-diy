@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { commentPolicyParams } from '@/misc/comment-policy.js';
+
 export const articleDraftIdSchema = { type: 'string', minLength: 1, maxLength: 100, pattern: '^[a-zA-Z0-9_-]+$' } as const;
 
 export const articleDraftSchema = {
@@ -17,6 +19,8 @@ export const articleDraftSchema = {
 		name: { type: 'string', optional: false, nullable: false },
 		articleCategoryId: { type: 'string', optional: false, nullable: true },
 		articleTags: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+		commentPolicy: { ...commentPolicyParams.commentPolicy, optional: true, nullable: false },
+		commentMinFollowDays: { ...commentPolicyParams.commentMinFollowDays, optional: true, nullable: false },
 		articleId: { type: 'string', optional: false, nullable: true },
 		cover: { type: 'object', optional: false, nullable: true, ref: 'DriveFile' },
 	},

@@ -4,33 +4,36 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="$style.root">
+<div ref="rootEl" :class="$style.root">
 	<ul :class="$style.choices">
-		<li v-for="(choice, i) in choices" :key="i" :class="$style.choice">
-			<MkInput :class="$style.input" small :modelValue="choice" @update:modelValue="onInput(i, $event)">
-				<template #label>{{ i18n.tsx._poll.choiceN({ n: i + 1 }) }}</template>
+		<li v-for="(choice, index) in choices" :key="index" :class="$style.choice">
+			<MkInput :class="$style.choiceInput" small :modelValue="choice" :error="choiceErrors?.[index]" @update:modelValue="onInput(index, $event)">
+				<template #label>{{ i18n.tsx._poll.choiceN({ n: index + 1 }) }}</template>
 			</MkInput>
-			<button type="button" class="_button _iconButton" :class="$style.remove" :aria-label="`${i18n.ts.remove} ${i18n.tsx._poll.choiceN({ n: i + 1 })}`" @click="remove(i)">
+			<button type="button" class="_button _iconButton" :class="$style.remove" :aria-label="`${i18n.ts.remove} ${i18n.tsx._poll.choiceN({ n: index + 1 })}`" @click="remove(index)">
 				<i class="ti ti-x" aria-hidden="true"></i>
 			</button>
 		</li>
 	</ul>
-	<MkButton :class="$style.add" :disabled="choices.length >= 10" @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ choices.length < 10 ? i18n.ts.add : i18n.ts._poll.noMore }}</MkButton>
-	<MkSwitch v-model="multiple">{{ i18n.ts._poll.canMultipleVote }}</MkSwitch>
-	<div :class="$style.expiration">
-		<MkSelect v-model="expiration" :items="expirationDef" small>
-			<template #label>{{ i18n.ts._poll.expiration }}</template>
-		</MkSelect>
+	<p v-if="choicesError" :id="choicesErrorId" role="alert" :class="$style.error">{{ choicesError }}</p>
+	<button ref="addButton" type="button" class="_textButton" :class="$style.add" :disabled="choices.length >= 10" :aria-describedby="choicesError ? choicesErrorId : undefined" @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ choices.length < 10 ? i18n.ts.add : i18n.ts._poll.noMore }}</button>
+	<div :class="$style.settings">
+		<div :class="$style.settingsRow">
+			<MkSwitch v-model="multiple" :class="$style.multiple">{{ i18n.ts._poll.canMultipleVote }}</MkSwitch>
+			<MkSelect v-model="expiration" :items="expirationDef" :class="$style.expiration" small>
+				<template #label>{{ i18n.ts._poll.expiration }}</template>
+			</MkSelect>
+		</div>
 		<div v-if="expiration === 'at'" :class="$style.deadline">
-			<MkInput v-model="atDate" small type="date" :class="$style.input">
+			<MkInput v-model="atDate" small type="date" :class="$style.input" :error="expirationError">
 				<template #label>{{ i18n.ts._poll.deadlineDate }}</template>
 			</MkInput>
-			<MkInput v-model="atTime" small type="time" :class="$style.input">
+			<MkInput v-model="atTime" small type="time" :class="$style.input" :error="expirationError">
 				<template #label>{{ i18n.ts._poll.deadlineTime }}</template>
 			</MkInput>
 		</div>
 		<div v-else-if="expiration === 'after'" :class="$style.deadline">
-			<MkInput v-model="after" small type="number" :min="1" :step="1" :class="$style.input">
+			<MkInput v-model="after" small type="number" :min="1" :step="1" :class="$style.input" :error="expirationError">
 				<template #label>{{ i18n.ts._poll.duration }}</template>
 			</MkInput>
 			<MkSelect v-model="unit" :items="unitDef" small :class="$style.input">
@@ -42,11 +45,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, watch } from 'vue';
+import { ref, useId, useTemplateRef, watch } from 'vue';
 import MkInput from './MkInput.vue';
 import MkSelect from './MkSelect.vue';
 import MkSwitch from './MkSwitch.vue';
-import MkButton from './MkButton.vue';
 import { formatDateTimeString } from '@/utility/format-time-string.js';
 import { addTime } from '@/utility/time.js';
 import { i18n } from '@/i18n.js';
@@ -61,12 +63,18 @@ export type PollEditorModelValue = {
 
 const props = defineProps<{
 	modelValue: PollEditorModelValue;
+	choiceErrors?: (string | null)[];
+	choicesError?: string | null;
+	expirationError?: string | null;
 }>();
 const emit = defineEmits<{
 	(ev: 'update:modelValue', v: PollEditorModelValue): void;
 }>();
 
 const choices = ref([...props.modelValue.choices]);
+const rootEl = useTemplateRef('rootEl');
+const addButton = useTemplateRef('addButton');
+const choicesErrorId = useId();
 const multiple = ref(props.modelValue.multiple);
 const {
 	model: expiration,
@@ -145,16 +153,37 @@ function get(): PollEditorModelValue {
 watch([choices, multiple, expiration, atDate, atTime, after, unit], () => emit('update:modelValue', get()), {
 	deep: true,
 });
+
+function focusInvalid() {
+	const choicesTarget = props.choicesError && !props.choiceErrors?.some(Boolean)
+		? addButton.value?.disabled ? rootEl.value?.querySelector<HTMLInputElement>('input') : addButton.value
+		: null;
+	const target = choicesTarget ?? rootEl.value?.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
+	target?.focus();
+	target?.scrollIntoView({ block: 'nearest' });
+}
+
+defineExpose({ focusInvalid });
 </script>
 
 <style lang="scss" module>
-.root { display: flex; flex-direction: column; gap: 18px; }
-.choices { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.choice { display: flex; align-items: end; gap: 8px; }
-.input { flex: 1; min-width: 0; }
-.remove { flex: 0 0 32px; height: 32px; margin-bottom: 2px; color: var(--MI_THEME-fgTransparentWeak); }
-.add { align-self: flex-start; }
-.expiration { display: flex; flex-direction: column; gap: 12px; }
-.deadline { display: flex; align-items: end; gap: 12px; }
-@container (max-width: 300px) { .deadline { flex-direction: column; align-items: stretch; } }
+.root { display: grid; gap: var(--MI-marginHalf); min-width: 0; container-type: inline-size; }
+.choices { display: grid; grid-template-columns: fit-content(35%) minmax(0, 1fr) 32px; align-items: center; gap: var(--MI-marginHalf); margin: 0; padding: 0; list-style: none; }
+.choice { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-width: 0; }
+.choiceInput { display: grid; grid-column: span 2; grid-template-columns: subgrid; align-items: center; min-width: 0; }
+.choiceInput > [id$="-label"], .expiration > [id$="-label"] { padding: 0; overflow-wrap: anywhere; }
+.choiceInput > [id$="-error"] { grid-column: 1 / -1; }
+.error { margin: 0; color: var(--MI_THEME-error); font-size: .85em; line-height: 1.4; }
+.remove { align-self: start; width: 32px; height: 32px; color: var(--MI_THEME-fgTransparentWeak); }
+.add { justify-self: start; min-height: 28px; font-size: .9em; }
+.settings { display: grid; gap: var(--MI-marginHalf); padding-top: var(--MI-marginHalf); border-top: var(--MI-divider); }
+.settingsRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--MI-marginHalf); }
+.multiple { align-items: center; }
+.expiration { display: grid; grid-template-columns: fit-content(40%) minmax(6em, 1fr); align-items: center; gap: var(--MI-marginHalf); min-width: 0; }
+.deadline { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: var(--MI-marginHalf); }
+.input { min-width: 0; }
+@container (max-width: 270px) {
+	.expiration { width: 100%; }
+	.deadline { grid-template-columns: minmax(0, 1fr); }
+}
 </style>

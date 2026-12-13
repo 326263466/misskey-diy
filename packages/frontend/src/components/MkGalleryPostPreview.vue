@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.body">
 		<MkA :to="`/gallery/${post.id}`" :class="$style.title"><Mfm :text="post.title" :plain="true"/></MkA>
 		<div :class="$style.meta">
-			<MkAvatar :user="post.user" :class="$style.avatar" link preview/>
+			<MkAvatar :user="post.user" :class="$style.avatar" link preview imageOnly/>
 			<MkA :to="userPage(post.user)" :class="$style.author"><MkUserName :user="post.user"/></MkA>
 			<span v-if="post.likedCount > 0" :class="$style.likes" :title="i18n.ts.numberOfLikes"><i class="ti ti-heart" aria-hidden="true"></i>{{ post.likedCount }}</span>
 		</div>
@@ -64,12 +64,23 @@ function leaveHover(): void {
 <style lang="scss" module>
 .root {
 	min-width: 0;
+	overflow: clip;
+	border-radius: var(--MI-cardRadius);
 	background: var(--MI_THEME-panel);
+	transition: box-shadow .18s ease;
+
+	&:hover {
+		box-shadow: 0 0 12px var(--MI_THEME-shadow);
+	}
 }
 
 .root.plain {
 	border-radius: 0;
 	background: transparent;
+
+	&:hover {
+		box-shadow: none;
+	}
 
 	.body {
 		padding-inline: 0;
@@ -80,9 +91,9 @@ function leaveHover(): void {
 .thumbnail {
 	display: block;
 	position: relative;
-	aspect-ratio: 1 / 1;
+	aspect-ratio: 4 / 3;
 	overflow: hidden;
-	background: var(--MI_THEME-buttonBg);
+	background: var(--MI_THEME-panelHighlight);
 }
 
 .image {
@@ -108,20 +119,20 @@ function leaveHover(): void {
 	font-variant-numeric: tabular-nums;
 }
 
-.body { display: grid; gap: var(--MI-marginHalf); padding: var(--MI-cardPadding); }
+.body { display: grid; gap: 6px; padding: 10px 12px 12px; }
 .title {
 	display: -webkit-box;
 	overflow: hidden;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
-	color: var(--MI_THEME-fg);
-	font-size: 1.05em;
+	color: var(--MI_THEME-fgHighlighted);
+	font-size: 1rem;
 	font-weight: 600;
-	line-height: 1.5;
+	line-height: 1.45;
 	overflow-wrap: anywhere;
 }
-.meta { display: flex; align-items: center; gap: var(--MI-marginHalf); min-width: 0; color: var(--MI_THEME-fgTransparentWeak); font-size: .85em; }
-.avatar { width: 24px; height: 24px; flex-shrink: 0; }
+.meta { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--MI_THEME-fgTransparentWeak); font-size: .88rem; }
+.avatar { width: 20px; height: 20px; flex-shrink: 0; }
 .author { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .likes { display: inline-flex; align-items: center; gap: var(--MI-iconTextGap); flex-shrink: 0; margin-left: auto; font-variant-numeric: tabular-nums; }
 .root a:hover { color: var(--MI_THEME-accent); text-decoration: none; }
@@ -136,5 +147,9 @@ function leaveHover(): void {
 
 .transition_toggle_leaveTo {
 	opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.root { transition: none; }
 }
 </style>

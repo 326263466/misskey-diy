@@ -7,6 +7,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader contentCard>
 	<template #header-actions>
 		<div class="_adminToolbar _adminHeaderToolbar" :aria-busy="section === 'categories' ? saving : tagSaving">
+			<nav class="_tabList" :class="$style.sections" :aria-label="i18n.ts._adminMenu.articleTaxonomy">
+				<MkA to="/admin/article-categories" class="_button _tabUnderline" :aria-current="section === 'categories' ? 'page' : undefined">{{ i18n.ts._article.categories }}</MkA>
+				<MkA to="/admin/article-tags" class="_button _tabUnderline" :aria-current="section === 'tags' ? 'page' : undefined">{{ i18n.ts._article.tags }}</MkA>
+			</nav>
 			<template v-if="section === 'categories'">
 				<div class="_adminToolbarActions"><MkButton small primary :disabled="saving || savedCategories.length >= 50" @click="openCategory(null, $event)"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts._article.addCategory }}</MkButton></div>
 			</template>
@@ -22,11 +26,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<p>{{ i18n.ts.preferenceSyncConflictTitle }}</p>
 				<MkButton small :disabled="saving" :wait="reloading" @click="reloadCategories"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.reload }}</MkButton>
 			</div>
-			<p :class="$style.description">{{ i18n.ts._article.categorySettingsDescription }}</p>
 			<MkPaginationBar v-slot="{ items }" v-model:page="categoryPage" v-model:pageSize="categoryPageSize" :items="categories" :disabled="saving" class="_adminPanel">
-				<MkAdminTable :columns="categoryColumns" :empty="categories.length === 0">
+				<MkAdminTable class="_adminTableGrid" :ariaLabel="i18n.ts._article.categories" :columns="categoryColumns" :empty="categories.length === 0">
+					<template #colgroup>
+						<colgroup><col/><col :class="$style.categoryOrderColumn"/><col/></colgroup>
+					</template>
 					<tr v-for="{ category, index } in items" :key="category.id">
-						<td class="_adminTableMain"><button type="button" class="_button _textButton _adminTableText" :disabled="saving" @click="openCategory(category.id, $event)">{{ category.name || i18n.ts.notSet }}</button></td>
+						<td><button type="button" class="_button _textButton _adminTableText" :class="$style.categoryName" :disabled="saving" @click="openCategory(category.id, $event)">{{ category.name || i18n.ts.notSet }}</button></td>
 						<td class="_adminTableNumber">{{ index + 1 }}</td>
 						<td class="_adminTableActions">
 							<div class="_adminTableTools">
@@ -56,27 +62,28 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 </PageWithHeader>
 <Teleport to="#misskey-popups" defer>
-	<MkModalWindow v-if="draft" ref="editorWindow" :width="500" :height="400" autoHeight closeButtonRight :closeOnBackdrop="false" :withCloseButton="!busy" :headerIcon="section === 'tags' ? 'ti ti-hash' : 'ti ti-category'" role="dialog" tabindex="-1" aria-modal="true" :aria-label="editorTitle" @close="closeEditor" @closed="onEditorClosed">
+	<MkModalWindow v-if="draft" ref="editorWindow" :width="520" :closeOnBackdrop="false" :closeButtonDisabled="busy" :loading="busy" :headerIcon="section === 'tags' ? 'ti ti-hash' : 'ti ti-category'" @close="closeEditor" @closed="onEditorClosed">
 		<template #header>{{ editorTitle }}</template>
-		<div class="_gaps" :class="$style.categoryEditor">
+		<div class="_spacer _spacerCard _gaps">
 			<MkInput v-model="draft.name" :counterMaxLength="section === 'tags' ? CONTENT_LIMITS.articleTag : CONTENT_LIMITS.articleCategory" :disabled="busy" autofocus>
 				<template #label>{{ section === 'tags' ? i18n.ts.name : i18n.ts._article.categoryName }}</template>
 			</MkInput>
 			<MkInput v-if="section === 'categories'" v-model="draft.position" type="number" :min="1" :max="maxPosition" :disabled="busy">
 				<template #label>{{ i18n.ts.sort }}</template>
 			</MkInput>
-			<p v-if="categoryConflict && section === 'categories'" role="alert">{{ i18n.ts.preferenceSyncConflictTitle }}</p>
+			<p v-if="editorConflict" role="alert">{{ i18n.ts.preferenceSyncConflictTitle }}</p>
 		</div>
 		<template #footer>
-			<MkAdminDialogFooter v-if="categoryConflict && section === 'categories'" :busy="busy" :submitLabel="i18n.ts.reload" @cancel="closeEditor" @save="reloadCategories"/>
-			<MkAdminDialogFooter v-else :busy="busy" :disabled="!valid" @save="saveDraft" @cancel="closeEditor"/>
+			<div class="_dialogActions">
+				<MkButton :disabled="busy" @click="closeEditor">{{ i18n.ts.cancel }}</MkButton>
+				<MkButton primary :wait="busy" :disabled="!editorConflict && !valid" @click="editorConflict ? reloadCategories() : saveDraft()">{{ editorConflict ? i18n.ts.reload : i18n.ts.save }}</MkButton>
+			</div>
 		</template>
 	</MkModalWindow>
 </Teleport>
 </template>
 
 <script lang="ts" setup>
-import MkAdminDialogFooter from '@/components/MkAdminDialogFooter.vue';
 import MkAdminTable from '@/components/MkAdminTable.vue';
 import { computed, inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, useTemplateRef, watch } from 'vue';
 import { CONTENT_LIMITS } from 'misskey-js';
@@ -125,6 +132,7 @@ const savedCategories = ref(meta.articleCategories);
 const draft = ref<{ original: string | null; name: string; position: number } | null>(null);
 const busy = computed(() => saving.value || tagSaving.value);
 const editorWindow = useTemplateRef('editorWindow');
+const editorConflict = computed(() => props.section === 'categories' && categoryConflict.value);
 let trigger: HTMLElement | null = null;
 const editorTitle = computed(() => props.section === 'tags'
 	? (draft.value?.original == null ? i18n.ts._article.addTag : i18n.ts._article.editTag)
@@ -324,7 +332,7 @@ async function reloadCategories() {
 	reloading.value = true;
 	try {
 		if (draft.value) {
-			const { canceled } = await os.confirm({ admin: true, type: 'warning', text: i18n.ts.leaveConfirm, okText: i18n.ts.reload });
+			const { canceled } = await os.confirm({ admin: false, type: 'warning', text: i18n.ts.leaveConfirm, okText: i18n.ts.reload });
 			if (canceled || !isCurrentAction(context)) return;
 		}
 		const current = await misskeyApi('admin/meta');
@@ -343,19 +351,36 @@ async function reloadCategories() {
 }
 
 definePage(() => ({
-	title: props.section === 'tags' ? i18n.ts._article.tags : i18n.ts._article.categories,
+	title: i18n.ts._adminMenu.articleTaxonomy,
 	icon: props.section === 'tags' ? 'ti ti-hash' : 'ti ti-category',
 }));
 </script>
 
 <style lang="scss" module>
-.description {
-	margin: 0;
-	color: var(--MI_THEME-fgTransparentWeak);
+.sections {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	min-width: 0;
+	margin-inline-end: auto;
+
+	> a {
+		padding-block: 8px;
+
+		&[aria-current='page'] { --MI-tabUnderlineOpacity: 1; font-weight: 600; }
+		&:hover { text-decoration: none; color: var(--MI_THEME-accent); }
+		&:focus-visible { outline: 2px solid var(--MI_THEME-focus); outline-offset: -2px; }
+	}
 }
 
-.categoryEditor {
-	padding: var(--MI-margin);
+.categoryOrderColumn {
+	width: 25%;
+}
+
+.categoryName {
+	text-align: start;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 .remove {

@@ -37,10 +37,8 @@ import { initTelemetry } from '@/telemetry.js';
 import { initializeInputCaret } from '@/utility/input-caret.js';
 import { initializeInputWheel } from '@/utility/input-wheel.js';
 import { mainRouter } from '@/router.js';
-import { isStandaloneNotFoundRoute } from '@/page.js';
 
 export async function common(createVue: () => Promise<App<Element>>) {
-	if (isStandaloneNotFoundRoute(mainRouter.currentRef.value)) removeSplash();
 	initializeInputCaret();
 	initializeInputWheel();
 	const imageFade = initializeImageFade({ animationsEnabled: () => prefer.s.animation });
@@ -122,7 +120,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 
 	// URLに#pswpを含む場合は取り除く
 	if (window.location.hash === '#pswp') {
-		window.history.replaceState(null, '', window.location.href.replace('#pswp', ''));
+		window.history.replaceState(window.history.state, '', window.location.href.replace('#pswp', ''));
 	}
 
 	// 一斉リロード
@@ -160,7 +158,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 			}
 		}
 
-		window.history.replaceState({ misskey: 'loginId' }, '', target);
+		window.history.replaceState(window.history.state, '', target);
 	}
 	//#endregion
 
@@ -284,6 +282,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 
 	await fetchInstanceMetaPromise;
 	initializeSiteAccessUpdates();
+	mainRouter.init({ fullPath: window.location.pathname + window.location.search + window.location.hash });
 	const app = await createVue();
 	app.use(createHead());
 

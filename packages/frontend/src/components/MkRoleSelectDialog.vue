@@ -9,15 +9,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:withOkButton="false"
 	:okButtonDisabled="false"
 	:width="400"
-	:height="500"
-	autoHeight
 	@close="onCloseModalWindow"
 	@closed="emit('closed')"
 >
 	<template #header>{{ title }}</template>
 	<div class="_spacer _spacerCard">
 		<MkLoading v-if="fetching"/>
-		<div v-else class="_gaps" :class="$style.root">
+		<div v-else class="_gaps">
 			<div :class="$style.header">
 				<MkButton rounded @click="addRole"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
 			</div>
@@ -33,13 +31,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 
 			<MkInfo v-if="infoMessage">{{ infoMessage }}</MkInfo>
-
-			<div :class="$style.buttons">
-				<MkButton primary @click="onOkClicked">{{ i18n.ts._dialog.confirmSelection }}</MkButton>
-				<MkButton @click="onCancelClicked">{{ i18n.ts.cancel }}</MkButton>
-			</div>
 		</div>
 	</div>
+	<template v-if="!fetching" #footer>
+		<div :class="$style.buttons">
+			<MkButton primary @click="onOkClicked">{{ i18n.ts._dialog.confirmSelection }}</MkButton>
+			<MkButton @click="onCancelClicked">{{ i18n.ts.cancel }}</MkButton>
+		</div>
+	</template>
 </MkModalWindow>
 </template>
 
@@ -53,7 +52,6 @@ import MkRolePreview from '@/components/MkRolePreview.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import * as os from '@/os.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
-import MkLoading from '@/components/global/MkLoading.vue';
 
 const emit = defineEmits<{
 	(ev: 'done', value: Misskey.entities.Role[]): void;
@@ -134,18 +132,10 @@ fetchRoles();
 </script>
 
 <style module lang="scss">
-.root {
-	max-height: 410px;
-	height: auto;
-	display: flex;
-	flex-direction: column;
-}
-
 .roleItemArea {
 	background-color: color(from var(--MI_THEME-bg) srgb r g b / 0.5);
 	border-radius: var(--MI-radius);
 	padding: 12px;
-	overflow-y: auto;
 }
 
 .roleItem {
@@ -188,7 +178,6 @@ fetchRoles();
 	justify-content: center;
 	align-items: center;
 	gap: 8px;
-	margin-top: auto;
 }
 
 .divider {

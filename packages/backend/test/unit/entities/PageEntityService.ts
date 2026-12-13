@@ -36,6 +36,8 @@ function createPage(content: MiPage['content']): MiPage {
 		name: 'a',
 		summary: null,
 		articleCategoryId: null,
+		commentPolicy: 'everyone',
+		commentMinFollowDays: 0,
 		alignCenter: false,
 		hideTitleWhenPinned: false,
 		font: 'sans-serif',

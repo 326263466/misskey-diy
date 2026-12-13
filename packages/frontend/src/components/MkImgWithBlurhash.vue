@@ -42,7 +42,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, nextTick, useCssModule, useTemplateRef, watch, ref } from 'vue';
-import { waitForImageReveal } from '@@/js/image-fade.js';
 import { prefer } from '@/preferences.js';
 import MkBlurhash from '@/components/MkBlurhash.vue';
 import { useImagePreload } from '@@/js/image-visibility.js';
@@ -144,10 +143,6 @@ watch(source, async (currentSource, _previous, onCleanup) => {
 			// decode 可能先于 load 失败；保留 load 回调，让可显示的格式继续揭示。
 		}
 		decoding = false;
-		if (!active || !element.complete || element.naturalWidth === 0) return;
-		if (prefer.s.animation && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-			await waitForImageReveal(element);
-		}
 		if (active && source.value === currentSource && img.value === element && element.complete && element.naturalWidth > 0) loaded.value = true;
 	};
 	element.addEventListener('load', reveal);

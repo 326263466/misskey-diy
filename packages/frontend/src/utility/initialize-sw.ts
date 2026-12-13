@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { lang } from '@@/js/config.js';
+import { instanceName, lang } from '@@/js/config.js';
 
 export async function initializeSw() {
 	if (!('serviceWorker' in navigator)) return;
@@ -13,6 +13,7 @@ export async function initializeSw() {
 		registration.active?.postMessage({
 			msg: 'initialize',
 			lang,
+			instanceName,
 		});
 	});
 }

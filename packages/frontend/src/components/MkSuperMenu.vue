@@ -11,50 +11,42 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:aria-hidden="sidebarMode && compactMode ? true : undefined"
 		:inert="sidebarMode && compactMode"
 	>
-		<Teleport v-if="searchItems.length > 0" :to="searchTo ?? 'body'" :disabled="!searchTo" defer>
-			<div ref="searchRoot" class="menuSearch" :class="{ externalSearch: searchTo }" role="search" :aria-label="searchPlaceholder ?? i18n.ts.search" @focusout="onSearchFocusOut" @keydown.esc="onSearchEscape">
-				<MkInput
-					ref="searchInput"
-					v-model="searchQuery"
-					:placeholder="searchPlaceholder ?? i18n.ts.search"
-					type="search"
-					@focusin="openSearch"
-					@click="openSearch"
-					@compositionstart="searchComposing = true"
-					@compositionend="searchComposing = false"
-					@keydown="searchOnKeyDown"
-				>
-					<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
-				</MkInput>
-				<div v-if="showSearchResults" ref="searchResultsEl" class="searchResults" :style="searchTo ? { maxHeight: `${searchResultsMaxHeight}px` } : undefined">
-					<MkLoading v-if="searchTo && searchResult.length === 0 && searchedQuery !== rawSearchQuery"/>
-					<p v-if="searchResult.length === 0 && searchedQuery === rawSearchQuery" class="_caption" role="status">{{ i18n.ts.notFound }}</p>
-					<div v-for="item, index in searchResult" :key="item.id">
-						<MkA
-							:to="item.to"
-							class="_button searchResultItem"
-							:class="{ selected: searchSelectedIndex !== null && searchSelectedIndex === index }"
-							@mousedown="searchTo ? $event.preventDefault() : undefined"
-							@click="closeSearch"
-						>
-							<span v-if="item.icon" class="icon" aria-hidden="true"><i :class="item.icon" class="ti-fw"></i></span>
-							<span class="text">
-								<template v-if="item.isRoot">
-									{{ item.label }}
-								</template>
-								<template v-else>
-									<span class="searchResultParents">{{ item.parentLabels.join(' > ') }}</span>
-									<br>
-									{{ item.label }}
-								</template>
-							</span>
-						</MkA>
-					</div>
+		<div v-if="searchItems.length > 0" class="menuSearch" role="search" :aria-label="i18n.ts.search">
+			<MkInput
+				v-model="searchQuery"
+				:placeholder="i18n.ts.search"
+				type="search"
+				@compositionstart="searchComposing = true"
+				@compositionend="searchComposing = false"
+				@keydown="searchOnKeyDown"
+			>
+				<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
+			</MkInput>
+			<div v-if="rawSearchQuery != ''" ref="searchResultsEl" class="searchResults">
+				<p v-if="searchResult.length === 0 && searchedQuery === rawSearchQuery" class="_caption" role="status">{{ i18n.ts.notFound }}</p>
+				<div v-for="item, index in searchResult" :key="item.id">
+					<MkA
+						:to="item.to"
+						class="_button searchResultItem"
+						:class="{ selected: searchSelectedIndex !== null && searchSelectedIndex === index }"
+					>
+						<span v-if="item.icon" class="icon" aria-hidden="true"><i :class="item.icon" class="ti-fw"></i></span>
+						<span class="text">
+							<template v-if="item.isRoot">
+								{{ item.label }}
+							</template>
+							<template v-else>
+								<span class="searchResultParents">{{ item.parentLabels.join(' > ') }}</span>
+								<br>
+								{{ item.label }}
+							</template>
+						</span>
+					</MkA>
 				</div>
 			</div>
-		</Teleport>
+		</div>
 
-		<template v-if="searchTo || rawSearchQuery == ''">
+		<template v-if="rawSearchQuery == ''">
 			<div v-for="(group, groupIndex) in def" :key="group.title ?? groupIndex" class="group" :class="{ collapsible: isCollapsible(group) }">
 				<button
 					v-if="isCollapsible(group)"
@@ -81,7 +73,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-if="item.icon" class="icon" aria-hidden="true"><i :class="item.icon" class="ti-fw"></i></span>
 							<span class="text">{{ item.text }}</span>
 						</button>
-						<MkA v-else :to="item.to" class="_button item" :class="{ danger: item.danger, active: item.active }">
+						<MkA v-else :to="item.to" class="_button item" :class="{ danger: item.danger, active: item.active }" :aria-current="item.active ? 'page' : undefined">
 							<span v-if="item.icon" class="icon" aria-hidden="true"><i :class="item.icon" class="ti-fw"></i></span>
 							<span class="text">{{ item.text }}</span>
 						</MkA>
@@ -114,7 +106,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button v-else-if="item.type === 'button'" v-tooltip.noDelay.right="item.text" type="button" class="_button item" :class="{ danger: item.danger, active: item.active }" :disabled="item.active" :aria-label="item.text" @click="ev => item.action(ev)">
 						<span class="icon" aria-hidden="true"><i :class="item.icon ?? 'ti ti-circle'" class="ti-fw"></i></span>
 					</button>
-					<MkA v-else v-tooltip.noDelay.right="item.text" :to="item.to" class="_button item" :class="{ danger: item.danger, active: item.active }" :aria-label="item.text">
+					<MkA v-else v-tooltip.noDelay.right="item.text" :to="item.to" class="_button item" :class="{ danger: item.danger, active: item.active }" :aria-label="item.text" :aria-current="item.active ? 'page' : undefined">
 						<span class="icon" aria-hidden="true"><i :class="item.icon ?? 'ti ti-circle'" class="ti-fw"></i></span>
 					</MkA>
 				</template>
@@ -180,9 +172,6 @@ const props = withDefaults(defineProps<{
 	/** 传入此选项启用侧栏双轨，收起时只显示一级图标；宫格布局忽略此选项。 */
 	compact?: boolean;
 	searchIndex?: SearchIndexItem[];
-	/** 在指定位置搜索导航菜单，侧栏保留完整导航。 */
-	searchTo?: string | HTMLElement;
-	searchPlaceholder?: string;
 }>(), {
 	compact: undefined,
 });
@@ -201,8 +190,6 @@ initIntlString();
 const maxSearchResult = 20;
 
 const router = useRouter();
-const searchRoot = useTemplateRef('searchRoot');
-const searchInput = useTemplateRef('searchInput');
 const searchResultsEl = useTemplateRef('searchResultsEl');
 const pageActive = inject(DI.pageActive, ref(true));
 
@@ -310,75 +297,15 @@ watch(activeGroupTitle, title => {
 const searchQuery = ref('');
 const rawSearchQuery = ref('');
 const searchComposing = ref(false);
-const searchOpen = ref(false);
-const searchResultsMaxHeight = ref(400);
-const showSearchResults = computed(() => rawSearchQuery.value !== '' && (!props.searchTo || (searchOpen.value && pageActive.value)));
-
-function openSearch() {
-	if (pageActive.value) searchOpen.value = true;
-}
-
-function closeSearch() {
-	searchOpen.value = false;
-}
-
-function onSearchFocusOut(event: FocusEvent) {
-	// 点击结果时焦点仍在搜索区内，保留链接直到其 click 完成。
-	if (event.relatedTarget instanceof Node && searchRoot.value?.contains(event.relatedTarget)) return;
-	closeSearch();
-}
-
-function onSearchEscape(event: KeyboardEvent) {
-	if (!props.searchTo || !searchOpen.value || searchComposing.value || event.isComposing || event.keyCode === 229) return;
-	event.preventDefault();
-	event.stopPropagation();
-	searchInput.value?.focus();
-	closeSearch();
-}
-
-function updateSearchResultsHeight() {
-	if (!searchResultsEl.value) return;
-	const viewport = window.visualViewport;
-	const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-	searchResultsMaxHeight.value = Math.max(0, Math.min(400, bottom - searchResultsEl.value.getBoundingClientRect().top - 12));
-}
-
-watch(showSearchResults, (visible, _previous, onCleanup) => {
-	if (!props.searchTo || !visible) return;
-	updateSearchResultsHeight();
-	const viewport = window.visualViewport;
-	window.addEventListener('resize', updateSearchResultsHeight, { passive: true });
-	viewport?.addEventListener('resize', updateSearchResultsHeight, { passive: true });
-	viewport?.addEventListener('scroll', updateSearchResultsHeight, { passive: true });
-	onCleanup(() => {
-		window.removeEventListener('resize', updateSearchResultsHeight);
-		viewport?.removeEventListener('resize', updateSearchResultsHeight);
-		viewport?.removeEventListener('scroll', updateSearchResultsHeight);
-	});
-}, { flush: 'post' });
-
-watch(() => router.currentRef.value._parsedRoute.fullPath, closeSearch);
-watch(pageActive, active => { if (!active) closeSearch(); });
-onDeactivated(closeSearch);
 
 const searchSelectedIndex = ref<null | number>(null);
 const searchResult = ref<SearchResultItem[]>([]);
 const searchedQuery = ref('');
-const searchItems = computed<SearchIndexItem[]>(() => props.searchTo
-	? props.def.flatMap(group => group.items.flatMap(item => 'to' in item ? [{
-		id: item.to,
-		path: item.to,
-		label: item.text,
-		keywords: group.title ? [group.title] : [],
-		texts: [],
-		icon: item.icon ?? group.icon,
-	}] : []))
-	: props.searchIndex ?? []);
+const searchItems = computed<SearchIndexItem[]>(() => props.searchIndex ?? []);
 const searchIndexItemByIdComputed = computed(() => searchItems.value.length > 0 ? new Map<string, SearchIndexItem>(searchItems.value.map(i => [i.id, i])) : undefined);
 
 watch(searchQuery, (value) => {
 	rawSearchQuery.value = value.trim();
-	if (props.searchTo && searchRoot.value?.contains(window.document.activeElement)) openSearch();
 });
 
 function execSearch(value: string) {
@@ -405,7 +332,7 @@ function execSearch(value: string) {
 
 			newResult.push({
 				id: item.id,
-				to: props.searchTo ? path ?? '/' : `${path ?? '/'}#${item.id}`,
+				to: `${path ?? '/'}#${item.id}`,
 				label: item.label,
 				parentLabels: parentLabels.toReversed(),
 				icon,
@@ -451,6 +378,14 @@ function execSearch(value: string) {
 
 const execSearchDebounced = debounce(LOCAL_SEARCH_DELAY, execSearch);
 
+watch(searchIndexItemByIdComputed, () => {
+	if (rawSearchQuery.value === '') return;
+	execSearchDebounced.cancel({ upcomingOnly: true });
+	searchSelectedIndex.value = null;
+	if (searchComposing.value) searchResult.value = [];
+	else execSearch(rawSearchQuery.value);
+});
+
 onUnmounted(() => {
 	execSearchDebounced.cancel();
 });
@@ -473,9 +408,7 @@ watch([rawSearchQuery, searchComposing], ([value, composing]) => {
 
 function searchOnKeyDown(ev: KeyboardEvent) {
 	if (searchComposing.value || ev.isComposing || ev.keyCode === 229 || !['Enter', 'ArrowDown', 'ArrowUp'].includes(ev.key)) return;
-	if (props.searchTo && !pageActive.value) return;
 	if (rawSearchQuery.value === '') return;
-	openSearch();
 	if (searchedQuery.value !== rawSearchQuery.value) {
 		execSearchDebounced.cancel({ upcomingOnly: true });
 		execSearch(rawSearchQuery.value);
@@ -492,7 +425,6 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 		ev.preventDefault();
 		searchSelectedIndex.value = selectedIndex;
 		router.pushByPath(selected.to);
-		closeSearch();
 	} else if (ev.key === 'ArrowDown') {
 		ev.preventDefault();
 		const current = searchSelectedIndex.value ?? -1;
@@ -848,47 +780,6 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 
 	> :first-child {
 		margin-bottom: 16px;
-	}
-}
-
-.externalSearch {
-	position: relative;
-	width: 100%;
-
-	> :first-child {
-		margin-bottom: 0;
-	}
-
-	> .searchResults {
-		position: absolute;
-		inset-inline-end: 0;
-		top: calc(100% + 6px);
-		z-index: 1;
-		width: 320px;
-		max-width: calc(100vw - 20px);
-		box-sizing: border-box;
-		padding: 6px;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		background: var(--MI_THEME-popup);
-		border: var(--MI-divider);
-		border-radius: var(--MI-cardRadius);
-		box-shadow: 0 4px 16px var(--MI_THEME-shadow);
-	}
-
-	.searchResultItem:hover,
-	.searchResultItem.selected {
-		background: var(--MI_THEME-panelHighlight);
-	}
-
-	@media (max-width: 600px) {
-		position: static;
-
-		> .searchResults {
-			inset-inline: 10px;
-			width: auto;
-			max-width: none;
-		}
 	}
 }
 

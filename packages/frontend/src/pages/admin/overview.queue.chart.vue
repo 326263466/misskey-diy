@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, shallowRef } from 'vue';
 import MkEChart from '@/components/MkEChart.vue';
-import { areaGradient, chartColors, chartGrid } from '@/utility/echarts.js';
+import { areaGradient, chartGrid, useChartColors } from '@/utility/echarts.js';
 import number from '@/filters/number.js';
 import { i18n } from '@/i18n.js';
 
@@ -24,6 +24,7 @@ const props = withDefaults(defineProps<{
 	maxPoints: 100,
 });
 const values = shallowRef<number[]>([]);
+const chartColors = useChartColors();
 
 const label = {
 	process: i18n.ts._queue.process,

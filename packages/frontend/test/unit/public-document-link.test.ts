@@ -8,12 +8,22 @@ import { cleanup, render } from '@testing-library/vue';
 import MkA from '@/components/global/MkA.vue';
 import MkLink from '@/components/MkLink.vue';
 import { sanitizeMarkdown } from '@/utility/markdown.js';
+import { getPublishedDocumentUrl } from '@/utility/public-document-link.js';
 
 vi.mock('@/os.js', () => ({}));
 vi.mock('@/router.js', () => ({ useRouter: () => ({}) }));
 vi.mock('@/utility/url-preview.js', () => ({ isEnabledUrlPreview: { value: false } }));
 
 afterEach(cleanup);
+
+test('keeps built-in policy pages readable when the published URL points to the same page', () => {
+	const page = '/privacy-policy';
+	expect(getPublishedDocumentUrl(null, page)).toBeNull();
+	expect(getPublishedDocumentUrl(`${location.origin}${page}/#section`, page)).toBeNull();
+	expect(getPublishedDocumentUrl('javascript:void(0)', page)).toBeNull();
+	const published = 'https://community.example/legal/privacy';
+	expect(getPublishedDocumentUrl(`  ${published}  `, page)).toBe(published);
+});
 
 test('a post link to a local document keeps its new tab and link relationships', () => {
 	const view = render(MkLink, {

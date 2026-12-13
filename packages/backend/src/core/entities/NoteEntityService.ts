@@ -17,7 +17,8 @@ import { DebounceLoader } from '@/misc/loader.js';
 import { IdService } from '@/core/IdService.js';
 import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 import { isDeletedReply, isOrdinaryReply } from '@/misc/is-reply.js';
-import { countNoteComments } from '@/misc/note-comments.js';
+import { countNoteComments, getNoteReplyAncestors } from '@/misc/note-comments.js';
+import { canCommentOnContent } from '@/misc/comment-policy.js';
 import { readableChannels } from '@/misc/channel-membership.js';
 import { isQuotePacked, isRenotePacked } from '@/misc/is-renote.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
@@ -240,6 +241,8 @@ export class NoteEntityService implements OnModuleInit {
 		packedNote.reactionCount = 0;
 		packedNote.myReactions = undefined;
 		packedNote.isHidden = true;
+		packedNote.commentPolicy = 'closed';
+		packedNote.commentMinFollowDays = 0;
 		packedNote.likeCount = 0;
 		packedNote.isLiked = false;
 		packedNote.likeUsers = [];
@@ -461,6 +464,7 @@ export class NoteEntityService implements OnModuleInit {
 		options?: {
 			detail?: boolean;
 			skipHide?: boolean;
+			withCommentPermission?: boolean;
 			withReactionAndUserPairCache?: boolean;
 			_hint_?: {
 				bufferedReactions: Map<MiNote['id'], { deltas: Record<string, number>; pairs: ([MiUser['id'], string])[] }> | null;
@@ -539,6 +543,8 @@ export class NoteEntityService implements OnModuleInit {
 			visibility: note.visibility,
 			localOnly: note.localOnly,
 			reactionAcceptance: note.reactionAcceptance,
+			commentPolicy: note.commentPolicy,
+			commentMinFollowDays: note.commentMinFollowDays,
 			visibleUserIds: note.visibility === 'specified' ? note.visibleUserIds : undefined,
 			renoteCount: note.renoteCount,
 			repliesCount: deleted ? 0 : opts._hint_?.commentCounts?.get(note.id)
@@ -622,6 +628,21 @@ export class NoteEntityService implements OnModuleInit {
 			packed.reactionCount = 0;
 			packed.reactionEmojis = {};
 			packed.reactionAndUserPairCache = undefined;
+		}
+
+		if (opts.withCommentPermission) {
+			const root = packed.isHidden || deleted ? undefined : note.replyId == null ? note :
+				(await getNoteReplyAncestors(this.notesRepository, note.replyId)).find(ancestor => ancestor.replyId == null);
+			if (root && (root.id === note.id || await this.isContentVisible(root, me))) {
+				packed.commentPolicy = root.commentPolicy;
+				packed.commentMinFollowDays = root.commentMinFollowDays;
+				packed.commentRootId = root.id;
+				packed.canComment = await canCommentOnContent(this.notesRepository.manager, this.idService, root, meId);
+			} else {
+				packed.commentPolicy = 'closed';
+				packed.commentMinFollowDays = 0;
+				packed.canComment = false;
+			}
 		}
 
 		return packed;

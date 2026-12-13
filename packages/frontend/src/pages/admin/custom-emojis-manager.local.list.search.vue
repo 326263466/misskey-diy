@@ -7,9 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkModalWindow
 	ref="uiWindow"
 	headerIcon="ti ti-search"
-	:width="580"
-	:height="660"
-	autoHeight
+	:width="520"
 	@close="closeSearch"
 	@esc="closeSearch"
 	@closed="emit('closed')"

@@ -21,7 +21,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<slot v-else></slot>
 		<div v-if="$slots.success" :class="$style.successIndicator" role="status" :aria-hidden="!success || undefined"><slot name="success"></slot></div>
 	</div>
-	<div v-if="wait" :class="$style.waitIndicator" aria-hidden="true"><MkLoading em :colored="false"/></div>
 </component>
 </template>
 
@@ -29,7 +28,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { nextTick, computed, onMounted, useTemplateRef } from 'vue';
 import MkA from '@/components/global/MkA.vue';
 import type { MkABehavior } from '@/components/global/MkA.vue';
-import MkLoading from '@/components/global/MkLoading.vue';
 import { prefer } from '@/preferences.js';
 
 const props = defineProps<{
@@ -111,19 +109,21 @@ onMounted(() => {
 	z-index: 1; // 他コンポーネントのbox-shadowに隠されないようにするため
 	display: block;
 	width: max-content;
-	padding: 7px 14px;
+	padding: var(--MI-buttonPadding, 7px 14px);
 	text-align: center;
 	font-weight: normal;
 	// 工具栏通过 --MI-toolbarFontSize 统一一行内的字号；表单页用 --MI-formButtonFontSize 让普通按钮与正文同大。
 	font-size: var(--MI-toolbarFontSize, var(--MI-formButtonFontSize, 95%));
+	line-height: 1.4;
 	box-shadow: none;
 	text-decoration: none;
 	background: var(--MI_THEME-buttonBg);
+	border: 1px solid var(--MI-buttonBorder, transparent);
 	border-radius: var(--MI-adminRadius, 5px);
 	overflow: clip;
 	box-sizing: border-box;
 	&.animated {
-		transition: background-color 0.12s ease, color 0.12s ease, translate 0.12s ease;
+		transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, translate 0.12s ease;
 	}
 
 	&:hover {
@@ -132,10 +132,13 @@ onMounted(() => {
 
 	&:not(:disabled, [aria-disabled='true']):hover {
 		background: var(--MI_THEME-buttonHoverBg);
+		border-color: var(--MI-buttonHoverBorder, var(--MI-buttonBorder, transparent));
+		color: var(--MI-buttonHoverFg, inherit);
 	}
 
 	&:not(:disabled, [aria-disabled='true']):active {
 		background: var(--MI_THEME-buttonHoverBg);
+		border-color: var(--MI-buttonHoverBorder, var(--MI-buttonBorder, transparent));
 	}
 
 	&.animated:not(:disabled, [aria-disabled='true']):active {
@@ -150,7 +153,7 @@ onMounted(() => {
 
 	&.small {
 		font-size: var(--MI-toolbarFontSize, 90%);
-		padding: 6px 12px;
+		padding: var(--MI-buttonSmallPadding, 6px 12px);
 	}
 
 	&.large {
@@ -174,13 +177,16 @@ onMounted(() => {
 		font-weight: normal;
 		color: var(--MI-buttonPrimaryFg, var(--MI_THEME-fgOnAccent)) !important;
 		background: var(--MI_THEME-accent);
+		border-color: transparent;
 
 		&:not(:disabled, [aria-disabled='true']):hover {
 			background: var(--MI_THEME-accentHover, hsl(from var(--MI_THEME-accent) h s calc(l + 5)));
+			border-color: transparent;
 		}
 
 		&:not(:disabled, [aria-disabled='true']):active {
 			background: var(--MI_THEME-accentActive, hsl(from var(--MI_THEME-accent) h s calc(l + 5)));
+			border-color: transparent;
 		}
 	}
 
@@ -210,6 +216,7 @@ onMounted(() => {
 
 	&.transparent {
 		background: transparent;
+		border-color: transparent;
 	}
 
 	&.gradate {
@@ -231,10 +238,18 @@ onMounted(() => {
 	&.danger {
 		font-weight: normal;
 		color: var(--MI_THEME-error);
+		border-color: var(--MI-buttonDangerBorder, var(--MI-buttonBorder, transparent));
+
+		&:not(.primary):not(:disabled, [aria-disabled='true']):hover {
+			color: var(--MI_THEME-error);
+			border-color: var(--MI_THEME-error);
+			background: color-mix(in srgb, var(--MI_THEME-error) 8%, transparent);
+		}
 
 		&.primary {
 			color: #fff;
 			background: var(--MI_THEME-error);
+			border-color: transparent;
 
 			&:not(:disabled, [aria-disabled='true']):hover {
 				background: hsl(from var(--MI_THEME-error) h s calc(l + 10));
@@ -258,11 +273,6 @@ onMounted(() => {
 
 	&.wait {
 		cursor: wait !important;
-		opacity: 0.75;
-
-		&:has(> .waitIndicator > [data-loading-visible]) > .content {
-			opacity: 0;
-		}
 	}
 
 	&.success {
@@ -291,15 +301,6 @@ onMounted(() => {
 		&:not(:disabled, [aria-disabled='true']):active { translate: none; }
 		.label, .successIndicator { transition: none; }
 	}
-}
-
-.waitIndicator {
-	position: absolute;
-	inset: 0;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	pointer-events: none;
 }
 
 .content {
@@ -332,15 +333,23 @@ onMounted(() => {
 :global(._dialogSurface) .root:not(.transparent, .asLike, .iconOnly) {
 	@include dialog.button;
 
-	&.primary, &.gradate {
+	&:is(.primary, .gradate):not(.danger) {
 		@include dialog.primaryButton;
-		color: var(--MI-buttonPrimaryFg, var(--MI_THEME-panel)) !important;
+		color: var(--MI-dialogButtonFg) !important;
 	}
-	&.danger { color: var(--MI_THEME-error); }
-	&.active:not(.primary, .gradate) { color: var(--MI-dialogInk) !important; }
+	&.danger {
+		--MI-dialogButtonBg: var(--MI_THEME-error);
+		--MI-dialogButtonFg: var(--MI_THEME-fgOnAccent);
+		--MI-dialogButtonHoverBg: color-mix(in srgb, var(--MI_THEME-error) 88%, var(--MI_THEME-fgOnAccent));
+		--MI-dialogButtonActiveBg: color-mix(in srgb, var(--MI_THEME-error) 86%, var(--MI_THEME-fg));
+		color: var(--MI-dialogButtonFg) !important;
+	}
+	&.active:not(.primary, .gradate, .danger) {
+		color: var(--MI-dialogButtonFg) !important;
+		box-shadow: inset 0 0 0 2px currentColor;
+	}
 	&.small { min-height: 32px; padding: 6px 12px; }
 	&.rounded { padding-inline: 18px; }
-	&.wait { opacity: .75; }
 	&:not(.animated) { transition: none; }
 
 	> .content { white-space: normal; min-width: 0; }

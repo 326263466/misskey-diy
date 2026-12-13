@@ -8,30 +8,26 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<section :class="$style.root" class="_panel _dialogSurface" role="dialog" aria-modal="true" :aria-labelledby="titleId">
 		<MkCloseButton :class="$style.close" @click="close"/>
 		<header :class="$style.hero">
-			<span :class="$style.badge"><i class="ti ti-check" aria-hidden="true"></i></span>
+			<span :class="$style.badge" aria-hidden="true"><i class="ti ti-check"></i></span>
 			<h2 :id="titleId" :class="$style.title">{{ i18n.ts._checkin.successTitle }}</h2>
 		</header>
 		<div :class="$style.body" class="_selectable">
 			<div :class="$style.stats">
 				<div v-if="points != null" :class="$style.stat">
-					<span :class="$style.statLabel"><i class="ti ti-coins" aria-hidden="true"></i> {{ i18n.ts._checkin.points }}</span>
-					<I18n :src="i18n.ts._checkin.successReward" tag="p" :class="$style.statValue">
-						<template #n><strong :class="$style.points">+{{ points }}</strong></template>
-					</I18n>
+					<span :class="$style.statLabel"><i class="ti ti-coins" aria-hidden="true"></i>{{ i18n.ts._checkin.points }}</span>
+					<strong :class="$style.statNumber">+{{ points }}</strong>
 				</div>
 				<div :class="$style.stat">
-					<span :class="$style.statLabel"><i class="ti ti-calendar-check" aria-hidden="true"></i> {{ i18n.ts._checkin.consecutiveDays }}</span>
-					<I18n :src="i18n.ts._checkin.successStreak" tag="p" :class="$style.statValue">
-						<template #n><strong :class="$style.points">{{ consecutiveDays }}</strong></template>
-					</I18n>
+					<span :class="$style.statLabel"><i class="ti ti-flame" aria-hidden="true"></i>{{ i18n.ts._checkin.consecutiveDays }}</span>
+					<strong :class="$style.statNumber">{{ i18n.tsx._checkin.days({ n: consecutiveDays }) }}</strong>
 				</div>
 			</div>
 			<p v-if="earnedMakeupCards > 0" :class="$style.cardReward">
 				<i class="ti ti-ticket" aria-hidden="true"></i>
-				{{ i18n.tsx._checkin.cardRewardReceived({ n: earnedMakeupCards }) }}
+				<span>{{ i18n.tsx._checkin.cardRewardReceived({ n: earnedMakeupCards }) }}</span>
 			</p>
+			<MkButton :class="$style.confirm" primary full autofocus @click="close">{{ i18n.ts.gotIt }}</MkButton>
 		</div>
-		<MkButton :class="$style.confirm" primary rounded autofocus @click="close">{{ i18n.ts.gotIt }}</MkButton>
 	</section>
 </MkModal>
 </template>
@@ -69,48 +65,60 @@ function close(): void {
 
 .root {
 	@include dialog.surface;
+	--MI-dialogSurfaceTone: var(--MI_THEME-accent);
+	--MI-dialogPrimaryFixedBg: var(--MI_THEME-accent);
+	--MI-buttonPrimaryFg: var(--MI_THEME-fgOnAccent);
+	--success-tone: var(--MI_THEME-success, var(--MI_THEME-accent));
+
 	position: relative;
 	box-sizing: border-box;
-	margin: auto;
-	width: 400px;
+	width: 348px;
 	max-width: calc(100vw - 32px);
 	overflow: clip;
-	text-align: center;
 	padding: 0;
+	background: var(--MI_THEME-panel);
 }
 
 .close {
 	position: absolute;
-	top: 10px;
-	right: 10px;
+	top: 14px;
+	right: 14px;
 	z-index: 1;
 }
 
 .hero {
-	background: linear-gradient(145deg, color-mix(in srgb, var(--MI-dialogTone) 18%, var(--MI_THEME-panel)), color-mix(in srgb, var(--MI-dialogTone) 5%, var(--MI_THEME-panel)));
-	padding: 24px 44px 20px;
-	color: var(--MI-dialogInk);
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 16px 48px 16px 20px;
+	border-bottom: var(--MI-divider);
+	color: var(--MI_THEME-fg);
 }
 
 .badge {
 	display: grid;
 	place-items: center;
-	width: 56px;
-	height: 56px;
-	margin: 0 auto 10px;
-	font-size: 1.8em;
-	color: var(--MI-dialogInk);
+	flex-shrink: 0;
+	width: 40px;
+	height: 40px;
+	border-radius: 11px;
+	background: color-mix(in srgb, var(--success-tone) 14%, var(--MI_THEME-panel));
+	color: var(--success-tone);
+	font-size: 20px;
 }
 
 .title {
 	margin: 0;
-	font-size: 1.2em;
-	font-weight: 700;
+	font-size: 17px;
+	font-weight: 750;
+	line-height: 1.35;
 }
 
 .body {
-	padding: 20px 24px 4px;
-	line-height: 1.7;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 18px 20px 20px;
 	overflow-wrap: anywhere;
 }
 
@@ -118,70 +126,61 @@ function close(): void {
 	display: grid;
 	grid-auto-flow: column;
 	grid-auto-columns: minmax(0, 1fr);
-	gap: 12px;
+	gap: 10px;
 }
 
 .stat {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
-	align-items: center;
-	padding: 14px 10px;
-	border-radius: calc(var(--MI-radius) / 2);
-	background: color-mix(in srgb, var(--MI_THEME-fg) 4%, var(--MI_THEME-panel));
+	gap: 4px;
+	padding: 12px 14px;
+	border: var(--MI-divider);
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--MI_THEME-fg) 2.5%, var(--MI_THEME-panel));
 }
 
 .statLabel {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
-	font-size: .9em;
-	color: var(--MI_THEME-fgTransparentWeak);
+	gap: 5px;
+	font-size: 12.5px;
+	color: color-mix(in srgb, var(--MI_THEME-fg) 70%, var(--MI_THEME-panel));
 
 	> i {
-		color: var(--MI-dialogInk);
+		color: var(--MI_THEME-accent);
+		font-size: 14px;
 	}
 }
 
-.statValue {
-	margin: 0;
-	font-size: .9em;
-	color: var(--MI_THEME-fgTransparentWeak);
-
-	.points {
-		padding: 0 3px;
-		font-size: 1.9em;
-		font-weight: 700;
-		font-variant-numeric: tabular-nums;
-		color: var(--MI-dialogInk);
-	}
+.statNumber {
+	color: var(--MI_THEME-fg);
+	font-size: 22px;
+	font-weight: 750;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.25;
 }
 
 .cardReward {
 	display: flex;
 	align-items: center;
-	justify-content: center;
 	gap: 8px;
-	margin: 14px 0 0;
-	padding: 10px 12px;
-	border-radius: calc(var(--MI-radius) / 2);
-	font-size: .9em;
+	margin: 0;
+	padding: 9px 12px;
+	border-radius: 9px;
+	font-size: 12.5px;
 	font-weight: 600;
-	color: var(--MI_THEME-warn);
-	background: color-mix(in srgb, var(--MI_THEME-warn) 12%, var(--MI_THEME-panel));
+	color: color-mix(in srgb, var(--MI-rankingGold) 82%, var(--MI_THEME-fg));
+	background: color-mix(in srgb, var(--MI-rankingGold) 12%, var(--MI_THEME-panel));
 
 	> i {
-		font-size: 1.3em;
-		transform: rotate(-12deg);
+		flex-shrink: 0;
+		font-size: 16px;
 	}
 }
 
 .confirm {
-	// MkButton 自身は block + text-align: center で中央寄せするため、
-	// 横幅いっぱいに広げた際も display の上書きは不要 (基准字号 100% 保证可读性)
-	width: calc(100% - 48px);
-	min-height: 44px;
-	font-size: 100%;
-	margin: 16px auto 20px;
+	min-height: 40px;
+	margin-top: 4px;
+	font-size: 14px;
 }
 </style>

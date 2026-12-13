@@ -106,6 +106,8 @@ export class NoteDraftEntityService implements OnModuleInit {
 			visibility: noteDraft.visibility,
 			localOnly: noteDraft.localOnly,
 			reactionAcceptance: noteDraft.reactionAcceptance,
+			commentPolicy: noteDraft.commentPolicy,
+			commentMinFollowDays: noteDraft.commentMinFollowDays,
 			visibleUserIds: noteDraft.visibleUserIds,
 			hashtag: noteDraft.hashtag,
 			fileIds: noteDraft.fileIds,

@@ -5357,6 +5357,12 @@ export type components = {
             isAuthorized?: boolean;
         };
         Note: {
+            /** @enum {string} */
+            commentPolicy: 'everyone' | 'followers' | 'mutuals' | 'closed';
+            commentMinFollowDays: number;
+            canComment?: boolean;
+            /** Format: id */
+            commentRootId?: string;
             /**
              * Format: id
              * @example xxxxxxxxxx
@@ -5527,6 +5533,9 @@ export type components = {
             localOnly: boolean;
             /** @enum {string|null} */
             reactionAcceptance: 'likeOnly' | 'likeOnlyForRemote' | 'nonSensitiveOnly' | 'nonSensitiveOnlyForLocalLikeOnlyForRemote' | null;
+            /** @enum {string} */
+            commentPolicy: 'everyone' | 'followers' | 'mutuals' | 'closed';
+            commentMinFollowDays: number;
             scheduledAt: number | null;
             isActuallyScheduled: boolean;
         };
@@ -5958,6 +5967,9 @@ export type components = {
             used: boolean;
         };
         Page: {
+            /** @enum {string} */
+            commentPolicy: 'everyone' | 'followers' | 'mutuals' | 'closed';
+            commentMinFollowDays: number;
             /**
              * Format: id
              * @example xxxxxxxxxx
@@ -6595,6 +6607,8 @@ export type components = {
             logoImageUrl: string | null;
             privacyPolicyUrl: string | null;
             inquiryUrl: string | null;
+            appDownloadUrl: string | null;
+            communityGroupChatRoomId: string | null;
             serverRules: string[];
             themeColor: string | null;
             policies: components['schemas']['RolePolicies'];
@@ -11665,6 +11679,8 @@ export interface operations {
                         objectStorageS3ForcePathStyle: boolean;
                         privacyPolicyUrl: string | null;
                         inquiryUrl: string | null;
+                        appDownloadUrl: string | null;
+                        communityGroupChatRoomId: string | null;
                         repositoryUrl: string | null;
                         feedbackUrl: string | null;
                         /**
@@ -15490,6 +15506,8 @@ export interface operations {
                     impressumUrl?: string | null;
                     privacyPolicyUrl?: string | null;
                     inquiryUrl?: string | null;
+                    appDownloadUrl?: string | null;
+                    communityGroupChatRoomId?: string | null;
                     useObjectStorage?: boolean;
                     objectStorageBaseUrl?: string | null;
                     objectStorageBucket?: string | null;
@@ -16940,7 +16958,7 @@ export interface operations {
                     'application/json': components['schemas']['Error'];
                 };
             };
-            /** @description Forbidden error */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17254,6 +17272,9 @@ export interface operations {
                         name: string;
                         articleCategoryId: string | null;
                         articleTags: string[];
+                        /** @enum {string} */
+                        commentPolicy?: 'everyone' | 'followers' | 'mutuals' | 'closed';
+                        commentMinFollowDays?: number;
                         articleId: string | null;
                         cover: components['schemas']['DriveFile'] | null;
                     }[];
@@ -17310,6 +17331,9 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
+                    /** @enum {string} */
+                    commentPolicy?: 'everyone' | 'followers' | 'mutuals' | 'closed';
+                    commentMinFollowDays?: number;
                     draftId: string;
                     expectedRevision: number;
                     title: string;
@@ -17343,6 +17367,9 @@ export interface operations {
                         name: string;
                         articleCategoryId: string | null;
                         articleTags: string[];
+                        /** @enum {string} */
+                        commentPolicy?: 'everyone' | 'followers' | 'mutuals' | 'closed';
+                        commentMinFollowDays?: number;
                         articleId: string | null;
                         cover: components['schemas']['DriveFile'] | null;
                     };
@@ -17430,6 +17457,9 @@ export interface operations {
                         name: string;
                         articleCategoryId: string | null;
                         articleTags: string[];
+                        /** @enum {string} */
+                        commentPolicy?: 'everyone' | 'followers' | 'mutuals' | 'closed';
+                        commentMinFollowDays?: number;
                         articleId: string | null;
                         cover: components['schemas']['DriveFile'] | null;
                     };
@@ -17769,6 +17799,7 @@ export interface operations {
                     'application/json': {
                         article: components['schemas']['Page'];
                         commentsCount: number;
+                        canComment: boolean;
                         isFavorited: boolean;
                     };
                 };
@@ -19424,6 +19455,8 @@ export interface operations {
                     date?: number;
                     /** @default false */
                     isArchived?: boolean;
+                    /** @default false */
+                    includeArchived?: boolean;
                 };
             };
         };
@@ -36617,6 +36650,9 @@ export interface operations {
                     noExtractEmojis?: boolean;
                     /** @default false */
                     publishReply?: boolean;
+                    /** @enum {string} */
+                    commentPolicy?: 'everyone' | 'followers' | 'mutuals' | 'closed';
+                    commentMinFollowDays?: number;
                     /** Format: misskey:id */
                     replyId?: string | null;
                     /** Format: misskey:id */
@@ -36857,6 +36893,9 @@ export interface operations {
                     replyId?: string | null;
                     /** @default false */
                     publishReply?: boolean;
+                    /** @enum {string} */
+                    commentPolicy?: 'everyone' | 'followers' | 'mutuals' | 'closed';
+                    commentMinFollowDays?: number;
                     /** Format: misskey:id */
                     renoteId?: string | null;
                     /** Format: misskey:id */
@@ -37102,6 +37141,9 @@ export interface operations {
                     /** Format: misskey:id */
                     replyId?: string | null;
                     publishReply?: boolean;
+                    /** @enum {string} */
+                    commentPolicy?: 'everyone' | 'followers' | 'mutuals' | 'closed';
+                    commentMinFollowDays?: number;
                     /** Format: misskey:id */
                     renoteId?: string | null;
                     /** Format: misskey:id */
@@ -39394,6 +39436,9 @@ export interface operations {
                     noteId: string;
                     text?: string | null;
                     fileIds?: string[];
+                    /** @enum {string} */
+                    commentPolicy?: 'everyone' | 'followers' | 'mutuals' | 'closed';
+                    commentMinFollowDays?: number;
                     /** Format: misskey:id */
                     channelId?: string | null;
                     /** @enum {string|null} */
@@ -39401,6 +39446,9 @@ export interface operations {
                     expected?: {
                         text: string | null;
                         fileIds: string[];
+                        /** @enum {string} */
+                        commentPolicy?: 'everyone' | 'followers' | 'mutuals' | 'closed';
+                        commentMinFollowDays?: number;
                         /** Format: misskey:id */
                         channelId?: string | null;
                         /** @enum {string|null} */
@@ -40254,6 +40302,9 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
+                    /** @enum {string} */
+                    commentPolicy?: 'everyone' | 'followers' | 'mutuals' | 'closed';
+                    commentMinFollowDays?: number;
                     articleCategoryId?: string | null;
                     articleTags?: string[];
                     title: string;
@@ -40681,6 +40732,9 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
+                    /** @enum {string} */
+                    commentPolicy?: 'everyone' | 'followers' | 'mutuals' | 'closed';
+                    commentMinFollowDays?: number;
                     articleCategoryId?: string | null;
                     articleTags?: string[];
                     /** Format: misskey:id */

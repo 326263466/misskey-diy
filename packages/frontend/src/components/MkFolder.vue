@@ -343,7 +343,7 @@ watch(opened, (isOpened) => {
 }
 
 .plainCanvas {
-	--MI-formGroupRadius: var(--MI-cardRadius);
+	--MI-formGroupRadius: var(--MI-cardRadius, 0px);
 	font-size: 1em;
 	background: var(--MI_THEME-panel);
 	border-radius: var(--MI-cardRadius);
@@ -351,9 +351,13 @@ watch(opened, (isOpened) => {
 
 	.header {
 		padding-inline: var(--MI-cardPadding);
-		background: var(--MI_THEME-panel);
+		background: var(--MI_THEME-folderHeaderBg);
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
+
+		&:hover {
+			background: var(--MI_THEME-folderHeaderHoverBg);
+		}
 
 		&:focus-visible {
 			outline-offset: -2px;

@@ -15,7 +15,6 @@ import MkEllipsis from './global/MkEllipsis.vue';
 import MkTime from './global/MkTime.vue';
 import MkUrl from './global/MkUrl.vue';
 import I18n from '@@/components/I18n.vue';
-import RouterView from './global/RouterView.vue';
 import NestedRouterView from './global/NestedRouterView.vue';
 import StackingRouterView from './global/StackingRouterView.vue';
 import MkLoading from './global/MkLoading.vue';
@@ -45,7 +44,6 @@ export default function(app: App) {
 
 export const components = {
 	I18n: I18n,
-	RouterView: RouterView,
 	NestedRouterView: NestedRouterView,
 	StackingRouterView: StackingRouterView,
 	Mfm: Mfm,
@@ -80,7 +78,6 @@ export const components = {
 declare module 'vue' {
 	export interface GlobalComponents {
 		I18n: typeof I18n;
-		RouterView: typeof RouterView;
 		NestedRouterView: typeof NestedRouterView;
 		StackingRouterView: typeof StackingRouterView;
 		Mfm: typeof Mfm;

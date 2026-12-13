@@ -5,74 +5,165 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader hideHeader>
-<div class="_pageBody" :class="$style.root">
-	<section class="_panel _card" :class="$style.calendarColumn" :aria-label="i18n.ts._checkin.calendar" :aria-busy="loading || posting">
-		<div v-if="error" role="alert" :class="$style.error">{{ error }} <button v-if="!posting" class="_textButton" @click="retry">{{ i18n.ts.retry }}</button></div>
-		<div v-if="!status && loading" :class="$style.loading"><MkLoading/></div>
-		<template v-if="status">
-			<div :class="$style.summary">
-				<dl :class="$style.stats">
-					<div><dt><i class="ti ti-flame" aria-hidden="true"></i>{{ i18n.ts._checkin.consecutiveDays }}</dt><dd>{{ status.consecutiveDays }}</dd></div>
-					<div><dt><i class="ti ti-sparkles" aria-hidden="true"></i>{{ i18n.ts._checkin.totalDays }}</dt><dd>{{ status.totalDays }}</dd></div>
-					<div><dt><i class="ti ti-coins" aria-hidden="true"></i>{{ i18n.ts._checkin.points }}</dt><dd data-testid="checkin-points">{{ status.points }}</dd></div>
-					<div><dt><i class="ti ti-ticket" aria-hidden="true"></i>{{ i18n.ts._checkin.makeupCards }}</dt><dd data-testid="checkin-makeup-cards">{{ status.makeupCards }}</dd></div>
+<div class="_pageBody" :class="$style.root" :aria-busy="loading || posting">
+	<div v-if="error" role="alert" class="_panel _card" :class="$style.errorBanner">
+		<span :class="$style.errorMessage"><i class="ti ti-alert-circle" aria-hidden="true"></i><span>{{ error }}</span></span>
+		<button v-if="!posting" type="button" class="_textButton" @click="retry">{{ i18n.ts.retry }}</button>
+	</div>
+	<MkLoading v-if="!status && loading" page fillHeight/>
+	<template v-if="status">
+		<section class="_panel _card" :class="[$style.hero, { [$style.heroDone]: status.checkedInToday }]" :aria-label="i18n.ts._checkin.dailyCheckin">
+			<div :class="$style.heroLeft">
+				<div :class="$style.heroMeta">
+					<span :class="$style.greeting">{{ greeting }}</span>
+					<time :datetime="status.today" :class="$style.todayDate">{{ todayFormatted }}</time>
+					<span :class="[$style.statusPill, { [$style.statusPillDone]: status.checkedInToday }]">
+						<i :class="['ti', status.checkedInToday ? 'ti-circle-check-filled' : 'ti-clock']" aria-hidden="true"></i>
+						{{ status.checkedInToday ? i18n.ts._checkin.todayCompleted : i18n.ts._checkin.notCheckedIn }}
+					</span>
+				</div>
+				<dl :class="$style.metrics">
+					<div :class="[$style.metric, $style.metricPrimary]">
+						<dt><i class="ti ti-flame" aria-hidden="true"></i>{{ i18n.ts._checkin.consecutiveDays }}</dt>
+						<dd><strong>{{ numberFormat.format(status.consecutiveDays) }}</strong></dd>
+					</div>
+					<div :class="$style.metric">
+						<dt><i class="ti ti-sparkles" aria-hidden="true"></i>{{ i18n.ts._checkin.totalDays }}</dt>
+						<dd>{{ numberFormat.format(status.totalDays) }}</dd>
+					</div>
+					<div :class="$style.metric">
+						<dt><i class="ti ti-coins" aria-hidden="true"></i>{{ i18n.ts._checkin.points }}</dt>
+						<dd data-testid="checkin-points">{{ status.points }}</dd>
+					</div>
+					<div :class="$style.metric">
+						<dt><i class="ti ti-ticket" aria-hidden="true"></i>{{ i18n.ts._checkin.makeupCards }}</dt>
+						<dd><span data-testid="checkin-makeup-cards">{{ status.makeupCards }}</span><span :class="$style.statLimit"> / {{ status.makeupCardLimit }}</span></dd>
+					</div>
 				</dl>
+			</div>
+			<div :class="$style.heroRight">
 				<button ref="checkinButton" type="button" class="_button" :class="[$style.checkinButton, { [$style.checkedInButton]: status.checkedInToday }]" :disabled="loading || posting || statusStale" data-testid="checkin-submit" @click="checkIn">
 					<MkLoading v-if="pendingOperation === 'checkin'" em/>
-					<i v-else :class="['ti', status.checkedInToday ? 'ti-check' : 'ti-calendar-check']" aria-hidden="true"></i>
-					{{ status.checkedInToday ? i18n.ts._checkin.checkedIn : i18n.ts._checkin.checkIn }}
+					<i v-else :class="['ti', status.checkedInToday ? 'ti-circle-check' : 'ti-calendar-check']" aria-hidden="true"></i>
+					<span>{{ pendingOperation === 'checkin' ? i18n.ts._checkin.checkingIn : status.checkedInToday ? i18n.ts._checkin.checkedIn : i18n.ts._checkin.checkIn }}</span>
 				</button>
+				<p :class="$style.rewardCaption">
+					<i class="ti ti-coins" aria-hidden="true"></i>
+					<span>{{ status.checkedInToday && status.todayPoints != null ? i18n.tsx._checkin.rewardReceivedToday({ n: numberFormat.format(status.todayPoints) }) : i18n.ts._checkin.dailyReward }}</span>
+				</p>
 			</div>
-			<header :class="$style.calendarHeader">
-				<div :class="$style.monthTitle">
-					<h2 data-testid="checkin-month">{{ monthLabel }}</h2>
-				</div>
-				<div :class="$style.monthControls">
-					<button ref="rewardButton" type="button" class="_button" :class="$style.rules" :aria-label="i18n.ts._checkin.rewardPreview" :disabled="loading || posting || statusStale" @click="showRewardPreview"><i class="ti ti-gift" aria-hidden="true"></i></button>
-					<button ref="rulesButton" type="button" class="_button" :class="$style.rules" :aria-label="i18n.ts._checkin.rules" @click="showRules"><i class="ti ti-help-circle" aria-hidden="true"></i></button>
-					<button type="button" class="_button" :class="$style.monthButton" :aria-label="i18n.ts._checkin.previousMonth" :disabled="loading || posting || status.month <= '1900-01'" @click="load(shiftCheckinMonth(status.month, -1))"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
-					<button type="button" class="_button" :class="$style.monthButton" :aria-label="i18n.ts._checkin.nextMonth" :disabled="loading || posting || status.month >= '2199-12'" @click="load(shiftCheckinMonth(status.month, 1))"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
-				</div>
-			</header>
-			<div :class="$style.calendarToolbar">
+		</section>
+
+		<div :class="$style.workspace">
+			<section class="_panel _card" :class="$style.calendarColumn" :aria-label="i18n.ts._checkin.calendar">
+				<header :class="$style.calendarHeader">
+					<div :class="$style.monthTitle">
+						<h2 data-testid="checkin-month">{{ monthLabel }}</h2>
+						<button v-if="status.month !== status.today.slice(0, 7)" type="button" class="_button" :class="$style.thisMonth" :disabled="loading || posting || statusStale" @click="load()">
+							{{ i18n.ts._checkin.currentMonth }}
+						</button>
+					</div>
+					<div :class="$style.calendarActions">
+						<button ref="rulesButton" type="button" class="_button" :class="$style.rulesTrigger" :aria-label="i18n.ts._checkin.rules" @click="showRules">
+							<i class="ti ti-help-circle" aria-hidden="true"></i>
+							<span>{{ i18n.ts._checkin.rules }}</span>
+						</button>
+						<div :class="$style.monthStepper">
+							<button type="button" class="_button" :class="$style.monthButton" :aria-label="i18n.ts._checkin.previousMonth" :disabled="loading || posting || status.month <= '1900-01'" @click="load(shiftCheckinMonth(status.month, -1))"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
+							<button type="button" class="_button" :class="$style.monthButton" :aria-label="i18n.ts._checkin.nextMonth" :disabled="loading || posting || status.month >= '2199-12'" @click="load(shiftCheckinMonth(status.month, 1))"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+						</div>
+					</div>
+				</header>
 				<div :class="$style.calendarLegend" :aria-label="i18n.ts._checkin.calendarStates">
 					<span><i :class="$style.legendSigned" aria-hidden="true"></i>{{ i18n.ts._checkin.signed }}</span>
+					<span><i :class="$style.legendMadeUp" aria-hidden="true"></i>{{ i18n.ts._checkin.madeUp }}</span>
+					<span><i :class="$style.legendReward" aria-hidden="true"></i>{{ i18n.ts._checkin.calendarRewardLabel }}</span>
 					<span><i :class="$style.legendUnsigned" aria-hidden="true"></i>{{ i18n.ts._checkin.notCheckedIn }}</span>
 				</div>
-				<button v-if="status.month !== status.today.slice(0, 7)" type="button" class="_textButton" :class="$style.thisMonth" :disabled="loading || posting || statusStale" @click="load()">{{ i18n.ts._checkin.currentMonth }}</button>
-			</div>
-			<div :class="$style.weekdays" aria-hidden="true">
-				<div v-for="weekday in weekdays" :key="weekday" :class="$style.weekday">{{ weekday }}</div>
-			</div>
-			<div :class="$style.calendar" data-testid="checkin-calendar">
-				<template v-for="(date, index) in dates" :key="date ?? `empty-${index}`">
-					<div v-if="date" role="group" :class="[$style.day, $style[calendarState(date)], { [$style.today]: date === status.today }]" :aria-label="dayLabel(date)" :aria-current="date === status.today ? 'date' : undefined" :data-checkin-date="date" :data-day-state="calendarState(date)">
-						<time :datetime="date" :class="$style.dayNumber">{{ Number(date.slice(-2)) }}</time>
-						<button v-if="canMakeup(date)" type="button" class="_button" :class="$style.dayAction" :aria-label="i18n.tsx._checkin.makeupDate({ date })" :disabled="loading || posting || statusStale" :data-makeup-date="date" @click.stop="makeUp(date)">{{ i18n.ts._checkin.makeup }}</button>
-						<span v-else-if="rewardDates.has(date)" :aria-label="i18n.ts._checkin.calendarRewardReceived" :class="$style.cardReward" data-card-reward="received">{{ i18n.ts._checkin.calendarRewardClaimed }}</span>
-						<span v-else-if="predictedRewardDates.has(date)" :aria-label="i18n.ts._checkin.calendarRewardExpected" :class="[$style.cardReward, $style.predictedReward]" data-card-reward="expected">{{ i18n.ts._checkin.calendarRewardLabel }}</span>
-						<span v-else-if="date === status.today && !status.checkedInToday" :class="$style.dayHint">{{ i18n.ts._checkin.notCheckedIn }}</span>
-						<span v-else-if="checkedDates.has(date) && !makeupDates.has(date)" :class="$style.dayReward" :aria-label="i18n.tsx._checkin.pointsEarned({ n: 1 })"><i class="ti ti-coins" aria-hidden="true"></i>+1</span>
-						<span v-else-if="makeupDates.has(date)" :class="$style.dayStatus">{{ i18n.ts._checkin.madeUp }}</span>
-					</div>
-					<div v-else aria-hidden="true"></div>
-				</template>
-			</div>
-		</template>
-	</section>
-	<section v-if="status" class="_panel _card" :class="$style.achievements">
-		<header :class="$style.header"><div><h2>{{ i18n.ts._checkin.checkinAchievements }}</h2><p>{{ i18n.tsx._checkin.progress({ current: earned.size, target: milestones.length }) }}</p></div><MkA to="/my/achievements" class="_link">{{ i18n.ts._checkin.allAchievements }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA></header>
-		<div :class="$style.milestones">
-			<article v-for="milestone in milestones" :key="milestone.name" :class="[$style.milestone, { [$style.streakMilestone]: milestone.metric === 'consecutiveDays', [$style.unlocked]: earned.has(milestone.name) }]">
-				<MkAchievementBadge :name="milestone.name" :class="$style.medal"/>
-				<div :class="$style.milestoneBody">
-					<div :class="$style.milestoneHeading"><h3>{{ i18n.ts._achievements._types[`_${milestone.name}`].title }}</h3><span v-if="earned.has(milestone.name)" :class="$style.earned">{{ i18n.ts._checkin.earned }}</span></div>
-					<p>{{ i18n.ts._achievements._types[`_${milestone.name}`].description }}</p>
-					<template v-if="!earned.has(milestone.name)"><div :class="$style.milestoneProgress"><progress :max="milestone.target" :value="Math.min(status[milestone.metric], milestone.target)" :aria-label="i18n.ts._achievements._types[`_${milestone.name}`].title"></progress><span :class="$style.progress">{{ i18n.tsx._checkin.progress({ current: Math.min(status[milestone.metric], milestone.target), target: milestone.target }) }}</span></div></template>
+				<div :class="$style.weekdays" aria-hidden="true">
+					<div v-for="weekday in weekdays" :key="weekday" :class="$style.weekday">{{ weekday }}</div>
 				</div>
-			</article>
+				<div :class="$style.calendar" data-testid="checkin-calendar">
+					<template v-for="(date, index) in dates" :key="date ?? `empty-${index}`">
+						<div v-if="date" role="group" :class="[$style.day, $style[calendarState(date)], { [$style.today]: date === status.today }]" :aria-label="dayLabel(date)" :aria-current="date === status.today ? 'date' : undefined" :data-checkin-date="date" :data-day-state="calendarState(date)">
+							<div :class="$style.dayTop">
+								<time :datetime="date" :class="$style.dayNumber">{{ Number(date.slice(-2)) }}</time>
+								<span v-if="date === status.today" :class="$style.todayTag">{{ i18n.ts._checkin.todayLabel }}</span>
+								<i v-else-if="rewardDates.has(date)" class="ti ti-ticket" :class="$style.dayCornerReward" aria-hidden="true"></i>
+								<i v-else-if="predictedRewardDates.has(date)" class="ti ti-gift" :class="$style.dayCornerReward" aria-hidden="true"></i>
+							</div>
+							<button v-if="canMakeup(date)" type="button" class="_button" :class="$style.dayAction" :aria-label="i18n.tsx._checkin.makeupDate({ date })" :disabled="loading || posting || statusStale" :data-makeup-date="date" @click.stop="makeUp(date)">{{ i18n.ts._checkin.makeup }}</button>
+							<span v-else-if="rewardDates.has(date)" :aria-label="i18n.ts._checkin.calendarRewardReceived" :class="$style.cardReward" data-card-reward="received">{{ i18n.ts._checkin.calendarRewardClaimed }}</span>
+							<span v-else-if="predictedRewardDates.has(date)" :aria-label="i18n.ts._checkin.calendarRewardExpected" :class="[$style.cardReward, $style.predictedReward]" data-card-reward="expected">{{ i18n.ts._checkin.calendarRewardLabel }}</span>
+							<span v-else-if="date === status.today && !status.checkedInToday" :class="$style.dayHint">{{ i18n.ts._checkin.notCheckedIn }}</span>
+							<span v-else-if="checkedDates.has(date) && !makeupDates.has(date)" :class="$style.dayReward" :aria-label="i18n.tsx._checkin.pointsEarned({ n: 1 })"><i class="ti ti-coins" aria-hidden="true"></i>+1</span>
+							<span v-else-if="makeupDates.has(date)" :class="$style.dayStatus">{{ i18n.ts._checkin.madeUp }}</span>
+						</div>
+						<div v-else :class="$style.emptyDay" aria-hidden="true"></div>
+					</template>
+				</div>
+			</section>
+
+			<div :class="$style.sideColumn">
+				<section class="_panel _card" :class="$style.rewardCard" :aria-label="i18n.ts._checkin.rewardPreview">
+					<header :class="$style.sideHeader">
+						<div :class="$style.sideTitleGroup">
+							<i class="ti ti-gift" :class="$style.giftIcon" aria-hidden="true"></i>
+							<h2>{{ i18n.ts._checkin.rewardPreview }}</h2>
+						</div>
+						<button ref="rewardButton" type="button" class="_button" :class="$style.sideAction" :aria-label="i18n.ts._checkin.rewardPreview" :disabled="loading || posting || statusStale" @click="showRewardPreview">
+							<span>{{ i18n.ts.details }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
+						</button>
+					</header>
+					<div :class="$style.rewardMeter">
+						<div :class="$style.rewardMeterTop">
+							<span>{{ i18n.tsx._checkin.progress({ current: rewardProgressCurrent, target: status.makeupCardTarget }) }}</span>
+							<strong>{{ i18n.tsx._checkin.days({ n: status.makeupCardTarget }) }}</strong>
+						</div>
+						<progress :class="$style.rewardProgress" :max="status.makeupCardTarget" :value="rewardProgressCurrent" :aria-label="i18n.ts._checkin.rewardPreview"></progress>
+					</div>
+					<p v-if="status.makeupCards >= status.makeupCardLimit" :class="$style.sideNotice">
+						<i class="ti ti-info-circle" aria-hidden="true"></i>
+						<span>{{ i18n.ts._checkin.rewardHoldingHint }}</span>
+					</p>
+					<p v-else-if="nextRewardDateLabel" :class="$style.sideDescription">{{ i18n.tsx._checkin.rewardPreviewDescription({ date: nextRewardDateLabel }) }}</p>
+					<nav :class="$style.entryLinks" :aria-label="i18n.ts._checkin.dailyCheckin">
+						<MkA to="/community-ranking?type=checkin" :class="$style.entryLink">
+							<i class="ti ti-trophy" aria-hidden="true"></i>
+							<span>{{ i18n.ts._checkin.ranking }}</span>
+						</MkA>
+						<MkA to="/my/benefits" :class="$style.entryLink">
+							<i class="ti ti-ticket" aria-hidden="true"></i>
+							<span>{{ i18n.ts._checkin._history.title }}</span>
+						</MkA>
+					</nav>
+				</section>
+
+				<section class="_panel _card" :class="$style.achievements" :aria-label="i18n.ts._checkin.checkinAchievements">
+					<header :class="$style.header">
+						<div :class="$style.headerHeading">
+							<h2>{{ i18n.ts._checkin.checkinAchievements }}</h2>
+							<span :class="$style.achievementCount"><b>{{ earned.size }}</b> / {{ milestones.length }}</span>
+						</div>
+						<MkA to="/my/achievements" class="_link" :class="$style.allAchievementsLink">{{ i18n.ts._checkin.allAchievements }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+					</header>
+					<div :class="$style.milestones">
+						<article v-for="milestone in milestones" :key="milestone.name" :class="[$style.milestone, { [$style.streakMilestone]: milestone.metric === 'consecutiveDays', [$style.unlocked]: earned.has(milestone.name) }]">
+							<MkAchievementBadge :name="milestone.name" :class="$style.medal"/>
+							<div :class="$style.milestoneBody">
+								<h3>{{ i18n.ts._achievements._types[`_${milestone.name}`].title }}</h3>
+								<span v-if="earned.has(milestone.name)" :class="$style.unlockedMeta">{{ unlockedDateLabel(milestone.name) }}</span>
+								<div v-else :class="$style.milestoneProgress">
+									<progress :max="milestone.target" :value="Math.min(status[milestone.metric], milestone.target)" :aria-label="i18n.ts._achievements._types[`_${milestone.name}`].title"></progress>
+									<span :class="$style.progress">{{ Math.min(status[milestone.metric], milestone.target) }}/{{ milestone.target }}</span>
+								</div>
+							</div>
+						</article>
+					</div>
+				</section>
+			</div>
 		</div>
-	</section>
+	</template>
 </div>
 </PageWithHeader>
 </template>
@@ -125,14 +216,48 @@ const milestones = [
 	{ name: 'checkinTotal100', target: 100, metric: 'totalDays' },
 	{ name: 'checkinTotal365', target: 365, metric: 'totalDays' },
 ] as const;
-const earned = computed(() => new Set(status.value?.achievements.map(achievement => achievement.name)));
+const numberFormat = new Intl.NumberFormat(versatileLang, { maximumFractionDigits: 2 });
+const earnedByName = computed(() => new Map(status.value?.achievements.map(achievement => [achievement.name, achievement.unlockedAt])));
+const earned = computed(() => new Set(earnedByName.value.keys()));
 const checkedDates = computed(() => new Set(status.value?.checkedInDates));
 const makeupDates = computed(() => new Set(status.value?.makeupDates));
 const rewardDates = computed(() => new Set(status.value?.rewardDates));
 const predictedRewardDates = computed(() => status.value && !statusStale.value ? checkinRewardForecast(status.value) : new Set<string>());
 const dates = computed(() => status.value ? checkinCalendar(status.value.month) : []);
 const monthLabel = computed(() => status.value ? new Intl.DateTimeFormat(versatileLang, { year: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${status.value.month}-01T00:00:00Z`)) : '');
+const todayFormatted = computed(() => status.value ? new Intl.DateTimeFormat(versatileLang, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', timeZone: 'UTC' }).format(new Date(`${status.value.today}T00:00:00Z`)) : '');
 const weekdays = computed(() => Array.from({ length: 7 }, (_, day) => new Intl.DateTimeFormat(versatileLang, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 8, 27 + day)))));
+const greeting = computed(() => {
+	if (!status.value) return '';
+	try {
+		const parts = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: status.value.timeZone }).formatToParts(new Date());
+		const hour = Number(parts.find(part => part.type === 'hour')?.value ?? new Date().getHours()) % 24;
+		return hour < 12 ? i18n.ts._checkin.morningGreeting : hour < 18 ? i18n.ts._checkin.afternoonGreeting : i18n.ts._checkin.eveningGreeting;
+	} catch {
+		const hour = new Date().getHours();
+		return hour < 12 ? i18n.ts._checkin.morningGreeting : hour < 18 ? i18n.ts._checkin.afternoonGreeting : i18n.ts._checkin.eveningGreeting;
+	}
+});
+const rewardProgressCurrent = computed(() => status.value ? Math.min(status.value.makeupCardProgress, status.value.makeupCardTarget) : 0);
+const nextRewardDate = computed(() => {
+	if (!status.value) return undefined;
+	const currentMonth = status.value.today.slice(0, 7);
+	const forecast = checkinRewardForecast({ ...status.value, month: currentMonth });
+	return [...forecast][0] ?? [...checkinRewardForecast({ ...status.value, month: shiftCheckinMonth(currentMonth, 1) })][0];
+});
+const nextRewardDateLabel = computed(() => nextRewardDate.value ? new Intl.DateTimeFormat(versatileLang, { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${nextRewardDate.value}T00:00:00Z`)) : '');
+
+function unlockedDateLabel(name: (typeof milestones)[number]['name']): string {
+	const unlockedAt = earnedByName.value.get(name);
+	if (!unlockedAt || !status.value) return i18n.ts._checkin.earned;
+	try {
+		const formatted = new Intl.DateTimeFormat(versatileLang, { year: 'numeric', month: 'numeric', day: 'numeric', timeZone: status.value.timeZone }).format(new Date(unlockedAt));
+		return i18n.tsx._checkin.unlockedOn({ date: formatted });
+	} catch {
+		const formatted = new Intl.DateTimeFormat(versatileLang, { year: 'numeric', month: 'numeric', day: 'numeric' }).format(new Date(unlockedAt));
+		return i18n.tsx._checkin.unlockedOn({ date: formatted });
+	}
+}
 
 function dayState(date: string): string {
 	return makeupDates.value.has(date) ? i18n.ts._checkin.madeUp : checkedDates.value.has(date) ? i18n.ts._checkin.signed : date < status.value!.registeredDate ? i18n.ts._checkin.beforeRegistration : date > status.value!.today ? i18n.ts._checkin.future : date < status.value!.makeupEarliestDate ? i18n.ts._checkin.makeupExpired : i18n.ts._checkin.notCheckedIn;
@@ -227,10 +352,7 @@ function showSuccess(result: entities.ICheckinStatusResponse) {
 
 function showRewardPreview() {
 	if (successDialog || !active || !pageActive.value || !status.value || posting.value || loading.value || statusStale.value) return;
-	const currentMonth = status.value.today.slice(0, 7);
-	const forecast = checkinRewardForecast({ ...status.value, month: currentMonth });
-	const date = [...forecast][0] ?? [...checkinRewardForecast({ ...status.value, month: shiftCheckinMonth(currentMonth, 1) })][0];
-	successDialog = os.popup(MkCheckinRewardDialog, { kind: 'preview', date, cards: 1, returnFocusTo: rewardButton.value ?? undefined }, {
+	successDialog = os.popup(MkCheckinRewardDialog, { kind: 'preview', date: nextRewardDate.value, cards: 1, returnFocusTo: rewardButton.value ?? undefined }, {
 		closed: () => { successDialog?.dispose(); successDialog = undefined; },
 	});
 }
@@ -375,82 +497,252 @@ definePage(() => ({ title: i18n.ts._checkin.dailyCheckin, icon: 'ti ti-calendar-
 </script>
 
 <style lang="scss" module>
-@use "../styles/community.scss";
-
 .root {
-	--checkin-accent: var(--MI_THEME-link, var(--MI_THEME-accent));
-	--checkin-soft: color-mix(in srgb, var(--checkin-accent) 9%, var(--MI_THEME-panel));
+	--checkin-accent: var(--MI_THEME-accent);
 	--checkin-muted: color-mix(in srgb, var(--MI_THEME-fg) 68%, var(--MI_THEME-panel));
 	--checkin-streak: var(--MI_THEME-warn);
-	--checkin-total: var(--MI_THEME-renote);
+	--checkin-total: var(--MI_THEME-success, var(--MI_THEME-renote));
 	--checkin-gold: var(--MI-rankingGold);
+	display: flex;
+	flex-direction: column;
+	gap: var(--MI-cardGap);
 	max-width: var(--MI-pageWidth);
 	margin-inline: auto;
 }
 
-.rules {
-	display: grid;
-	place-items: center;
-	width: 34px;
-	height: 34px;
-	border-radius: var(--MI-radius);
-	color: var(--checkin-muted);
+.errorBanner {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	padding: 12px var(--MI-cardPadding);
+	border: 1px solid color-mix(in srgb, var(--MI_THEME-error) 35%, transparent);
+	background: color-mix(in srgb, var(--MI_THEME-error) 8%, var(--MI_THEME-panel));
+	color: var(--MI_THEME-error);
+	font-size: 14px;
 }
 
-.loading {
-	display: grid;
-	place-items: center;
-	min-height: 360px;
-}
-
-.error {
-	@include community.error;
-
-	padding: 12px 16px;
-}
-
-.calendarColumn {
+.errorMessage {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
 	min-width: 0;
-	padding: var(--MI-cardPadding);
 }
 
-.summary {
+.hero {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: center;
-	gap: 16px;
-	margin-bottom: 16px;
-	padding: 12px;
-	border-radius: var(--MI-radius);
-	background: color-mix(in srgb, var(--checkin-accent) 4%, var(--MI_THEME-panel));
+	gap: 20px 28px;
+	padding: 20px 24px;
+	background: var(--MI_THEME-panel);
+}
+
+.heroDone {
+	background: var(--MI_THEME-panel);
+}
+
+.heroLeft {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	min-width: 0;
+}
+
+.heroMeta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+}
+
+.greeting {
+	color: var(--MI_THEME-fg);
+	font-size: 18px;
+	font-weight: 750;
+	line-height: 1.3;
+}
+
+.todayDate {
+	color: var(--checkin-muted);
+	font-size: 13px;
+	line-height: 1.4;
+}
+
+.statusPill {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 9px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--checkin-streak) 13%, var(--MI_THEME-panel));
+	color: color-mix(in srgb, var(--checkin-streak) 82%, var(--MI_THEME-fg));
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+.statusPillDone {
+	background: color-mix(in srgb, var(--checkin-total) 14%, var(--MI_THEME-panel));
+	color: color-mix(in srgb, var(--checkin-total) 78%, var(--MI_THEME-fg));
+}
+
+.metrics {
+	display: flex;
+	align-items: flex-end;
+	flex-wrap: wrap;
+	gap: 12px 0;
+	margin: 0;
+}
+
+.metric {
+	--metric-color: var(--checkin-accent);
+
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 96px;
+	padding-inline: 18px;
+	border-inline-start: var(--MI-divider);
+}
+
+.metric:first-child {
+	--metric-color: var(--checkin-streak);
+	padding-inline-start: 0;
+	border-inline-start: 0;
+}
+
+.metric:nth-child(2) {
+	--metric-color: var(--checkin-total);
+}
+
+.metric:nth-child(3) {
+	--metric-color: var(--checkin-gold);
+}
+
+.metric dt {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	color: var(--checkin-muted);
+	font-size: 12px;
+	line-height: 1.4;
+	white-space: nowrap;
+}
+
+.metric dt > i {
+	color: var(--metric-color);
+	font-size: 14px;
+}
+
+.metric dd {
+	margin: 0;
+	color: var(--MI_THEME-fg);
+	font-size: 22px;
+	font-variant-numeric: tabular-nums;
+	font-weight: 750;
+	line-height: 1.15;
+}
+
+.metricPrimary dd strong {
+	color: color-mix(in srgb, var(--checkin-streak) 72%, var(--MI_THEME-fg));
+	font-size: 28px;
+	font-weight: 800;
+	letter-spacing: -.5px;
+}
+
+.heroRight {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+}
+
+.workspace {
+	display: grid;
+	grid-template-columns: minmax(0, 1.42fr) minmax(300px, 1fr);
+	align-items: stretch;
+	gap: var(--MI-cardGap);
+}
+
+.calendarColumn {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	padding: 18px 20px 20px;
+}
+
+.sideColumn {
+	display: flex;
+	flex-direction: column;
+	gap: var(--MI-cardGap);
+	min-width: 0;
 }
 
 .checkinButton {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: 6px;
-	height: 36px;
+	gap: 8px;
+	min-width: 168px;
+	min-height: 46px;
+	padding: 0 24px;
 	box-sizing: border-box;
-	border-radius: var(--MI-radius);
-	font-size: 13px;
-	white-space: nowrap;
-	width: 124px;
-	background: var(--MI_THEME-accent);
+	border-radius: 999px;
+	background: var(--checkin-accent);
 	color: var(--MI_THEME-fgOnAccent);
+	font-size: 15px;
+	font-weight: 650;
+	white-space: nowrap;
+	transition: filter 140ms ease;
+}
+
+.checkinButton:hover:not(:disabled) {
+	filter: brightness(1.05);
 }
 
 .checkedInButton {
-	background: var(--MI_THEME-accentedBg);
-	color: var(--MI_THEME-accent);
+	background: color-mix(in srgb, var(--checkin-total) 14%, var(--MI_THEME-panel));
+	color: color-mix(in srgb, var(--checkin-total) 78%, var(--MI_THEME-fg));
+}
+
+.rewardCaption {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	margin: 0;
+	color: var(--checkin-muted);
+	font-size: 12px;
+	line-height: 1.4;
+}
+
+.rewardCaption > i {
+	color: var(--checkin-gold);
+}
+
+.statLimit {
+	color: var(--checkin-muted);
+	font-size: 13px;
+	font-weight: 500;
+}
+
+.rewardCard {
+	display: flex;
+	flex-direction: column;
+	gap: 11px;
+	min-width: 0;
+	padding: 18px 20px;
+	background: var(--MI_THEME-panel);
 }
 
 .calendarHeader,
-.monthControls,
-.calendarToolbar,
 .calendarLegend,
+.sideHeader,
+.rewardMeterTop,
 .header,
-.milestoneHeading,
 .milestoneProgress {
 	display: flex;
 	align-items: center;
@@ -461,45 +753,91 @@ definePage(() => ({ title: i18n.ts._checkin.dailyCheckin, icon: 'ti ti-calendar-
 	gap: 12px;
 }
 
+.calendarActions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+}
+
+.rulesTrigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 30px;
+	padding: 0 10px;
+	border-radius: 8px;
+	color: var(--checkin-muted);
+	font-size: 12.5px;
+	transition: background-color 140ms ease, color 140ms ease;
+}
+
+.rulesTrigger:hover {
+	background: color-mix(in srgb, var(--MI_THEME-fg) 5%, var(--MI_THEME-panel));
+	color: var(--MI_THEME-fg);
+}
+
 .monthTitle {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px 10px;
 	min-width: 0;
 }
 
 .monthTitle h2 {
 	margin: 0;
 	color: var(--MI_THEME-fg);
-	font-size: 20px;
-	font-weight: 650;
-	letter-spacing: -.5px;
+	font-size: 19px;
+	font-weight: 700;
+	letter-spacing: -.3px;
 	line-height: 1.35;
 }
 
-.monthControls {
+.thisMonth {
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
+	padding: 2px 9px;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--checkin-accent) 10%, var(--MI_THEME-panel));
+	color: var(--checkin-accent);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.monthStepper {
+	display: inline-flex;
+	align-items: center;
 	flex-shrink: 0;
-	gap: 6px;
+	border: var(--MI-divider);
+	border-radius: 8px;
+	overflow: clip;
 }
 
 .monthButton {
 	display: grid;
 	place-items: center;
-	width: 34px;
-	height: 34px;
-	border: var(--MI-divider);
-	border-radius: var(--MI-radius);
+	width: 32px;
+	height: 30px;
 	color: var(--checkin-muted);
+	transition: background-color 140ms ease, color 140ms ease;
 }
 
-.calendarToolbar {
-	flex-wrap: wrap;
-	gap: 8px;
-	min-height: 24px;
-	margin-block: 6px;
+.monthButton + .monthButton {
+	border-inline-start: var(--MI-divider);
+}
+
+.monthButton:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--MI_THEME-panelHighlight) 80%, var(--MI_THEME-panel));
+	color: var(--MI_THEME-fg);
 }
 
 .calendarLegend {
 	justify-content: flex-start;
 	flex-wrap: wrap;
-	gap: 16px;
+	gap: 8px 18px;
+	margin: 10px 0 14px;
 	color: var(--checkin-muted);
 	font-size: 12px;
 }
@@ -511,23 +849,29 @@ definePage(() => ({ title: i18n.ts._checkin.dailyCheckin, icon: 'ti ti-calendar-
 }
 
 .legendSigned,
+.legendMadeUp,
+.legendReward,
 .legendUnsigned {
-	width: 7px;
-	height: 7px;
+	width: 8px;
+	height: 8px;
 	box-sizing: border-box;
 	border-radius: 50%;
 }
 
 .legendSigned {
-	background: var(--checkin-accent);
+	background: var(--checkin-total);
+}
+
+.legendMadeUp {
+	background: var(--checkin-streak);
+}
+
+.legendReward {
+	background: var(--checkin-gold);
 }
 
 .legendUnsigned {
-	border: 1px solid currentColor;
-}
-
-.thisMonth {
-	font-size: 12px;
+	border: 1.5px solid currentColor;
 }
 
 .weekdays,
@@ -537,20 +881,26 @@ definePage(() => ({ title: i18n.ts._checkin.dailyCheckin, icon: 'ti ti-calendar-
 }
 
 .weekdays {
-	padding-block: 8px;
-	border-block: var(--MI-divider);
+	padding-bottom: 10px;
+	border-bottom: var(--MI-divider);
 }
 
 .weekday {
 	color: var(--checkin-muted);
 	font-size: 12px;
+	font-weight: 500;
 	text-align: center;
 }
 
 .calendar {
-	grid-auto-rows: 72px;
+	flex: 1;
+	grid-auto-rows: minmax(64px, 1fr);
 	gap: 6px;
-	padding-top: 6px;
+	padding-top: 12px;
+}
+
+.emptyDay {
+	min-height: 64px;
 }
 
 .day {
@@ -560,50 +910,122 @@ definePage(() => ({ title: i18n.ts._checkin.dailyCheckin, icon: 'ti ti-calendar-
 	align-items: flex-start;
 	justify-content: space-between;
 	width: 100%;
-	height: 72px;
+	min-height: 64px;
 	min-width: 0;
-	padding: 6px 8px;
+	padding: 7px 8px;
 	box-sizing: border-box;
-	border: var(--MI-divider);
-	border-radius: var(--MI-radius);
-	background: color-mix(in srgb, var(--MI_THEME-panelHighlight) 35%, var(--MI_THEME-panel));
+	border: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 11%, transparent);
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--MI_THEME-fg) 3.5%, var(--MI_THEME-panel));
+	color: var(--MI_THEME-fg);
 	text-align: left;
+	transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.dayTop {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px;
+	width: 100%;
+	min-width: 0;
 }
 
 .dayNumber {
-	font-size: 17px;
+	font-size: 15px;
 	font-variant-numeric: tabular-nums;
-	font-weight: 550;
-	line-height: 24px;
+	font-weight: 650;
+	line-height: 1.25;
 }
 
-.dayAction {
-	align-self: flex-start;
-	min-height: 20px;
-	color: var(--MI_THEME-accent);
-	font-size: 11px;
+.todayTag {
+	flex-shrink: 0;
+	padding: 1px 5px;
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--checkin-accent) 15%, var(--MI_THEME-panel));
+	color: var(--checkin-accent);
+	font-size: 10px;
+	font-weight: 650;
 	line-height: 1.3;
 }
 
-.day.completed,
-.day.madeUp {
-	background: color-mix(in srgb, var(--checkin-total) 13%, var(--MI_THEME-panel));
-	color: color-mix(in srgb, var(--checkin-total) 65%, var(--MI_THEME-fg));
+.dayCornerReward {
+	flex-shrink: 0;
+	color: color-mix(in srgb, var(--checkin-gold) 82%, var(--MI_THEME-fg));
+	font-size: 13px;
+}
+
+.dayAction {
+	align-self: stretch;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 22px;
+	padding: 1px 6px;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--checkin-accent) 13%, var(--MI_THEME-panel));
+	color: var(--checkin-accent);
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.3;
+	transition: background-color 140ms ease, color 140ms ease;
+}
+
+.dayAction:hover:not(:disabled) {
+	background: var(--checkin-accent);
+	color: var(--MI_THEME-fgOnAccent);
+}
+
+.day.completed {
+	border-color: color-mix(in srgb, var(--checkin-total) 38%, transparent);
+	background: color-mix(in srgb, var(--checkin-total) 11%, var(--MI_THEME-panel));
+	color: color-mix(in srgb, var(--checkin-total) 78%, var(--MI_THEME-fg));
 }
 
 .day.madeUp {
-	background: color-mix(in srgb, var(--checkin-gold) 15%, var(--MI_THEME-panel));
-	color: color-mix(in srgb, var(--checkin-gold) 65%, var(--MI_THEME-fg));
+	border-color: color-mix(in srgb, var(--checkin-streak) 38%, transparent);
+	background: color-mix(in srgb, var(--checkin-streak) 12%, var(--MI_THEME-panel));
+	color: color-mix(in srgb, var(--checkin-streak) 80%, var(--MI_THEME-fg));
+}
+
+.day.missed {
+	border-style: dashed;
+	border-color: color-mix(in srgb, var(--checkin-accent) 48%, transparent);
+	background: color-mix(in srgb, var(--checkin-accent) 5%, var(--MI_THEME-panel));
+}
+
+.day.expired {
+	border-color: color-mix(in srgb, var(--MI_THEME-fg) 13%, transparent);
+	background: color-mix(in srgb, var(--MI_THEME-fg) 5.5%, var(--MI_THEME-panel));
+}
+
+.day.future,
+.day.unavailable {
+	border-color: color-mix(in srgb, var(--MI_THEME-fg) 10%, transparent);
+	background: color-mix(in srgb, var(--MI_THEME-fg) 3%, var(--MI_THEME-panel));
 }
 
 .day.future .dayNumber,
-.day.unavailable .dayNumber {
-	color: var(--checkin-muted);
+.day.unavailable .dayNumber,
+.day.expired .dayNumber {
+	color: color-mix(in srgb, var(--MI_THEME-fg) 72%, var(--MI_THEME-panel));
 }
 
 .day.today {
-	background: color-mix(in srgb, var(--checkin-accent) 16%, var(--MI_THEME-panel));
+	border-color: color-mix(in srgb, var(--checkin-accent) 55%, transparent);
+	background: color-mix(in srgb, var(--checkin-accent) 10%, var(--MI_THEME-panel));
 	color: var(--checkin-accent);
+}
+
+.day.today.completed {
+	border-color: color-mix(in srgb, var(--checkin-total) 48%, transparent);
+	background: color-mix(in srgb, var(--checkin-total) 13%, var(--MI_THEME-panel));
+	color: color-mix(in srgb, var(--checkin-total) 78%, var(--MI_THEME-fg));
+}
+
+.day.today.completed .todayTag {
+	background: color-mix(in srgb, var(--checkin-total) 18%, var(--MI_THEME-panel));
+	color: color-mix(in srgb, var(--checkin-total) 82%, var(--MI_THEME-fg));
 }
 
 .dayReward,
@@ -612,118 +1034,136 @@ definePage(() => ({ title: i18n.ts._checkin.dailyCheckin, icon: 'ti ti-calendar-
 .dayHint {
 	display: inline-flex;
 	align-items: center;
-	justify-content: center;
+	justify-content: flex-start;
 	gap: 3px;
 	align-self: flex-start;
 	max-width: 100%;
-	min-height: 20px;
+	min-height: 18px;
 	margin: 0;
 	box-sizing: border-box;
 	color: var(--checkin-accent);
 	font-size: 11px;
 	line-height: 1.3;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .dayReward {
-	color: color-mix(in srgb, var(--checkin-total) 65%, var(--MI_THEME-fg));
+	color: color-mix(in srgb, var(--checkin-total) 72%, var(--MI_THEME-fg));
 	font-variant-numeric: tabular-nums;
+	font-weight: 550;
 }
 
-.today .dayReward,
 .today .dayHint {
 	color: var(--checkin-accent);
+	font-weight: 550;
 }
 
 .dayStatus {
-	color: var(--checkin-muted);
+	color: color-mix(in srgb, var(--checkin-streak) 76%, var(--MI_THEME-fg));
 }
 
 .cardReward {
 	--reward-color: color-mix(in srgb, var(--checkin-accent) 78%, var(--MI_THEME-fg));
 
 	align-self: stretch;
-	justify-content: flex-start;
 	max-width: none;
 	color: var(--reward-color);
+	font-weight: 600;
 }
 
 .predictedReward {
 	--reward-color: color-mix(in srgb, var(--checkin-gold) 82%, var(--MI_THEME-fg));
 }
 
-.stats {
-	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
-	gap: 8px;
-	margin: 0;
+.sideHeader {
+	gap: 10px;
 }
 
-.stats > div {
-	--stat-color: var(--checkin-accent);
-
+.sideTitleGroup {
 	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 4px;
+	align-items: center;
+	gap: 7px;
 	min-width: 0;
-	padding: 0 12px;
-	border-inline-end: var(--MI-divider);
 }
 
-.stats > div:last-child {
-	border-inline-end: 0;
+.sideTitleGroup h2 {
+	margin: 0;
+	font-size: 15.5px;
+	font-weight: 700;
+	line-height: 1.35;
 }
 
-.stats > div:first-child {
-	padding-inline-start: 0;
-	--stat-color: var(--checkin-streak);
+.giftIcon {
+	color: var(--checkin-gold);
+	font-size: 17px;
 }
 
-.stats > div:nth-child(2) {
-	--stat-color: var(--checkin-total);
-}
-
-.stats > div:nth-child(3) {
-	--stat-color: var(--checkin-gold);
-}
-
-.stats dt {
+.sideAction {
 	display: inline-flex;
 	align-items: center;
-	justify-content: flex-start;
-	gap: 4px;
+	gap: 2px;
+	flex-shrink: 0;
+	min-height: 26px;
+	padding: 2px 6px;
+	border-radius: 6px;
+	color: var(--checkin-muted);
+	font-size: 12.5px;
+	transition: color 140ms ease;
+}
+
+.sideAction:hover:not(:disabled) {
+	color: var(--checkin-accent);
+}
+
+.rewardMeter {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.rewardMeterTop {
+	gap: 8px;
 	color: var(--checkin-muted);
 	font-size: 12px;
-	line-height: 1.5;
-	white-space: nowrap;
-}
-
-.stats dt > i {
-	color: color-mix(in srgb, var(--stat-color) 65%, var(--MI_THEME-fg));
-}
-
-.stats dd {
-	margin: 0;
-	color: color-mix(in srgb, var(--stat-color) 65%, var(--MI_THEME-fg));
-	font-size: 20px;
 	font-variant-numeric: tabular-nums;
-	font-weight: 650;
-	line-height: 1.2;
 }
 
+.rewardMeterTop strong {
+	color: color-mix(in srgb, var(--checkin-gold) 80%, var(--MI_THEME-fg));
+	font-weight: 650;
+}
+
+.rewardProgress,
 .milestoneProgress progress {
 	display: block;
 	width: 100%;
-	height: 4px;
+	height: 5px;
 	border: 0;
 	border-radius: 999px;
-	background: var(--checkin-soft);
+	background: color-mix(in srgb, var(--MI_THEME-fg) 8%, var(--MI_THEME-panel));
 	overflow: hidden;
 	appearance: none;
 }
 
+.rewardProgress {
+	background: color-mix(in srgb, var(--checkin-gold) 15%, var(--MI_THEME-panel));
+}
+
+.rewardProgress::-webkit-progress-bar,
 .milestoneProgress progress::-webkit-progress-bar {
 	background: transparent;
+}
+
+.rewardProgress::-webkit-progress-value {
+	border-radius: 999px;
+	background: var(--checkin-gold);
+}
+
+.rewardProgress::-moz-progress-bar {
+	border-radius: 999px;
+	background: var(--checkin-gold);
 }
 
 .milestoneProgress progress::-webkit-progress-value {
@@ -736,56 +1176,129 @@ definePage(() => ({ title: i18n.ts._checkin.dailyCheckin, icon: 'ti ti-calendar-
 	background: var(--checkin-accent);
 }
 
+.sideDescription,
+.sideNotice {
+	margin: 0;
+	color: var(--MI_THEME-fg);
+	font-size: 13px;
+	line-height: 1.55;
+}
+
+.sideNotice {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	color: color-mix(in srgb, var(--checkin-streak) 78%, var(--MI_THEME-fg));
+}
+
+.sideNotice > i {
+	flex-shrink: 0;
+	margin-top: 3px;
+}
+
+.entryLinks {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+	margin-top: auto;
+	padding-top: 4px;
+}
+
+.entryLink {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: 36px;
+	padding: 0 10px;
+	border: var(--MI-divider);
+	border-radius: 8px;
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-fg);
+	font-size: 12.5px;
+	font-weight: 550;
+	white-space: nowrap;
+	text-decoration: none;
+	transition: background-color 140ms ease, color 140ms ease;
+}
+
+.entryLink > i {
+	color: var(--checkin-muted);
+	font-size: 15px;
+	transition: color 140ms ease;
+}
+
+.entryLink:hover {
+	background: color-mix(in srgb, var(--checkin-accent) 10%, var(--MI_THEME-panel));
+	color: var(--checkin-accent);
+	text-decoration: none;
+}
+
+.entryLink:hover > i {
+	color: var(--checkin-accent);
+}
+
 .achievements {
-	margin-top: var(--MI-cardGap);
-	padding: var(--MI-cardPadding);
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	padding: 18px 20px;
 }
 
 .header {
 	flex-wrap: wrap;
-	gap: 12px 20px;
-	margin-bottom: 20px;
+	gap: 8px 12px;
+	margin-bottom: 12px;
 }
 
-.header > div {
+.headerHeading {
 	display: flex;
 	align-items: baseline;
 	flex-wrap: wrap;
-	gap: 8px 12px;
+	gap: 8px;
 }
 
 .header h2 {
 	margin: 0;
-	font-size: 17px;
-	font-weight: 650;
+	font-size: 15.5px;
+	font-weight: 700;
 }
 
-.header p {
-	margin: 0;
+.achievementCount {
 	color: var(--checkin-muted);
-	font-size: 12px;
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
 }
 
-.header > a {
+.achievementCount b {
+	color: var(--MI_THEME-fg);
+}
+
+.allAchievementsLink {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
 	font-size: 13px;
 }
 
 .milestones {
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: var(--MI-cardGap);
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+	flex: 1;
 }
 
 .milestone {
 	--milestone-color: var(--checkin-total);
 
 	display: flex;
-	align-items: flex-start;
-	gap: 12px;
+	align-items: center;
+	gap: 10px;
 	min-width: 0;
-	padding: var(--MI-cardPadding);
-	border-radius: var(--MI-cardRadius);
-	background: color-mix(in srgb, var(--MI_THEME-panelHighlight) 65%, var(--MI_THEME-panel));
+	padding: 10px 11px;
+	border: var(--MI-divider);
+	border-radius: 10px;
+	background: var(--MI_THEME-panel);
 }
 
 .milestone.streakMilestone {
@@ -793,15 +1306,16 @@ definePage(() => ({ title: i18n.ts._checkin.dailyCheckin, icon: 'ti ti-calendar-
 }
 
 .milestone.unlocked {
-	background: color-mix(in srgb, var(--checkin-gold) 8%, var(--MI_THEME-panel));
+	border-color: color-mix(in srgb, var(--checkin-accent) 28%, transparent);
+	background: color-mix(in srgb, var(--checkin-accent) 4%, var(--MI_THEME-panel));
 }
 
 .medal {
 	flex-shrink: 0;
-	width: 44px;
-	height: 44px;
-	filter: grayscale(.2);
-	opacity: .8;
+	width: 36px;
+	height: 36px;
+	filter: grayscale(.85);
+	opacity: .52;
 }
 
 .unlocked .medal {
@@ -810,38 +1324,42 @@ definePage(() => ({ title: i18n.ts._checkin.dailyCheckin, icon: 'ti ti-calendar-
 }
 
 .milestoneBody {
+	display: flex;
+	flex-direction: column;
 	flex: 1;
 	min-width: 0;
 }
 
-.milestoneHeading {
-	flex-wrap: wrap;
-	gap: 4px 8px;
-}
-
 .milestone h3 {
 	margin: 0;
-	font-size: 14px;
-	font-weight: 600;
-	line-height: 1.5;
+	font-size: 13px;
+	font-weight: 650;
+	line-height: 1.35;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-.milestone p {
-	margin: 5px 0 10px;
+.unlockedMeta {
 	color: var(--checkin-muted);
-	font-size: 12px;
-	line-height: 1.65;
+	font-size: 11px;
+	line-height: 1.4;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .milestoneProgress {
-	gap: 8px;
+	gap: 6px;
+	margin-top: 4px;
 }
 
 .milestoneProgress progress {
 	flex: 1;
 	min-width: 0;
+	height: 4px;
 	margin: 0;
-	background: color-mix(in srgb, var(--milestone-color) 12%, var(--MI_THEME-panel));
+	background: color-mix(in srgb, var(--milestone-color) 14%, var(--MI_THEME-panel));
 }
 
 .milestoneProgress progress::-webkit-progress-value {
@@ -859,12 +1377,9 @@ definePage(() => ({ title: i18n.ts._checkin.dailyCheckin, icon: 'ti ti-calendar-
 	font-variant-numeric: tabular-nums;
 }
 
-.earned {
-	color: color-mix(in srgb, var(--checkin-gold) 68%, var(--MI_THEME-fg));
-	font-size: 11px;
-}
-
 .monthButton:disabled,
+.thisMonth:disabled,
+.sideAction:disabled,
 .checkinButton:disabled,
 .dayAction:disabled {
 	cursor: default;
@@ -872,103 +1387,96 @@ definePage(() => ({ title: i18n.ts._checkin.dailyCheckin, icon: 'ti ti-calendar-
 }
 
 .monthButton:focus-visible,
-.rules:focus-visible,
+.thisMonth:focus-visible,
+.rulesTrigger:focus-visible,
+.sideAction:focus-visible,
+.entryLink:focus-visible,
 .checkinButton:focus-visible,
 .dayAction:focus-visible {
 	outline: 2px solid var(--MI_THEME-focus);
-	outline-offset: 3px;
+	outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.monthButton {
+	.monthButton,
+	.rulesTrigger,
+	.checkinButton,
+	.entryLink,
+	.sideAction,
+	.dayAction {
 		transition: none;
 	}
 }
 
-@container (max-width: 800px) {
-	.milestones {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-}
-
-@container (max-width: 600px) {
-	.summary {
+@container (max-width: 820px) {
+	.hero {
 		grid-template-columns: minmax(0, 1fr);
-		gap: 12px;
+		gap: 16px;
+	}
+
+	.heroRight {
+		align-items: stretch;
 	}
 
 	.checkinButton {
-		justify-self: end;
+		width: 100%;
 	}
 
-	.stats > div {
-		padding-inline: 6px;
-	}
-
-	.stats dt > i {
-		display: none;
+	.workspace {
+		grid-template-columns: minmax(0, 1fr);
 	}
 }
 
-@container (max-width: 480px) {
+@container (max-width: 560px) {
+	.hero {
+		padding: var(--MI-cardPadding);
+	}
+
+	.metrics {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 10px 14px;
+	}
+
+	.metric {
+		min-width: 0;
+		padding-inline: 0;
+		border-inline-start: 0;
+	}
+
 	.calendarColumn,
 	.achievements {
 		padding: var(--MI-cardPadding);
 	}
 
-	.monthTitle h2 {
-		font-size: 18px;
-	}
-
-	.monthControls {
-		gap: 5px;
-	}
-
-	.monthButton,
-	.rules {
-		width: 32px;
-		height: 32px;
-	}
-
 	.calendar {
-		grid-auto-rows: 64px;
+		grid-auto-rows: minmax(60px, auto);
 		gap: 5px;
 	}
 
-	.day {
-		height: 64px;
+	.day,
+	.emptyDay {
+		min-height: 60px;
 	}
 
 	.day {
-		padding-inline: 5px;
+		padding: 6px 5px;
 	}
 
-	.cardReward {
-		gap: 3px;
+	.dayNumber {
+		font-size: 14px;
+	}
+
+	.todayTag {
+		display: none;
 	}
 
 	.dayReward,
 	.cardReward,
 	.dayStatus,
-.dayHint,
-.dayAction {
+	.dayHint,
+	.dayAction {
 		font-size: 10px;
-	}
-
-	.stats > div {
-		padding-inline: 4px;
-	}
-
-	.stats dt {
-		font-size: 10px;
-	}
-
-	.stats dd {
-		font-size: 17px;
-	}
-
-	.stats > div:nth-child(3) dd {
-		font-size: 15px;
 	}
 
 	.milestones {
@@ -976,25 +1484,23 @@ definePage(() => ({ title: i18n.ts._checkin.dailyCheckin, icon: 'ti ti-calendar-
 	}
 }
 
-@container (max-width: 340px) {
+@container (max-width: 360px) {
 	.calendarColumn {
 		padding-inline: 10px;
 	}
 
 	.calendar {
-		grid-auto-rows: 60px;
+		grid-auto-rows: minmax(56px, auto);
+		gap: 4px;
 	}
 
-	.day {
-		height: 60px;
+	.day,
+	.emptyDay {
+		min-height: 56px;
 	}
 
 	.weekday {
 		font-size: 11px;
-	}
-
-	.stats dt {
-		font-size: 10px;
 	}
 }
 </style>

@@ -6,24 +6,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <article v-if="directory" class="_panel" :class="$style.directory" :style="{ '--channel-accent': channel.color || 'var(--MI_THEME-accent)' }">
 	<component :is="preview ? 'div' : 'MkA'" :to="preview ? undefined : `/channels/${channel.id}`" :class="$style.sleeve">
-		<div :class="$style.identity">
-			<h2 :class="$style.channelName">
-				<span :class="$style.titleText"><Mfm :text="channel.name" :plain="true" :nowrap="true"/></span>
-				<span v-if="hasUnread" :class="$style.unread" role="img" :title="i18n.ts.newNoteRecived" :aria-label="i18n.ts.newNoteRecived"></span>
-				<i v-if="$i != null && $i.id === channel.userId" class="ti ti-user-star" :class="$style.owner" :title="i18n.ts.youAreAdmin" role="img" :aria-label="i18n.ts.youAreAdmin"></i>
-				<MkChannelTypeBadge :type="channel.listingType" corner :class="$style.directoryBadge"/>
-			</h2>
-			<p v-if="channel.description?.trim()" :class="$style.introduction"><Mfm :text="channel.description" :plain="true" :nowrap="true"/></p>
-		</div>
-	</component>
-	<div :class="$style.artwork" aria-hidden="true">
-		<div :class="$style.disc">
-			<div :class="$style.discLabel">
+		<div :class="$style.cardHead">
+			<div :class="$style.cover" aria-hidden="true">
 				<img v-if="channel.bannerUrl && !concealPreview" :src="channel.bannerUrl" alt="" loading="lazy" decoding="async"/>
 				<i v-else :class="navigationIcons.channels"></i>
 			</div>
+			<div :class="$style.identity">
+				<h2 :class="$style.channelName">
+					<span :class="$style.titleText" :title="channel.name"><Mfm :text="channel.name" :plain="true" :nowrap="true"/></span>
+					<span v-if="hasUnread" :class="$style.unread" role="img" :title="i18n.ts.newNoteRecived" :aria-label="i18n.ts.newNoteRecived"></span>
+					<i v-if="$i != null && $i.id === channel.userId" class="ti ti-user-star" :class="$style.owner" :title="i18n.ts.youAreAdmin" role="img" :aria-label="i18n.ts.youAreAdmin"></i>
+					<MkChannelTypeBadge :type="channel.listingType" :class="$style.directoryBadge"/>
+				</h2>
+				<p v-if="normalizedDescription" :class="$style.introduction" :title="normalizedDescription"><Mfm :text="normalizedDescription" :plain="true" :nowrap="false"/></p>
+			</div>
 		</div>
-	</div>
+	</component>
 	<footer :class="$style.footer">
 		<div :class="$style.facts">
 			<span>{{ i18n.tsx._channel.usersCount({ n: channel.usersCount }) }}</span>
@@ -85,6 +83,7 @@ const props = defineProps<{
 const concealPreview = computed(() => props.channel.isSensitive || props.channel.isMuting || !props.channel.canRead);
 const subscribed = computed(() => !props.preview && (props.channel.isFavorited === true || props.channel.isFollowing === true));
 const lastNotedAt = computed(() => props.channel.lastNotedAt ? Date.parse(props.channel.lastNotedAt) : null);
+const normalizedDescription = computed(() => props.channel.description?.replace(/\s+/g, ' ').trim() ?? '');
 
 const lastReadedAt = ref<number | null>(null);
 
@@ -118,21 +117,18 @@ const hasUnread = computed(() => subscribed.value && lastNotedAt.value != null &
 	padding: var(--MI-cardPadding);
 	box-sizing: border-box;
 	position: relative;
-	border: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent);
 	border-radius: var(--MI-radius);
 	background: var(--MI_THEME-panel);
 	color: var(--MI_THEME-fg);
 	text-decoration: none;
 	transition:
 		background-color .18s ease,
-		border-color .18s ease,
 		box-shadow .18s ease;
 
 	&:hover {
 		text-decoration: none;
 		background: var(--MI_THEME-panelHighlight);
-		border-color: color-mix(in srgb, var(--MI_THEME-accent) 28%, var(--MI_THEME-fg) 8%);
-		box-shadow: 0 4px 16px color-mix(in srgb, var(--MI_THEME-shadow) 35%, transparent);
+		box-shadow: 0 0 12px var(--MI_THEME-shadow);
 
 		.arrow {
 			color: var(--MI_THEME-accent);
@@ -313,18 +309,22 @@ const hasUnread = computed(() => subscribed.value && lastNotedAt.value != null &
 <style lang="scss" module>
 .directory {
 	position: relative;
-	isolation: isolate;
 	overflow: hidden;
 	display: flex;
 	flex-direction: column;
 	justify-content: space-between;
 	padding: var(--MI-cardPadding);
-	gap: var(--MI-marginHalf);
+	gap: 14px;
 	box-sizing: border-box;
-	min-block-size: 10rem;
+	border-radius: var(--MI-cardRadius);
 	min-width: 0;
 	container-type: inline-size;
 	color: var(--MI_THEME-fg);
+	transition: box-shadow .16s ease;
+
+	&:hover {
+		box-shadow: 0 6px 18px color-mix(in srgb, var(--MI_THEME-shadow) 32%, transparent);
+	}
 }
 
 .sleeve {
@@ -333,26 +333,49 @@ const hasUnread = computed(() => subscribed.value && lastNotedAt.value != null &
 	&::after { content: ''; position: absolute; inset: 0; }
 
 	&:hover { text-decoration: none; }
-	&:hover .titleText { color: var(--MI_THEME-link); }
+}
+
+.cardHead {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	min-width: 0;
+}
+
+.cover {
+	flex-shrink: 0;
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	border-radius: var(--MI-radius);
+	overflow: hidden;
+	background: color-mix(in srgb, var(--channel-accent) 12%, var(--MI_THEME-panelHighlight));
+	color: var(--channel-accent);
+
+	> img { width: 100%; height: 100%; object-fit: cover; }
+	> i { font-size: 20px; }
 }
 
 .identity {
+	flex: 1;
 	min-width: 0;
 }
 
 .channelName {
 	display: flex;
 	align-items: center;
-	gap: 5px;
+	min-width: 0;
+	gap: 6px;
 	margin: 0;
-	font-size: 1.08em;
-	font-weight: 650;
-	line-height: 1.3;
+	font-size: 1.05rem;
+	font-weight: 600;
+	line-height: 1.4;
 	color: var(--MI_THEME-fgHighlighted);
 }
 
 .titleText {
-	flex: 1;
+	flex: 0 1 auto;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -360,95 +383,45 @@ const hasUnread = computed(() => subscribed.value && lastNotedAt.value != null &
 }
 
 .directoryBadge {
-	align-self: flex-start;
-	margin-block-start: calc(-1 * var(--MI-cardPadding));
-	margin-inline-end: calc(-1 * var(--MI-cardPadding));
+	flex-shrink: 0;
 }
 
-.owner { flex: none; font-size: .72em; color: var(--MI_THEME-fgTransparentWeak); }
+.owner { flex: none; font-size: 1rem; color: var(--MI_THEME-fgTransparentWeak); }
 .unread { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--MI_THEME-accent); }
 .introduction {
 	display: -webkit-box;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
-	margin: 4px 0 0;
+	line-clamp: 2;
+	margin: 6px 0 0;
 	overflow: hidden;
+	text-overflow: ellipsis;
 	overflow-wrap: anywhere;
 	color: var(--MI_THEME-fgTransparent);
-	font-size: .83em;
-	line-height: 1.45;
-}
-
-.artwork {
-	position: absolute;
-	z-index: -1;
-	inset: 0;
-	overflow: hidden;
-	pointer-events: none;
-	opacity: .17;
-}
-
-.disc {
-	/* The sleeve follows the theme; the vinyl itself keeps its charcoal material. */
-	--vinyl: var(--MI-vinylBg);
-	--groove: var(--MI-vinylGroove);
-	position: absolute;
-	top: 50%;
-	inset-inline-end: -32px;
-	display: grid;
-	place-items: center;
-	width: clamp(145px, 58cqi, 205px);
-	aspect-ratio: 1;
-	border-radius: 50%;
-	transform: translateY(-50%) rotate(-10deg);
-	background:
-		conic-gradient(from 38deg, transparent 4%, var(--MI-vinylHighlight) 15%, transparent 28% 55%, var(--MI-vinylHighlightSoft) 66%, transparent 80%),
-		repeating-radial-gradient(circle closest-side, var(--vinyl) 0 2px, var(--groove) 2.5px 3px, var(--vinyl) 3.5px 5px);
-}
-
-.discLabel {
-	position: relative;
-	display: grid;
-	place-items: center;
-	width: 53%;
-	aspect-ratio: 1;
-	overflow: hidden;
-	box-sizing: border-box;
-	border: 2px solid color-mix(in srgb, var(--channel-accent) 22%, var(--MI_THEME-panel));
-	border-radius: 50%;
-	background: color-mix(in srgb, var(--channel-accent) 18%, var(--MI_THEME-panel));
-	color: var(--MI_THEME-fgHighlighted);
-
-	> img { width: 100%; height: 100%; object-fit: cover; }
-	> i { font-size: 17px; }
-	&::after {
-		content: '';
-		position: absolute;
-		width: 4px;
-		height: 4px;
-		border-radius: 50%;
-		background: var(--vinyl);
-	}
+	font-size: .92rem;
+	line-height: 1.5;
 }
 
 .footer {
 	display: flex;
 	align-items: center;
-	min-height: 1.6rem;
 	justify-content: space-between;
 	gap: 8px;
+	margin-top: auto;
+	padding-top: 4px;
 	> button { position: relative; }
 }
 
 .facts {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	min-width: 0;
 	overflow: hidden;
-	gap: 1px 8px;
-	font-size: .77em;
+	gap: 4px 10px;
+	font-size: .86rem;
 	color: var(--MI_THEME-fgTransparentWeak);
-	> span { white-space: nowrap; }
+	> span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 .sleeve:focus-visible {

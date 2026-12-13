@@ -4,18 +4,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader hideHeader>
+<PageWithHeader hideHeader :class="$style.root">
 	<ul class="_pageBody" :class="$style.directory" :aria-label="i18n.ts.games">
 		<li v-for="game in games" :key="game.id" :class="$style.item">
-			<MkA :to="game.to" :class="[$style.card, $style[game.id]]" :aria-label="game.name">
-				<XGameCardArt :game="game.id" :class="$style.art" aria-hidden="true"/>
-				<div :class="$style.shade" aria-hidden="true"></div>
-				<img :src="game.logo" :class="$style.logo" alt="" aria-hidden="true" decoding="async"/>
+			<MkA :to="game.to" :class="$style.card" :aria-label="game.name">
+				<div :class="$style.iconBox" aria-hidden="true">
+					<img :src="game.logo" :class="$style.logo" alt="" decoding="async"/>
+				</div>
 				<div :class="$style.content">
-					<span :class="$style.mode">{{ game.mode }}</span>
-					<h2 :class="$style.name">{{ game.name }}</h2>
+					<div :class="$style.head">
+						<h2 :class="$style.name">{{ game.name }}</h2>
+						<span :class="$style.mode">{{ game.mode }}</span>
+					</div>
 					<p :class="$style.description">{{ game.description }}</p>
-					<span :class="$style.action">{{ i18n.ts._games.play }}</span>
+					<span :class="$style.action">{{ i18n.ts._games.play }}<i class="ti ti-chevron-right" aria-hidden="true"></i></span>
 				</div>
 			</MkA>
 		</li>
@@ -26,7 +28,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import XGameCardArt from '@/pages/game-card-art.vue';
 
 const games = [
 	{
@@ -54,12 +55,16 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.root {
+	min-width: 0;
+	container: games-directory / inline-size;
+}
+
 .directory {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: calc(var(--MI-margin) * 1.25);
+	gap: var(--MI-cardGap);
 	margin: 0;
-	padding-inline: 0;
 	list-style: none;
 }
 
@@ -68,140 +73,120 @@ definePage(() => ({
 }
 
 .card {
-	--card-tint: var(--MI_THEME-accent);
-	--card-surface: oklch(from var(--card-tint) .22 .04 h);
-	--card-text: oklch(from var(--MI_THEME-fgOnAccent) .98 .004 h);
-	position: relative;
 	display: flex;
-	flex-direction: column;
-	justify-content: flex-end;
+	align-items: flex-start;
+	gap: 16px;
 	width: 100%;
+	height: 100%;
 	min-width: 0;
 	box-sizing: border-box;
-	aspect-ratio: 6 / 5;
-	min-height: 390px;
-	overflow: hidden;
-	isolation: isolate;
-	border-radius: calc(var(--MI-radius) * 1.5);
-	background: var(--card-surface);
-	color: var(--card-text);
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--card-text) 10%, transparent), 0 8px 22px var(--MI_THEME-shadow);
-	transition: transform .2s ease, box-shadow .2s ease;
+	padding: var(--MI-cardPadding);
+	border-radius: var(--MI-cardRadius);
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-fg);
+	transition: box-shadow .18s ease;
 
 	&:hover {
-		color: var(--card-text);
+		box-shadow: 0 0 12px var(--MI_THEME-shadow);
+		color: var(--MI_THEME-fg);
 		text-decoration: none;
+
+		.name {
+			color: var(--MI_THEME-accent);
+		}
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 2px;
 	}
 }
 
-.reversi {
-	--card-tint: var(--MI_THEME-success);
-}
-
-.card:focus-visible {
-	outline: 2px solid var(--MI_THEME-focus);
-	outline-offset: 3px;
-}
-
-.art {
-	position: absolute;
-	inset: 0;
-	z-index: 0;
-}
-
-.shade {
-	position: absolute;
-	inset: 0;
-	z-index: 1;
-	background: linear-gradient(to top, var(--card-surface) 3%, color-mix(in srgb, var(--card-surface) 94%, transparent) 25%, transparent 72%);
-	pointer-events: none;
+.iconBox {
+	display: grid;
+	place-items: center;
+	flex-shrink: 0;
+	width: 72px;
+	height: 72px;
+	padding: 10px;
+	box-sizing: border-box;
+	border-radius: calc(var(--MI-radius) * 1.25);
+	background: var(--MI_THEME-panelHighlight);
 }
 
 .logo {
-	position: absolute;
-	inset: 20px auto auto 22px;
-	z-index: 2;
-	width: 132px;
-	height: 66px;
+	display: block;
+	width: 100%;
+	height: 100%;
 	object-fit: contain;
 	pointer-events: none;
 }
 
 .content {
-	position: relative;
-	z-index: 2;
 	display: flex;
+	flex: 1;
 	flex-direction: column;
 	align-items: flex-start;
-	gap: 9px;
+	gap: 6px;
 	min-width: 0;
-	padding: 26px;
+	height: 100%;
 }
 
-.mode {
-	color: color-mix(in srgb, var(--card-text) 66%, transparent);
-	font-size: .8rem;
-	font-weight: 500;
-	letter-spacing: .08em;
+.head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
 }
 
 .name {
 	max-width: 100%;
 	margin: 0;
-	font-size: clamp(1.5rem, 2.7cqw, 1.85rem);
-	font-weight: 700;
-	line-height: 1.25;
-	letter-spacing: -.025em;
+	color: var(--MI_THEME-fgHighlighted);
+	font-size: 1.08rem;
+	font-weight: 600;
+	line-height: 1.4;
 	overflow-wrap: anywhere;
+	transition: color .15s ease;
+}
+
+.mode {
+	padding: 1px 8px;
+	border-radius: var(--MI-radius);
+	background: var(--MI_THEME-panelHighlight);
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: .85rem;
+	line-height: 1.5;
 }
 
 .description {
-	max-width: 34em;
 	margin: 0;
-	color: color-mix(in srgb, var(--card-text) 78%, transparent);
-	font-size: .9rem;
-	line-height: 1.6;
+	color: var(--MI_THEME-fgTransparent);
+	font-size: .95rem;
+	line-height: 1.55;
 }
 
 .action {
 	display: inline-flex;
 	align-items: center;
-	justify-content: center;
-	min-height: 42px;
-	margin-top: 9px;
-	padding: 0 23px;
-	border-radius: calc(var(--MI-radius) * .75);
-	background: var(--card-text);
-	color: var(--card-surface);
-	font-size: .875rem;
-	font-weight: 600;
-	line-height: 1.5;
+	gap: 4px;
+	margin-top: auto;
+	padding-top: 6px;
+	color: var(--MI_THEME-accent);
+	font-size: .92rem;
+	font-weight: 500;
+	line-height: 1.4;
 }
 
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-	.card:hover {
-		transform: translateY(-4px);
-		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--card-text) 22%, transparent), 0 16px 32px var(--MI_THEME-shadow);
-	}
-}
-
-@container (max-width: 620px) {
+@container games-directory (max-width: 640px) {
 	.directory {
 		grid-template-columns: minmax(0, 1fr);
-		padding-top: var(--MI-margin);
-		padding-inline: var(--MI-margin);
 	}
-
-	.card {
-		min-height: 380px;
-		aspect-ratio: 1 / 1;
-	}
-
-	.content { padding: 22px; }
-	.logo { inset: 18px auto auto 20px; width: 120px; height: 60px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.card { transition: none; }
+	.card,
+	.name { transition: none; }
 }
 </style>

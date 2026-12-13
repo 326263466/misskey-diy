@@ -46,9 +46,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 <div v-else :class="$style.preview">
 	<component :is="self ? 'MkA' : 'a'" :class="[$style.link, { [$style.compact]: compact }]" :[attr]="maybeRelativeUrl" rel="nofollow noopener" :target="target" :title="url" @click="confirmExternalLink" @auxclick="confirmExternalLink">
-		<div v-if="thumbnail && !sensitive" class="_imageContainer" :class="$style.thumbnail">
-			<img v-if="!prefer.s.dataSaver.urlPreviewThumbnail" class="_imageBackground" :src="thumbnail" alt=""/>
-		</div>
 		<article :class="$style.body">
 			<footer :class="$style.footer">
 				<span :class="$style.siteBadge" aria-hidden="true">
@@ -56,7 +53,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i v-else class="ti ti-world"></i>
 				</span>
 				<p :class="$style.siteName">{{ siteAddress }}</p>
-				<i class="ti ti-arrow-up-right" :class="$style.externalIcon" aria-hidden="true"></i>
 			</footer>
 			<div :class="$style.copy">
 				<header :class="$style.header">
@@ -67,6 +63,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<p v-else :class="$style.text">{{ description }}</p>
 			</div>
 		</article>
+		<div v-if="thumbnail && !sensitive" :class="$style.thumbnail">
+			<img v-if="!prefer.s.dataSaver.urlPreviewThumbnail" :key="thumbnail" :class="$style.thumbnailImage" :src="thumbnail" alt=""/>
+		</div>
 	</component>
 	<template v-if="showActions">
 		<div v-if="tweetId" :class="$style.action">
@@ -220,39 +219,36 @@ onUnmounted(() => {
 }
 
 .link {
-	--previewTint: 7%;
-	--previewInk: color-mix(in srgb, var(--MI_THEME-accent) 55%, var(--MI_THEME-fg));
+	--thumbnailWidth: clamp(112px, 32%, 160px);
 	position: relative;
 	display: flex;
+	align-items: stretch;
 	margin-block: var(--MI-urlPreviewMarginBlock, 4px);
 	padding: 0;
-	font-size: 14px;
+	font-size: 1rem;
 	line-height: 1.4;
+	border: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 9%, transparent);
 	border-radius: var(--MI-radius);
-	background: linear-gradient(110deg,
-		color-mix(in srgb, var(--MI_THEME-accent) 3%, var(--MI_THEME-panelHighlight)),
-		color-mix(in srgb, var(--MI_THEME-accent) var(--previewTint), var(--MI_THEME-panel)));
+	background: color-mix(in srgb, var(--MI_THEME-fg) 2.5%, var(--MI_THEME-panel));
 	overflow: clip;
 	text-align: left;
-	isolation: isolate;
+	text-decoration: none;
+	transition: border-color .16s ease, background-color .16s ease;
 
 	&:is(:hover, :focus-visible) {
-		--previewTint: 10%;
+		border-color: color-mix(in srgb, var(--MI_THEME-accent) 38%, transparent);
+		background: var(--MI_THEME-panel);
 		text-decoration: none;
 
 		.title {
-			color: var(--previewInk);
-			text-decoration: underline;
-			text-underline-offset: .15em;
+			color: var(--MI_THEME-accent);
 		}
 	}
 
 	&:focus-visible {
-		outline: 2px solid var(--previewInk);
-		outline-offset: -3px;
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: -2px;
 	}
-
-	&:active { --previewTint: 12%; }
 
 	&.compact {
 		> .body {
@@ -264,75 +260,36 @@ onUnmounted(() => {
 }
 
 .thumbnail {
-	order: 1;
-	flex: 0 0 40%;
-	align-self: stretch;
 	position: relative;
-	min-width: 0;
-	min-height: 84px;
-	// 与帖子图片同样的斜纹底，透明或不铺满的图片也能看出图片区域。
-	background-color: var(--MI_THEME-bg);
-	background-size: 16px 16px;
-	display: flex;
-	justify-content: center;
-	align-items: center;
-
-	&::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		z-index: 1;
-		pointer-events: none;
-		background: linear-gradient(
-			90deg,
-			color-mix(in srgb, var(--MI_THEME-panelHighlight) 38%, transparent),
-			transparent 32%
-		);
-	}
+	flex: 0 0 var(--thumbnailWidth);
+	align-self: stretch;
+	min-height: 100%;
+	overflow: hidden;
+	background-color: var(--MI_THEME-panelHighlight);
+	border-inline-start: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 6%, transparent);
 }
 
-html[data-color-scheme=dark] .thumbnail {
-	--c: rgb(255 255 255 / 2%);
-	background-image: linear-gradient(45deg, var(--c) 16.67%, var(--MI_THEME-bg) 16.67%, var(--MI_THEME-bg) 50%, var(--c) 50%, var(--c) 66.67%, var(--MI_THEME-bg) 66.67%, var(--MI_THEME-bg) 100%);
-}
-
-html[data-color-scheme=light] .thumbnail {
-	--c: rgb(0 0 0 / 2%);
-	background-image: linear-gradient(45deg, var(--c) 16.67%, var(--MI_THEME-bg) 16.67%, var(--MI_THEME-bg) 50%, var(--c) 50%, var(--c) 66.67%, var(--MI_THEME-bg) 66.67%, var(--MI_THEME-bg) 100%);
+.thumbnailImage {
+	position: absolute;
+	inset: 0;
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: center;
 }
 
 .body {
 	position: relative;
-	isolation: isolate;
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
 	flex: 1;
 	min-width: 0;
 	justify-content: center;
-	padding: 12px 16px;
+	padding: 12px 14px;
 	box-sizing: border-box;
 	overflow-wrap: anywhere;
-
-	&::before {
-		content: '';
-		position: absolute;
-		inset: 0;
-		z-index: -1;
-		pointer-events: none;
-		background-color: color-mix(in srgb, var(--MI_THEME-accent) 15%, transparent);
-		mask: url('../../assets/link-preview-pattern.svg') center / 100% 100% no-repeat;
-	}
-
-	&::after {
-		content: '';
-		position: absolute;
-		inset-block: 10px;
-		inset-inline-start: 3px;
-		border-inline-start: 3px solid color-mix(in srgb, var(--MI_THEME-accent) 72%, transparent);
-		border-radius: 2px;
-		pointer-events: none;
-	}
 }
 
 .copy {
@@ -348,14 +305,15 @@ html[data-color-scheme=light] .thumbnail {
 
 .title {
 	margin: 0;
-	font-size: 1.02em;
+	font-size: 1rem;
 	font-weight: 700;
-	line-height: 1.45;
+	line-height: 1.4;
 	display: block;
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
-	color: var(--MI_THEME-fgHighlighted);
+	color: var(--MI_THEME-fg);
+	transition: color .16s ease;
 }
 
 .text {
@@ -364,29 +322,29 @@ html[data-color-scheme=light] .thumbnail {
 	-webkit-line-clamp: 2;
 	overflow: hidden;
 	margin: 0;
-	color: var(--MI_THEME-fgTransparent);
-	font-size: .9em;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: .9rem;
 	line-height: 1.5;
 }
 
 .footer {
 	display: flex;
 	align-items: center;
-	gap: 7px;
+	gap: 6px;
 	min-width: 0;
 	margin: 0;
-	color: var(--MI_THEME-fgTransparent);
+	color: var(--MI_THEME-fgTransparentWeak);
 }
 
 .siteBadge {
 	display: grid;
 	place-items: center;
 	flex: none;
-	width: 20px;
-	height: 20px;
+	width: 18px;
+	height: 18px;
 	box-sizing: border-box;
-	border-radius: calc(var(--MI-radius) / 2);
-	color: var(--previewInk);
+	border-radius: 5px;
+	color: var(--MI_THEME-fgTransparentWeak);
 
 	> i {
 		font-size: 14px;
@@ -395,9 +353,10 @@ html[data-color-scheme=light] .thumbnail {
 
 .siteIcon {
 	display: block;
-	width: 16px;
-	height: 16px;
+	width: 15px;
+	height: 15px;
 	flex: none;
+	border-radius: 3px;
 	object-fit: contain;
 }
 
@@ -408,14 +367,8 @@ html[data-color-scheme=light] .thumbnail {
 	white-space: nowrap;
 	text-overflow: ellipsis;
 	margin: 0;
-	font-size: .82em;
+	font-size: .857rem;
 	line-height: 1.4;
-}
-
-.externalIcon {
-	flex: none;
-	color: var(--previewInk);
-	font-size: 14px;
 }
 
 .action {
@@ -444,11 +397,7 @@ html[data-color-scheme=light] .thumbnail {
 
 @container urlPreview (max-width: 400px) {
 	.link {
-		font-size: 13px;
-	}
-
-	.thumbnail {
-		min-height: 72px;
+		--thumbnailWidth: clamp(96px, 34%, 132px);
 	}
 
 	.body {
@@ -457,6 +406,12 @@ html[data-color-scheme=light] .thumbnail {
 
 	.text {
 		-webkit-line-clamp: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.link, .title {
+		transition: none;
 	}
 }
 </style>

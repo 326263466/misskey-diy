@@ -6,14 +6,16 @@
 import { EventEmitter } from 'eventemitter3';
 import * as Misskey from 'misskey-js';
 import { onBeforeUnmount } from 'vue';
+import type { CommentSettings } from '@/types/comments.js';
 
-export type NoteEditContent = Pick<Misskey.entities.Note, 'text'> & Partial<Pick<Misskey.entities.Note, 'emojis' | 'tags' | 'files' | 'fileIds' | 'reactionAcceptance' | 'channelId' | 'channel' | 'localOnly' | 'visibility'>>;
+export type NoteEditContent = Pick<Misskey.entities.Note, 'text'> & Partial<Pick<Misskey.entities.Note, 'emojis' | 'tags' | 'files' | 'fileIds' | 'reactionAcceptance' | 'channelId' | 'channel' | 'localOnly' | 'visibility'> & CommentSettings>;
 
 type Events = {
 	siteLoginRequired: () => void;
 	announcementRead: (accountId: string, announcement: Misskey.entities.Announcement) => void;
 	redPacketClaimed: (id: string) => void;
 	userBlockingChanged: (userId: string, blocking: boolean) => void;
+	userRelationshipChanged: (userId: string) => void;
 	userRolesUpdated: (userId: string) => void;
 	adminAccountUpdated: (userId: string, action: 'suspend' | 'unsuspend' | 'delete') => void;
 	chatRoomUpdated: (room: Misskey.entities.ChatRoom) => void;
@@ -29,6 +31,7 @@ type Events = {
 	flashDeleted: (flashId: string) => void;
 	likesUpdated: (noteId: Misskey.entities.Note['id'], state: Misskey.entities.LikeState) => void;
 	noteEdited: (noteId: string, content: NoteEditContent) => void;
+	noteCommentRejected: (replyTargetId: string, rootId?: string) => void;
 	noteDeleted: (
 		noteId: Misskey.entities.Note['id'],
 		replyId?: Misskey.entities.Note['replyId'],

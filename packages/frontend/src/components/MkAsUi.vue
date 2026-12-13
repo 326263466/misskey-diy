@@ -7,13 +7,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div>
 	<div v-if="c.type === 'root'" :class="$style.root">
 		<template v-for="child in c.children" :key="`${child.id}:${child.type}`">
-			<MkAsUi v-if="!child.hidden" :component="child" :size="size"/>
+			<MkAsUi v-if="!child.hidden" :component="child" :size="size" :align="align"/>
 		</template>
 	</div>
 	<span v-else-if="c.type === 'text'" :class="{ [$style.fontSerif]: c.font === 'serif', [$style.fontMonospace]: c.font === 'monospace' }" :style="{ fontSize: c.size ? `${c.size * 100}%` : undefined, fontWeight: c.bold ? 'bold' : undefined, color: c.color }">{{ c.text }}</span>
 	<Mfm v-else-if="c.type === 'mfm'" :class="{ [$style.fontSerif]: c.font === 'serif', [$style.fontMonospace]: c.font === 'monospace' }" :style="{ fontSize: c.size ? `${c.size * 100}%` : null, fontWeight: c.bold ? 'bold' : null, color: c.color ?? null }" :text="c.text ?? ''" @clickEv="c.onClickEv"/>
-	<MkButton v-else-if="c.type === 'button'" :primary="c.primary" :rounded="c.rounded" :disabled="c.disabled" :small="size === 'small'" inline @click="c.onClick">{{ c.text }}</MkButton>
-	<div v-else-if="c.type === 'buttons'" class="_buttons" :style="{ justifyContent: align }">
+	<div v-else-if="c.type === 'button'" :class="$style.buttonRow" :style="{ justifyContent: buttonJustify }">
+		<MkButton :primary="c.primary" :rounded="c.rounded" :disabled="c.disabled" :small="size === 'small'" inline @click="c.onClick">{{ c.text }}</MkButton>
+	</div>
+	<div v-else-if="c.type === 'buttons'" class="_buttons" :style="{ justifyContent: buttonJustify }">
 		<MkButton v-for="button in c.buttons" :primary="button.primary" :rounded="button.rounded" :disabled="button.disabled" inline :small="size === 'small'" @click="button.onClick">{{ button.text }}</MkButton>
 	</div>
 	<MkSwitch v-else-if="c.type === 'switch'" :modelValue="valueForSwitch" @update:modelValue="onSwitchUpdate">
@@ -36,7 +38,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-if="c.label" #label>{{ c.label }}</template>
 		<template v-if="c.caption" #caption>{{ c.caption }}</template>
 	</MkSelect>
-	<MkButton v-else-if="c.type === 'postFormButton'" :primary="c.primary" :rounded="c.rounded" :small="size === 'small'" inline @click="openPostForm">{{ c.text }}</MkButton>
+	<div v-else-if="c.type === 'postFormButton'" :class="$style.buttonRow" :style="{ justifyContent: buttonJustify }">
+		<MkButton :primary="c.primary" :rounded="c.rounded" :small="size === 'small'" inline @click="openPostForm">{{ c.text }}</MkButton>
+	</div>
 	<div v-else-if="c.type === 'postForm'" :class="$style.postForm">
 		<MkPostForm
 			fixed
@@ -49,12 +53,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkFolder v-else-if="c.type === 'folder'" :defaultOpen="c.opened">
 		<template #label>{{ c.title }}</template>
 		<template v-for="child in c.children" :key="`${child.id}:${child.type}`">
-			<MkAsUi v-if="!child.hidden" :component="child" :size="size"/>
+			<MkAsUi v-if="!child.hidden" :component="child" :size="size" :align="align"/>
 		</template>
 	</MkFolder>
 	<div v-else-if="c.type === 'container'" :class="[$style.container, { [$style.fontSerif]: c.font === 'serif', [$style.fontMonospace]: c.font === 'monospace' }]" :style="containerStyle">
 		<template v-for="child in c.children" :key="`${child.id}:${child.type}`">
-			<MkAsUi v-if="!child.hidden" :component="child" :size="size" :align="c.align"/>
+			<MkAsUi v-if="!child.hidden" :component="child" :size="size" :align="c.align ?? align"/>
 		</template>
 	</div>
 </div>
@@ -83,6 +87,8 @@ const props = withDefaults(defineProps<{
 });
 
 const c = props.component;
+
+const buttonJustify = computed(() => props.align === 'right' ? 'flex-end' : props.align === 'center' ? 'center' : 'flex-start');
 
 const containerStyle = computed(() => {
 	if (c.type !== 'container') return undefined;
@@ -155,6 +161,10 @@ function openPostForm() {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
+}
+
+.buttonRow {
+	display: flex;
 }
 
 .container {

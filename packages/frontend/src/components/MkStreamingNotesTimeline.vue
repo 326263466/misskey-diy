@@ -5,48 +5,50 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <component :is="prefer.s.enablePullToRefresh ? MkPullToRefresh : 'div'" :refresher="() => reloadTimeline()">
-	<MkLoading v-if="paginator.items.value.length === 0 && fetching" :page="pageEmpty" :data-content-loading="pageEmpty ? '' : undefined"/>
+	<template v-if="!(paginator.items.value.length === 0 && fetching)">
+		<MkError v-if="paginator.error.value && paginator.items.value.length === 0" @retry="paginator.init()"/>
 
-	<MkError v-else-if="paginator.error.value && paginator.items.value.length === 0" :page="pageEmpty" @retry="paginator.init()"/>
-
-	<div v-else-if="paginator.items.value.length === 0 && !paginator.canFetchOlder.value && !recommendations?.loadError.value" key="_empty_">
-		<slot name="empty" :fetching="fetching"><MkResult type="empty" :text="i18n.ts.noNotes" :page="pageEmpty"/></slot>
-	</div>
-
-	<div v-else ref="rootEl">
-		<MkError v-if="paginator.refreshError?.value" @retry="reloadTimeline"/>
-		<MkNewContentButton :items="paginator.queuedAheadItems" :formatLabel="i18n.tsx.showNNewContents" data-timeline-new-notes @click="releaseQueue"/>
-		<component
-			:is="prefer.s.animation ? TransitionGroup : 'div'"
-			:class="[$style.notes, { [$style.plain]: plain, '_card': !plain }]"
-			:enterActiveClass="$style.transition_x_enterActive"
-			:leaveActiveClass="$style.transition_x_leaveActive"
-			:enterFromClass="$style.transition_x_enterFrom"
-			:leaveToClass="$style.transition_x_leaveTo"
-			:moveClass="$style.transition_x_move"
-			tag="div"
-		>
-			<template v-for="(note, i) in paginator.items.value" :key="noteRenderKey(note)">
-				<div v-if="note._shouldInsertAd_" :data-scroll-anchor="note.id">
-					<MkNote :class="[$style.note, { [$style.lastNote]: i === paginator.items.value.length - 1 }]" :note="note" :withHardMute="true" :plain="plain"/>
-					<MkAd/>
-				</div>
-				<MkNote v-else :class="[$style.note, { [$style.lastNote]: i === paginator.items.value.length - 1 }]" :note="note" :withHardMute="true" :plain="plain" :data-scroll-anchor="note.id"/>
-			</template>
-		</component>
-		<MkResult v-if="recommendations?.loadError.value" type="error" :text="recommendations.loadError.value === 'expired' ? i18n.ts.recommendationExpired : undefined">
-			<MkButton @click="recommendations.retry()">{{ recommendations.loadError.value === 'expired' ? i18n.ts.reload : i18n.ts.retry }}</MkButton>
-		</MkResult>
-		<div :class="$style.loadMore">
-			<template v-if="paginator.canFetchOlder.value">
-				<MkLoading v-if="paginator.fetchingOlder.value" inline showLabel/>
-				<template v-else>
-					<div v-if="liveActive && !fetching && !paginator.olderError.value" v-appear.scroll="fetchOlder" :class="$style.sentinel" aria-hidden="true"></div>
-					<MkButton small :disabled="!liveActive || fetching" @click="fetchOlder">{{ paginator.olderError.value ? i18n.ts.retry : i18n.ts.loadMore }}</MkButton>
-				</template>
-			</template>
+		<div v-else-if="paginator.items.value.length === 0 && !paginator.canFetchOlder.value && !recommendations?.loadError.value" key="_empty_">
+			<slot name="empty" :fetching="fetching"><MkResult type="empty" :text="i18n.ts.noNotes"/></slot>
 		</div>
-	</div>
+
+		<div v-else ref="rootEl">
+			<MkError v-if="paginator.refreshError?.value" @retry="reloadTimeline"/>
+			<MkNewContentButton :items="paginator.queuedAheadItems" :formatLabel="i18n.tsx.showNNewContents" data-timeline-new-notes @click="releaseQueue"/>
+			<component
+				:is="prefer.s.animation ? TransitionGroup : 'div'"
+				:class="[$style.notes, { [$style.plain]: plain, '_card': !plain }]"
+				:enterActiveClass="$style.transition_x_enterActive"
+				:leaveActiveClass="$style.transition_x_leaveActive"
+				:enterFromClass="$style.transition_x_enterFrom"
+				:leaveToClass="$style.transition_x_leaveTo"
+				:moveClass="$style.transition_x_move"
+				tag="div"
+			>
+				<template v-for="(note, i) in paginator.items.value" :key="noteRenderKey(note)">
+					<div v-if="note._shouldInsertAd_" :data-scroll-anchor="note.id">
+						<MkNote :class="[$style.note, { [$style.lastNote]: i === paginator.items.value.length - 1 }]" :note="note" :withHardMute="true" :plain="plain"/>
+						<MkAd/>
+					</div>
+					<MkNote v-else :class="[$style.note, { [$style.lastNote]: i === paginator.items.value.length - 1 }]" :note="note" :withHardMute="true" :plain="plain" :data-scroll-anchor="note.id"/>
+				</template>
+			</component>
+			<MkResult v-if="recommendations?.loadError.value" type="error" :text="recommendations.loadError.value === 'expired' ? i18n.ts.recommendationExpired : undefined">
+				<MkButton @click="recommendations.retry()">{{ recommendations.loadError.value === 'expired' ? i18n.ts.reload : i18n.ts.retry }}</MkButton>
+			</MkResult>
+			<div :class="$style.loadMore">
+				<template v-if="paginator.canFetchOlder.value">
+					<MkLoading v-if="paginator.fetchingOlder.value" inline showLabel/>
+					<template v-else>
+						<div v-if="liveActive && !fetching && !paginator.olderError.value" v-appear.scroll="fetchOlder" :class="$style.sentinel" aria-hidden="true"></div>
+						<MkButton small :disabled="!liveActive || fetching" @click="fetchOlder">{{ paginator.olderError.value ? i18n.ts.retry : i18n.ts.loadMore }}</MkButton>
+					</template>
+				</template>
+			</div>
+		</div>
+	</template>
+	<!-- 保留加载动画，直到本次内容挂载结束。 -->
+	<MkLoading v-if="paginator.items.value.length === 0 && fetching" :page="pageEmpty" :data-content-loading="pageEmpty ? '' : undefined"/>
 </component>
 </template>
 

@@ -4,7 +4,8 @@
  */
 
 import { locales } from 'i18n';
-import { formatPageTitle } from 'i18n/const';
+import { DocumentTitle } from '@/server/web/views/_title.js';
+
 export function FlushPage(props: { instanceName: string }) {
 	return (
 		<>
@@ -12,7 +13,7 @@ export function FlushPage(props: { instanceName: string }) {
 			<html lang="zh-CN">
 				<head>
 					<meta charset="UTF-8" />
-					<title safe>{formatPageTitle(locales['zh-CN'].clearCache, props.instanceName)}</title>
+					<DocumentTitle pageTitle={locales['zh-CN'].clearCache} siteName={props.instanceName} />
 				</head>
 				<body>
 					<div id="msg"></div>

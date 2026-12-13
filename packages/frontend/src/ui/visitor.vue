@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton primary rounded :class="$style.headerButton" @click="openAuthentication('signup')">{{ i18n.ts.signup }}</MkButton>
 		</div>
 		<div :class="$style.content">
-			<RouterView/>
+			<XStandaloneRoute/>
 		</div>
 	</div>
 </div>
@@ -31,6 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { onMounted, provide, ref, computed, defineAsyncComponent } from 'vue';
 import { instanceName } from '@@/js/config.js';
 import XCommon from './_common_/common.vue';
+import XStandaloneRoute from './_common_/standalone-route.vue';
 import type { PageMetadata } from '@/page.js';
 import { instance } from '@/instance.js';
 import { instanceIconUrl } from '@/utility/instance-branding.js';
@@ -74,7 +75,6 @@ onMounted(() => {
 	width: 100%;
 	height: 100dvh;
 	overflow: clip;
-	background: var(--MI_THEME-bg);
 }
 
 .main {
@@ -120,20 +120,14 @@ onMounted(() => {
 .content {
 	display: flex;
 	flex-direction: column;
-	height: 100dvh;
+	flex: 1;
 	min-height: 0;
-	background: var(--MI_THEME-bg);
-
-	:global(._routeViewport) {
-		--MI-pageViewportBg: var(--MI_THEME-bg);
-	}
 
 	:global(._pageBody) {
 		box-sizing: border-box;
 		width: 100%;
 		max-width: var(--MI-pageWidth);
 		margin-inline: auto;
-		padding-top: var(--MI-pageGap);
 	}
 }
 </style>

@@ -58,7 +58,7 @@ function createFixture(hideOnlineStatus = false) {
 		profiles as never,
 		{} as never,
 		{} as never,
-		{ pack: vi.fn(async () => ({ ...user, onlineStatus: getUserOnlineStatus(user) })) } as never,
+		{ pack: vi.fn(async () => ({ ...user, onlineStatus: getUserOnlineStatus(user), customStatus: null })) } as never,
 		{} as never,
 		events as never,
 		{} as never,
@@ -282,19 +282,17 @@ describe('i/update presence', () => {
 		expect(fixture.events.publishUserStats).not.toHaveBeenCalled();
 	});
 
-	test('saves, changes and clears a custom status without federating', async () => {
+	test('clears retired custom status submitted by older clients without changing standard presence or replies', async () => {
 		const fixture = createFixture();
+		fixture.user.customStatus = { icon: 'coffee', text: 'Break' };
+		fixture.user.onlineStatusOverride = 'away';
+		fixture.user.onlineStatusAutoReplies = { away: 'Back soon' };
 		const customStatus = { icon: 'music', text: ' Music ' };
-		const result = await fixture.exec({ customStatus, onlineStatusOverride: 'online', hideOnlineStatus: false });
-		expect(result.customStatus).toEqual({ icon: 'music', text: 'Music' });
-		expect(fixture.events.publishUserStats).toHaveBeenCalledOnce();
-		await fixture.exec({ customStatus: { icon: 'coffee', text: 'Music' } });
-		expect(fixture.events.publishUserStats).toHaveBeenCalledTimes(2);
-		await fixture.exec({ customStatus: { icon: 'coffee', text: 'Break' } });
-		expect(fixture.events.publishUserStats).toHaveBeenCalledTimes(3);
+		const result = await fixture.exec({ customStatus });
+		expect(result).toMatchObject({ customStatus: null, onlineStatus: 'away', onlineStatusAutoReplies: { away: 'Back soon' } });
 		await fixture.exec({ customStatus: null });
 		expect(fixture.user.customStatus).toBeNull();
-		expect(fixture.events.publishUserStats).toHaveBeenCalledTimes(4);
+		expect(fixture.events.publishUserStats).not.toHaveBeenCalled();
 		expect(fixture.actor.publishToFollowers).not.toHaveBeenCalled();
 		expect(fixture.profiles.update).not.toHaveBeenCalled();
 	});
@@ -303,31 +301,32 @@ describe('i/update presence', () => {
 		'coffee', 'music', 'gamepad', 'briefcase', 'book', 'moon', 'heart', 'plane',
 		'food', 'home', 'pet', 'code', 'focus', 'film', 'car', 'vacation',
 		'exercise', 'sun', 'cloud', 'battery', 'chat', 'celebrate', 'gift', 'handshake',
-	])('accepts and preserves the %s custom status icon', async icon => {
+	])('accepts but clears the retired %s custom status icon for compatibility', async icon => {
 		const fixture = createFixture();
 		const customStatus = { icon, text: '自定义状态' };
-		expect((await fixture.exec({ customStatus })).customStatus).toEqual(customStatus);
-		expect(fixture.users.update).toHaveBeenCalledWith('alice', expect.objectContaining({ customStatus }));
-		expect(fixture.events.publishUserStats).toHaveBeenCalledOnce();
+		expect((await fixture.exec({ customStatus })).customStatus).toBeNull();
+		expect(fixture.users.update).toHaveBeenCalledWith('alice', expect.objectContaining({ customStatus: null }));
+		expect(fixture.events.publishUserStats).not.toHaveBeenCalled();
 		expect(fixture.actor.publishToFollowers).not.toHaveBeenCalled();
 	});
 
-	test('does not reveal custom edits while invisible and restores them when visible', async () => {
+	test('does not restore custom status when hidden presence becomes visible', async () => {
 		const fixture = createFixture(true);
 		const customStatus = { icon: 'book', text: 'Reading' };
 		await fixture.exec({ customStatus });
-		expect(fixture.user.customStatus).toEqual(customStatus);
+		expect(fixture.user.customStatus).toBeNull();
 		expect(fixture.events.publishUserStats).not.toHaveBeenCalled();
 		await fixture.exec({ hideOnlineStatus: false, onlineStatusOverride: 'online' });
 		expect(fixture.events.publishUserStats).toHaveBeenCalledOnce();
 		await fixture.exec({ customStatus });
+		expect(fixture.user.customStatus).toBeNull();
 		expect(fixture.events.publishUserStats).toHaveBeenCalledOnce();
 	});
 
-	test('counts astral Unicode text as code points', async () => {
+	test('keeps legacy custom status validation while ignoring valid text', async () => {
 		const fixture = createFixture();
 		await fixture.exec({ customStatus: { icon: 'heart', text: '😀'.repeat(8) } });
-		expect(Array.from(fixture.user.customStatus!.text)).toHaveLength(8);
+		expect(fixture.user.customStatus).toBeNull();
 		await expect(fixture.exec({ customStatus: { icon: 'heart', text: '😀'.repeat(9) } })).rejects.toMatchObject({ code: 'INVALID_PARAM' });
 	});
 

@@ -12,9 +12,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed } from 'vue';
 import MkEChart from '@/components/MkEChart.vue';
-import { areaGradient, chartColors, chartGrid } from '@/utility/echarts.js';
+import { areaGradient, chartGrid, useChartColors } from '@/utility/echarts.js';
 import number from '@/filters/number.js';
 import { i18n } from '@/i18n.js';
+
+const chartColors = useChartColors();
 
 const props = defineProps<{
 	dataSet: {

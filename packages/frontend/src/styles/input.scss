@@ -6,9 +6,9 @@
 // 输入框聚焦不增加边线；透明边框保留尺寸，仅校验错误时显示提示。
 
 @mixin states {
-	border: 1px solid transparent;
+	border: 1px solid var(--MI-inputBorder, transparent);
 	background: var(--MI-inputFill);
-	transition: border-color .12s ease, background-color .12s ease;
+	transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
 
 	html[data-animation='off'] & {
 		transition: none;
@@ -24,6 +24,15 @@
 	@include states;
 	outline: none;
 
+	&:hover:not(:disabled, :read-only) {
+		border-color: var(--MI-inputHoverBorder, var(--MI-inputBorder, transparent));
+	}
+
+	&:focus:not(:disabled, :read-only) {
+		border-color: var(--MI-inputFocusBorder, var(--MI-inputBorder, transparent));
+		box-shadow: var(--MI-inputFocusRing, none);
+	}
+
 	&:user-invalid,
 	&[aria-invalid='true'] {
 		border-color: var(--MI-inputErrorBorder);
@@ -33,6 +42,15 @@
 // 作用于包住输入框的容器，例如带图标或按钮的搜索框。
 @mixin field-within {
 	@include states;
+
+	&:hover {
+		border-color: var(--MI-inputHoverBorder, var(--MI-inputBorder, transparent));
+	}
+
+	&:focus-within {
+		border-color: var(--MI-inputFocusBorder, var(--MI-inputBorder, transparent));
+		box-shadow: var(--MI-inputFocusRing, none);
+	}
 
 	&:has(:user-invalid, [aria-invalid='true']) {
 		border-color: var(--MI-inputErrorBorder);

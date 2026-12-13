@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Entity, Index, JoinColumn, Column, PrimaryColumn, ManyToOne } from 'typeorm';
-import { noteVisibilities, noteReactionAcceptances } from '@/types.js';
+import { Entity, Index, JoinColumn, Column, PrimaryColumn, ManyToOne, Check } from 'typeorm';
+import { commentSettingsCheck, noteVisibilities, noteReactionAcceptances } from '@/types.js';
+import type { CommentPolicy } from '@/types.js';
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
 import { MiChannel } from './Channel.js';
@@ -23,6 +24,7 @@ import type { MiDriveFile } from './DriveFile.js';
 
 @Index(['userId', 'id']) // Note: this index is ("userId", "id" DESC) in production, but not in test.
 @Entity('note')
+@Check('CHK_note_comment_settings', commentSettingsCheck)
 export class MiNote {
 	@PrimaryColumn(id())
 	public id: string;
@@ -132,6 +134,12 @@ export class MiNote {
 	 */
 	@Column('enum', { enum: noteVisibilities })
 	public visibility: typeof noteVisibilities[number];
+
+	@Column('varchar', { length: 16, default: 'everyone' })
+	public commentPolicy: CommentPolicy;
+
+	@Column('smallint', { default: 0 })
+	public commentMinFollowDays: number;
 
 	@Index({ unique: true })
 	@Column('varchar', {

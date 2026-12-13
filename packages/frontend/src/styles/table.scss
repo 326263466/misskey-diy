@@ -11,8 +11,23 @@
 	box-sizing: border-box;
 	overflow-x: auto;
 	overscroll-behavior-x: contain;
-	border-radius: var(--MI-cardRadius);
+	border: 1px solid var(--admin-border, var(--MI_THEME-divider));
+	border-radius: var(--admin-radius, 4px);
 	background: var(--MI_THEME-panel);
+}
+
+._adminTableGrid {
+	border: none;
+
+	> ._adminTable > :is(thead, tbody) > tr > ._adminTableActions {
+		min-width: 0;
+		text-align: center;
+	}
+
+	._adminTableTools {
+		display: flex;
+		justify-content: center;
+	}
 }
 
 ._adminTable {
@@ -33,15 +48,25 @@
 		white-space: nowrap;
 	}
 
-	> :is(thead, tbody, tfoot) > tr > :is(th, td):not(:first-child) {
-		border-inline-start: var(--MI-divider);
-	}
-
 	> thead > tr > th {
-		background: color-mix(in srgb, var(--MI_THEME-buttonHoverBg) 50%, var(--MI_THEME-panel));
-		color: var(--MI_THEME-fgTransparent);
+		position: relative;
+		padding: 10px 12px;
+		background: var(--admin-surfaceSubtle, var(--MI_THEME-panelHighlight));
+		color: var(--MI_THEME-fgHighlighted);
+		font-size: 13px;
 		font-weight: 600;
 		white-space: nowrap;
+
+		&:not(:last-child)::before {
+			content: '';
+			position: absolute;
+			top: 50%;
+			inset-inline-end: 0;
+			width: 1px;
+			height: 14px;
+			transform: translateY(-50%);
+			background: var(--admin-border, var(--MI_THEME-divider));
+		}
 	}
 
 	> tbody:last-child > tr:last-child > :is(th, td) {
@@ -50,6 +75,7 @@
 
 	> tbody > tr > :is(th, td) {
 		font-weight: normal;
+		font-size: 13.5px;
 		max-width: 240px;
 
 		:is(b, strong, ._adminTableText, ._adminTableIdentity) { font-weight: inherit; }
@@ -57,7 +83,7 @@
 
 	> tbody > tr:hover > :is(th, td),
 	> tbody > tr:hover > ._adminTableActions {
-		background: var(--MI_THEME-buttonHoverBg);
+		background: var(--admin-surfaceSubtle, color-mix(in srgb, var(--MI_THEME-accent) 4%, var(--MI_THEME-panel)));
 	}
 
 	> thead > tr > ._adminTableNumber,
@@ -84,7 +110,7 @@
 
 	> thead > tr > ._adminTableActions {
 		z-index: 2;
-		background: color-mix(in srgb, var(--MI_THEME-buttonHoverBg) 50%, var(--MI_THEME-panel));
+		background: var(--admin-surfaceSubtle, var(--MI_THEME-panelHighlight));
 	}
 
 	> tbody > tr > ._adminTableDetail {
@@ -163,12 +189,17 @@
 }
 
 ._adminTableStatus {
-	display: inline-block;
-	padding: 2px 7px;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 1px 8px;
+	border: 1px solid color-mix(in srgb, var(--admin-statusColor, var(--MI_THEME-accent)) 28%, transparent);
 	border-radius: var(--MI-radius);
-	background: color-mix(in srgb, var(--admin-statusColor, var(--MI_THEME-accent)) 8%, transparent);
+	background: color-mix(in srgb, var(--admin-statusColor, var(--MI_THEME-accent)) 10%, transparent);
 	color: var(--admin-statusColor, var(--MI_THEME-accent));
-	font-size: 0.9em;
+	font-size: 12px;
+	line-height: 20px;
+	font-weight: 500;
 	white-space: nowrap;
 }
 
@@ -177,9 +208,14 @@
 	flex-flow: row nowrap;
 	align-items: center;
 	justify-content: flex-end;
-	gap: 8px;
+	gap: 12px;
 
 	> * {
 		flex: 0 0 auto;
+	}
+
+	._textButton {
+		font-size: 13px;
+		color: var(--admin-primary, var(--MI_THEME-accent));
 	}
 }

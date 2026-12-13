@@ -12,8 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<Mfm v-if="room && !floatingLayout" :text="room.name" :plain="true" :nowrap="true" :class="$style.subtitle"/>
 		</div>
 	</header>
-	<div v-if="loading && !room" :class="$style.state" aria-busy="true"><MkLoading/></div>
-	<MkError v-else-if="failed && !room" :class="$style.state" @retry="load"/>
+	<MkError v-if="!loading && failed && !room" :class="$style.state" @retry="load"/>
 	<div v-else-if="pageActive && room?.isMember === true" :class="$style.body">
 		<p v-if="failed" :class="$style.retry" role="alert">{{ i18n.ts.somethingHappened }} <button type="button" class="_textButton" :disabled="loading" @click="load">{{ i18n.ts.retry }}</button></p>
 		<XAnnouncement :room="room" :pageMode="true" @updated="onUpdated"/>

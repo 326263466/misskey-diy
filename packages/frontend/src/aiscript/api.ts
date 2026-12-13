@@ -22,6 +22,8 @@ const DIALOG_TYPES = [
 	'question',
 ] as const;
 
+export type AiScriptDialogType = typeof DIALOG_TYPES[number];
+
 export function aiScriptReadline(q: string): Promise<string> {
 	return new Promise(ok => {
 		os.inputText({
@@ -32,7 +34,12 @@ export function aiScriptReadline(q: string): Promise<string> {
 	});
 }
 
-export function createAiScriptEnv(opts: { storageKey: string, token?: string }) {
+export function createAiScriptEnv(opts: {
+	storageKey: string;
+	token?: string;
+	onDialog?: (dialog: { type: AiScriptDialogType; title?: string; text?: string }) => void | Promise<void>;
+	onConfirm?: (dialog: { type: AiScriptDialogType; title?: string; text?: string }) => Promise<boolean>;
+}) {
 	return {
 		USER_ID: $i ? values.STR($i.id) : values.NULL,
 		USER_NAME: $i?.name ? values.STR($i.name) : values.NULL,
@@ -43,7 +50,7 @@ export function createAiScriptEnv(opts: { storageKey: string, token?: string }) 
 		'Mk:dialog': values.FN_NATIVE(async ([_title, _text, _type]) => {
 			let title: string | undefined = undefined;
 			let text: string | undefined = undefined;
-			let type: typeof DIALOG_TYPES[number] = 'info';
+			let type: AiScriptDialogType = 'info';
 
 			if (_title != null) {
 				if (utils.isString(_title)) {
@@ -70,17 +77,21 @@ export function createAiScriptEnv(opts: { storageKey: string, token?: string }) 
 				}
 			}
 
-			await os.alert({
-				type,
-				title,
-				text,
-			});
+			if (opts.onDialog) {
+				await opts.onDialog({ type, title, text });
+			} else {
+				await os.alert({
+					type,
+					title,
+					text,
+				});
+			}
 			return values.NULL;
 		}),
 		'Mk:confirm': values.FN_NATIVE(async ([_title, _text, _type]) => {
 			let title: string | undefined = undefined;
 			let text: string | undefined = undefined;
-			let type: typeof DIALOG_TYPES[number] = 'question';
+			let type: AiScriptDialogType = 'question';
 
 			if (_title != null) {
 				if (utils.isString(_title)) {
@@ -107,6 +118,9 @@ export function createAiScriptEnv(opts: { storageKey: string, token?: string }) 
 				}
 			}
 
+			if (opts.onConfirm) {
+				return (await opts.onConfirm({ type, title, text })) ? values.TRUE : values.FALSE;
+			}
 			const confirm = await os.confirm({
 				type,
 				title,
