@@ -6,12 +6,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <Teleport :to="fullscreenTarget ?? 'body'" :disabled="fullscreenTarget == null">
 <Transition
-	:name="type === 'dialog' ? '_modalMotion' : '_popupLayer'" :css="motionDuration > 0" :duration="motionDuration" appear @afterLeave="onClosed" @enter="emit('opening')" @afterEnter="onOpened"
+	:name="type === 'dialog' ? '_modalMotion' : '_popupLayer'" :css="motionDuration > 0" :duration="motionDuration" appear @afterLeave="emit('closed')" @enter="emit('opening')" @afterEnter="emit('opened')"
 >
-	<div v-show="manualShowing != null ? manualShowing : showing" ref="modalRootEl" tabindex="-1" v-bind="$attrs" :data-admin-presentation="adminSurface || undefined" :class="[$style.root, { _adminTheme: adminSurface, [$style.drawer]: type === 'drawer', [$style.dialog]: type === 'dialog', [$style.popup]: type === 'popup', [$style.fullScreen]: fullScreen }]" :style="{ zIndex, pointerEvents: nonModal || !(manualShowing ?? showing) ? 'none' : 'auto', '--transformOrigin': transformOrigin, '--MI-popupMotionDuration': `${motionDuration}ms` }">
+	<div v-show="visible" ref="modalRootEl" tabindex="-1" v-bind="$attrs" :data-admin-presentation="adminSurface || undefined" :class="[$style.root, { _adminTheme: adminSurface, [$style.drawer]: type === 'drawer', [$style.dialog]: type === 'dialog', [$style.popup]: type === 'popup', [$style.fullScreen]: fullScreen }]" :style="{ zIndex, pointerEvents: nonModal || !visible ? 'none' : 'auto', '--transformOrigin': transformOrigin, '--MI-popupMotionDuration': `${motionDuration}ms` }">
 		<div data-testid="bg" :data-test-is-transparent="isEnableBgTransparent" class="_modalBg" :class="[$style.bg, { [$style.bgTransparent]: isEnableBgTransparent }]" :style="{ zIndex }" @click="onBgClick" @contextmenu.prevent.stop="() => {}"></div>
-		<div ref="content" class="_modalMotionContent" :class="[$style.content, { [$style.fixed]: fixed }]" :style="{ zIndex, visibility: awaitingPosition ? 'hidden' : undefined, pointerEvents: nonModal ? (manualShowing ?? showing) ? 'auto' : 'none' : undefined }" @click.self="onBgClick" @mousedown="onContentMouseDown">
-			<slot :max-height="maxHeight" :type="type" :guardInitialPointer="menuOverlapsAnchor" :anchorWidth="anchorWidth" :ready="!awaitingPosition && (manualShowing ?? showing)"></slot>
+		<div ref="content" class="_modalMotionContent" :class="[$style.content, { [$style.fixed]: fixed }]" :style="{ zIndex, visibility: awaitingPosition ? 'hidden' : undefined, pointerEvents: nonModal ? visible ? 'auto' : 'none' : undefined }" @click.self="onBgClick" @mousedown.passive="onContentMouseDown">
+			<slot :max-height="maxHeight" :type="type" :guardInitialPointer="menuOverlapsAnchor" :anchorWidth="anchorWidth" :ready="!awaitingPosition && visible"></slot>
 		</div>
 	</div>
 </Transition>
@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { provideAdminPresentation, useAdminPresentation } from '@/admin/context.js';
 import { useModalMotion } from '@/composables/use-modal-motion.js';
-import { nextTick, onMounted, onBeforeUnmount, provide, watch, ref, useTemplateRef, computed, getCurrentInstance } from 'vue';
+import { nextTick, onMounted, onBeforeUnmount, provide, watch, ref, shallowRef, useTemplateRef, computed, getCurrentInstance } from 'vue';
 import { usePopupDismissal } from '@/composables/use-popup-dismissal.js';
 import * as os from '@/os.js';
 import { isTouchUsing } from '@/utility/touch.js';
@@ -48,7 +48,7 @@ function getFixedContainer(el: Element | null): Element | null {
 type ModalTypes = 'popup' | 'dialog' | 'drawer';
 
 // Menus opened in a fullscreen player must remain in the fullscreen subtree.
-const fullscreenTarget = window.document.fullscreenElement;
+const fullscreenTarget = shallowRef(window.document.fullscreenElement);
 
 const props = withDefaults(defineProps<{
 	admin?: boolean;
@@ -123,10 +123,17 @@ const fixed = ref(false);
 const contentPositioned = ref(false);
 const transformOrigin = ref('center');
 const showing = ref(true);
+const visible = computed(() => props.manualShowing ?? showing.value);
 const modalRootEl = useTemplateRef('modalRootEl');
 provide(DI.popupHost, modalRootEl);
 const content = useTemplateRef('content');
-const zIndex = os.claimZIndex(props.zPriority);
+const zIndex = ref<number>();
+watch(visible, isVisible => {
+	if (isVisible) {
+		zIndex.value = os.claimZIndex(props.zPriority);
+		fullscreenTarget.value = window.document.fullscreenElement;
+	}
+}, { immediate: true });
 const type = computed<ModalTypes>(() => {
 	if (props.preferType === 'auto') {
 		if ((prefer.s.menuStyle === 'drawer') || (prefer.s.menuStyle === 'auto' && isTouchUsing && deviceKind === 'smartphone')) {
@@ -153,7 +160,7 @@ const instance = getCurrentInstance()!;
 const { isTopmost } = usePopupDismissal({
 	useHistory: () => props.useHistory,
 	element: () => modalRootEl.value,
-	isShowing: () => props.manualShowing ?? showing.value,
+	isShowing: () => visible.value,
 	onEscape: () => {
 		if (instance.vnode.props?.onEsc) emit('esc');
 		else close();
@@ -181,14 +188,14 @@ function open() {
 }
 
 function onBgClick(event: MouseEvent) {
-	if (contentClicking || !props.closeOnBackdrop || !isTopmost()) return;
+	if (!visible.value || contentClicking || !props.closeOnBackdrop || !isTopmost()) return;
 	// 自定义取消逻辑可能需要确认未保存内容，不能直接隐藏弹窗。
 	if (instance.vnode.props?.onClick) emit('click', event);
 	else close();
 }
 
 function onContentMouseDown(event: MouseEvent) {
-	if (event.target === content.value) return;
+	if (!visible.value || event.target === content.value) return;
 	contentClicking = true;
 	window.clearTimeout(contentClickTimer);
 	window.addEventListener('mouseup', onContentMouseUp, { passive: true, once: true });
@@ -202,17 +209,13 @@ function onContentMouseUp() {
 	}, 100);
 }
 
-if (type.value === 'drawer') {
-	maxHeight.value = window.innerHeight / 1.5;
-}
-
 const MARGIN = 16;
 const POPUP_GAP = 8;
 let measuredPanel: Element | null = null;
 let heightBeforeLimit = 0;
 
 const align = () => {
-	if (!(props.manualShowing ?? showing.value)) return;
+	if (!visible.value) return;
 	if (props.anchorElement == null) return;
 	if (!props.anchorElement.isConnected || props.anchorElement.getClientRects().length === 0) return;
 	if (type.value === 'drawer') return;
@@ -362,17 +365,7 @@ const align = () => {
 	contentPositioned.value = true;
 };
 
-const onOpened = () => {
-	emit('opened');
-};
-
-const onClosed = () => {
-	emit('closed');
-};
-
-const alignObserver = new ResizeObserver((entries, observer) => {
-	align();
-});
+const alignObserver = new ResizeObserver(align);
 
 function onViewportChange(event: Event) {
 	if (event.type === 'scroll' && event.target instanceof Node && content.value?.contains(event.target)) return;
@@ -380,64 +373,85 @@ function onViewportChange(event: Event) {
 }
 
 function onFullscreenChange() {
-	if (window.document.fullscreenElement !== fullscreenTarget) emit('click');
+	if (window.document.fullscreenElement !== fullscreenTarget.value) emit('click');
 }
 
 onMounted(() => {
-	if (fullscreenTarget != null) window.document.addEventListener('fullscreenchange', onFullscreenChange);
-	window.addEventListener('resize', onViewportChange, { passive: true });
-	window.document.addEventListener('scroll', onViewportChange, { capture: true, passive: true });
-	visualViewport?.addEventListener('resize', onViewportChange, { passive: true });
-	visualViewport?.addEventListener('scroll', onViewportChange, { passive: true });
+	watch(visible, (isVisible, _, onCleanup) => {
+		if (!isVisible) return;
+		if (fullscreenTarget.value != null) window.document.addEventListener('fullscreenchange', onFullscreenChange);
+		window.addEventListener('resize', onViewportChange, { passive: true });
+		window.document.addEventListener('scroll', onViewportChange, { capture: true, passive: true });
+		visualViewport?.addEventListener('resize', onViewportChange, { passive: true });
+		visualViewport?.addEventListener('scroll', onViewportChange, { passive: true });
+		if (content.value) alignObserver.observe(content.value);
+		onCleanup(() => {
+			window.document.removeEventListener('fullscreenchange', onFullscreenChange);
+			window.removeEventListener('resize', onViewportChange);
+			window.document.removeEventListener('scroll', onViewportChange, true);
+			visualViewport?.removeEventListener('resize', onViewportChange);
+			visualViewport?.removeEventListener('scroll', onViewportChange);
+			window.clearTimeout(contentClickTimer);
+			window.removeEventListener('mouseup', onContentMouseUp);
+			contentClicking = false;
+			alignObserver.disconnect();
+		});
+	}, { immediate: true });
 
-	watch([() => props.anchorElement, () => props.nonModal], async ([anchor, nonModal], [previousAnchor]) => {
+	watch([visible, () => props.anchorElement, () => props.nonModal, type], ([isVisible, anchor, nonModal, modalType], _, onCleanup) => {
+		if (!isVisible) return;
 		// 先完成定位与高度限制，避免首帧在页面底部闪现。
 		if (props.waitForPosition) contentPositioned.value = false;
-		restoreAnchorPointerEvents();
-		if (previousAnchor) alignObserver.unobserve(previousAnchor);
 		if (anchor) {
-			if (!nonModal && (props.manualShowing ?? showing.value)) {
+			if (!nonModal) {
 				blockedAnchor = { element: anchor, pointerEvents: anchor.style.pointerEvents };
 				anchor.style.pointerEvents = 'none';
 			}
 			alignObserver.observe(anchor);
+			onCleanup(() => {
+				alignObserver.unobserve(anchor);
+				restoreAnchorPointerEvents();
+			});
 		}
-		fixed.value = (type.value === 'drawer') || (getFixedContainer(anchor) != null);
-
-		await nextTick();
-
-		align();
+		fixed.value = modalType === 'drawer' || getFixedContainer(anchor) != null;
+		maxHeight.value = modalType === 'drawer' ? window.innerHeight / 1.5 : undefined;
+		transformOrigin.value = 'center';
+		measuredPanel = null;
+		if (content.value) {
+			content.value.style.left = '';
+			content.value.style.top = '';
+		}
+		void nextTick(align);
 	}, { immediate: true });
 
-	watch(boundaryElement, async (boundary, previousBoundary) => {
-		if (previousBoundary) alignObserver.unobserve(previousBoundary);
-		if (boundary) alignObserver.observe(boundary);
-		await nextTick();
-		align();
+	watch([visible, boundaryElement], ([isVisible, boundary], _, onCleanup) => {
+		if (!isVisible || !boundary) return;
+		alignObserver.observe(boundary);
+		onCleanup(() => alignObserver.unobserve(boundary));
+		void nextTick(align);
 	}, { immediate: true });
 
-	watch([showing, () => props.manualShowing, () => props.nonModal], ([showing, manualShowing, nonModal]) => {
-		if (manualShowing === true || (manualShowing == null && showing === true)) {
+	watch([visible, () => props.nonModal], ([isVisible, nonModal], [wasVisible]) => {
+		if (isVisible) {
 			if (nonModal) {
 				releaseFocusTrap?.();
 				releaseFocusTrap = null;
-			} else if (modalRootEl.value != null && releaseFocusTrap == null) {
-				const { release } = focusTrap(modalRootEl.value, props.hasInteractionWithOtherFocusTrappedEls);
+			} else if (modalRootEl.value != null && zIndex.value != null && releaseFocusTrap == null) {
+				const { release } = focusTrap(modalRootEl.value, {
+					zIndex: zIndex.value,
+					hasInteractionWithOtherFocusTrappedEls: props.hasInteractionWithOtherFocusTrappedEls,
+				});
 
 				releaseFocusTrap = release;
 				modalRootEl.value.focus({ preventScroll: true });
 			}
-		} else {
+		} else if (wasVisible) {
 			const focusWasInside = modalRootEl.value?.contains(window.document.activeElement);
 			releaseFocusTrap?.();
 			releaseFocusTrap = null;
 			if (!nonModal || focusWasInside) focusParent(props.returnFocusTo ?? props.anchorElement, true, false);
 		}
-	}, { immediate: true });
-
-	nextTick(() => {
-		alignObserver.observe(content.value!);
-	});
+	}, { immediate: true, flush: 'post' });
 });
 
 onBeforeUnmount(() => {
@@ -445,14 +459,6 @@ onBeforeUnmount(() => {
 	restoreAnchorPointerEvents();
 	releaseFocusTrap?.();
 	releaseFocusTrap = null;
-	window.clearTimeout(contentClickTimer);
-	window.removeEventListener('mouseup', onContentMouseUp);
-	window.document.removeEventListener('fullscreenchange', onFullscreenChange);
-	alignObserver.disconnect();
-	window.removeEventListener('resize', onViewportChange);
-	window.document.removeEventListener('scroll', onViewportChange, true);
-	visualViewport?.removeEventListener('resize', onViewportChange);
-	visualViewport?.removeEventListener('scroll', onViewportChange);
 });
 
 defineExpose({

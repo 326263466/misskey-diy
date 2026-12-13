@@ -57,6 +57,8 @@
 	--MI-marginHalf: #{layout.to-rem(10px)};
 
 	--MI-margin: var(--MI-marginFull);
+	// 站点页眉、页脚与内容的距离，独立于卡片内边距和列间距。
+	--MI-pageEdgeGap: 16px;
 	--MI-pageGap: #{layout.to-rem(18px)};
 	--MI-pageHeaderGap: var(--MI-cardGap);
 	--MI-contentHeaderGap: #{layout.to-rem(20px)};
@@ -1041,8 +1043,12 @@ html[data-color-scheme=dark] ._woodenFrame {
 	transform: scale(0.9);
 }
 
-._blink {
-	animation: blink 1s infinite;
+._blinkingIndicator {
+	@media (prefers-reduced-motion: no-preference) {
+		html:not([data-animation='off']) & {
+			animation: blink 1s infinite;
+		}
+	}
 }
 
 @keyframes blink {

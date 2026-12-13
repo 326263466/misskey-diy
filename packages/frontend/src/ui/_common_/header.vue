@@ -27,14 +27,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:to="navbarItemDef[item].to"
 					>
 						<span>{{ navbarItemDef[item].title }}</span>
-						<span v-if="navbarItemDef[item].indicated" :class="$style.navItemIndicator" class="_blink"><i class="_indicatorCircle"></i></span>
+						<span v-if="navbarItemDef[item].indicated" :class="$style.navItemIndicator" class="_blinkingIndicator"><i class="_indicatorCircle"></i></span>
 					</MkA>
 				</template>
 			</div>
 			<button type="button" class="_button" :class="$style.navItem" :aria-label="i18n.ts.more" aria-haspopup="dialog" :aria-expanded="moreMenuShowing" @click="more">
 				<span>{{ i18n.ts.more }}</span>
 				<i class="ti ti-chevron-down" :class="$style.navCaret" aria-hidden="true"></i>
-				<span v-if="otherNavItemIndicated" :class="$style.navItemIndicator" class="_blink"><i class="_indicatorCircle"></i></span>
+				<span v-if="otherNavItemIndicated" :class="$style.navItemIndicator" class="_blinkingIndicator"><i class="_indicatorCircle"></i></span>
 			</button>
 		</nav>
 

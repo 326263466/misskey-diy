@@ -6,7 +6,7 @@
 import { resolve } from 'node:path';
 import { promises as fsp } from 'node:fs';
 import { languages } from 'i18n/const';
-import vary from 'vary';
+import { vary } from 'vary';
 import { Injectable, Inject } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
@@ -20,7 +20,7 @@ import type { CommonData, ViteFiles } from './views/_.js';
 
 @Injectable()
 export class HtmlTemplateService {
-	private frontendAssetsFetched = false;
+	private frontendAssetsReady?: Promise<void>;
 	private readonly frontendViteBuilt: string;
 	private readonly frontendEmbedViteBuilt: string;
 	public frontendViteFiles: ViteFiles | null = null;
@@ -97,9 +97,6 @@ export class HtmlTemplateService {
 
 	@bindThis
 	private async prepareFrontendAssets() {
-		if (this.frontendAssetsFetched) return;
-		this.frontendAssetsFetched = true;
-
 		const [
 			bootJs,
 			bootCss,
@@ -158,7 +155,10 @@ export class HtmlTemplateService {
 
 	@bindThis
 	public async getCommonData(reply: FastifyReply): Promise<CommonData> {
-		await this.prepareFrontendAssets();
+		await (this.frontendAssetsReady ??= this.prepareFrontendAssets().catch(error => {
+			this.frontendAssetsReady = undefined;
+			throw error;
+		}));
 		return {
 			version: this.config.version,
 			config: this.config,

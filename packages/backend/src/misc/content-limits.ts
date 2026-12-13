@@ -20,15 +20,32 @@ export function assertContentLength(value: string | null | undefined, limit: num
 	if (isContentTooLong(value, limit, previous)) throw new IdentifiableError(contentTooLongError.id, contentTooLongError.message);
 }
 
+export function* iteratePageBlocks(content: readonly unknown[], shouldDescend?: (block: Record<string, unknown>) => boolean): Generator<Record<string, unknown>> {
+	const levels = [content.values()];
+	while (levels.length > 0) {
+		const next = levels[levels.length - 1].next();
+		if (next.done) {
+			levels.pop();
+			continue;
+		}
+		if (typeof next.value !== 'object' || next.value == null || Array.isArray(next.value)) continue;
+		const block = next.value as Record<string, unknown>;
+		yield block;
+		if (Array.isArray(block.children) && (shouldDescend == null || shouldDescend(block))) levels.push(block.children.values());
+	}
+}
+
 export function collectPageText(content: readonly Record<string, unknown>[]): string {
-	// 合并嵌套区块，避免把正文拆成多个区块绕过总字数限制。
-	const blocks: unknown[] = [...content].reverse();
 	const texts: string[] = [];
-	while (blocks.length > 0) {
-		const block = blocks.pop();
-		if (block == null || typeof block !== 'object') continue;
-		if ('text' in block && typeof block.text === 'string') texts.push(block.text);
-		if ('children' in block && Array.isArray(block.children)) blocks.push(...[...block.children].reverse());
+	for (const block of iteratePageBlocks(content)) {
+		if (typeof block.text === 'string') texts.push(block.text);
 	}
 	return texts.join('');
+}
+
+export function assertPageTextLength(content: readonly Record<string, unknown>[], limit: number, previous?: readonly Record<string, unknown>[]): void {
+	const text = collectPageText(content);
+	if (isContentTooLong(text, limit) && (previous == null || text !== collectPageText(previous))) {
+		throw new IdentifiableError(contentTooLongError.id, contentTooLongError.message);
+	}
 }

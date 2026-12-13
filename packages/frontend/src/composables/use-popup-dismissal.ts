@@ -84,26 +84,21 @@ function onContextMenu(event: MouseEvent) {
 	if (popup && !isInsidePopup(popup, event)) popup.onContextMenuOutside?.(event);
 }
 
-export function usePopupDismissal(popup: Popup) {
-	let element: HTMLElement | null;
-	onMounted(() => {
-		if (popups.size === 0) {
-			window.document.addEventListener('keydown', onKeydown);
-			window.document.addEventListener('compositionend', onCompositionEnd, true);
-			window.document.addEventListener('keyup', onKeyup, true);
-			window.document.addEventListener('pointerdown', onPointerDown, true);
-			window.document.addEventListener('click', onClick, true);
-			window.document.addEventListener('contextmenu', onContextMenu, true);
-		}
-		popups.add(popup);
-		element = popup.element();
-		element?.addEventListener('keydown', onKeydown);
-		watch(() => [popup.isShowing(), popup.useHistory?.()], syncPopupHistory, { immediate: true, flush: 'post' });
-	});
-	onBeforeUnmount(() => {
+function registerPopup(popup: Popup) {
+	if (popups.size === 0) {
+		window.document.addEventListener('keydown', onKeydown);
+		window.document.addEventListener('compositionend', onCompositionEnd, true);
+		window.document.addEventListener('keyup', onKeyup, true);
+		window.document.addEventListener('pointerdown', onPointerDown, true);
+		window.document.addEventListener('click', onClick, true);
+		window.document.addEventListener('contextmenu', onContextMenu, true);
+	}
+	popups.add(popup);
+	const element = popup.element();
+	element?.addEventListener('keydown', onKeydown);
+	return () => {
 		element?.removeEventListener('keydown', onKeydown);
 		popups.delete(popup);
-		syncPopupHistory();
 		if (pointerDownPopup === popup) pointerDownPopup = undefined;
 		if (popups.size === 0) {
 			window.document.removeEventListener('keydown', onKeydown);
@@ -114,6 +109,20 @@ export function usePopupDismissal(popup: Popup) {
 			window.document.removeEventListener('click', onClick, true);
 			window.document.removeEventListener('contextmenu', onContextMenu, true);
 		}
+	};
+}
+
+export function usePopupDismissal(popup: Popup) {
+	let stopWatching: (() => void) | undefined;
+	onMounted(() => {
+		stopWatching = watch(popup.isShowing, (showing, _, onCleanup) => {
+			if (showing) onCleanup(registerPopup(popup));
+		}, { immediate: true, flush: 'post' });
+		watch(() => [popup.isShowing(), popup.useHistory?.()], syncPopupHistory, { immediate: true, flush: 'post' });
+	});
+	onBeforeUnmount(() => {
+		stopWatching?.();
+		syncPopupHistory();
 	});
 	return { isTopmost: () => getTopPopup() === popup };
 }

@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				>
 					<i :class="item.icon" aria-hidden="true"></i>
 					<span>{{ item.title }}</span>
-					<i v-if="item.indicated" :class="$style.indicator" class="_indicatorCircle _blink" aria-hidden="true"></i>
+					<i v-if="item.indicated" :class="$style.indicator" class="_indicatorCircle _blinkingIndicator" aria-hidden="true"></i>
 				</MkA>
 			</div>
 			<!-- 窄屏横排放不下时，与页头标签相同提供左右切换 -->

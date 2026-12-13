@@ -169,7 +169,7 @@ describe('export-clips', () => {
 		assert.strictEqual(exported[1].clipNotes[0].note.text, 'baz2');
 	});
 
-	test('Clipping other user\'s note (followers only notes are excluded when not following)', async () => {
+	test('exports notes addressed to the user even when not following', async () => {
 		const res = await api('clips/create', {
 			name: 'kawaii',
 			description: 'kawaii',
@@ -182,17 +182,22 @@ describe('export-clips', () => {
 			visibility: 'followers',
 		});
 
-		const res2 = await api('clips/add-note', {
-			clipId: clip.id,
-			noteId: note.id,
-		}, alice);
-		assert.strictEqual(res2.status, 204);
+		const addressedToAlice = await post(bob, {
+			text: 'For Alice',
+			visibility: 'specified',
+			visibleUserIds: [alice.id],
+		});
+		for (const noteId of [note.id, addressedToAlice.id]) {
+			const added = await api('clips/add-note', { clipId: clip.id, noteId }, alice);
+			assert.strictEqual(added.status, 204);
+		}
 
 		const res3 = await api('i/export-clips', {}, alice);
 		assert.strictEqual(res3.status, 204);
 
 		const exported = await pollFirstDriveFile();
-		assert.strictEqual(exported[0].clipNotes.length, 0);
+		assert.strictEqual(exported[0].clipNotes.length, 1);
+		assert.strictEqual(exported[0].clipNotes[0].note.text, 'For Alice');
 	});
 
 	test('Clipping other user\'s note (followers only notes are included when following)', async () => {

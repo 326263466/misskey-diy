@@ -102,10 +102,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 							continuous
 							:initialShown="true"
 							:emojis="group.emojis"
-							:disabledEmojis="group.disabledEmojis"
 							:hasChildSection="group.folder.children.length !== 0"
 							:customEmojiTree="group.folder.children"
-							:canReact="canReact"
+							:canReact="canReactToEmoji"
 							@chosen="chosen"
 						>
 							<i class="ti ti-folder ti-fw" aria-hidden="true"></i> {{ group.folder.value || i18n.ts.other }}
@@ -256,7 +255,7 @@ const unicodeCategoryIcons: Record<typeof categories[number], string> = {
 	flags: 'ti ti-flag ti-fw',
 };
 
-function parseAndMergeCategories(input: string, root: CustomEmojiFolderTree): CustomEmojiFolderTree {
+function parseAndMergeCategories(input: string, root: CustomEmojiFolderTree) {
 	const parts = input.split('/').map(p => p.trim());
 	let currentNode: CustomEmojiFolderTree = root;
 
@@ -271,8 +270,6 @@ function parseAndMergeCategories(input: string, root: CustomEmojiFolderTree): Cu
 
 		currentNode = existingNode;
 	}
-
-	return currentNode;
 }
 
 const customEmojiFolderRoot = computed(() => {
@@ -288,7 +285,7 @@ const customEmojiFolderRoot = computed(() => {
 const customGroups = computed(() => customEmojiFolderRoot.value.children.filter(node => node.children.length > 0 || customEmojis.value.some(e => filterCategory(e, node.value))));
 const customGroupSections = computed(() => customGroups.value.map(folder => {
 	const emojis = customEmojis.value.filter(emoji => filterCategory(emoji, folder.value));
-	return { folder, emojis: emojis.map(emoji => `:${emoji.name}:`), disabledEmojis: emojis.filter(emoji => !canReact(emoji)).map(emoji => `:${emoji.name}:`) };
+	return { folder, emojis: emojis.map(emoji => `:${emoji.name}:`) };
 }));
 const hasCustomEmojis = computed(() => customGroups.value.length > 0 || recentlyUsedEmojis.value.some(emoji => emoji.includes(':')) || (props.showPinned && (pinned.value?.some(emoji => emoji.includes(':')) ?? false)));
 
@@ -758,6 +755,10 @@ function search(query: string) {
 
 function canReact(emoji: Misskey.entities.EmojiSimple | UnicodeEmojiDef | string): boolean {
 	return !props.targetNote || checkReactionPermissions($i!, props.targetNote, emoji);
+}
+
+function canReactToEmoji(emoji: string): boolean {
+	return canReact(getDef(emoji));
 }
 
 function filterCategory(emoji: Misskey.entities.EmojiSimple, category: string): boolean {

@@ -15,6 +15,7 @@ import { channelListingTypes } from '@/models/json-schema/channel.js';
 import { ChannelEntityService } from '@/core/entities/ChannelEntityService.js';
 import { DI } from '@/di-symbols.js';
 import { RoleService } from '@/core/RoleService.js';
+import { MAX_CHANNEL_PINNED_NOTES } from '@/const.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -65,6 +66,8 @@ export const paramDef = {
 		isArchived: { type: 'boolean', nullable: true },
 		pinnedNoteIds: {
 			type: 'array',
+			maxItems: MAX_CHANNEL_PINNED_NOTES,
+			uniqueItems: true,
 			items: {
 				type: 'string', format: 'misskey:id',
 			},

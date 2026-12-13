@@ -4,7 +4,12 @@
  */
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
 
-const focusTrapElements = new Set<HTMLElement>();
+type FocusTrapOptions = {
+	zIndex: number;
+	hasInteractionWithOtherFocusTrappedEls?: boolean;
+};
+
+const focusTrapElements = new Map<HTMLElement, FocusTrapOptions>();
 const ignoreElements = [
 	'script',
 	'style',
@@ -15,25 +20,16 @@ function shouldIgnoreElement(el: HTMLElement): boolean {
 }
 
 function containsFocusTrappedElements(el: HTMLElement): boolean {
-	return Array.from(focusTrapElements).some((focusTrapElement) => {
+	return Array.from(focusTrapElements.keys()).some((focusTrapElement) => {
 		return el.contains(focusTrapElement);
 	});
-}
-
-function getZIndex(el: HTMLElement): number {
-	const zIndex = parseInt(window.getComputedStyle(el).zIndex || '0', 10);
-	if (isNaN(zIndex)) {
-		return 0;
-	}
-	return zIndex;
 }
 
 function getHighestZIndexElement(): { el: HTMLElement; zIndex: number; } | null {
 	let highestZIndexElement: HTMLElement | null = null;
 	let highestZIndex = -Infinity;
 
-	focusTrapElements.forEach((el) => {
-		const zIndex = getZIndex(el);
+	focusTrapElements.forEach(({ zIndex }, el) => {
 		if (zIndex > highestZIndex) {
 			highestZIndex = zIndex;
 			highestZIndexElement = el;
@@ -46,14 +42,10 @@ function getHighestZIndexElement(): { el: HTMLElement; zIndex: number; } | null 
 	};
 }
 
-function releaseFocusTrap(el: HTMLElement, ancestor = false): void {
-	// 恢复祖先节点时保留仍打开的父弹窗，不能把它的焦点锁一起删除。
-	if (!ancestor) focusTrapElements.delete(el);
+function restoreFocusTrap(el: HTMLElement, highestZIndexElement: ReturnType<typeof getHighestZIndexElement>): void {
 	if (el.inert === true) {
 		el.inert = false;
 	}
-
-	const highestZIndexElement = getHighestZIndexElement();
 
 	if (el.parentElement != null && el !== window.document.body) {
 		el.parentElement.childNodes.forEach((siblingNode) => {
@@ -81,32 +73,11 @@ function releaseFocusTrap(el: HTMLElement, ancestor = false): void {
 				siblingEl.inert = false;
 			}
 		});
-		releaseFocusTrap(el.parentElement, true);
+		restoreFocusTrap(el.parentElement, highestZIndexElement);
 	}
 }
 
-export function focusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEls: boolean, parent: true): void;
-export function focusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEls?: boolean, parent?: false): { release: () => void; };
-export function focusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEls = false, parent = false): { release: () => void; } | void {
-	const highestZIndexElement = getHighestZIndexElement();
-
-	const highestZIndex = highestZIndexElement == null ? -Infinity : highestZIndexElement.zIndex;
-	const zIndex = getZIndex(el);
-
-	// If the element has a lower z-index than the highest z-index element, focus trap the highest z-index element instead
-	// Focus trapping for this element will be done in the release function
-	if (!parent && zIndex < highestZIndex) {
-		focusTrapElements.add(el);
-		if (highestZIndexElement) {
-			focusTrap(highestZIndexElement.el, hasInteractionWithOtherFocusTrappedEls);
-		}
-		return {
-			release: () => {
-				releaseFocusTrap(el);
-			},
-		};
-	}
-
+function applyFocusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEls: boolean): void {
 	if (el.inert === true) {
 		el.inert = false;
 	}
@@ -126,16 +97,24 @@ export function focusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEl
 				siblingEl.inert = true;
 			}
 		});
-		focusTrap(el.parentElement, hasInteractionWithOtherFocusTrappedEls, true);
+		applyFocusTrap(el.parentElement, hasInteractionWithOtherFocusTrappedEls);
+	}
+}
+
+export function focusTrap(el: HTMLElement, options: FocusTrapOptions): { release: () => void } {
+	const highest = getHighestZIndexElement();
+	if (highest && options.zIndex < highest.zIndex) {
+		focusTrapElements.set(el, options);
+		applyFocusTrap(highest.el, focusTrapElements.get(highest.el)?.hasInteractionWithOtherFocusTrappedEls ?? false);
+	} else {
+		applyFocusTrap(el, options.hasInteractionWithOtherFocusTrappedEls ?? false);
+		focusTrapElements.set(el, options);
 	}
 
-	if (!parent) {
-		focusTrapElements.add(el);
-
-		return {
-			release: () => {
-				releaseFocusTrap(el);
-			},
-		};
-	}
+	return {
+		release: () => {
+			focusTrapElements.delete(el);
+			restoreFocusTrap(el, getHighestZIndexElement());
+		},
+	};
 }

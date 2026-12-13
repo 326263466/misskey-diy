@@ -157,6 +157,7 @@ const rootEl = useTemplateRef('rootEl');
 const headerEl = useTemplateRef('headerEl');
 const titleId = useId();
 const showing = ref(true);
+const focusTrapOptions = { zIndex: 0 };
 let releaseFocusTrap: (() => void) | null = null;
 let focusBeforeModal: HTMLElement | null = null;
 let hasBeenDragged = false;
@@ -203,7 +204,8 @@ function onContextmenu(ev: PointerEvent) {
 // 最前面へ移動
 function top() {
 	if (rootEl.value) {
-		rootEl.value.style.zIndex = os.claimZIndex(props.front ? 'middle' : 'low').toString();
+		focusTrapOptions.zIndex = os.claimZIndex(props.front ? 'middle' : 'low');
+		rootEl.value.style.zIndex = String(focusTrapOptions.zIndex);
 	}
 }
 
@@ -577,7 +579,7 @@ onMounted(() => {
 		if (modal && showing.value && rootEl.value != null) {
 			if (releaseFocusTrap != null) return;
 			focusBeforeModal = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null;
-			releaseFocusTrap = focusTrap(rootEl.value).release;
+			releaseFocusTrap = focusTrap(rootEl.value, focusTrapOptions).release;
 			if (!rootEl.value.contains(window.document.activeElement)) rootEl.value.focus({ preventScroll: true });
 		} else {
 			releaseModalFocus();

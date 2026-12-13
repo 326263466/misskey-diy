@@ -878,7 +878,8 @@ describe('クリップ', () => {
 		}));
 
 		test('を取得できる。', async () => {
-			const noteList = sampleNotes();
+			const addressedToAlice = await post(bob, { text: 'For Alice', visibility: 'specified', visibleUserIds: [alice.id] });
+			const noteList = [...sampleNotes(), addressedToAlice];
 			for (const note of noteList) {
 				await addNote({ clipId: aliceClip.id, noteId: note.id });
 			}
@@ -889,7 +890,7 @@ describe('クリップ', () => {
 			// 他人の非公開ノートは入れられるけど、除外される
 			const expects = [
 				aliceNote, aliceHomeNote, aliceFollowersNote, aliceSpecifiedNote,
-				bobNote, bobHomeNote,
+				bobNote, bobHomeNote, addressedToAlice,
 			];
 			assert.deepStrictEqual(
 				res.sort(compareBy(s => s.id)).map(x => x.id),

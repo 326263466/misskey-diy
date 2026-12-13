@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { defineComponent, h, nextTick, onUnmounted, ref } from 'vue';
 import { preferState } from '../setup.unit.js';
+import MkModal from '@/components/MkModal.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkLoading from '@/components/global/MkLoading.vue';
 
@@ -53,6 +54,39 @@ function renderDialog({ loading = false, locked = false } = {}) {
 }
 
 describe('modal window lifecycle', () => {
+	test('a reused modal restores its anchor and releases background focus between openings', async () => {
+		const first = document.createElement('button');
+		const second = document.createElement('button');
+		first.style.pointerEvents = 'auto';
+		document.body.append(first, second);
+		try {
+			const view = render(MkModal, {
+				props: { manualShowing: false, anchorElement: first, instant: true },
+				slots: { default: () => h('span', 'Picker') },
+			});
+			const panel = view.getByText('Picker');
+			expect(first.style.pointerEvents).toBe('auto');
+
+			await view.rerender({ manualShowing: true, anchorElement: first });
+			expect(first.style.pointerEvents).toBe('none');
+			expect(second.inert).toBe(true);
+
+			await view.rerender({ manualShowing: false, anchorElement: first });
+			expect(first.style.pointerEvents).toBe('auto');
+			expect(second.inert).toBe(false);
+
+			await view.rerender({ manualShowing: true, anchorElement: second });
+			expect(second.style.pointerEvents).toBe('none');
+			expect(view.getByText('Picker')).toBe(panel);
+			view.unmount();
+			expect(second.style.pointerEvents).toBe('');
+			expect(first.inert).toBe(false);
+		} finally {
+			first.remove();
+			second.remove();
+		}
+	});
+
 	test('opens while loading, keeps the same content, and leaves before the host unmounts it', async () => {
 		const { view, pending, events, close } = renderDialog({ loading: true });
 		await nextTick();

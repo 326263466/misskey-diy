@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	ref="modal"
 	v-slot="{ type, maxHeight }"
 	:class="$style.modal"
+	:admin="admin"
 	:waitForPosition="true"
 	:zPriority="'middle'"
 	:preferType="prefer.s.emojiPickerStyle"
@@ -55,6 +56,7 @@ import MkEmojiPicker from '@/components/MkEmojiPicker.vue';
 import { prefer } from '@/preferences.js';
 
 const props = withDefaults(defineProps<{
+	admin?: boolean;
 	manualShowing?: boolean | null;
 	anchorElement?: HTMLElement | null;
 	showPinned?: boolean;
@@ -65,6 +67,7 @@ const props = withDefaults(defineProps<{
 	hover?: boolean;
 	compact?: boolean;
 }>(), {
+	admin: undefined,
 	manualShowing: null,
 	showPinned: true,
 	pinnedEmojis: undefined,
@@ -195,16 +198,30 @@ watch(() => props.hover, hover => {
 	if (!hover) void nextTick(focus);
 });
 
+watch([() => props.manualShowing, () => props.anchorElement], ([showing, anchor], [wasShowing, previousAnchor]) => {
+	if (showing === false) {
+		window.clearTimeout(focusTimer);
+		closing.value = true;
+	} else if (showing && wasShowing && anchor !== previousAnchor) {
+		opening();
+	}
+}, { flush: 'post' });
+
 onMounted(() => {
-	window.document.addEventListener('pointermove', onPointerMove, { passive: true });
-	window.addEventListener('blur', onWindowBlur);
+	watch(() => props.hover, (hover, _, onCleanup) => {
+		if (!hover) return;
+		window.document.addEventListener('pointermove', onPointerMove, { passive: true });
+		window.addEventListener('blur', onWindowBlur);
+		onCleanup(() => {
+			window.document.removeEventListener('pointermove', onPointerMove);
+			window.removeEventListener('blur', onWindowBlur);
+		});
+	}, { immediate: true });
 });
 
 onBeforeUnmount(() => {
 	window.clearTimeout(focusTimer);
 	cancelHoverClose();
-	window.document.removeEventListener('pointermove', onPointerMove);
-	window.removeEventListener('blur', onWindowBlur);
 });
 
 defineExpose({ close, focus });

@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:data-emoji="item.emoji"
 			class="_button item"
 			:style="continuous ? { gridRowStart: Math.floor(item.index / columns) + 1, gridColumnStart: item.index % columns + 1 } : undefined"
-			:disabled="disabledEmojis.includes(item.emoji) || (canReact && !canReact(item.emoji))"
+			:disabled="canReact != null && !canReact(item.emoji)"
 			@click="emit('chosen', item.emoji, $event)"
 		>
 			<MkCustomEmoji v-if="item.emoji[0] === ':'" class="emoji" :name="item.emoji" :normal="true" :fallbackToImage="true"/>
@@ -52,24 +52,20 @@ import { i18n } from '@/i18n.js';
 import { customEmojis } from '@/custom-emojis.js';
 import MkEmojiPickerSection from '@/components/MkEmojiPicker.section.vue';
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
 	emojis: string[] | Ref<string[]>;
-	disabledEmojis?: string[] | Ref<string[]>;
 	initialShown?: boolean;
 	continuous?: boolean;
 	canReact?: (emoji: string) => boolean;
 	hasChildSection?: boolean;
 	customEmojiTree?: CustomEmojiFolderTree[];
-}>(), {
-	disabledEmojis: () => [],
-});
+}>();
 
 const emit = defineEmits<{
 	(ev: 'chosen', v: string, event: PointerEvent): void;
 }>();
 
 const emojis = computed(() => Array.isArray(props.emojis) ? props.emojis : props.emojis.value);
-const disabledEmojis = computed(() => Array.isArray(props.disabledEmojis) ? props.disabledEmojis : props.disabledEmojis.value);
 const shown = ref(props.continuous || !!props.initialShown);
 const rootEl = useTemplateRef('rootEl');
 const bodyEl = useTemplateRef('bodyEl');

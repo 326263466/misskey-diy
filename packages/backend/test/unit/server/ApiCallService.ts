@@ -227,3 +227,73 @@ describe('ApiCallService IP logging', () => {
 		expect(histories.has('user-20000')).toBe(true);
 	});
 });
+
+describe('ApiCallService multipart requests', () => {
+	function mockFile() {
+		return {
+			filename: 'sample.txt',
+			file: Readable.from(Buffer.from('sample')),
+			fields: {} as Record<string, { type: 'field'; value: string; valueTruncated?: boolean; fieldnameTruncated?: boolean }>,
+		};
+	}
+
+	async function upload(files: () => AsyncIterableIterator<ReturnType<typeof mockFile>>) {
+		const { service } = createService();
+		const endpoint = { name: 'drive/files/create', meta: {}, exec: vi.fn() };
+		const call = vi.fn().mockResolvedValue({ ok: true });
+		Object.defineProperty(service, 'call', { value: call });
+		const request = { files, headers: {} };
+		const reply = createReply();
+		try {
+			await service.handleMultipartRequest(endpoint as never, request as never, reply as never);
+			return { reply, call, endpoint, request };
+		} finally {
+			service.dispose();
+		}
+	}
+
+	test('collects fields before and after the file', async () => {
+		const { reply, call, endpoint, request } = await upload(async function* () {
+			const part = mockFile();
+			part.fields.name = { type: 'field', value: 'sample.txt' };
+			yield part;
+			part.fields.comment = { type: 'field', value: 'hello' };
+		});
+		expect(call).toHaveBeenCalledWith(endpoint, null, null, { name: 'sample.txt', comment: 'hello' }, expect.anything(), request);
+		expect(reply.send).toHaveBeenCalledWith({ ok: true });
+	});
+
+	test.each(['FST_PARTS_LIMIT', 'FST_FIELDS_LIMIT', 'FST_FILES_LIMIT'])('honors parser rejection %s', async code => {
+		const { reply, call } = await upload(async function* () {
+			yield mockFile();
+			throw Object.assign(new Error('Parser limit'), { code });
+		});
+		expect(reply.code).toHaveBeenCalledWith(413);
+		expect(call).not.toHaveBeenCalled();
+	});
+
+	test.each(['fieldnameTruncated', 'valueTruncated'])('rejects fields marked %s', async flag => {
+		const { reply, call } = await upload(async function* () {
+			const part = mockFile();
+			part.fields.name = { type: 'field', value: 'sample', [flag]: true };
+			yield part;
+		});
+		expect(reply.code).toHaveBeenCalledWith(413);
+		expect(call).not.toHaveBeenCalled();
+	});
+
+	test('requires a file', async () => {
+		const { reply, call } = await upload(() => Readable.from([])[Symbol.asyncIterator]());
+		expect(reply.code).toHaveBeenCalledWith(400);
+		expect(call).not.toHaveBeenCalled();
+	});
+
+	test('accepts only one file', async () => {
+		const { reply, call } = await upload(async function* () {
+			yield mockFile();
+			yield mockFile();
+		});
+		expect(reply.code).toHaveBeenCalledWith(413);
+		expect(call).not.toHaveBeenCalled();
+	});
+});

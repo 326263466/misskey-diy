@@ -56,7 +56,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			>
 				<i class="ti-fw" :class="[$style.itemIcon, navbarItemDef[item].icon]"></i>
 				<span :class="$style.itemText">{{ navbarItemDef[item].title }}</span>
-				<span v-if="navbarItemDef[item].indicated" :class="$style.itemIndicator" class="_blink">
+				<span v-if="navbarItemDef[item].indicated" :class="$style.itemIndicator" class="_blinkingIndicator">
 					<span v-if="navbarItemDef[item].indicateValue" class="_indicateCounter" :class="$style.itemIndicateValueIcon">{{ navbarItemDef[item].indicateValue }}</span>
 					<i v-else class="_indicatorCircle"></i>
 				</span>

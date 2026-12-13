@@ -258,7 +258,7 @@ onMounted(() => {
 	watch([showing], ([showing]) => {
 		if (showing === true) {
 			if (rootEl.value != null) {
-				const { release } = focusTrap(rootEl.value);
+				const { release } = focusTrap(rootEl.value, { zIndex });
 
 				releaseFocusTrap = release;
 				rootEl.value.focus();

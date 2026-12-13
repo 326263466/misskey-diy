@@ -4,14 +4,20 @@
  */
 
 import * as Misskey from 'misskey-js';
-import { shallowRef, ref, watch } from 'vue';
+import { computed, shallowRef, ref, watch } from 'vue';
 import MkEmojiPickerDialog from '@/components/MkEmojiPickerDialog.vue';
+import { isAdminPresentationAnchor } from '@/admin/context.js';
 import { popup } from '@/os.js';
 import { prefer } from '@/preferences.js';
 
 class ReactionPicker {
 	private reactionsRef = ref<string[]>([]);
-	private activePicker: { anchorElement: HTMLElement | null; close: () => void } | null = null;
+	private anchorElement = shallowRef<HTMLElement | null>(null);
+	private targetNote = shallowRef<Misskey.entities.Note | null>(null);
+	private showing = ref(false);
+	private registered = false;
+	private onChosen?: (reaction: string) => void;
+	private onClosed?: () => void;
 
 	public init() {
 		watch([prefer.r.emojiPaletteForReaction, prefer.r.emojiPalettes], ([newId, newPalettes]) => {
@@ -27,45 +33,50 @@ class ReactionPicker {
 		onChosen?: (reaction: string) => void,
 		onClosed?: () => void,
 	) {
-		if (this.activePicker) {
-			const sameAnchor = this.activePicker.anchorElement === anchorElement;
-			this.activePicker.close();
-			if (sameAnchor) return;
+		if (this.showing.value && this.anchorElement.value === anchorElement) {
+			this.close();
+			return;
 		}
 
-		const anchorRef = shallowRef(anchorElement);
-		const targetNoteRef = ref(targetNote);
-		let dialog: InstanceType<typeof MkEmojiPickerDialog> | null = null;
-		let closing = false;
-		const picker = {
-			anchorElement,
-			close: () => {
-				closing = true;
-				dialog?.close();
-			},
-		};
-		this.activePicker = picker;
+		const previousClosed = this.onClosed;
+		this.anchorElement.value = anchorElement;
+		this.targetNote.value = targetNote;
+		this.onChosen = onChosen;
+		this.onClosed = onClosed;
+		this.showing.value = true;
+		if (!this.registered) {
+			this.registerPopup();
+			this.registered = true;
+		}
+		previousClosed?.();
+	}
 
+	private close() {
+		this.showing.value = false;
+		this.onChosen = undefined;
+	}
+
+	private registerPopup() {
 		// defineAsyncComponentはiOS等でユーザーアクティベーションが失われてfocusが効かなくなるため使用不可
-		const { dispose } = popup(MkEmojiPickerDialog, {
-			ref: instance => {
-				dialog = instance as InstanceType<typeof MkEmojiPickerDialog> | null;
-				if (closing) dialog?.close();
-			},
-			anchorElement: anchorRef,
+		popup(MkEmojiPickerDialog, {
+			admin: computed(() => isAdminPresentationAnchor(this.anchorElement.value)),
+			anchorElement: this.anchorElement,
 			pinnedEmojis: this.reactionsRef,
 			asReactionPicker: true,
-			targetNote: targetNoteRef,
+			targetNote: this.targetNote,
+			manualShowing: this.showing,
 		}, {
-			done: (reaction: string) => {
-				if (onChosen) onChosen(reaction);
+			done: reaction => {
+				if (this.showing.value) this.onChosen?.(reaction);
 			},
+			close: () => this.close(),
 			closed: () => {
-				if (this.activePicker === picker) {
-					this.activePicker = null;
-					onClosed?.();
-				}
-				dispose();
+				if (this.showing.value) return;
+				const callback = this.onClosed;
+				this.onClosed = undefined;
+				this.anchorElement.value = null;
+				this.targetNote.value = null;
+				callback?.();
 			},
 		});
 	}

@@ -11,7 +11,7 @@ import ms from 'ms';
 import sharp from 'sharp';
 import { IsNull } from 'typeorm';
 import fastifyStatic from '@fastify/static';
-import vary from 'vary';
+import { vary } from 'vary';
 import { locales } from 'i18n';
 import { formatPageTitle, getPageTitle, getPageTitleAudience, requiresSiteLogin } from 'i18n/const';
 import type { Config } from '@/config.js';

@@ -24,6 +24,18 @@ type Locales = Record<Language, ILocale>;
 // 为英语、繁中等非源语言补齐 fork 新功能的翻译，避免直改 Crowdin 管理的 YAML。
 // 简中文案由 zh-CN.yml 和本分支的 zhCNOverrides 共同组成。
 const supplementalTranslations: Partial<Record<Language, ILocale>> = {
+	'ca-ES': {
+		_imageEffector: {
+			_fxs: { vignette: 'Vinyeta', bloom: 'Florir' },
+			_fxProps: { additiveBlend: 'Síntesi additiva' },
+		},
+	},
+	'ko-KR': {
+		_imageEffector: {
+			_fxs: { vignette: '비네트 효과', bloom: '번짐 효과' },
+			_fxProps: { additiveBlend: '추가 합성' },
+		},
+	},
 	'en-US': {
 		showNNewContents: 'View {n} new items',
 		userHomeTitle: "{name}'s profile",
@@ -1473,6 +1485,7 @@ const supplementalTranslations: Partial<Record<Language, ILocale>> = {
 			before: '套用前',
 			after: '套用後',
 			exampleCaption: '標題範例',
+			_fxs: { vignette: '暈映' },
 		},
 		_apiConsole: {
 			parameters: '參數（JSON / JSON5）',

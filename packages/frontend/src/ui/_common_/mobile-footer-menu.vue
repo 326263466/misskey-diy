@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.itemInner">
 			<span :class="$style.itemIcon">
 				<i class="ti ti-menu-2" aria-hidden="true"></i>
-				<span v-if="menuIndicated" :class="$style.itemIndicator" class="_blink"><i class="_indicatorCircle"></i></span>
+				<span v-if="menuIndicated" :class="$style.itemIndicator" class="_blinkingIndicator"><i class="_indicatorCircle"></i></span>
 			</span>
 		</div>
 		<span :class="$style.itemText">{{ i18n.ts.menu }}</span>
